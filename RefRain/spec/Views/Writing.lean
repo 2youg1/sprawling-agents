@@ -14,7 +14,8 @@ Block quotations draw a leading rule for each nesting level, including on
 wrapped text and unmarked continuation lines. Unedited quote lines replace
 their explicit quote markers with these rules. A plain Enter in quoted prose
 starts a paragraph outside the quotation. It inserts the separator that
-CommonMark requires before ordinary text. A line containing only quote markers
+CommonMark requires before ordinary text and replaces any selected text.
+A line containing only quote markers
 can be left without leaving those markers behind. List continuation outside
 quotations and literal text in code keep their existing editing commands. While
 composition is active, a requested reading is applied after composition ends.

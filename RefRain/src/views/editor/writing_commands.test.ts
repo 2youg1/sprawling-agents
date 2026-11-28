@@ -4,7 +4,7 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { describe, expect, test } from "bun:test";
-import { EditorSelection, EditorState, Transaction } from "@codemirror/state";
+import { EditorSelection, EditorState, type SelectionRange, Transaction } from "@codemirror/state";
 
 import { markdownEditing } from "./markdown_editing";
 import { leaveQuote } from "./markdown_quote";
@@ -41,10 +41,12 @@ const structure = [
 const markdown = () => markdownEditing({ diagramLabel: "" });
 
 describe("leaving a quotation", () => {
-  function enter(text: string, ...positions: number[]) {
+  function enter(text: string, ...positions: (number | SelectionRange)[]) {
     const state = EditorState.create({
       doc: text,
-      selection: EditorSelection.create(positions.map((at) => EditorSelection.cursor(at))),
+      selection: EditorSelection.create(
+        positions.map((at) => (typeof at === "number" ? EditorSelection.cursor(at) : at)),
+      ),
       extensions: [markdown(), EditorState.allowMultipleSelections.of(true)],
     });
     let next = state;
@@ -70,6 +72,22 @@ describe("leaving a quotation", () => {
   test("removes an empty marker and leaves a separator after quoted prose", () => {
     expect(enter("> ", 2)).toEqual({ handled: true, text: "", head: 0 });
     expect(enter("> 引用\n> ", 7)).toEqual({ handled: true, text: "> 引用\n\n", head: 6 });
+  });
+
+  test("removes an empty quotation marker indented inside a list item", () => {
+    const text = "100. item\n\n     > ";
+    expect(enter(text, text.length)).toEqual({ handled: true, text: "100. item\n\n", head: 11 });
+  });
+
+  test("replaces selected text with a separator outside the quotation", () => {
+    for (const range of [EditorSelection.range(4, 5), EditorSelection.range(5, 4)]) {
+      expect(enter("> 引用尾", range)).toEqual({ handled: true, text: "> 引用\n\n", head: 6 });
+    }
+    expect(enter("> 首段\n> 末段", EditorSelection.range(3, 8))).toEqual({
+      handled: true,
+      text: "> 首\n\n段",
+      head: 5,
+    });
   });
 
   test("leaves literal greater-than and code to the regular Enter command", () => {

@@ -18,7 +18,7 @@ import {
 import { Decoration, type EditorView } from "@codemirror/view";
 
 const QUOTE = /^( {0,3})>[ \t]?/u;
-const EMPTY_QUOTE = /^(?: {0,3}>[ \t]?)+[ \t]*$/u;
+const EMPTY_QUOTE = /^[ \t]*>[ \t>]*$/u;
 const QUOTE_CONTAINERS = new Set(["Document", "BulletList", "OrderedList", "ListItem"]);
 const quoteDepths = new Map<number, Decoration>();
 
@@ -85,8 +85,8 @@ export const leaveQuote: StateCommand = ({ state, dispatch }) => {
   const stops = new Set(
     state.selection.ranges.filter(
       (range) =>
-        range.empty &&
-        /\S/u.test(state.sliceDoc(state.doc.lineAt(range.from).from, range.from)) &&
+        (!range.empty ||
+          /\S/u.test(state.sliceDoc(state.doc.lineAt(range.from).from, range.from))) &&
         withinQuote(state, range.from),
     ),
   );
@@ -94,7 +94,7 @@ export const leaveQuote: StateCommand = ({ state, dispatch }) => {
   const edit = state.changeByRange((range) => {
     if (!stops.has(range)) return normalBreak(state, range);
     const line = state.doc.lineAt(range.from);
-    if (EMPTY_QUOTE.test(line.text)) {
+    if (range.to <= line.to && EMPTY_QUOTE.test(line.text)) {
       const separator = line.number > 1 && withinQuote(state, line.from - 1) ? "\n" : "";
       return {
         changes: { from: line.from, to: line.to, insert: separator },
@@ -102,7 +102,7 @@ export const leaveQuote: StateCommand = ({ state, dispatch }) => {
       };
     }
     return {
-      changes: { from: range.from, insert: "\n\n" },
+      changes: { from: range.from, to: range.to, insert: "\n\n" },
       range: EditorSelection.cursor(range.from + 2),
     };
   });

@@ -82,12 +82,14 @@
     infinite;
 }
 
-[data-motion="off"] [data-writing-caret] .cm-cursorLayer,
-[data-motion="off"] .writing-caret-preview::after {
+.cm-editor[data-writing-caret]:is([data-motion="off"], [data-motion="off"] *)
+  > .cm-scroller
+  > .cm-cursorLayer,
+.writing-caret-preview:is([data-motion="off"], [data-motion="off"] *)::after {
   animation-iteration-count: 0;
 }
 
-[data-motion="off"] [data-writing-caret-smooth] .cm-cursor-primary {
+[data-writing-caret-smooth]:is([data-motion="off"], [data-motion="off"] *) .cm-cursor-primary {
   transition: none;
 }
 
