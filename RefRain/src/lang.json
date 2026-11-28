@@ -1411,6 +1411,46 @@
     "en": "Insert in new paragraphs",
     "zh": "新段落自动写入"
   },
+  "writing_caret_shape": {
+    "en": "Caret shape",
+    "zh": "光标样式"
+  },
+  "writing_caret_block": {
+    "en": "Block",
+    "zh": "方块"
+  },
+  "writing_caret_bar": {
+    "en": "Bar",
+    "zh": "竖线"
+  },
+  "writing_caret_underline": {
+    "en": "Underline",
+    "zh": "下划线"
+  },
+  "writing_caret_outline": {
+    "en": "Outline",
+    "zh": "空心"
+  },
+  "writing_caret_blink": {
+    "en": "Blink",
+    "zh": "光标闪烁"
+  },
+  "writing_caret_smooth": {
+    "en": "Smooth caret movement",
+    "zh": "光标平滑移动"
+  },
+  "writing_caret_trail": {
+    "en": "Caret trail",
+    "zh": "光标移动拖尾"
+  },
+  "writing_caret_preview": {
+    "en": "Caret preview",
+    "zh": "光标预览"
+  },
+  "writing_caret_sample": {
+    "en": "Aa",
+    "zh": "文字"
+  },
   "writing_complete_indent": {
     "en": "Complete paragraph indents",
     "zh": "全文补齐段首缩进"

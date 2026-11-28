@@ -166,22 +166,6 @@
   pointer-events: none;
 }
 
-.workspace-editor-host .cm-cursor {
-  border-inline-start-color: var(--file-accent, var(--color-accent));
-}
-
-.workspace-editor-host .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
-  background: var(--file-selection, var(--color-raised-hover));
-  box-shadow: inset 0 calc(-1 * var(--spacing-hair)) var(--file-accent, transparent);
-}
-
-@media (forced-colors: active) {
-  .workspace-editor-host .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
-    forced-color-adjust: none;
-    box-shadow: inset 0 calc(-1 * var(--spacing-hair)) Highlight;
-  }
-}
-
 .workspace-format-preview {
   display: flex;
   align-items: start;
@@ -217,6 +201,40 @@
 
 .cm-markdown-marker {
   color: var(--file-link, var(--color-markdown-marker, var(--color-text-quiet)));
+}
+
+.workspace-editor-host .cm-line.cm-markdown-quote {
+  position: relative;
+  padding-inline-start: calc(
+    var(--spacing-tight) + var(--markdown-quote-depth) * var(--spacing-snug)
+  );
+}
+
+.cm-markdown-quote::before {
+  --quote-rule-width: calc(2 * var(--spacing-hair));
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--spacing-hair);
+  inline-size: calc(var(--markdown-quote-depth) * var(--spacing-snug));
+  background-image: linear-gradient(
+    to right,
+    var(--file-edge-input, var(--color-text-faint)) var(--quote-rule-width),
+    transparent var(--quote-rule-width)
+  );
+  background-size: var(--spacing-snug) 100%;
+  pointer-events: none;
+  content: "";
+}
+
+@media (forced-colors: active) {
+  .cm-markdown-quote::before {
+    forced-color-adjust: none;
+    background-image: linear-gradient(
+      to right,
+      CanvasText var(--quote-rule-width),
+      transparent var(--quote-rule-width)
+    );
+  }
 }
 
 .cm-markdown-heading {

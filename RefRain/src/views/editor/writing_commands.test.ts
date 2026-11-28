@@ -4,9 +4,10 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { describe, expect, test } from "bun:test";
-import { EditorState, Transaction } from "@codemirror/state";
+import { EditorSelection, EditorState, Transaction } from "@codemirror/state";
 
 import { markdownEditing } from "./markdown_editing";
+import { leaveQuote } from "./markdown_quote";
 import { planUndo, undoPoolExtension, undoRows } from "./undo_pool";
 import { paragraphIndents, typedIndent } from "./writing_indent";
 import { writingOffset } from "./writing_scroll";
@@ -38,6 +39,57 @@ const structure = [
   "",
 ].join("\n");
 const markdown = () => markdownEditing({ diagramLabel: "" });
+
+describe("leaving a quotation", () => {
+  function enter(text: string, ...positions: number[]) {
+    const state = EditorState.create({
+      doc: text,
+      selection: EditorSelection.create(positions.map((at) => EditorSelection.cursor(at))),
+      extensions: [markdown(), EditorState.allowMultipleSelections.of(true)],
+    });
+    let next = state;
+    const handled = leaveQuote({
+      state,
+      dispatch: (tx) => {
+        next = tx.state;
+      },
+    });
+    return { handled, text: next.doc.toString(), head: next.selection.main.head };
+  }
+
+  test("leaves explicit, nested and unmarked quotation prose before ordinary typing", () => {
+    for (const text of ["> 引用", "> > 引用", "> 引用\n延续"]) {
+      expect(enter(text, text.length)).toEqual({
+        handled: true,
+        text: text + "\n\n",
+        head: text.length + 2,
+      });
+    }
+  });
+
+  test("removes an empty marker and leaves a separator after quoted prose", () => {
+    expect(enter("> ", 2)).toEqual({ handled: true, text: "", head: 0 });
+    expect(enter("> 引用\n> ", 7)).toEqual({ handled: true, text: "> 引用\n\n", head: 6 });
+  });
+
+  test("leaves literal greater-than and code to the regular Enter command", () => {
+    for (const text of ["正文 > 引用", "```\n> 字", "> ```\n> 字"]) {
+      expect(enter(text, text.length)).toEqual({
+        handled: false,
+        text,
+        head: text.length,
+      });
+    }
+  });
+
+  test("keeps list continuation at a second caret", () => {
+    expect(enter("> 引用\n\n- 列表", 4, 10)).toEqual({
+      handled: true,
+      text: "> 引用\n\n\n\n- 列表\n- ",
+      head: 6,
+    });
+  });
+});
 
 describe("writing indentation", () => {
   test("only fills nonempty top-level prose and preserves all structural bytes", () => {

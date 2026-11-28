@@ -10,13 +10,30 @@
     --transition-duration-panel: 250ms;
     --transition-duration-page: 350ms;
     --transition-duration-coin: 420ms;
+    --transition-duration-caret-blink: 1200ms;
     --default-transition-duration: var(--transition-duration-short);
 
     --scale-press: 0.96;
 
     --ease-arrive: cubic-bezier(0, 0, 0.1, 1);
     --ease-leave: cubic-bezier(0.9, 0, 1, 1);
+    --ease-caret-blink: steps(1);
     --default-transition-timing-function: var(--ease-arrive);
+  }
+}
+
+@keyframes writing-caret-fade {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes writing-caret-blink {
+  50% {
+    opacity: 0;
   }
 }
 

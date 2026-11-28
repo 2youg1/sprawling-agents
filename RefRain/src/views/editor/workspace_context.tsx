@@ -60,7 +60,6 @@ export function createWritingTools(options: Commands) {
           id: "undo",
           label: say(lang, "writing_undo"),
           glyph: "refresh",
-          openOnHover: true,
           disabled: readonly,
           panel: () => (
             <WorkspaceUndo view={editor.view} lang={options.lang()} revision={options.revision} />

@@ -43,7 +43,6 @@
   background: transparent;
   color: var(--color-text-quiet);
 }
-.editor .cm-selectionBackground,
 .editor .cm-content ::selection {
   background: color-mix(in oklch, var(--color-accent) 28%, transparent);
 }

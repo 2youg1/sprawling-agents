@@ -42,6 +42,7 @@
   --transition-duration-panel: 0s;
   --transition-duration-page: 0s;
   --transition-duration-coin: 0s;
+  --transition-duration-caret-blink: 0s;
   --default-transition-duration: 0s;
 }
 [data-motion="off"] * {
@@ -53,6 +54,7 @@
     --transition-duration-panel: 0s;
     --transition-duration-page: 0s;
     --transition-duration-coin: 0s;
+    --transition-duration-caret-blink: 0s;
     --default-transition-duration: 0s;
   }
 }
