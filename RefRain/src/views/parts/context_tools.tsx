@@ -40,7 +40,6 @@ export interface ContextTool {
   readonly disabled?: boolean | (() => boolean);
   readonly children?: readonly ContextTool[];
   readonly panel?: (controls: ContextToolsControls) => JSX.Element;
-  readonly openOnHover?: boolean;
   readonly hold?: (active: boolean) => void;
   readonly run?: () => void;
 }
@@ -290,7 +289,12 @@ function ContextSurface(props: Props) {
       props.controller.enter(shortcut);
       return;
     }
-    if (event.key === "ArrowRight" && index >= 0 && current?.hasAttribute("aria-haspopup")) {
+    if (
+      index >= 0 &&
+      (event.key === "Enter" ||
+        event.key === " " ||
+        (event.key === "ArrowRight" && current?.hasAttribute("aria-haspopup")))
+    ) {
       event.preventDefault();
       event.stopPropagation();
       rows[index]?.click();

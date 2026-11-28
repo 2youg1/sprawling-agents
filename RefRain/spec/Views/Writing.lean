@@ -8,7 +8,16 @@
 
 The source and live writing readings share one document, selection, scroll
 anchor and undo history. Source uses its own theme role for Markdown syntax.
-Live rendering leaves every block touched by a selection in source. While
+Live rendering keeps the source markers on lines touched by the caret or
+selection. A block widget touched by either reveals the whole widget's source.
+Block quotations draw a leading rule for each nesting level, including on
+wrapped text and unmarked continuation lines. Unedited quote lines replace
+their explicit quote markers with these rules. A plain Enter in quoted prose
+starts a paragraph outside the quotation. It inserts the separator that
+CommonMark requires before ordinary text and replaces any selected text.
+A line containing only quote markers
+can be left without leaving those markers behind. List continuation outside
+quotations and literal text in code keep their existing editing commands. While
 composition is active, a requested reading is applied after composition ends.
 Appearance changes never write the document. Native context menu keys, a
 selection context action and the editor's attachment action use the same range.
@@ -23,7 +32,13 @@ outside the writing measure or follows the surface where the margin is too
 small. File category and link stay reachable through the editor's context tools.
 
 Writing is a top-level settings entry between Running and Extensions. The
-browser keeps its measure, typewriter preference and paragraph indentation.
+browser keeps its measure, typewriter preference, paragraph indentation and
+editing caret preferences. It offers a block, bar, underline and outline.
+The preview shows the selected shape and blinking. The default bar blinks
+with movement and trail off. Smooth movement and a fading mark at the prior
+caret position are independently opt-in. Reduced motion suppresses blinking,
+movement and trail while preserving the selected shape. A trail is shown only
+for a focused single insertion point. These preferences write no document bytes.
 Gold uses the short golden share, silver uses shell lines 4 and 10, and wide
 uses lines 3 and 11. The available measure caps all three; narrow writing is
 one column. The gutter's trailing rule is the writing edge. The active
@@ -47,7 +62,11 @@ action previews the affected paragraphs and completes their prefix in one undo
 step. It never appends indentation to an already completed paragraph.
 
 Context tools open with or without a selection. Inline format and attachment
-actions use their original ranges. Quote covers selected logical lines or the
+actions use their original ranges. A panel opens when its menu item is
+activated by pointer, Enter or Space. Moving the pointer over an item leaves the
+menu and focus available.
+Closing a panel returns focus to its menu item, and closing the root menu with
+Escape restores editor focus. Quote covers selected logical lines or the
 caret's current line,
 adds a marker to unquoted lines, and removes one layer if the nonblank lines
 are already quoted. One transaction covers blank lines inside the selection.

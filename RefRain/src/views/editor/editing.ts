@@ -33,6 +33,7 @@ import type { WritingIndentation } from "../../core/writing";
 import { formatMarkdown, markdownEditing, markdownMode } from "./markdown_editing";
 import type { MarkdownFormat, MarkdownMode, MarkdownOptions } from "./markdown_editing";
 import { undoPoolExtension } from "./undo_pool";
+import { bindWritingCaret, writingCaret } from "./writing_caret";
 import { finishParagraph, freshParagraph, paragraphInput, typedIndent } from "./writing_indent";
 import { followWriting } from "./writing_scroll";
 
@@ -247,6 +248,7 @@ export function openEditor(setup: EditorSetup): Editing {
         history(),
         EditorState.allowMultipleSelections.of(true),
         drawSelection(),
+        writingCaret,
         dropCursor(),
         rectangularSelection(),
         highlightActiveLine(),
@@ -353,6 +355,7 @@ export function openEditor(setup: EditorSetup): Editing {
       ],
     }),
   });
+  const stopCaret = bindWritingCaret(view);
 
   const reoriginate = (): void => {
     if (showing) view.dispatch({ effects: merge.reconfigure(compared(base)) });
@@ -460,6 +463,7 @@ export function openEditor(setup: EditorSetup): Editing {
     },
     destroy: () => {
       alive = false;
+      stopCaret();
       view.destroy();
     },
   };

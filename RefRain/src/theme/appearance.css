@@ -18,10 +18,12 @@
   --pdf-surround: oklch(from var(--pdf-paper) max(0.08, calc(l - 0.04)) c h);
   --color-reading-canvas: var(--reading-canvas, var(--color-page));
   --color-markdown-marker: var(--color-text-quiet);
+  --editor-selection-fill: oklch(0.515 calc(0.06 * var(--chroma)) 250);
 }
 
 :root[data-theme="light"] {
   --reading-spread: 0.04;
+  --editor-selection-fill: oklch(0.625 calc(0.07 * var(--chroma)) 250);
 }
 
 @supports (color: oklch(from currentcolor l c h)) {
@@ -70,6 +72,7 @@
   --file-ink: oklch(0.145 calc(0.015 * var(--chroma)) 61);
   --file-link: oklch(0.155 calc(0.026 * var(--chroma)) 54);
   --file-selection: oklch(0.927 calc(0.053 * var(--chroma)) 88);
+  --editor-selection-fill: oklch(0.625 calc(0.078 * var(--chroma)) 88);
   --file-accent: oklch(0.43 calc(0.10 * var(--chroma)) 52);
   color-scheme: light;
 }
@@ -79,6 +82,7 @@
   --file-ink: oklch(0.145 calc(0.018 * var(--chroma)) 244);
   --file-link: oklch(0.155 calc(0.037 * var(--chroma)) 251);
   --file-selection: oklch(0.927 calc(0.05 * var(--chroma)) 232);
+  --editor-selection-fill: oklch(0.625 calc(0.076 * var(--chroma)) 232);
   --file-accent: oklch(0.42 calc(0.12 * var(--chroma)) 247);
   color-scheme: light;
 }
@@ -88,6 +92,7 @@
   --file-ink: oklch(0.955 calc(0.015 * var(--chroma)) 239);
   --file-link: oklch(0.958 calc(0.025 * var(--chroma)) 230);
   --file-selection: oklch(0.321 calc(0.065 * var(--chroma)) 254);
+  --editor-selection-fill: oklch(0.525 calc(0.065 * var(--chroma)) 254);
   --file-accent: oklch(0.755 calc(0.105 * var(--chroma)) 239);
   color-scheme: dark;
 }
@@ -97,6 +102,7 @@
   --file-ink: oklch(0.965 calc(0.018 * var(--chroma)) 115);
   --file-link: oklch(0.965 calc(0.036 * var(--chroma)) 128);
   --file-selection: oklch(0.337 calc(0.063 * var(--chroma)) 146);
+  --editor-selection-fill: oklch(0.525 calc(0.06 * var(--chroma)) 146);
   --file-accent: oklch(0.79 calc(0.11 * var(--chroma)) 138);
   color-scheme: dark;
 }

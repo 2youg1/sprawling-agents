@@ -5,7 +5,7 @@
 
 import { markdown } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
-import { EditorSelection, StateEffect, StateField, Transaction } from "@codemirror/state";
+import { EditorSelection, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import type { ChangeSpec, EditorState, Extension, Range } from "@codemirror/state";
 import { Decoration, EditorView, keymap, ViewPlugin } from "@codemirror/view";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
@@ -24,7 +24,7 @@ import type { PreviewResource } from "./markdown_widgets";
 import type { Chord } from "../../core/keys";
 import type { Key } from "../../core/lang";
 import { missingIndent, ordinaryParagraph } from "./writing_indent";
-import { quoteMarkdown } from "./markdown_quote";
+import { leaveQuote, quoteLines, quoteMarkdown } from "./markdown_quote";
 
 export type MarkdownMode = "source" | "live";
 
@@ -311,10 +311,11 @@ function drawNode(
   if (SOURCE_MARKERS.has(name)) {
     const hide =
       renderHere &&
-      name !== "QuoteMark" &&
       name !== "ListMark" &&
       (name !== "CodeMark" || node.parent?.name === "InlineCode");
-    out.push((hide ? HIDDEN : MARKER).range(node.from, node.to));
+    const space =
+      hide && name === "QuoteMark" && /[ \t]/u.test(state.sliceDoc(node.to, node.to + 1));
+    out.push((hide ? HIDDEN : MARKER).range(node.from, node.to + Number(space)));
     return;
   }
   if (live) {
@@ -346,20 +347,20 @@ function drawNode(
     }
     const mark = INLINE[name];
     if (mark !== undefined) markOutsideSource(out, node, source, Decoration.mark(mark));
+    if (name === "LinkReference" || name === "Image") return;
     if (name === "Link" || name === "Autolink") {
-      const target = targetOf(state, node);
-      const href = target === null ? null : webLink(target);
-      if (href !== null)
-        markOutsideSource(
-          out,
-          node,
-          source,
-          Decoration.mark({
-            tagName: "a",
-            class: "cm-markdown-link",
-            attributes: { href, rel: "noopener noreferrer", target: "_blank", tabindex: "-1" },
-          }),
-        );
+      const href = webLink(targetOf(state, node) ?? "");
+      if (href === null) return;
+      markOutsideSource(
+        out,
+        node,
+        source,
+        Decoration.mark({
+          tagName: "a",
+          class: "cm-markdown-link",
+          attributes: { href, rel: "noopener noreferrer", target: "_blank", tabindex: "-1" },
+        }),
+      );
       const title = node.getChild("LinkTitle");
       if (title !== null) markOutsideSource(out, title, source, HIDDEN);
       const url = node.getChild("URL");
@@ -378,10 +379,10 @@ function decorationSet(
   viewport: Viewport,
   options: MarkdownOptions,
 ): DecorationSet {
-  const out: Range<Decoration>[] = [];
+  const out = mode === "live" ? quoteLines(state, viewport) : [];
   const source = state.selection.ranges.map(({ from, to }) => ({
     from: state.doc.lineAt(from).from,
-    to: state.doc.lineAt(to).to + 1,
+    to: state.doc.lineAt(Math.max(from, to - 1)).to + 1,
   }));
   syntaxTree(state).iterate({
     from: viewport.from,
@@ -471,6 +472,9 @@ export function markdownEditing(options: MarkdownOptions): Extension {
   );
   return [
     markdown({ extensions: [GFM, MATH] }),
+    Prec.highest(
+      keymap.of([{ key: "Enter", run: (view) => !view.compositionStarted && leaveQuote(view) }]),
+    ),
     drawing,
     viewport,
     keymap.of(

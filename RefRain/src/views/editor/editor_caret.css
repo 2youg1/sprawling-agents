@@ -1,0 +1,131 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ * Copyright (c) 2026 2youg1 and the sprawling contributors */
+
+[data-writing-caret] {
+  --writing-caret-ink: var(--file-accent, var(--color-accent));
+  --writing-caret-width: var(--spacing-hair);
+  --writing-caret-edge: none;
+  --writing-caret-fill: var(--writing-caret-ink);
+}
+
+[data-writing-caret="block"],
+[data-writing-caret="outline"],
+[data-writing-caret="underline"] {
+  --writing-caret-width: 1ch;
+}
+
+[data-writing-caret="block"] {
+  --writing-caret-fill: color-mix(in oklch, var(--writing-caret-ink) 45%, transparent);
+}
+
+[data-writing-caret="outline"],
+[data-writing-caret="underline"] {
+  --writing-caret-fill: transparent;
+}
+
+[data-writing-caret="outline"] {
+  --writing-caret-edge: var(--spacing-hair) solid var(--writing-caret-ink);
+}
+
+[data-writing-caret="underline"] {
+  --writing-caret-bottom: max(2px, var(--spacing-hair)) solid var(--writing-caret-ink);
+}
+
+.cm-editor[data-writing-caret] .cm-cursor,
+.writing-caret-echo,
+.writing-caret-preview::after {
+  box-sizing: border-box;
+  inline-size: var(--writing-caret-width);
+  border: var(--writing-caret-edge);
+  border-block-end: var(--writing-caret-bottom, var(--writing-caret-edge));
+  background: var(--writing-caret-fill);
+  pointer-events: none;
+}
+
+.cm-editor[data-writing-caret]:not([data-writing-caret-blink]) .cm-cursorLayer {
+  animation-iteration-count: 0;
+}
+
+[data-writing-caret-smooth] .cm-cursor-primary {
+  transition:
+    left var(--transition-duration-short) var(--ease-arrive),
+    top var(--transition-duration-short) var(--ease-arrive);
+}
+
+.cm-editor[data-writing-caret] > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: var(--editor-selection-fill);
+  box-shadow: inset 0 calc(-1 * var(--spacing-hair)) var(--writing-caret-ink);
+}
+
+.writing-caret-echo {
+  position: absolute;
+  animation: writing-caret-fade var(--transition-duration-short) var(--ease-leave) both;
+}
+
+.writing-caret-preview {
+  position: relative;
+  padding-inline-end: calc(1ch + var(--spacing-hair));
+  font: var(--text-body) / var(--leading-read) var(--font-mono);
+}
+
+.writing-caret-preview::after {
+  position: absolute;
+  inset-block: var(--spacing-hair);
+  inset-inline-start: calc(100% - 1ch - var(--spacing-hair));
+  content: "";
+}
+
+.writing-caret-preview[data-writing-caret-blink]::after {
+  animation: writing-caret-blink var(--transition-duration-caret-blink) var(--ease-caret-blink)
+    infinite;
+}
+
+.cm-editor[data-writing-caret]:is([data-motion="off"], [data-motion="off"] *)
+  > .cm-scroller
+  > .cm-cursorLayer,
+.writing-caret-preview:is([data-motion="off"], [data-motion="off"] *)::after {
+  animation-iteration-count: 0;
+}
+
+[data-writing-caret-smooth]:is([data-motion="off"], [data-motion="off"] *) .cm-cursor-primary {
+  transition: none;
+}
+
+[data-motion="off"] .writing-caret-echo {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="on"]) [data-writing-caret] .cm-cursorLayer,
+  :root:not([data-motion="on"]) .writing-caret-preview::after {
+    animation-iteration-count: 0;
+  }
+
+  :root:not([data-motion="on"]) .writing-caret-echo {
+    display: none;
+  }
+
+  :root:not([data-motion="on"]) [data-writing-caret-smooth] .cm-cursor-primary {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-writing-caret] {
+    --writing-caret-ink: CanvasText;
+  }
+
+  .cm-editor[data-writing-caret] .cm-cursor,
+  .writing-caret-echo,
+  .writing-caret-preview::after {
+    forced-color-adjust: none;
+  }
+
+  .cm-editor[data-writing-caret] > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+    forced-color-adjust: none;
+    background: color-mix(in srgb, Canvas 70%, CanvasText);
+    box-shadow: inset 0 calc(-1 * var(--spacing-hair)) Highlight;
+  }
+}
