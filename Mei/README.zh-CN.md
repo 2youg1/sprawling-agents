@@ -4,7 +4,7 @@
 
 Mei 是一个只有 `python` 工具的无头 Agent。你可以直接给它任务，也可以留在惯用的 Agent 里，让那个 Agent 把工作目录、要查的问题和验收条件交给 Mei。
 
-Rust 核心通过 Magpie 把任务发给模型。一次运行中的 Python 调用按顺序共用同一个解释器。模型可以先读文件，把解析出的数据存在变量里，下一次调用再用这些数据计算。需要现成的命令行工具时，用 `subprocess` 调用。要看图时，用 `show_image(path)`。每次开启新会话时，如果工作区顶层有 `AGENTS.md`，Mei 会自动读取它，把里面的项目指令放在首条消息中、你的任务之前。在陌生仓库启动 Mei 之前，先读一遍这份文件，确认里面的指令是你信任的。
+Rust 核心通过 Magpie 把任务发给模型。一次运行中的 Python 调用按顺序共用同一个解释器。模型可以先读文件，把解析出的数据存在变量里，下一次调用再用这些数据计算。需要现成的命令行工具时，用 `subprocess` 调用。要看图时，用 `show_image(path)`。每次开启新会话时，如果工作区顶层有 `AGENTS.md`，Mei 会自动读取它，把里面的项目指令放在首条消息中、你的任务之前。陌生仓库里的指令可能改变任务方向，让 Mei 以你的账户权限运行 Python。请先用一次性副本，读一遍这份文件，只保留你信任的项目指令。
 
 ## 为什么我想把 Worker 做小
 
@@ -40,9 +40,17 @@ mei -p "用 Python 检查 README.md 里的本地文件链接。每个缺失文�
 
 ### 把同一项检查交给子代理
 
-你常用的 Agent 可以通过 Agent Client Protocol（ACP）提交同一份任务说明。在 Sprawling 里，把上面的临时示例目录作为项目导入。从项目房间打开 ACP 页面，粘贴 `mei --acp`，核对启动命令并选择「添加并在此使用」。这一步允许城市启动 Mei。运行期间，Mei 会以操作系统账户的权限直接执行模型选择的 Python 调用，过程中没有逐次确认。请用权限受限的账户运行，只给它这项任务所需的文件和凭证。
+你常用的 Agent 可以通过 Agent Client Protocol（ACP）派发这项检查。Sprawling 从 Git 仓库导入已提交的文件。先在快速上手用的临时目录里提交示例（Git 需要已配置作者姓名和邮箱）。
 
-把链接检查任务派给这个房间，拿到报告后按行号打开原文件核对。城市负责调度，Magpie 提供模型路由，Mei 在这次运行的工作树里执行 Python。[ACP 配置与支持的操作](../docs/integrate/integrations.md#run-any-acp-agent-as-a-resident)。
+```sh
+git init
+git add -- README.md
+git commit -m "Add link-check example"
+```
+
+启动[本地城市](../README.zh-CN.md#快速开始)，选择「新建／导入工作区」，填写示例仓库的绝对路径，把项目楼命名为 `docs`，使用默认的 minimal 模板。从这栋楼的一个房间打开 ACP 页面，粘贴 `mei --acp`，核对启动命令并选择「添加并在此使用」。这一步允许城市启动 Mei。运行期间，Mei 会以操作系统账户的权限直接执行模型选择的 Python 调用，过程中没有逐次确认。请用权限受限的账户运行，只给它这项任务所需的文件和凭证。
+
+Mei 从这次运行的工作树根目录启动。把同一项检查派给房间，指定输入文件为 `docs/README.md`，要求相对于该文件解析链接。预期结果是 `docs/README.md:1 -> README.zh-CN.md`，可以打开第 1 行核对。城市负责调度，Magpie 提供模型路由。[ACP 配置与支持的操作](../docs/integrate/integrations.md#run-any-acp-agent-as-a-resident)。
 
 ## 安装
 
