@@ -84,7 +84,7 @@ Before an interface changes, its shape, signatures, failures, fixed values and d
 
 An open question states what is undecided and what evidence would settle it; once answered, the answer moves to where it is enforced, and unfinished work belongs in the interface's current-state section. An acceptance record names the command and what it verifies, in the present tense.
 
-A finished document meant for the repository lives in `docs/` and its index. Discussion drafts, unfinished documents and plans, and anything not meant to be committed live in the gitignored `local/`.
+The scan inventory and the spec citation check both read one file, so the threat model lives at `threat-model.md` in the repository root and `docs/threat-model.md` only points there. Every other finished document meant for the repository lives in `docs/` and its index. Discussion drafts, unfinished documents and plans, and anything not meant to be committed live in the gitignored `local/`.
 </specs_and_markdown>
 
 <writing>
