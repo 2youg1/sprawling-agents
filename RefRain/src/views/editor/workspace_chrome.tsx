@@ -9,6 +9,7 @@ import { fill, say, type Lang } from "../../core/lang";
 import { presser, REST, type Copied } from "../parts/copy";
 import Tip from "../parts/control_tip";
 import Glyph from "../parts/glyph.solid";
+import IconButton from "../parts/icon_button.solid";
 import Segmented from "../parts/segmented.solid";
 import type { MarkdownMode } from "./markdown_editing";
 import { writeReceiptWord, type WriteReceipt } from "./workspace_receipt";
@@ -53,17 +54,19 @@ export function MarkdownFileHead(props: {
           </Show>
           <Show when={props.onClose} keyed>
             {(close) => (
-              <button
-                type="button"
-                data-control="surface"
-                class="refrain-nav-button workspace-markdown-close"
-                aria-label={closeLabel()}
-                title={closeLabel()}
-                onClick={close}
-              >
-                <Glyph name="cross" size="sm" />
-                <span>{closeLabel()}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  data-control="surface"
+                  class="refrain-nav-button workspace-markdown-close-label"
+                  onClick={close}
+                >
+                  {closeLabel()}
+                </button>
+                <span class="workspace-markdown-close-icon">
+                  <IconButton glyph="cross" label={closeLabel()} onPress={close} />
+                </span>
+              </>
             )}
           </Show>
         </div>

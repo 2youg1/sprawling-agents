@@ -6,6 +6,7 @@
 .workspace-document[data-writing-measure] {
   --writing-gutter: calc(var(--writing-gutter-digits, 1) * 1ch + 2 * var(--spacing-snug));
   --workspace-editor-available: calc(100% - 2 * var(--writing-gutter));
+
   container: writing / size;
   font-family: var(--font-mono);
   font-size: var(--text-body);
@@ -89,11 +90,11 @@
   gap: var(--spacing-snug);
 }
 
-.workspace-markdown-close {
+.workspace-markdown-close-label {
   white-space: nowrap;
 }
 
-.workspace-markdown-close svg {
+.workspace-markdown-close-icon {
   display: none;
 }
 
@@ -172,7 +173,7 @@
 }
 
 @media (pointer: coarse) {
-  .workspace-markdown-actions :is([role="radio"], .workspace-markdown-close),
+  .workspace-markdown-actions :is([role="radio"], .workspace-markdown-close-label),
   .workspace-writing-digest button {
     min-block-size: var(--spacing-touch);
   }
@@ -183,18 +184,14 @@
 }
 
 @container writing (inline-size < 24rem) {
-  .workspace-markdown-close {
-    display: inline-grid;
-    min-inline-size: var(--spacing-touch);
-    place-items: center;
-  }
-
-  .workspace-markdown-close span {
+  .workspace-markdown-close-label {
     display: none;
   }
 
-  .workspace-markdown-close svg {
-    display: block;
+  .workspace-markdown-close-icon {
+    display: inline-grid;
+    min-inline-size: var(--spacing-touch);
+    place-items: center;
   }
 }
 

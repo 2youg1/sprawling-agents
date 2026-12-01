@@ -25,8 +25,9 @@ selection context action and the editor's attachment action use the same range.
 The file canvas seats one Markdown header above one editing surface. Its named
 radio group selects source or live through the shared segmented control and
 keeps the same document. The header wraps when the filename, receipt and
-controls need more space. Panes below 24 rem wide show an icon for the close
-button with the same accessible name. The hollow mark denotes a draft. The tick denotes
+controls need more space. Panes below 24 rem wide use the shared icon button
+to close the file. It exposes the same name and shows it on keyboard focus.
+The hollow mark denotes a draft. The tick denotes
 the acknowledged version. Refusal and uncertainty have spoken and visible text.
 The lower-left readout gives draft and active logical-line bytes and nine
 hexadecimal characters of the saved BLAKE3 followed by an ellipsis. Activation

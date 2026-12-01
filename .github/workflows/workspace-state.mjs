@@ -51,6 +51,9 @@ export async function writingChrome(page, split) {
       return;
     }
 
+    const readings = header.getByRole("radiogroup");
+    const live = readings.getByRole("radio", { name: "live", exact: true });
+    const source = readings.getByRole("radio", { name: "source", exact: true });
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 568 });
       const title = await header.getByRole("heading").evaluate((node) => ({
@@ -58,11 +61,17 @@ export async function writingChrome(page, split) {
         needed: node.scrollWidth,
       }));
       assert(title.available >= title.needed - 1, "Short filename fits inside the file header");
-      await header.getByRole("button", { name: "Close file", exact: true }).click({ trial: true });
+      const close = header.getByRole("button", { name: "Close file", exact: true });
+      await close.click({ trial: true });
+      await live.focus();
+      await page.keyboard.press("Tab");
+      assert(await close.evaluate((node) => node === document.activeElement));
+      const hint = header.getByRole("tooltip", { name: "Close file", exact: true });
+      await hint.waitFor({ state: "visible", timeout: 2500 });
+      await page.keyboard.press("Escape");
+      await hint.waitFor({ state: "hidden", timeout: 2500 });
+      assert(await close.evaluate((node) => node === document.activeElement));
     }
-    const readings = header.getByRole("radiogroup");
-    const live = readings.getByRole("radio", { name: "live", exact: true });
-    const source = readings.getByRole("radio", { name: "source", exact: true });
     await live.focus();
     assert.equal(await live.getAttribute("aria-checked"), "true");
     await page.keyboard.press("ArrowLeft");
