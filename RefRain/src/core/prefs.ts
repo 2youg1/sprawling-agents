@@ -20,6 +20,7 @@ import { appearanceOnWire, type Keeper } from "./prefs_city";
 import { readTheme, type Theme } from "./theme_override";
 import {
   CHROMAS,
+  COLOUR_PALETTES,
   DENSITIES,
   FACES,
   FEATURES,
@@ -46,6 +47,7 @@ const ROWS = {
   panel: "sprawling.talk.panel",
   lighting: "sprawling.appearance.lighting",
   neutralPalette: "sprawling.appearance.neutral_palette",
+  colourPalette: "sprawling.appearance.palette",
   sans: "sprawling.appearance.sans",
   mono: "sprawling.appearance.mono",
   sansStack: "sprawling.appearance.sans_stack",
@@ -147,9 +149,11 @@ export interface PreferenceDoor {
 }
 
 function readAppearance(rows: Rows): Appearance {
+  const palette = rows.getItem(ROWS.colourPalette);
   return {
     lighting: readOne(LIGHTINGS, rows.getItem(ROWS.lighting), "system"),
     neutralPalette: rows.getItem(ROWS.neutralPalette) === YES,
+    palette: COLOUR_PALETTES.find((each) => each === palette) ?? null,
     sans: readOne(FACES, rows.getItem(ROWS.sans), "paper"),
     mono: readOne(FACES, rows.getItem(ROWS.mono), "paper"),
     sansStack: readStack(rows.getItem(ROWS.sansStack)),
@@ -176,6 +180,8 @@ function readAppearance(rows: Rows): Appearance {
 function writeAppearance(rows: Rows, next: Appearance): void {
   rows.setItem(ROWS.lighting, next.lighting);
   rows.setItem(ROWS.neutralPalette, next.neutralPalette ? YES : NO);
+  if (next.palette === null) rows.removeItem(ROWS.colourPalette);
+  else rows.setItem(ROWS.colourPalette, next.palette);
   rows.setItem(ROWS.sans, next.sans);
   rows.setItem(ROWS.mono, next.mono);
   rows.setItem(ROWS.sansStack, next.sansStack);

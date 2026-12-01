@@ -423,12 +423,12 @@ export type OpenProposalsAnswer = typeof OpenProposalsAnswer.Type;
 export const Chroma = Schema.Literals(["full", "off"]).annotate({ identifier: "Chroma" });
 export type Chroma = typeof Chroma.Type;
 
+export const ColourPalette = Schema.Literals(["aurora_night", "mango_tango", "watermelon", "sea_glass", "lilac_haze", "coral_reef", "deep_ocean", "matcha_latte", "cotton_candy", "steel_sky", "electric_dream"]).annotate({ identifier: "ColourPalette" });
+export type ColourPalette = typeof ColourPalette.Type;
+
 export const Density = Schema.Literals(["comfortable", "compact"]).annotate({ identifier: "Density" });
 export type Density = typeof Density.Type;
 
 export const Face = Schema.Literals(["paper", "maple", "system", "custom"]).annotate({ identifier: "Face" });
 export type Face = typeof Face.Type;
-
-export const Glass = Schema.Literals(["on", "off"]).annotate({ identifier: "Glass" });
-export type Glass = typeof Glass.Type;
 

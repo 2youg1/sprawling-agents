@@ -44,6 +44,7 @@ export function appearanceOnWire(next: Appearance): WireAppearance {
   return {
     lighting: next.lighting,
     neutral_palette: next.neutralPalette,
+    ...(next.palette === null ? {} : { palette: next.palette }),
     sans: next.sans,
     mono: next.mono,
     sans_stack: next.sansStack,
@@ -67,6 +68,7 @@ function appearanceOfCity(stated: WireAppearance, held: Appearance): Appearance 
   return {
     lighting: stated.lighting,
     neutralPalette: stated.neutral_palette ?? false,
+    palette: stated.palette ?? null,
     sans: stated.sans,
     mono: stated.mono,
     sansStack: stated.sans_stack,

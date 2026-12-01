@@ -129,6 +129,23 @@ pub enum Tier {
     Panorama,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum ColourPalette {
+    AuroraNight,
+    MangoTango,
+    Watermelon,
+    SeaGlass,
+    LilacHaze,
+    CoralReef,
+    DeepOcean,
+    MatchaLatte,
+    CottonCandy,
+    SteelSky,
+    ElectricDream,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Appearance {
@@ -136,6 +153,9 @@ pub struct Appearance {
 
     #[serde(default)]
     pub neutral_palette: bool,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette: Option<ColourPalette>,
 
     pub sans: Face,
     pub mono: Face,
@@ -236,6 +256,7 @@ impl Default for Appearance {
         Appearance {
             lighting: Lighting::System,
             neutral_palette: false,
+            palette: None,
             sans: Face::Paper,
             mono: Face::Paper,
             sans_stack: String::new(),

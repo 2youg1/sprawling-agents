@@ -11563,6 +11563,50 @@
     "en": "Graphite",
     "zh": "石墨"
   },
+  "colours_preset_aurora_night": {
+    "en": "Aurora Night",
+    "zh": "极光之夜"
+  },
+  "colours_preset_mango_tango": {
+    "en": "Mango Tango",
+    "zh": "芒果探戈"
+  },
+  "colours_preset_watermelon": {
+    "en": "Watermelon",
+    "zh": "西瓜"
+  },
+  "colours_preset_sea_glass": {
+    "en": "Sea Glass",
+    "zh": "海玻璃"
+  },
+  "colours_preset_lilac_haze": {
+    "en": "Lilac Haze",
+    "zh": "丁香薄雾"
+  },
+  "colours_preset_coral_reef": {
+    "en": "Coral Reef",
+    "zh": "珊瑚礁"
+  },
+  "colours_preset_deep_ocean": {
+    "en": "Deep Ocean",
+    "zh": "深海"
+  },
+  "colours_preset_matcha_latte": {
+    "en": "Matcha Latte",
+    "zh": "抹茶拿铁"
+  },
+  "colours_preset_cotton_candy": {
+    "en": "Cotton Candy",
+    "zh": "棉花糖"
+  },
+  "colours_preset_steel_sky": {
+    "en": "Steel Sky",
+    "zh": "钢蓝天幕"
+  },
+  "colours_preset_electric_dream": {
+    "en": "Electric Dream",
+    "zh": "霓虹幻梦"
+  },
   "colours_tokens": {
     "en": "theme colours",
     "zh": "主题颜色"

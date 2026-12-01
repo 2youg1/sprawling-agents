@@ -102,15 +102,21 @@
 
 .theme-previews {
   display: grid;
-  grid-template-columns: max-content repeat(2, minmax(0, max-content));
-  align-items: center;
+  gap: var(--spacing-wide);
 }
 
 .theme-preview-row {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--theme-preview-width)), 1fr));
+  gap: var(--spacing-snug);
+}
+
+.theme-preview-heading {
   grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
+}
+
+.theme-preview {
+  text-align: start;
 }
 
 .theme-preview[aria-checked="true"] {
