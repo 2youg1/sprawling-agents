@@ -28,6 +28,7 @@ use wtransport::{ClientConfig, Connection, Endpoint, Identity, RecvStream, SendS
 use super::harness::PATIENCE;
 
 const WSAEACCES: i32 = 10_013;
+const INVALID_HEADER_PATIENCE: Duration = Duration::from_secs(5);
 
 fn tcp_port_unavailable(source: &io::Error) -> bool {
     source.kind() == ErrorKind::AddrInUse
@@ -76,11 +77,16 @@ async fn visit(gateway: &PublicDoor, invitation: &Invitation) -> Visit {
         let mut socket = gateway.open(&client, "/remote/pair").await;
         let [a, b, c, d] = u32::try_from(announced).unwrap().to_be_bytes();
         socket.upload.write_all(&[kind, a, b, c, d]).await.unwrap();
-        if let Some(prefix_len) = prefix_len {
+        let refusal = if let Some(prefix_len) = prefix_len {
             socket.upload.write_all(&hello[..prefix_len]).await.unwrap();
             socket.upload.finish().await.unwrap();
-        }
-        assert_eq!(socket.packet().await, (1, b"E_WIRE_MISMATCH".to_vec()));
+            socket.packet().await
+        } else {
+            tokio::time::timeout(INVALID_HEADER_PATIENCE, socket.packet())
+                .await
+                .expect("the city rejects an invalid header while the upload is open")
+        };
+        assert_eq!(refusal, (1, b"E_WIRE_MISMATCH".to_vec()));
     }
 
     let (id, city) = pair(gateway, &client, invitation, &key).await;
