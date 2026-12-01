@@ -2,9 +2,17 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-**One tool. One persistent Python interpreter. The rest is yours.** Mei is for people who want the smallest possible harness around a model, and for systems that want a narrowly scoped worker rather than another orchestration layer. Use it interactively through [Calyx](../Calyx/README.md), invoke it from a script, or register `mei --acp` as an ACP subagent. Tooling is explicit: bring the Python code, CLI or API you want, instead of inheriting a catalogue of built-ins.
+Mei is a headless agent with one tool, `python`. Give it a task directly, or stay in your usual agent and let that agent hand Mei a working directory, a question and a definition of done.
 
-The headless core is Rust. It uses an Anthropic Messages-compatible route through Magpie, gives the model a single serial Python tool, and keeps resumable sessions as JSONL. Zig supplies Calyx separately, so a terminal is optional.
+The Rust core sends the task to a model through Magpie. Each Python call runs in order in the same interpreter for that run. The model can read a file, keep the parsed rows in a variable, then use them in the next call. It can invoke an installed CLI with `subprocess` or inspect a picture with `show_image(path)`. At the start of a new session, Mei automatically reads the workspace's top-level `AGENTS.md`, if present, and puts its instructions before your task in the first message. Instructions in an unfamiliar checkout can redirect the task and cause Mei to run Python under your account. Start from a disposable copy, read the file first, and keep only the project instructions you trust.
+
+## Why I want a small worker
+
+If my team decides to ship both language editions of a guide together, I want my Coordinator to remember why when we plan the next release. To check the links, Mei only needs the directory and an example of what a useful report looks like. Once Kasanagi connects the team, I want each of us to be able to bring our own Mayor or another always-on agent into that discussion. Our Coordinators would hand the decision to an Orchestrator / Designer such as Sprawling. It would design the change in the project files and bring in a Worker / Implementer such as Mei when a task is ready. [The planned collaboration model](../README.md#how-a-team-would-work-together-through-kasanagi).
+
+That division shapes what goes into Mei. A release rule belongs in the project, where the next person or agent can read and change it. For a link check, Python can read the Markdown itself or invoke the checker the project already uses. If the team adopts a new checker, it can change the instructions in the repository and use the same worker. That's the predictability I want from a small harness.
+
+The built-in system prompt and tool definition together measure 422 tokens in the documented `o200k_base` fixture. Workspace instructions, conversation history and provider additions are separate. [Read the prompt, schema and measurement](TOOL-CONTRACT.md).
 
 > **Safety first:** Mei has no sandbox, permission prompts, or undo. Generated Python can read and write files, use the network, and run commands with the current account's authority. Use only disposable project copies and a separate, revocable API key with a spending limit. Never supply private data, important credentials, or the only copy of a project.
 
@@ -16,13 +24,33 @@ Open [Magpie](https://usemagpie.ai), select a model route, then install:
 bun install --global @sprawling/mei@latest
 ```
 
-Open a new terminal and run the following in a disposable workspace. If `mei` is not found, see [PATH setup under Install](#install).
+In an empty, disposable directory, create a `README.md` with this single line. It points to a translation you haven't added yet.
 
-```sh
-mei -p "Print hello using Python, without changing files."
+```markdown
+[简体中文](README.zh-CN.md)
 ```
 
-Run `mei` for the interactive face, or configure `mei --acp` as an [ACP subagent](../docs/integrate/integrations.md).
+Open a new terminal in that directory and run the check. If the shell cannot find `mei`, see [PATH setup under Install](#install).
+
+```sh
+mei -p "Use Python to check the local file links in README.md. For each missing file, print only source:line -> target. Leave the files unchanged."
+```
+
+The expected answer on stdout is `README.md:1 -> README.zh-CN.md`. A script can read that answer while the message log goes to stderr. With the Bun package, running `mei` by itself in a terminal opens [Calyx](../Calyx/README.md) for interactive work.
+
+### Delegate the same check
+
+Your agent can send the check over the Agent Client Protocol (ACP). Sprawling imports committed files from a Git repository. In the disposable directory from the quick start, commit the example first (Git needs a configured author name and email).
+
+```sh
+git init
+git add -- README.md
+git commit -m "Add link-check example"
+```
+
+Start a [local city](../README.md#quick-start), choose **new / import workspace**, enter the example repository's absolute path and name the building `docs`. Use the default minimal template. From a room in that building, open the ACP page, paste `mei --acp`, review the launch command and choose **add and use here**. This authorizes the city to launch Mei. During the run, Mei executes model-selected Python calls with the operating-system account's permissions, without prompting for each call. Use an account with access limited to the files and credentials the task needs.
+
+Mei starts at the root of the run's working tree. Give the room the same task with `docs/README.md` as the input, and ask it to resolve links relative to that file. The expected result is `docs/README.md:1 -> README.zh-CN.md`. Open line 1 to verify it. The city dispatches the task and Magpie supplies Mei's model route. [ACP setup and supported operations](../docs/integrate/integrations.md#run-any-acp-agent-as-a-resident).
 
 ## Install
 
