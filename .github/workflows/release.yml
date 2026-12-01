@@ -87,7 +87,7 @@ jobs:
           ref: ${{ inputs.source-sha || github.sha }}
       - name: install pinned toolchain
         run: rustup show
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
         with:
           tool: cargo-deny
       - name: advisories
@@ -182,7 +182,7 @@ jobs:
       - uses: ./.github/actions/client-artifacts
         with:
           want: bundle
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
         with:
           tool: just
       # The same two recipes for all three rows: `just dist` here and

@@ -1,6 +1,6 @@
 # *Sprawling* 🏙️
 
-**让 Agent 像市民一样生活在 sprawling 这座没有黑箱的“城市”里，提示词是你拥有的纯文本文件，每段上下文都是哈希链 Ledger 中可离线验证、可重放的一行。**
+Sprawling 让一队 Agent 在你的机器上共用一座城市。每个项目有自己的楼，Agent 在房间里分工。提示词和交接记录都是你能打开、编辑的纯文本文件。
 
 <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -18,11 +18,9 @@
 
 ## 能用它做什么
 
-给一群 Agent 一个能长期工作的地方。工作区是一座城市，项目各有自己的楼，Agent 在房间里分工，交接写进你能随时打开的文件。你不用守着聊天窗口，也能知道工作走到了哪儿。
+发版前，可以先请市长规划一次文档链接检查。你给项目楼设定目标和写入范围，再把检查交给一个房间，要求报告列出每条失效链接所在的文件、行号和缺失的目标。房间里可以是原生居民，也可以通过 ACP 接入 Mei。[用 Mei 试一次链接检查](Mei/README.zh-CN.md#快速上手)。
 
-- **规则写在自己的文件里。** 提示词、写入范围和审查规则都能打开看；运行开始前，就能划定 Agent 在哪儿做事。
-- **从结果追到过程。** 从 Git 提交追到发起它的运行，再看提示、工具输出和验收证据。Ledger 可以离线校验和重放，不会重跑工具或再次调用模型。
-- **工作区放在自己的机器上。** Rust 主机内嵌 WebUI，也有原生终端；不需要整座城时，可以只运行 Mei。
+下次回到项目，`Roadmap.md` 里有计划，`Handoff.md` 里有留给下个会话的交接记录。如果修复已经合入，还能从 Git 提交追到对应的运行和审查证据。城市的哈希链账本（Ledger）支持离线校验和重放。
 
 当前源码版本为 <!-- xtask:begin workspace_version -->0.18.3<!-- xtask:end -->。
 
@@ -48,6 +46,21 @@
 3. 在浏览器里连接一个模型 provider，为 `main` 选择模型，再把第一项任务交给 Mayor。
 
 终端启动后显示安静宿主。先按 Esc 进入 CLI，再输入 `/web` 重新打开页面并返回安静宿主，或输入 `/quit` 停止城市。独立安装脚本、预编译包和版本验证方式见[安装指南](docs/start/getting-started.zh-CN.md#1-安装)。
+
+## Kasanagi 完成后，团队怎样一起工作
+
+设想你和队友在 Kasanagi 里讨论一个想法，每个人都可以带上自己的 Coordinator。它可以是你自己的市长，也可以是另一个有长期记忆的常驻 Agent。它记得你以前做过哪些决定、为什么这么选，能把相关背景带回讨论。各人的 Coordinator 也可以彼此商量，把谈妥的工作交给具体项目。
+
+```mermaid
+flowchart TD
+    subgraph conversation["Kasanagi 里的团队讨论（规划中）"]
+        people["你和团队成员"] <--> coordinators["各自的 Coordinator"]
+    end
+    coordinators -->|商定的目标| project["Orchestrator / Designer · 如 Sprawling"]
+    project -->|按需派发任务| workers["Worker / Implementer · 如 Mei 或其他子代理"]
+```
+
+比如，团队商定中英文指南要一起发版。Coordinator 把这个决定带出讨论，Sprawling 这样的 Orchestrator 直接在项目文件里写下这次该交付什么、怎样验收。等到要检查链接时，它再调用 Mei 这样的 Worker 来做这一项。现在已经可以在本地运行 Sprawling 并把任务交给 Mei。上面设想的团队讨论有待 [Kasanagi 接入](Kasanagi/README.zh-CN.md)后实现。
 
 ## 项目地图
 

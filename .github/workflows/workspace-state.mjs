@@ -29,6 +29,61 @@ async function showDraft(page, button) {
   await button(page, "shell_draft").click();
 }
 
+export async function writingChrome(page, split) {
+  const original = page.viewportSize();
+  assert(original);
+  const header = page.locator(".workspace-markdown-header");
+  const editor = page.locator(EDITOR);
+  try {
+    if (split) {
+      await page.setViewportSize({ width: 667, height: 375 });
+      await page.waitForFunction(() => {
+        const divider = document.querySelector(
+          '[role="separator"][aria-controls="workspace-file-canvas"]',
+        );
+        return divider?.getAttribute("aria-orientation") === "horizontal";
+      });
+      const visibleRows = await editor.evaluate((node) => {
+        const scroll = node.closest(".cm-scroller");
+        return scroll.clientHeight / Number.parseFloat(getComputedStyle(scroll).lineHeight);
+      });
+      assert(visibleRows >= 3, "Short split leaves three lines for writing");
+      return;
+    }
+
+    const readings = header.getByRole("radiogroup");
+    const live = readings.getByRole("radio", { name: "live", exact: true });
+    const source = readings.getByRole("radio", { name: "source", exact: true });
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 568 });
+      const title = await header.getByRole("heading").evaluate((node) => ({
+        available: node.clientWidth,
+        needed: node.scrollWidth,
+      }));
+      assert(title.available >= title.needed - 1, "Short filename fits inside the file header");
+      const close = header.getByRole("button", { name: "Close file", exact: true });
+      await close.click({ trial: true });
+      await live.focus();
+      await page.keyboard.press("Tab");
+      assert(await close.evaluate((node) => node === document.activeElement));
+      const hint = header.getByRole("tooltip", { name: "Close file", exact: true });
+      await hint.waitFor({ state: "visible", timeout: 2500 });
+      await page.keyboard.press("Escape");
+      await hint.waitFor({ state: "hidden", timeout: 2500 });
+      assert(await close.evaluate((node) => node === document.activeElement));
+    }
+    await live.focus();
+    assert.equal(await live.getAttribute("aria-checked"), "true");
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await source.getAttribute("aria-checked"), "true");
+    assert(await source.evaluate((node) => node === document.activeElement));
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await live.getAttribute("aria-checked"), "true");
+  } finally {
+    await page.setViewportSize(original);
+  }
+}
+
 export async function workspaceState(page, root, button) {
   await writeFile(join(root, NOTE), ORIGINAL + "\n");
   await page.locator(NAV).click();
@@ -39,6 +94,7 @@ export async function workspaceState(page, root, button) {
     .click();
   const editor = page.locator(EDITOR);
   await editor.waitFor();
+  await writingChrome(page, false);
   await editor.focus();
   await page.keyboard.press("Control+Home");
   await page.keyboard.type(PREFIX);
@@ -103,6 +159,7 @@ export async function workspaceState(page, root, button) {
     (node) => node.closest("#workspace-file-canvas").getBoundingClientRect().width,
   );
   assert(splitWidth < beforeSplit, "only explicit splitting narrows the editor");
+  await writingChrome(page, true);
   const coldDraft = DRAFT + " Retain the latest keystroke.";
   await composer.fill(coldDraft);
   const context = page.context();

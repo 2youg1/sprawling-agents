@@ -28,6 +28,7 @@ use wtransport::{ClientConfig, Connection, Endpoint, Identity, RecvStream, SendS
 use super::harness::PATIENCE;
 
 const WSAEACCES: i32 = 10_013;
+const INVALID_HEADER_PATIENCE: Duration = Duration::from_secs(5);
 
 fn tcp_port_unavailable(source: &io::Error) -> bool {
     source.kind() == ErrorKind::AddrInUse
@@ -65,20 +66,27 @@ async fn visit(gateway: &PublicDoor, invitation: &Invitation) -> Visit {
     assert!(client.connect(options).await.is_err());
     let first = handshake::device_pair_hello([2; 32]).unwrap();
     let hello = first.hello().as_bytes();
-    for (kind, announced, supplied) in [
-        (0, hello.len(), 0),
-        (0, hello.len(), 1),
-        (0, hello.len(), hello.len() / 2),
-        (0, hello.len(), hello.len().saturating_sub(1)),
-        (0, 16 * 1024 + 1, 0),
-        (u8::MAX, hello.len(), 0),
+    for (kind, announced, prefix_len) in [
+        (0, hello.len(), Some(0)),
+        (0, hello.len(), Some(1)),
+        (0, hello.len(), Some(hello.len() / 2)),
+        (0, hello.len(), Some(hello.len().saturating_sub(1))),
+        (0, 16 * 1024 + 1, None),
+        (u8::MAX, hello.len(), None),
     ] {
         let mut socket = gateway.open(&client, "/remote/pair").await;
         let [a, b, c, d] = u32::try_from(announced).unwrap().to_be_bytes();
         socket.upload.write_all(&[kind, a, b, c, d]).await.unwrap();
-        socket.upload.write_all(&hello[..supplied]).await.unwrap();
-        socket.upload.finish().await.unwrap();
-        assert_eq!(socket.packet().await, (1, b"E_WIRE_MISMATCH".to_vec()));
+        let refusal = if let Some(prefix_len) = prefix_len {
+            socket.upload.write_all(&hello[..prefix_len]).await.unwrap();
+            socket.upload.finish().await.unwrap();
+            socket.packet().await
+        } else {
+            tokio::time::timeout(INVALID_HEADER_PATIENCE, socket.packet())
+                .await
+                .expect("the city rejects an invalid header while the upload is open")
+        };
+        assert_eq!(refusal, (1, b"E_WIRE_MISMATCH".to_vec()));
     }
 
     let (id, city) = pair(gateway, &client, invitation, &key).await;

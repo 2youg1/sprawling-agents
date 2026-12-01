@@ -26,12 +26,15 @@ import {
 import {
   AxError,
   Chroma,
+  ColourPalette,
   Density,
   Face,
-  Glass,
   Laid,
   PrefixSlot,
 } from "./c04";
+
+export const Glass = Schema.Literals(["on", "off"]).annotate({ identifier: "Glass" });
+export type Glass = typeof Glass.Type;
 
 export const Lighting = Schema.Literals(["system", "dark", "light"]).annotate({ identifier: "Lighting" });
 export type Lighting = typeof Lighting.Type;
@@ -63,6 +66,7 @@ export const Appearance = Schema.Struct({
   mono_stack: Schema.String,
   motion: Motion,
   neutral_palette: Schema.optional(Schema.Boolean),
+  palette: Schema.optional(Schema.NullOr(ColourPalette)),
   reading: Schema.optional(Schema.NullOr(ReadingFace)),
   sans: Face,
   sans_stack: Schema.String,

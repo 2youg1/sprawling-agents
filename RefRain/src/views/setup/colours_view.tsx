@@ -5,7 +5,8 @@
 
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
-import type { Appearance } from "../../core/appearance";
+import { COLOUR_PALETTES, type Appearance, type ThemePalette } from "../../core/appearance";
+import type { ColourPalette } from "../../wire";
 import { fill, say, type Key } from "../../core/lang";
 import { storeValue } from "../../core/solid_store";
 import { BUILT_IN_THEME } from "../../core/theme_override";
@@ -24,42 +25,38 @@ import type { DrawnColour, Reading } from "./colours";
 import { tokenOf } from "./token";
 import { TokenList } from "./token_view";
 
-const PRESETS = [
-  {
-    value: "mist",
-    label: "colours_preset_mist",
-    appearance: { lighting: "light", neutralPalette: false },
-  },
-  {
-    value: "ash",
-    label: "colours_preset_ash",
-    appearance: { lighting: "light", neutralPalette: true },
-  },
-  {
-    value: "midnight",
-    label: "colours_preset_midnight",
-    appearance: { lighting: "dark", neutralPalette: false },
-  },
-  {
-    value: "graphite",
-    label: "colours_preset_graphite",
-    appearance: { lighting: "dark", neutralPalette: true },
-  },
-] as const satisfies readonly {
-  readonly value: string;
-  readonly label: Key;
-  readonly appearance: Pick<Appearance, "lighting" | "neutralPalette">;
-}[];
+const PALETTE_LIGHT = {
+  aurora_night: "dark",
+  mango_tango: "light",
+  watermelon: "light",
+  sea_glass: "light",
+  lilac_haze: "light",
+  coral_reef: "light",
+  deep_ocean: "dark",
+  matcha_latte: "light",
+  cotton_candy: "light",
+  steel_sky: "dark",
+  electric_dream: "dark",
+} as const satisfies Record<ColourPalette, "light" | "dark">;
 
-type Preset = (typeof PRESETS)[number]["value"];
+type Preset = "mist" | "ash" | "midnight" | "graphite" | ColourPalette;
+
+const PRESETS: readonly {
+  readonly value: Preset;
+  readonly light: "light" | "dark";
+  readonly palette: ThemePalette;
+}[] = [
+  { value: "mist", light: "light", palette: "blue" },
+  { value: "ash", light: "light", palette: "graphite" },
+  { value: "midnight", light: "dark", palette: "blue" },
+  { value: "graphite", light: "dark", palette: "graphite" },
+  ...COLOUR_PALETTES.map((palette) => ({ value: palette, light: PALETTE_LIGHT[palette], palette })),
+];
 
 function drawnPreset(root: HTMLElement): Preset | null {
-  const lighting = root.dataset.theme;
-  const neutralPalette = root.dataset.palette === "graphite";
   return (
     PRESETS.find(
-      ({ appearance }) =>
-        appearance.lighting === lighting && appearance.neutralPalette === neutralPalette,
+      ({ light, palette }) => light === root.dataset.theme && palette === root.dataset.palette,
     )?.value ?? null
   );
 }
@@ -69,11 +66,13 @@ function presetChoices(word: (key: Key) => string): readonly Choice<Preset>[] {
     light: { label: word("colours_presets_light"), tone: "plain" },
     dark: { label: word("colours_presets_dark"), tone: "plain" },
   } as const;
-  return PRESETS.map(({ value, label, appearance }) => ({
-    value,
-    label: word(label),
-    group: groups[appearance.lighting],
-  }));
+  return (["light", "dark"] as const).flatMap((light) =>
+    PRESETS.filter((preset) => preset.light === light).map(({ value }) => ({
+      value,
+      label: word(`colours_preset_${value}`),
+      group: groups[light],
+    })),
+  );
 }
 
 function ThemePreviews(props: {
@@ -94,20 +93,25 @@ function ThemePreviews(props: {
     onPick: (value) => props.pick(value),
   });
   return (
-    <div {...look().group} class="theme-previews max-w-full gap-snug">
+    <div {...look().group} class="theme-previews max-w-full">
       <For each={look().bands} keyed={(band) => band.key}>
         {(band, index) => (
           <div role="group" aria-label={band().heading} class="theme-preview-row">
-            <Glyph name={index() === 0 ? "sun" : "moon"} class="text-text-quiet" />
+            <div
+              aria-hidden="true"
+              class="theme-preview-heading flex items-center gap-snug text-label text-text-quiet"
+            >
+              <Glyph name={index() === 0 ? "sun" : "moon"} />
+              {band().heading}
+            </div>
             <For each={band().cells} keyed={(cell) => cell.key}>
               {(cell) => {
-                const sample = () =>
-                  PRESETS.find((preset) => preset.value === cell().key)?.appearance;
+                const sample = () => PRESETS.find((preset) => preset.value === cell().key);
                 return (
                   <ThemePreview
                     cell={cell()}
-                    lighting={sample()?.lighting}
-                    palette={sample()?.neutralPalette ? "graphite" : "blue"}
+                    lighting={sample()?.light}
+                    palette={sample()?.palette}
                   />
                 );
               }}
@@ -193,7 +197,14 @@ export default function ColoursSection() {
 
   function pickPreset(value: Preset): void {
     const next = PRESETS.find((preset) => preset.value === value);
-    if (next !== undefined) u.prefs.setAppearance({ ...held().appearance, ...next.appearance });
+    if (next === undefined) return;
+    const appearance: Appearance = {
+      ...held().appearance,
+      lighting: next.light,
+      neutralPalette: next.palette === "graphite",
+      palette: next.palette === "blue" || next.palette === "graphite" ? null : next.palette,
+    };
+    u.prefs.setAppearance(appearance);
   }
 
   function pick(token: string, value: string): void {
