@@ -2,9 +2,11 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-**One tool. One persistent Python interpreter. The rest is yours.** Mei is for people who want the smallest possible harness around a model, and for systems that want a narrowly scoped worker rather than another orchestration layer. Use it interactively through [Calyx](../Calyx/README.md), invoke it from a script, or register `mei --acp` as an ACP subagent. Tooling is explicit: bring the Python code, CLI or API you want, instead of inheriting a catalogue of built-ins.
+Mei is a headless agent with one tool, `python`. Give it a task directly, or stay in your usual agent and let that agent hand Mei a working directory, a question and a definition of done.
 
-The headless core is Rust. It uses an Anthropic Messages-compatible route through Magpie, gives the model a single serial Python tool, and keeps resumable sessions as JSONL. Zig supplies Calyx separately, so a terminal is optional.
+The Rust core sends the task to a model through Magpie. Each Python call runs in order in the same interpreter for that run. The model can read a file, keep the parsed rows in a variable, then use them in the next call. It can invoke an installed CLI with `subprocess` or inspect a picture with `show_image(path)`. You can carry project instructions in a top-level `AGENTS.md`.
+
+The built-in system prompt and tool definition together measure 422 tokens in the documented `o200k_base` fixture. Workspace instructions, conversation history and provider additions are separate. [Read the prompt, schema and measurement](TOOL-CONTRACT.md).
 
 > **Safety first:** Mei has no sandbox, permission prompts, or undo. Generated Python can read and write files, use the network, and run commands with the current account's authority. Use only disposable project copies and a separate, revocable API key with a spending limit. Never supply private data, important credentials, or the only copy of a project.
 
@@ -16,13 +18,23 @@ Open [Magpie](https://usemagpie.ai), select a model route, then install:
 bun install --global @sprawling/mei@latest
 ```
 
-Open a new terminal and run the following in a disposable workspace. If `mei` is not found, see [PATH setup under Install](#install).
+In an empty, disposable directory, create a `README.md` with this single line. It points to a translation you haven't added yet.
 
-```sh
-mei -p "Print hello using Python, without changing files."
+```markdown
+[简体中文](README.zh-CN.md)
 ```
 
-Run `mei` for the interactive face, or configure `mei --acp` as an [ACP subagent](../docs/integrate/integrations.md).
+Open a new terminal in that directory and run the check. If the shell cannot find `mei`, see [PATH setup under Install](#install).
+
+```sh
+mei -p "Use Python to check the local file links in README.md. For each missing file, print only source:line -> target. Leave the files unchanged."
+```
+
+The expected answer on stdout is `README.md:1 -> README.zh-CN.md`. A script can read that answer while the message log goes to stderr. With the Bun package, running `mei` by itself in a terminal opens [Calyx](../Calyx/README.md) for interactive work.
+
+### Delegate the same check
+
+Your agent can send the same brief over the Agent Client Protocol (ACP). To try this in Sprawling, use the example directory as a project. From a project room, open the ACP page, paste `mei --acp`, review the launch command and choose **add and use here**. Give the room the same task, then open the reported file at the indicated line. The city coordinates the run, Magpie supplies Mei's model route, and Mei runs Python in the room's working tree with your account's permissions. [ACP setup and supported operations](../docs/integrate/integrations.md#run-any-acp-agent-as-a-resident).
 
 ## Install
 

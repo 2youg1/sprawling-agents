@@ -2,9 +2,11 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-**一个工具，一个持久的 Python 解释器，其余由你决定。** Mei 适合想把 Agent Harness 压到极简、自己掌握工具和运行环境的人，也适合当一个专做小任务的子代理。可以用 [Calyx](../Calyx/README.zh-CN.md) 交互，从脚本调用，或用 `mei --acp` 接到支持 ACP 的主 Agent。要用哪个 Python 库、CLI 或 API，由你明确选择。
+Mei 是一个只有 `python` 工具的无头 Agent。你可以直接给它任务，也可以留在惯用的 Agent 里，让那个 Agent 把工作目录、要查的问题和验收条件交给 Mei。
 
-Rust 写的无头核心通过 Magpie 接入兼容 Anthropic Messages 的模型路由，一次运行只走一条串行的 Python 工具循环。会话用 JSONL 保存，可以续接。独立的 Calyx 控制台用 Zig 实现。
+Rust 核心通过 Magpie 把任务发给模型。一次运行中的 Python 调用按顺序共用同一个解释器。模型可以先读文件，把解析出的数据存在变量里，下一次调用再用这些数据计算。需要现成的命令行工具时，用 `subprocess` 调用。要看图时，用 `show_image(path)`。项目自己的工作约定可以写在工作区顶层的 `AGENTS.md`。
+
+按文档样例用 `o200k_base` 计数，内置系统提示词和工具定义合计 422 个 token。工作区指令、会话历史以及供应商追加的内容另计。[查看完整提示词、工具定义和计数口径](TOOL-CONTRACT.zh-CN.md)。
 
 > **安全优先：** Mei 没有沙箱、权限提示或撤销。生成的 Python 可以读写文件、访问网络，并以当前账户权限运行命令。只用于一次性项目副本和单独、可撤销且有限额的 API key。不要提供私密数据、重要凭证或项目唯一副本。
 
@@ -16,13 +18,23 @@ Rust 写的无头核心通过 Magpie 接入兼容 Anthropic Messages 的模型�
 bun install --global @sprawling/mei@latest
 ```
 
-安装后打开新终端，在一次性目录中试跑。找不到 `mei` 时，见[安装章节的 PATH 设置](#安装)。
+在一个空的临时目录里新建 `README.md`，写入下面这一行。它指向一份还没放进目录的中文说明，正好用来检查 Mei 能否找出失效链接。
 
-```sh
-mei -p "Print hello using Python, without changing files."
+```markdown
+[简体中文](README.zh-CN.md)
 ```
 
-用 `mei` 进入交互界面，或把 `mei --acp` 配为 [ACP 子代理](../docs/integrate/integrations.md)。
+在这个目录打开新终端，运行检查。如果终端找不到 `mei`，见[安装章节的 PATH 设置](#安装)。
+
+```sh
+mei -p "用 Python 检查 README.md 里的本地文件链接。每个缺失文件只输出一行，格式为 source:line -> target。保留所有文件原样。"
+```
+
+标准输出里应当只有 `README.md:1 -> README.zh-CN.md`。脚本可以直接读取这一行，消息日志则写到标准错误。通过 Bun 安装后，在终端单独运行 `mei` 就能打开 [Calyx](../Calyx/README.zh-CN.md) 继续交互。
+
+### 把同一项检查交给子代理
+
+你常用的 Agent 可以通过 Agent Client Protocol（ACP）提交同一份任务说明。要在 Sprawling 里试，可以把上面的示例目录作为项目导入。从项目房间打开 ACP 页面，粘贴 `mei --acp`，核对启动命令并选择「添加并在此使用」。把同一项任务派给这个房间，拿到报告后按行号打开原文件核对。城市负责调度，Magpie 提供 Mei 使用的模型路由，Mei 以当前账户的权限在房间的工作树里运行 Python。[ACP 配置与支持的操作](../docs/integrate/integrations.md#run-any-acp-agent-as-a-resident)。
 
 ## 安装
 

@@ -1,6 +1,6 @@
 # *Sprawling* 🏙️
 
-**Let agents live like citizens in the city of sprawling, where nothing is hidden: prompts are plain files you own, and every context is a line in a hash-chained, offline-verifiable Ledger you can replay.**
+Sprawling is a local workspace for a team of agents. Each project has a building, agents work in rooms, and their prompts and handoffs live in plain files you can edit.
 
 <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -18,11 +18,17 @@
 
 ## What you can do
 
-Give a team a place to work. In Sprawling, a workspace is a city where projects live in buildings, agents work in rooms, and handoffs stay in files you can open. Drop in to see what changed while you were away.
+Suppose you're preparing a release and want to find broken links in the guides. Ask for a report that gives the file, line and missing target for each link. Three parts of the city handle that request.
 
-- **Set the rules in your own files.** Own the prompts, write boundaries and review rules. Choose where an agent can work before the run starts.
-- **Follow the work all the way back.** Look from a Git commit to the run, its prompt, tool results and evidence. Verify and replay the Ledger offline without calling the model again.
-- **Keep the workspace on your machine.** Start with the Rust host and its embedded WebUI. Use the terminal when you want it, or run just Mei when a whole city is too much.
+| Role | Who does it | What happens to the task |
+|---|---|---|
+| Coordinate the project | The Mayor (`hall/mayor`) | Reads the project roadmap and handoff, splits the goal into work for each building and records the plan in `Roadmap.md`. |
+| Dispatch the work | The city host | Once you set a building's standing goal, the host dispatches work to its rooms. You set write boundaries and review rules in the building's `RULES.toml`. |
+| Carry out a task | A resident in a room | A resident checks the links and reports what it found. You can use a native resident or seat Mei in the room as an ACP agent. |
+
+When you come back, open `Handoff.md` to see where the next session should start. If a fix landed, trace its Git commit back to the run and its review evidence. The city's hash-chained Ledger can be verified and replayed offline.
+
+For a single task, you can also give the same brief directly to Mei from a terminal or your existing agent. [Try the link check with Mei](Mei/README.md#quick-start).
 
 This source tree is at <!-- xtask:begin workspace_version -->0.18.3<!-- xtask:end -->.
 
