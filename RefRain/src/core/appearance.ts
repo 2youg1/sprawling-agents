@@ -4,11 +4,13 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import {
+  ColourPalette as ColourPaletteSchema,
   Face as FaceSchema,
   Glass as GlassSchema,
   ReadingFace as ReadingFaceSchema,
   TypeFeature as TypeFeatureSchema,
   Weight as WeightSchema,
+  type ColourPalette,
   type Face as WireFace,
   type Glass as WireGlass,
   type ReadingFace as WireReadingFace,
@@ -17,6 +19,10 @@ import {
 } from "../wire";
 
 export type Lighting = "system" | "dark" | "light";
+
+export type ThemePalette = ColourPalette | "blue" | "graphite";
+
+export const COLOUR_PALETTES: readonly ColourPalette[] = ColourPaletteSchema.literals;
 
 export type Face = WireFace;
 
@@ -69,6 +75,7 @@ export function featuresOffered(faces: readonly Face[]): ReadonlySet<TypeFeature
 export interface Appearance {
   readonly lighting: Lighting;
   readonly neutralPalette: boolean;
+  readonly palette: ColourPalette | null;
   readonly sans: Face;
   readonly mono: Face;
   readonly sansStack: string;

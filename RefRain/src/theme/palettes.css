@@ -1,0 +1,208 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ * Copyright (c) 2026 2youg1 and the sprawling contributors */
+
+[data-palette="aurora_night"] {
+  --palette-stop-1: #0b1033;
+  --palette-stop-2: #3b1e8a;
+  --palette-stop-3: #2e8bc0;
+  --palette-stop-4: #4ff0b4;
+  --palette-stop-5: #d6ffe9;
+  --palette-ground: var(--palette-stop-2);
+  --palette-highlight: var(--palette-stop-4);
+}
+
+[data-palette="mango_tango"] {
+  --palette-stop-1: #fff1b8;
+  --palette-stop-2: #ffc24b;
+  --palette-stop-3: #ff8a3d;
+  --palette-stop-4: #f2545b;
+  --palette-stop-5: #8e1f4a;
+  --palette-ground: var(--palette-stop-2);
+  --palette-highlight: var(--palette-stop-3);
+}
+
+[data-palette="watermelon"] {
+  --palette-stop-1: #ffe3e3;
+  --palette-stop-2: #ff8fa3;
+  --palette-stop-3: #ff4d6d;
+  --palette-stop-4: #6fd08c;
+  --palette-stop-5: #1f7a4c;
+  --palette-ground: var(--palette-stop-2);
+  --palette-highlight: var(--palette-stop-5);
+}
+
+[data-palette="sea_glass"] {
+  --palette-stop-1: #f2fff9;
+  --palette-stop-2: #c7f2e3;
+  --palette-stop-3: #8fd9c4;
+  --palette-stop-4: #5ba7a0;
+  --palette-stop-5: #2f5d62;
+  --palette-ground: var(--palette-stop-3);
+  --palette-highlight: var(--palette-stop-5);
+}
+
+[data-palette="lilac_haze"] {
+  --palette-stop-1: #f6f0ff;
+  --palette-stop-2: #dcc8ff;
+  --palette-stop-3: #b49cff;
+  --palette-stop-4: #7c6cf2;
+  --palette-stop-5: #3b2e9e;
+  --palette-ground: var(--palette-stop-2);
+  --palette-highlight: var(--palette-stop-5);
+}
+
+[data-palette="coral_reef"] {
+  --palette-stop-1: #ffe5d9;
+  --palette-stop-2: #ffb4a2;
+  --palette-stop-3: #ff6f61;
+  --palette-stop-4: #e63e6d;
+  --palette-stop-5: #6b1e4f;
+  --palette-ground: var(--palette-stop-2);
+  --palette-highlight: var(--palette-stop-4);
+}
+
+[data-palette="deep_ocean"] {
+  --palette-stop-1: #e0f7ff;
+  --palette-stop-2: #7fd4f5;
+  --palette-stop-3: #2a8fd8;
+  --palette-stop-4: #1446a0;
+  --palette-stop-5: #0a1a4a;
+  --palette-ground: var(--palette-stop-5);
+  --palette-highlight: var(--palette-stop-2);
+}
+
+[data-palette="matcha_latte"] {
+  --palette-stop-1: #f7f3e3;
+  --palette-stop-2: #dce6b8;
+  --palette-stop-3: #a9c97a;
+  --palette-stop-4: #5e8f4a;
+  --palette-stop-5: #24452c;
+  --palette-ground: var(--palette-stop-2);
+  --palette-highlight: var(--palette-stop-5);
+}
+
+[data-palette="cotton_candy"] {
+  --palette-stop-1: #ffd6ec;
+  --palette-stop-2: #ffb3de;
+  --palette-stop-3: #d6b8ff;
+  --palette-stop-4: #a9c8ff;
+  --palette-stop-5: #c9f2ff;
+  --palette-ground: var(--palette-stop-2);
+  --palette-highlight: var(--palette-stop-4);
+}
+
+[data-palette="steel_sky"] {
+  --palette-stop-1: #f1f5f9;
+  --palette-stop-2: #cbd5e1;
+  --palette-stop-3: #94a3b8;
+  --palette-stop-4: #475569;
+  --palette-stop-5: #0f172a;
+  --palette-ground: var(--palette-stop-4);
+  --palette-highlight: var(--palette-stop-3);
+}
+
+[data-palette="electric_dream"] {
+  --palette-stop-1: #00f5d4;
+  --palette-stop-2: #00bbf9;
+  --palette-stop-3: #4361ee;
+  --palette-stop-4: #9b5de5;
+  --palette-stop-5: #f15bb5;
+  --palette-ground: var(--palette-stop-3);
+  --palette-highlight: var(--palette-stop-5);
+}
+
+:is(:root, [data-theme-preview]) {
+  --palette-page-l: 0.155;
+  --palette-chrome-l: 0.185;
+  --palette-raised-l: 0.220;
+  --palette-hover-l: 0.265;
+  --palette-ground-c: 0.052;
+  --palette-accent-l: 0.770;
+  --palette-accent-hover-l: 0.825;
+  --palette-accent-solid-l: 0.915;
+  --palette-accent-c: 0.148;
+}
+
+:root[data-theme="light"],
+[data-theme-preview="light"] {
+  --palette-page-l: 0.980;
+  --palette-chrome-l: 0.968;
+  --palette-raised-l: 0.955;
+  --palette-hover-l: 0.916;
+  --palette-ground-c: 0.040;
+  --palette-accent-l: 0.505;
+  --palette-accent-hover-l: 0.445;
+  --palette-accent-solid-l: 0.325;
+  --palette-accent-c: 0.145;
+}
+
+@supports (color: oklch(from currentcolor l c h)) {
+  :is(:root, [data-theme-preview])[data-palette]:not(
+      [data-palette="blue"],
+      [data-palette="graphite"]
+    ) {
+    --color-g0: oklch(
+      from var(--palette-ground) var(--palette-page-l)
+        calc(min(c, var(--palette-ground-c)) * var(--chroma)) h
+    );
+    --color-g1: oklch(
+      from var(--palette-ground) var(--palette-chrome-l)
+        calc(min(c, var(--palette-ground-c)) * var(--chroma)) h
+    );
+    --color-g2: oklch(
+      from var(--palette-ground) var(--palette-raised-l)
+        calc(min(c, var(--palette-ground-c)) * var(--chroma)) h
+    );
+    --color-g3: oklch(
+      from var(--palette-ground) var(--palette-hover-l)
+        calc(min(c, var(--palette-ground-c)) * var(--chroma)) h
+    );
+    --color-accent: oklch(
+      from var(--palette-highlight) var(--palette-accent-l)
+        calc(min(c, var(--palette-accent-c)) * var(--chroma)) h
+    );
+    --color-accent-hover: oklch(
+      from var(--palette-highlight) var(--palette-accent-hover-l)
+        calc(min(c, var(--palette-accent-c)) * var(--chroma)) h
+    );
+    --color-accent-solid: oklch(
+      from var(--palette-highlight) var(--palette-accent-solid-l)
+        calc(min(c, 0.052) * var(--chroma)) h
+    );
+  }
+}
+
+.theme-preview-swatch {
+  min-block-size: var(--spacing-control-sm);
+  background-image: linear-gradient(
+    to right,
+    var(--color-page),
+    var(--color-raised),
+    var(--color-g5),
+    var(--color-accent),
+    var(--color-accent-solid)
+  );
+}
+
+.theme-preview:not([data-palette="blue"], [data-palette="graphite"]) .theme-preview-swatch {
+  background-image: linear-gradient(
+    to right,
+    var(--palette-stop-1),
+    var(--palette-stop-2),
+    var(--palette-stop-3),
+    var(--palette-stop-4),
+    var(--palette-stop-5)
+  );
+}
+
+:root[data-chroma="off"] .theme-preview-swatch {
+  filter: grayscale(1);
+}
+
+@media (forced-colors: active) {
+  .theme-preview-swatch {
+    display: none;
+  }
+}

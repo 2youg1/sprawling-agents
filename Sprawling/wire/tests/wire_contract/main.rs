@@ -75,7 +75,7 @@ fn the_schema_hash_is_stable_across_calls_and_covers_the_wire_version() {
         "schema hash changed - update `Sprawling/wire/spec/Frames.lean` §8-1 in the same commit"
     );
     assert_eq!(
-        WIRE_V, 83,
+        WIRE_V, 84,
         "WIRE_V rises once between two pushes, for a shape change under names that stay (wire D1)"
     );
 }
@@ -94,7 +94,7 @@ fn the_schema_hash_covers_every_event_kind_name() {
     assert_eq!(schema_hash(), kernel::B3Hash::digest(&material));
 }
 
-const WIRE_SCHEMA_GOLDEN: &str = "e5e1edbe7650c3198ca12f2362c9711ca9730494a1ae2ba324a8865d9bd28d96";
+const WIRE_SCHEMA_GOLDEN: &str = "f6a0c1409e61ee35d4aa72155b4d447cfb2b8255fdae671274af0017296657bf";
 
 #[cfg(feature = "schema")]
 #[test]
@@ -126,7 +126,7 @@ fn strip_prose(value: &mut serde_json::Value) {
 }
 
 #[cfg(feature = "schema")]
-const WIRE_SHAPE_GOLDEN: &str = "0aa57d980a54e097abc019ad6c02e53468184cc6f059e0c09f64c5da7584c187";
+const WIRE_SHAPE_GOLDEN: &str = "d60b1b88f8c359756aea2dfb9cb66360bb80126ea028b6a9a433cd211e40af23";
 
 #[cfg(feature = "server")]
 #[test]

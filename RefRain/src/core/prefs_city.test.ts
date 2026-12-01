@@ -49,6 +49,7 @@ describe("the preferences the city keeps", () => {
       appearance: {
         lighting: "light",
         neutralPalette: true,
+        palette: null,
         sans: "system",
         mono: "custom",
         sansStack: "Iosevka",
@@ -115,7 +116,8 @@ describe("the preferences the city keeps", () => {
       ...get(door.held).appearance,
       body: 15,
       lighting: "dark" as const,
-      neutralPalette: true,
+      neutralPalette: false,
+      palette: "aurora_night" as const,
     };
     door.setLang("zh");
     door.setWelcomed(true);
@@ -133,7 +135,8 @@ describe("the preferences the city keeps", () => {
       {
         appearance: {
           lighting: appearance.lighting,
-          neutral_palette: true,
+          neutral_palette: false,
+          palette: "aurora_night",
           sans: appearance.sans,
           mono: appearance.mono,
           sans_stack: appearance.sansStack,
