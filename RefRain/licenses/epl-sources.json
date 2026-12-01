@@ -1,0 +1,9 @@
+{
+  "elkjs": {
+    "version": "0.12.2",
+    "sources": [
+      "https://github.com/kieler/elkjs/tree/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d",
+      "https://github.com/eclipse-elk/elk/tree/cd287dc28adc79628ebaaee93d4e47b9e54f4622"
+    ]
+  }
+}

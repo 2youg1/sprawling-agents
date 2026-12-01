@@ -10,6 +10,7 @@ use crate::report::{Violation, XtaskError};
 use crate::walk;
 
 mod lockfile;
+mod source_offer;
 
 use lockfile::Manifest;
 
@@ -188,6 +189,7 @@ fn judge_licences(
     permitted: &BTreeSet<String>,
     out: &mut Vec<Violation>,
 ) -> Result<(), XtaskError> {
+    let epl = BTreeSet::from(["EPL-2.0".to_owned()]);
     for (name, manifest) in installed(modules)? {
         let text = walk::read_text(&manifest)?;
         let Ok(document) = serde_json::from_str::<serde_json::Value>(&text) else {
@@ -207,6 +209,13 @@ fn judge_licences(
         if lockfile::allowed(stated, permitted) {
             continue;
         }
+        let version = document.get("version").and_then(serde_json::Value::as_str);
+        if let Some(version) = version
+            && lockfile::allowed(stated, &epl)
+            && source_offer::published(root, &format!("{name} {version} ({stated})"))?
+        {
+            continue;
+        }
         let said = if stated.is_empty() {
             "states no `license` field this gate can read".to_owned()
         } else {
@@ -215,14 +224,11 @@ fn judge_licences(
         out.push(Violation {
             gate: "npm",
             location: walk::rel(root, &manifest),
-            rule: format!(
-                "every package in the client's tree is licensed under one of the \
-                           licences {PERMITTED} permits"
-            ),
+            rule: format!("every package has a licence {PERMITTED} permits or ships under \
+                           EPL-2.0 with a source offer for its installed version"),
             violation: format!("{name} {said}"),
-            alternative: "replace the package, or add its licence to `[licenses] allow` in \
-                          deny.toml with the reason - that table is the one position this \
-                          repository has on licences"
+            alternative: "use a package under a permitted licence, or record its corresponding \
+                          sources in RefRain/licenses/epl-sources.json if distributing under EPL-2.0"
                 .to_owned(),
         });
     }
