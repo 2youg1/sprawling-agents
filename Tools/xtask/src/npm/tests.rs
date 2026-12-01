@@ -134,8 +134,35 @@ fn the_permitted_licences_are_this_repositorys_own_and_not_a_second_copy() {
     let allowlist = permitted(&text).unwrap();
     assert!(allowlist.contains("MPL-2.0"));
     assert!(!allowlist.contains("GPL-3.0"));
+    assert!(!allowlist.contains("EPL-2.0"));
     assert!(permitted("[licenses]\nallow = []\n").is_err());
     assert!(permitted("[bans]\ndeny = []\n").is_err());
+}
+
+#[test]
+fn epl_source_offer_has_to_ship_for_the_installed_version() {
+    let heading = "layout 1.2.3 (EPL-2.0 OR GPL-3.0-or-later)";
+    let source = "https://github.com/owner/project/tree/0123456789abcdef0123456789abcdef01234567";
+    let notices = format!(
+        "Package notices\n\n{heading}\n\nDistributed under EPL-2.0. Corresponding source code:\n\
+         {source}\n\n# Eclipse Public License - v 2.0\n"
+    );
+    let includes = super::source_offer::includes;
+    assert!(includes(&notices, heading));
+    assert!(!includes(&notices, &heading.replace("1.2.3", "1.2.4")));
+    assert!(!includes(
+        &notices.replace(source, "https://github.com/owner/project/tree/main"),
+        heading
+    ));
+    assert!(!includes(&notices.replace(source, ""), heading));
+    assert!(!includes(
+        &notices.replace("Eclipse Public License", "Other Licence"),
+        heading
+    ));
+    assert!(!includes(
+        &notices.replace("Public License - v 2.0", "Public License - v 1.0"),
+        heading
+    ));
 }
 
 #[test]

@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import { createMemo, createSignal, from, onCleanup } from "solid-js";
+import { createMemo, createSignal, onCleanup } from "solid-js";
 import type { Accessor, Setter } from "solid-js";
 
 import type { Readable } from "./store";
@@ -16,10 +16,11 @@ export function storeValue<T>(
   source: Readable<T> | Accessor<Readable<T> | null | undefined>,
 ): Accessor<T | undefined> {
   if (typeof source === "function") {
-    return createMemo<T | undefined>(() => {
+    const selected = createMemo(() => {
       const store = source();
-      return store == null ? undefined : from<T>((next) => store.subscribe(next));
+      return store == null ? undefined : storeValue(store);
     });
+    return () => selected()?.();
   }
   let initial!: T;
   const feed: { setter?: Setter<{ value: T }> } = {};
