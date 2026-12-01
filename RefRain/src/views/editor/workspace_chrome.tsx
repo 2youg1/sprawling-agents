@@ -9,6 +9,7 @@ import { fill, say, type Lang } from "../../core/lang";
 import { presser, REST, type Copied } from "../parts/copy";
 import Tip from "../parts/control_tip";
 import Glyph from "../parts/glyph.solid";
+import Segmented from "../parts/segmented.solid";
 import type { MarkdownMode } from "./markdown_editing";
 import { writeReceiptWord, type WriteReceipt } from "./workspace_receipt";
 
@@ -27,6 +28,7 @@ export function MarkdownFileHead(props: {
   const label = () =>
     writeReceiptWord(props.receipt, props.dirty, props.lang) ||
     say(props.lang, "refrain_receipt_saved");
+  const closeLabel = () => say(props.lang, "shell_close_file");
   return (
     <header class="refrain-file-header workspace-markdown-header">
       <div class="workspace-file-name">
@@ -36,25 +38,35 @@ export function MarkdownFileHead(props: {
           <span class={warning() ? "" : "sr-only"}>{label()}</span>
         </span>
       </div>
-      <Show when={props.editable}>
-        <label class="workspace-live-switch">
-          <input
-            type="checkbox"
-            role="switch"
-            data-control=""
-            checked={props.mode === "live"}
-            onChange={(event) => props.onMode(event.currentTarget.checked ? "live" : "source")}
-          />
-          <span class="workspace-live-track" aria-hidden="true" />
-          <span>{say(props.lang, "refrain_live")}</span>
-        </label>
-      </Show>
-      <Show when={props.onClose} keyed>
-        {(close) => (
-          <button type="button" data-control="surface" class="refrain-nav-button" onClick={close}>
-            {say(props.lang, "shell_close_file")}
-          </button>
-        )}
+      <Show when={props.editable || props.onClose !== undefined}>
+        <div class="workspace-markdown-actions">
+          <Show when={props.editable}>
+            <Segmented<MarkdownMode>
+              label={say(props.lang, "refrain_reading")}
+              options={[
+                { value: "source", label: say(props.lang, "refrain_source") },
+                { value: "live", label: say(props.lang, "writing_live") },
+              ]}
+              held={props.mode}
+              onPick={props.onMode}
+            />
+          </Show>
+          <Show when={props.onClose} keyed>
+            {(close) => (
+              <button
+                type="button"
+                data-control="surface"
+                class="refrain-nav-button workspace-markdown-close"
+                aria-label={closeLabel()}
+                title={closeLabel()}
+                onClick={close}
+              >
+                <Glyph name="cross" size="sm" />
+                <span>{closeLabel()}</span>
+              </button>
+            )}
+          </Show>
+        </div>
       </Show>
     </header>
   );
