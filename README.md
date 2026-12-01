@@ -18,17 +18,9 @@ Sprawling is a local workspace for a team of agents. Each project has a building
 
 ## What you can do
 
-Suppose you're preparing a release and want to find broken links in the guides. Ask for a report that gives the file, line and missing target for each link. Three parts of the city handle that request.
+For a release, ask the Mayor to plan a check of the links in your guides. Set the project building's goal and write boundaries, then give a room the task of reporting each broken link with its file, line and missing target. A native resident can do the work, or you can seat Mei in the room through ACP. [Try the same check with Mei](Mei/README.md#quick-start).
 
-| Role | Who does it | What happens to the task |
-|---|---|---|
-| Coordinate the project | The Mayor (`hall/mayor`) | Reads the project roadmap and handoff, splits the goal into work for each building and records the plan in `Roadmap.md`. |
-| Dispatch the work | The city host | Once you set a building's standing goal, the host dispatches work to its rooms. You set write boundaries and review rules in the building's `RULES.toml`. |
-| Carry out a task | A resident in a room | A resident checks the links and reports what it found. You can use a native resident or seat Mei in the room as an ACP agent. |
-
-When you come back, open `Handoff.md` to see where the next session should start. If a fix landed, trace its Git commit back to the run and its review evidence. The city's hash-chained Ledger can be verified and replayed offline.
-
-For a single task, you can also give the same brief directly to Mei from a terminal or your existing agent. [Try the link check with Mei](Mei/README.md#quick-start).
+When you return to the project, `Roadmap.md` holds the plan and `Handoff.md` tells the next session where to start. For a fix that landed, you can trace its Git commit back to the run and its review evidence. The city's hash-chained Ledger can be verified and replayed offline.
 
 This source tree is at <!-- xtask:begin workspace_version -->0.18.3<!-- xtask:end -->.
 
@@ -54,6 +46,21 @@ This source tree is at <!-- xtask:begin workspace_version -->0.18.3<!-- xtask:en
 3. In the browser, connect a model provider, select a model for `main`, and give the Mayor a first task.
 
 The terminal starts as the quiet host. Press Esc to enter the CLI, then type `/web` to reopen the page and return to the quiet host, or `/quit` to stop the city. For standalone installers and prebuilt archives, see the [installation and release verification guide](docs/start/getting-started.md#1-install).
+
+## How a team would work together through Kasanagi
+
+The goal for Kasanagi is to let you and your teammates bring your personal Coordinators into the same discussion. Yours might be your own Mayor or another always-on agent. It remembers your earlier decisions and why you made them. The Coordinators can compare notes with each other and pass the work the team agrees on to a project.
+
+```mermaid
+flowchart TD
+    subgraph conversation["Team discussion in Kasanagi (planned)"]
+        people["You and your teammates"] <--> coordinators["Your personal Coordinators"]
+    end
+    coordinators -->|Agreed goal| project["Orchestrator / Designer · e.g. Sprawling"]
+    project -->|Tasks as needed| workers["Workers / Implementers · e.g. Mei or other subagents"]
+```
+
+Suppose the team agrees to ship the English and Chinese guides together. The Coordinators carry that decision out of the discussion. An Orchestrator such as Sprawling works directly in the project files to record what must ship and how to check it. When a link check is needed, it calls a Worker such as Mei for that task. This repository already ships the local city and the Mei worker. The shared team conversation depends on the planned [Kasanagi integration](Kasanagi/README.md).
 
 <a name="projects"></a>
 

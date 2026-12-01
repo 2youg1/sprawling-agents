@@ -18,17 +18,9 @@ Sprawling 让一队 Agent 在你的机器上共用一座城市。每个项目有
 
 ## 能用它做什么
 
-假设项目准备发版，你想知道使用指南里有哪些失效链接。你的验收条件很简单，每条记录都要列出源文件、行号和缺失的目标。从提出要求到拿回报告，城里有三层分工。
+发版前，可以先请市长规划一次文档链接检查。你给项目楼设定目标和写入范围，再把检查交给一个房间，要求报告列出每条失效链接所在的文件、行号和缺失的目标。房间里可以是原生居民，也可以通过 ACP 接入 Mei。[用 Mei 试一次链接检查](Mei/README.zh-CN.md#快速上手)。
 
-| 分工 | 谁负责 | 这项任务怎么走 |
-|---|---|---|
-| 协调项目 | 市长（`hall/mayor`） | 读项目路线图和上次交接，把目标分成各栋楼要做的事，将计划写进 `Roadmap.md`。 |
-| 调度工作 | 城市宿主 | 你给项目楼设定常设目标后，宿主把工作派到房间。楼里的 `RULES.toml` 由你设定写入范围和审查规则。 |
-| 执行任务 | 房间里的居民 | 居民检查链接，交回报告。可以用原生居民，也可以把 Mei 作为 ACP Agent 接进这个房间。 |
-
-下次回来时，打开 `Handoff.md` 就能看到从哪里接手。如果修复已经合入，还可以从 Git 提交追到对应的运行和审查证据。城市的哈希链账本（Ledger）支持离线校验和重放。
-
-如果手头只有这一项任务，也可以在终端里直接交给 Mei，或让你常用的 Agent 调用它。[用 Mei 试一次链接检查](Mei/README.zh-CN.md#快速上手)。
+下次回到项目，`Roadmap.md` 里有计划，`Handoff.md` 里有留给下个会话的交接记录。如果修复已经合入，还能从 Git 提交追到对应的运行和审查证据。城市的哈希链账本（Ledger）支持离线校验和重放。
 
 当前源码版本为 <!-- xtask:begin workspace_version -->0.18.3<!-- xtask:end -->。
 
@@ -54,6 +46,21 @@ Sprawling 让一队 Agent 在你的机器上共用一座城市。每个项目有
 3. 在浏览器里连接一个模型 provider，为 `main` 选择模型，再把第一项任务交给 Mayor。
 
 终端启动后显示安静宿主。先按 Esc 进入 CLI，再输入 `/web` 重新打开页面并返回安静宿主，或输入 `/quit` 停止城市。独立安装脚本、预编译包和版本验证方式见[安装指南](docs/start/getting-started.zh-CN.md#1-安装)。
+
+## Kasanagi 完成后，团队怎样一起工作
+
+设想你和队友在 Kasanagi 里讨论一个想法，每个人都可以带上自己的 Coordinator。它可以是你自己的市长，也可以是另一个有长期记忆的常驻 Agent。它记得你以前做过哪些决定、为什么这么选，能把相关背景带回讨论。各人的 Coordinator 也可以彼此商量，把谈妥的工作交给具体项目。
+
+```mermaid
+flowchart TD
+    subgraph conversation["Kasanagi 里的团队讨论（规划中）"]
+        people["你和团队成员"] <--> coordinators["各自的 Coordinator"]
+    end
+    coordinators -->|商定的目标| project["Orchestrator / Designer · 如 Sprawling"]
+    project -->|按需派发任务| workers["Worker / Implementer · 如 Mei 或其他子代理"]
+```
+
+比如，团队商定中英文指南要一起发版。Coordinator 把这个决定带出讨论，Sprawling 这样的 Orchestrator 直接在项目文件里写下这次该交付什么、怎样验收。等到要检查链接时，它再调用 Mei 这样的 Worker 来做这一项。现在已经可以在本地运行 Sprawling 并把任务交给 Mei。上面设想的团队讨论有待 [Kasanagi 接入](Kasanagi/README.zh-CN.md)后实现。
 
 ## 项目地图
 

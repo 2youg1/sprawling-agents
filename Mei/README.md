@@ -6,6 +6,12 @@ Mei is a headless agent with one tool, `python`. Give it a task directly, or sta
 
 The Rust core sends the task to a model through Magpie. Each Python call runs in order in the same interpreter for that run. The model can read a file, keep the parsed rows in a variable, then use them in the next call. It can invoke an installed CLI with `subprocess` or inspect a picture with `show_image(path)`. You can carry project instructions in a top-level `AGENTS.md`.
 
+## Why I want a small worker
+
+If my team decides to ship both language editions of a guide together, I want my Coordinator to remember why when we plan the next release. To check the links, Mei only needs the directory and an example of what a useful report looks like. Once Kasanagi connects the team, I want each of us to be able to bring our own Mayor or another always-on agent into that discussion. Our Coordinators would hand the decision to an Orchestrator / Designer such as Sprawling. It would design the change in the project files and bring in a Worker / Implementer such as Mei when a task is ready. [The planned collaboration model](../README.md#how-a-team-would-work-together-through-kasanagi).
+
+That division shapes what goes into Mei. A release rule belongs in the project, where the next person or agent can read and change it. For a link check, Python can read the Markdown itself or invoke the checker the project already uses. If the team adopts a new checker, it can change the instructions in the repository and use the same worker. That's the predictability I want from a small harness.
+
 The built-in system prompt and tool definition together measure 422 tokens in the documented `o200k_base` fixture. Workspace instructions, conversation history and provider additions are separate. [Read the prompt, schema and measurement](TOOL-CONTRACT.md).
 
 > **Safety first:** Mei has no sandbox, permission prompts, or undo. Generated Python can read and write files, use the network, and run commands with the current account's authority. Use only disposable project copies and a separate, revocable API key with a spending limit. Never supply private data, important credentials, or the only copy of a project.
