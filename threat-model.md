@@ -1,6 +1,6 @@
 # Threat model
 
-This is the inventory a later security scan reads. It follows data and authority across the city, Mei, Calyx, RefRain, and the Kasanagi product that is specified but not yet implemented. See [SECURITY.md](docs/SECURITY.md) for private reporting and report scope. Product behaviour that is not itself an asset or a control stays in [docs/kasanagi-prd.zh-CN.md](docs/kasanagi-prd.zh-CN.md).
+This is the inventory a later security scan reads. It follows data and authority across the city, Mei, Calyx, RefRain, and the planned Kasanagi product. See [SECURITY.md](docs/SECURITY.md) for private reporting and report scope.
 
 A row is one of the following.
 
@@ -91,7 +91,7 @@ These decisions bind the later Kasanagi implementation. None of them is implemen
 
 ## Kasanagi asset inventory
 
-Every row below is a **planned** asset from the product requirements. The table does not authorize collection, and it does not mean the object exists. Conditional rows exist only when that feature is enabled and produces the data. Visibility is judged separately for content, metadata and key material. Being able to administer a project is not the same as being able to read every page. `Kasanagi/` does not store any of these.
+Every row below is a **planned** Kasanagi asset. The table does not authorize collection, and it does not mean the object exists. Conditional rows exist only when that feature is enabled and produces the data. Visibility is judged separately for content, metadata and key material. Being able to administer a project is not the same as being able to read every page. `Kasanagi/` does not store any of these.
 
 | ID | Asset | Main compromise if lost | Label |
 |---|---|---|---|
@@ -142,7 +142,7 @@ Every row below is a **planned** asset from the product requirements. The table 
 | O5 | Emergency controls | The emergency power is abused, or it cannot be used in time | Planned |
 | O6 | Continuity and failure recovery | Recovery restores the wrong order of grants or data | Planned |
 
-The product requirements still state the behaviour those assets must satisfy: per-project keys, local notes, revocation freshness, and traffic minimisation before any claim of unlinkability. Those requirements are not repeated here.
+The planned product uses a key per project, keeps handwritten notes on the device that wrote them, checks revocation freshness before a new disclosure, and makes no unlinkability claim without a measurement of the observer it names. Two projects do not share a signing key.
 
 ## How the programs talk
 
@@ -156,14 +156,14 @@ Kasanagi's planned shape is a project service with three fronts — a desktop wi
 
 ## Prior design, checked against this tree
 
-The prior note proposed a different system: cover traffic, a post-quantum double ratchet, k-of-n storage, a volunteer relay, and endpoint flags. It is a source of threats. It is not a list of parameters or defects to copy. A mechanism it required is a Kasanagi control only when the decided list above or the product requirements still require the property.
+The prior note proposed a different system: cover traffic, a post-quantum double ratchet, k-of-n storage, a volunteer relay, and endpoint flags. It is a source of threats. It is not a list of parameters or defects to copy. A mechanism it required is a Kasanagi control only when a decided row above requires that property.
 
 | Prior threat | What this tree shows | Label |
 |---|---|---|
-| Passive or active traffic correlation, and a statistical classifier | The city seals remote frames. It does not shape traffic, and it does not claim unlinkability. Kasanagi's requirements still demand minimisation and a measurement before any such claim. The prior cover profile, renewal process and AUC gate are not adopted. | Known gap for a future Kasanagi claim. Not a current city claim. |
+| Passive or active traffic correlation, and a statistical classifier | The city seals remote frames. It does not shape traffic, and it does not claim unlinkability. No decided row adopts the prior cover profile, renewal process or AUC gate. A later unlinkability claim still needs a measurement of the named observer. | Known gap for a future Kasanagi claim. Not a current city claim. |
 | A storage host that can read or link messages | City CAS and the Ledger provide integrity, not confidentiality. Kasanagi requires ciphertext at the relay. That store does not exist here. | Planned for Kasanagi. |
 | Enumeration of accounts | The city has a User account and device keys. Kasanagi requires per-project keys and no cross-project stable identity in the protocol. Not implemented. | Planned. |
-| A malicious relay or a Sybil capture of a path | No Kasanagi relay is in the tree. A general proxy network is outside the first release in the requirements. The prior volunteer-relay design is not adopted as a control. | Not a current finding. Not a required control. |
+| A malicious relay or a Sybil capture of a path | No Kasanagi relay is in the tree. The prior volunteer-relay design is not a decided control. | Not a current finding. Not a required control. |
 | Endpoint forensics, including plaintext at rest and a no-op `mlock` | The file vault in `Sprawling/gateway/src/credential/vault/file.rs` seals entries with ChaCha20-Poly1305. `Sprawling/gateway/src/credential/vault.rs` marks that module unused until the custodian probe calls it. The probe in `Sprawling/gateway/src/credential/custodian.rs` uses the platform store, or session memory if that store fails. On Linux the platform store is the kernel keyring for this boot, the this-boot persistence value in `Sprawling/gateway/src/credential/vault.rs`. No `mlock` call exists in this tree. The prior non-Windows plaintext vault label and no-op `mlock` are not present. | Not a finding in this tree. Session-memory fallback remains the Vault row's residual. |
 | Coercion or an offline guess | A wipe-on-duress code is a mandatory planned control. It is not implemented. Screenshot blocking is a non-goal. | Planned wipe. Non-goal for capture flags. |
 | Supply chain, a modified binary, or a person with the machine | The supply-chain row and the OS-integrity assumption cover the city. Kasanagi adds no separate update channel yet. | Mitigated for the city build. Planned for a Kasanagi release. |
@@ -171,7 +171,7 @@ The prior note proposed a different system: cover traffic, a post-quantum double
 | Implementation side channels | Remote signing records the FN-DSA comparison and does not claim a constant-time browser signer. No new side-channel measurement is claimed here. | Open for any future FN-DSA integration. |
 | Long-term intersection of presence, and global denial of service | Not solved, and the prior note treated both as priced rather than removed. Kasanagi does not claim either. | Accepted residual once a network exists. Not a current measurement. |
 
-An old observation that two channels on one prior endpoint root showed the same verified author is a defect of that other tree. It is not reproduced here, because this tree has no Kasanagi endpoint. The requirement that two projects must not share a signing key remains in the product requirements.
+An old observation that two channels on one prior endpoint root showed the same verified author is a defect of that other tree. It is not reproduced here, because this tree has no Kasanagi endpoint. The planned product does not share a signing key across two projects.
 
 ## Cryptographic inventory
 

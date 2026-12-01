@@ -59,7 +59,6 @@ Start at the project itself for features, a quick start, its stack and links to 
 | [Project background](../Sprawling/background.md) ([简体中文](../Sprawling/background.zh-CN.md)) | The goals and design rationale behind the project. |
 | [`glossary.md`](glossary.md) | What each word means; the `lexicon` gate holds the code and the documents to these words. |
 | [`third-party.md`](third-party.md) | Whose work this stands on, and the licence obligations. |
-| [`kasanagi-prd.md`](kasanagi-prd.md) | Kasanagi product requirements. The Chinese file is the complete text. The security inventory is the root threat model. |
 | [`SECURITY.md`](SECURITY.md) | The private route for reporting a vulnerability, and what is in scope. |
 | [`threat-model.md`](../threat-model.md) | Assets, trust boundaries, actors, controls and known gaps for the city, Mei, RefRain and planned Kasanagi. |
 | [`CHANGELOG.md`](CHANGELOG.md) | What each release changed for someone who runs or builds the city. |
