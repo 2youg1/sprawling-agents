@@ -153,7 +153,7 @@ The city's key is kept in the city's vault, one key per city, and `sprawling exp
 |---|---|---|
 | Windows | Credential Manager | only after `/remote replace-key` or a revoke; restarts of the city and the computer keep the key |
 | macOS | the Keychain | the same as Windows; after the binary is updated, the Keychain asks once whether the new `sprawling` may read the entry, because the entry is bound to the signature of the build that wrote it; the city waits on that dialog, so answer it before the city goes on |
-| Linux | the kernel keyring (keyutils) | after the computer reboots, because the keyring keeps the key only until then; with the encrypted vault file, whose passphrase you type when the city starts, the key is kept across reboots |
+| Linux | the kernel keyring (keyutils) | after the computer reboots, because the keyring keeps the key only until then |
 | any, when no system store answers | the city's own memory | every time the city restarts |
 
 Any program that runs as your user account can read that account's credential store, the same as for a provider key.
