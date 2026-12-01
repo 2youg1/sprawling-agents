@@ -33,7 +33,7 @@ Give the Mayor a small, checkable task: split a project into two pieces and say 
 Rust runs dispatch, policy, process boundaries and accounting. Markdown and TOML describe the workflow, Git connects changes to runs, and Lean specifications record the crate contracts. [RefRain](../RefRain/README.md) is the browser workspace; [Calyx](../Calyx/README.md) is the native terminal console.
 
 - [First city](../docs/start/getting-started.md) · [Operating guide](../docs/operate/operating.md) · [ACP, MCP and scripts](../docs/integrate/integrations.md)
-- [CLI and wire](../docs/wire.md) · [Architecture](../docs/ARCHITECTURE.md) · [Security boundaries](../docs/threat-model.md)
+- [CLI and wire](../docs/wire.md) · [Architecture](../docs/ARCHITECTURE.md) · [Security boundaries](../threat-model.md)
 - [Why Sprawling was built](background.md)
 
 <a name="run-and-check-a-local-build"></a>
