@@ -65,19 +65,21 @@ async fn visit(gateway: &PublicDoor, invitation: &Invitation) -> Visit {
     assert!(client.connect(options).await.is_err());
     let first = handshake::device_pair_hello([2; 32]).unwrap();
     let hello = first.hello().as_bytes();
-    for (kind, announced, supplied) in [
-        (0, hello.len(), 0),
-        (0, hello.len(), 1),
-        (0, hello.len(), hello.len() / 2),
-        (0, hello.len(), hello.len().saturating_sub(1)),
-        (0, 16 * 1024 + 1, 0),
-        (u8::MAX, hello.len(), 0),
+    for (kind, announced, prefix_len) in [
+        (0, hello.len(), Some(0)),
+        (0, hello.len(), Some(1)),
+        (0, hello.len(), Some(hello.len() / 2)),
+        (0, hello.len(), Some(hello.len().saturating_sub(1))),
+        (0, 16 * 1024 + 1, None),
+        (u8::MAX, hello.len(), None),
     ] {
         let mut socket = gateway.open(&client, "/remote/pair").await;
         let [a, b, c, d] = u32::try_from(announced).unwrap().to_be_bytes();
         socket.upload.write_all(&[kind, a, b, c, d]).await.unwrap();
-        socket.upload.write_all(&hello[..supplied]).await.unwrap();
-        socket.upload.finish().await.unwrap();
+        if let Some(prefix_len) = prefix_len {
+            socket.upload.write_all(&hello[..prefix_len]).await.unwrap();
+            socket.upload.finish().await.unwrap();
+        }
         assert_eq!(socket.packet().await, (1, b"E_WIRE_MISMATCH".to_vec()));
     }
 
