@@ -77,7 +77,7 @@ An unpaired web page, an unauthenticated network peer, an overprivileged tool re
 
 ## Decided controls and non-goals
 
-These decisions bind the later Kasanagi implementation. None of them is implemented under `Kasanagi/`.
+These decisions bind the later Kasanagi implementation. None of them is implemented under `Kasanagi/`. An abandoned plan contributes a requirement only when a row below adopts it. Adopting the control does not adopt that plan's parameters or acceptance numbers.
 
 | Decision | Label | What a scan should expect |
 |---|---|---|
@@ -86,7 +86,7 @@ These decisions bind the later Kasanagi implementation. None of them is implemen
 | A server is required, preferably distributed. Defense covers the network and the data. | **Decided**, **planned** for Kasanagi. The city already listens. | A design with no deployed server is out of scope. |
 | A coercion code wipes the store. Wiping is preferred to disclosure under duress. | **Decided**, **planned**. No duress-code path exists in this tree. | The control is mandatory. The prior note's code length, alphabet and retry counts are not adopted as parameters. |
 | Screenshot-capture flags on Android and Windows are not required. | **Non-goal**. | Do not file `FLAG_SECURE` or `SetWindowDisplayAffinity` as a missing control. |
-| No standing human identity check and no per-write human approval. | **Decided**, and it matches the tool-write row above. | The residual of a prompt-injected model that already holds write authority stays in that row. The repair is not a return of per-write approval. |
+| Delegation is a signed capability bound to the holder, the parent grant, the task, the resource, the recipients or model destination, and the expiry. A change of text, readers, model, tool effect or permissions needs a new capability. Consumption is counted and a request is not replayed. Revocation and the duress wipe stop further use. There is no standing human identity check and no per-write human approval. | **Decided**, and the city's tool bench already refuses an Ask instead of prompting. Kasanagi has no capability issuer yet. | The residual of a prompt-injected model that already holds write authority stays in the tool-write row. The repair is not a return of per-write approval. A cancelled capability discloses nothing, and the draft stays local. |
 | Later order is defects and foundation, then backend, then frontend. | **Decided** sequencing. | This document does not implement that order. |
 
 ## Kasanagi asset inventory
@@ -98,7 +98,7 @@ Every row below is a **planned** asset from the product requirements. The table 
 | H1 | Person and offline identity mentioned in a message | Tracking, harassment, or action on a false statement | Planned |
 | H2 | Social relationships: which projects, who talks to whom, local notes | Pressure, phishing, mistaking an identity | Planned |
 | H3 | What the interface shows: current project, open passage, unsent input | A bystander sees a draft, or a tampered interface causes a mis-send | Planned |
-| H4 | Independent intent: recipient, purpose, approval scope, cancel or withdraw | Consent is forged, or a cancelled action still happens | Planned |
+| H4 | Independent intent: recipient, purpose, capability scope, cancel or withdraw | A capability is forged or stretched, or a cancelled capability still discloses | Planned |
 | K1 | Per-project identity and device binding | Impersonation, or a stable cross-project identifier links a person | Planned |
 | K2 | Local handwritten name notes | A displayed name overrides the local note, or the note leaks | Planned |
 | K3 | Private keys, session keys and rotation state | Forgery, decryption, or a bad rotation locks members out | Planned |
