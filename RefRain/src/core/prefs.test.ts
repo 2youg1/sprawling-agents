@@ -19,6 +19,7 @@ const STATED: Preferences = {
   appearance: {
     lighting: "light",
     neutralPalette: true,
+    palette: null,
     sans: "system",
     mono: "custom",
     sansStack: "Iosevka",
@@ -61,7 +62,10 @@ describe("the cache in front of the city", () => {
     const rows = memory();
     loadPreferences(rows, "en").adopt(STATED, []);
     rows.setItem("sprawling.appearance.lighting", "sepia");
-    expect(get(loadPreferences(rows, "en").held).appearance.lighting).toBe("system");
+    rows.setItem("sprawling.appearance.palette", "missing_palette");
+    const { lighting, palette } = get(loadPreferences(rows, "en").held).appearance;
+    expect(lighting).toBe("system");
+    expect(palette).toBeNull();
   });
 
   test("restores panorama and migrates legacy blend to zen", () => {

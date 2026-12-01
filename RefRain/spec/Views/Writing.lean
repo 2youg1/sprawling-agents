@@ -22,14 +22,20 @@ composition is active, a requested reading is applied after composition ends.
 Appearance changes never write the document. Native context menu keys, a
 selection context action and the editor's attachment action use the same range.
 
-The file canvas seats one Markdown header above one editing surface. Its switch
-selects live or source without replacing the document. The hollow mark denotes
-a draft; the tick denotes the acknowledged version. Refusal and uncertainty
-have spoken and visible text. The lower-left readout has two lines: draft and
-active logical-line bytes, then nine hexadecimal characters of the saved
-BLAKE3 and an ellipsis. Activation copies all 64 characters. The readout sits
-outside the writing measure or follows the surface where the margin is too
-small. File category and link stay reachable through the editor's context tools.
+The file canvas seats one Markdown header above one editing surface. Its named
+radio group selects source or live through the shared segmented control and
+keeps the same document. The header wraps when the filename, receipt and
+controls need more space. Panes below 24 rem wide use the shared icon button
+to close the file. It exposes the same name and shows it on keyboard focus.
+The hollow mark denotes a draft. The tick denotes
+the acknowledged version. Refusal and uncertainty have spoken and visible text.
+The lower-left readout gives draft and active logical-line bytes and nine
+hexadecimal characters of the saved BLAKE3 followed by an ellipsis. Activation
+copies all 64 characters. The readout sits outside the writing measure or
+follows the surface where the margin is too small. A writing pane below 15 rem
+uses tighter header padding and puts the readout groups on one row when they
+fit. This leaves room for the text in a short pane, including a stacked split.
+File category and link stay reachable through the editor's context tools.
 
 Writing is a top-level settings entry between Running and Extensions. The
 browser keeps its measure, typewriter preference, paragraph indentation and

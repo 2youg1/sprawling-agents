@@ -119,7 +119,8 @@ export function watchAppearance(root: HTMLElement, kept: PreferenceDoor): void {
   function wearPalette(held: Appearance): void {
     const lighting = () =>
       held.lighting === "system" ? (media.matches ? "light" : "dark") : held.lighting;
-    const palette = held.neutralPalette && held.lighting !== "system" ? "graphite" : "blue";
+    const palette =
+      held.palette ?? (held.neutralPalette && held.lighting !== "system" ? "graphite" : "blue");
     const paint = () => {
       if (held !== current) return;
       root.dataset.theme = lighting();

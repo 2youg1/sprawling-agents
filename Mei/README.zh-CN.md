@@ -2,9 +2,17 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-**一个工具，一个持久的 Python 解释器，其余由你决定。** Mei 适合想把 Agent Harness 压到极简、自己掌握工具和运行环境的人，也适合当一个专做小任务的子代理。可以用 [Calyx](../Calyx/README.zh-CN.md) 交互，从脚本调用，或用 `mei --acp` 接到支持 ACP 的主 Agent。要用哪个 Python 库、CLI 或 API，由你明确选择。
+Mei 是一个只有 `python` 工具的无头 Agent。你可以直接给它任务，也可以留在惯用的 Agent 里，让那个 Agent 把工作目录、要查的问题和验收条件交给 Mei。
 
-Rust 写的无头核心通过 Magpie 接入兼容 Anthropic Messages 的模型路由，一次运行只走一条串行的 Python 工具循环。会话用 JSONL 保存，可以续接。独立的 Calyx 控制台用 Zig 实现。
+Rust 核心通过 Magpie 把任务发给模型。一次运行中的 Python 调用按顺序共用同一个解释器。模型可以先读文件，把解析出的数据存在变量里，下一次调用再用这些数据计算。需要现成的命令行工具时，用 `subprocess` 调用。要看图时，用 `show_image(path)`。每次开启新会话时，如果工作区顶层有 `AGENTS.md`，Mei 会自动读取它，把里面的项目指令放在首条消息中、你的任务之前。陌生仓库里的指令可能改变任务方向，让 Mei 以你的账户权限运行 Python。请先用一次性副本，读一遍这份文件，只保留你信任的项目指令。
+
+## 为什么我想把 Worker 做小
+
+假设我们决定中英文指南同步发版，我希望下次和队友聊起这件事时，自己的 Coordinator 还记得当初为什么这么选。等到真要查链接时，告诉 Mei 该查哪个目录，再给一行合格报告的样子，它就有足够的信息开工了。等 Kasanagi 接入后，我希望每个人都能带着自己的市长或别的常驻 Agent 一起讨论。各人的 Coordinator 把谈妥的工作交给 Sprawling 这样的 Orchestrator / Designer，由它直接在项目文件里做设计，需要实施时再调用 Mei 这样的 Worker / Implementer。[完整的协作设想](../README.zh-CN.md#kasanagi-完成后团队怎样一起工作)。
+
+这也决定了 Mei 该内置什么。两种语言要一起发版，这条约定值得写进项目，下次换个人或换个 Agent 都能读到、改动它。至于这次怎么查链接，Python 可以直接读 Markdown，也可以调用项目已经在用的检查器。将来团队换了检查器，改仓库里的指令就能接着用同一个 Worker。这是我想从极简 Harness 里得到的可预测性。
+
+按文档样例用 `o200k_base` 计数，内置系统提示词和工具定义合计 422 个 token。工作区指令、会话历史以及供应商追加的内容另计。[查看完整提示词、工具定义和计数口径](TOOL-CONTRACT.zh-CN.md)。
 
 > **安全优先：** Mei 没有沙箱、权限提示或撤销。生成的 Python 可以读写文件、访问网络，并以当前账户权限运行命令。只用于一次性项目副本和单独、可撤销且有限额的 API key。不要提供私密数据、重要凭证或项目唯一副本。
 
@@ -16,13 +24,33 @@ Rust 写的无头核心通过 Magpie 接入兼容 Anthropic Messages 的模型�
 bun install --global @sprawling/mei@latest
 ```
 
-安装后打开新终端，在一次性目录中试跑。找不到 `mei` 时，见[安装章节的 PATH 设置](#安装)。
+在一个空的临时目录里新建 `README.md`，写入下面这一行。它指向一份还没放进目录的中文说明，正好用来检查 Mei 能否找出失效链接。
 
-```sh
-mei -p "Print hello using Python, without changing files."
+```markdown
+[简体中文](README.zh-CN.md)
 ```
 
-用 `mei` 进入交互界面，或把 `mei --acp` 配为 [ACP 子代理](../docs/integrate/integrations.md)。
+在这个目录打开新终端，运行检查。如果终端找不到 `mei`，见[安装章节的 PATH 设置](#安装)。
+
+```sh
+mei -p "用 Python 检查 README.md 里的本地文件链接。每个缺失文件只输出一行，格式为 source:line -> target。保留所有文件原样。"
+```
+
+标准输出里应当只有 `README.md:1 -> README.zh-CN.md`。脚本可以直接读取这一行，消息日志则写到标准错误。通过 Bun 安装后，在终端单独运行 `mei` 就能打开 [Calyx](../Calyx/README.zh-CN.md) 继续交互。
+
+### 把同一项检查交给子代理
+
+你常用的 Agent 可以通过 Agent Client Protocol（ACP）派发这项检查。Sprawling 从 Git 仓库导入已提交的文件。先在快速上手用的临时目录里提交示例（Git 需要已配置作者姓名和邮箱）。
+
+```sh
+git init
+git add -- README.md
+git commit -m "Add link-check example"
+```
+
+启动[本地城市](../README.zh-CN.md#快速开始)，选择「新建／导入工作区」，填写示例仓库的绝对路径，把项目楼命名为 `docs`，使用默认的 minimal 模板。从这栋楼的一个房间打开 ACP 页面，粘贴 `mei --acp`，核对启动命令并选择「添加并在此使用」。这一步允许城市启动 Mei。运行期间，Mei 会以操作系统账户的权限直接执行模型选择的 Python 调用，过程中没有逐次确认。请用权限受限的账户运行，只给它这项任务所需的文件和凭证。
+
+Mei 从这次运行的工作树根目录启动。把同一项检查派给房间，指定输入文件为 `docs/README.md`，要求相对于该文件解析链接。预期结果是 `docs/README.md:1 -> README.zh-CN.md`，可以打开第 1 行核对。城市负责调度，Magpie 提供模型路由。[ACP 配置与支持的操作](../docs/integrate/integrations.md#run-any-acp-agent-as-a-resident)。
 
 ## 安装
 

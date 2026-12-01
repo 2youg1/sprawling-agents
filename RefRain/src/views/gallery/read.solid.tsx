@@ -20,6 +20,7 @@ import { GalleryCase } from "./case";
 const LIBRON: Appearance = {
   lighting: "system",
   neutralPalette: false,
+  palette: null,
   sans: "maple",
   mono: "maple",
   sansStack: "",
