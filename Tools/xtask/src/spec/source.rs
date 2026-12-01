@@ -241,7 +241,7 @@ pub(super) fn check_threat_model(
             THREAT_MODEL.to_owned(),
             "the repository root holds the threat model (Tools/xtask/Spec.lean §8-42)",
             "the repository root has no threat model".to_owned(),
-            "restore the inventory at the repository root",
+            "run `git restore --source=HEAD -- threat-model.md`, then run `cargo xtask gates spec`",
         ));
         return;
     };
