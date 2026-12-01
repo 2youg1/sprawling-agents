@@ -191,7 +191,7 @@ export default function ModelTable(props: LiveModelTableProps) {
   const [revision, setRevision] = createSignal(0);
   const table = () => {
     revision();
-    void props.revision;
+    const _revision = props.revision;
     return props.state ?? owned;
   };
   const chosen = createMemo(() => chosenRows(table(), props.served));

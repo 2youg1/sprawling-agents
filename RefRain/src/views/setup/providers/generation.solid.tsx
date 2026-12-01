@@ -40,7 +40,7 @@ function ModelFields(props: {
   readonly revision: number;
 }) {
   const draft = () => {
-    void props.revision;
+    const _revision = props.revision;
     return props.draft;
   };
   const problem = () => generationProblem(props.model, draft(), props.lang);
