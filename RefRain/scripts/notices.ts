@@ -8,6 +8,8 @@ import { join, resolve } from "node:path";
 
 import type { Plugin } from "vite";
 
+import eplSources from "../licenses/epl-sources.json";
+
 export interface Installed {
   readonly name: string;
   readonly dir: string;
@@ -27,6 +29,10 @@ const MODULES = "node_modules/";
 const LICENCE_FILE = /^(licen[cs]e|copying|notice)/i;
 
 const SEPARATOR = "-".repeat(72);
+
+const sourceOffers: Readonly<
+  Partial<Record<string, { readonly version: string; readonly sources: readonly string[] }>>
+> = eplSources;
 
 function head(licences: readonly string[]): readonly string[] {
   const where =
@@ -158,7 +164,14 @@ function noticeOf(installed: Installed, folders: readonly string[]): Notice | un
     if (terms?.includes("THE SOFTWARE IS PROVIDED")) own.push(terms);
   }
   if (own.length === 0) return undefined;
-  const texts = [...own, ...folders.flatMap((folder) => licencesIn(join(installed.dir, folder)))];
+  const offer = sourceOffers[installed.name];
+  const texts = [
+    ...(offer?.version === version && license.split(/[\s()]+/).includes("EPL-2.0")
+      ? [["Distributed under EPL-2.0. Corresponding source code:", ...offer.sources].join("\n")]
+      : []),
+    ...own,
+    ...folders.flatMap((folder) => licencesIn(join(installed.dir, folder))),
+  ];
   return {
     name: installed.name,
     version,

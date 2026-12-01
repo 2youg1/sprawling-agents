@@ -15,7 +15,7 @@ A violation turns the check red with a message naming the rule, the violation an
 | `xtask packaged` | files a publishable package compiles in production (`include!`, `include_str!`, `include_bytes!`) lie inside its directory or its build script's `OUT_DIR`, since crates.io carries nothing else |
 | `xtask depmap` | `pub(crate)` by default; `pub` traits only on the seam list |
 | `xtask unused` | every declared dependency named by its package's code; every workspace dependency inherited by some package |
-| `xtask npm` | client lockfile in step with its manifest; runtime dependencies exactly `RUNTIME` in `Tools/xtask/src/npm.rs`, each admitted with the reason `RefRain/Spec.lean` §7-9 records; every licence on the `deny.toml` list |
+| `xtask npm` | client lockfile in step with its manifest, runtime dependencies exactly `RUNTIME` in `Tools/xtask/src/npm.rs`, and an allowed licence for each installed package. RefRain may distribute under EPL-2.0 when the bundle supplies the licence and a version-matched source offer. |
 | `xtask secret` | credentials as `secret:realm/name` references; plaintext reaches the vault and nowhere else |
 | `xtask color` | colour from the client's theme (the `@theme` blocks `RefRain/src/theme.css` imports from `RefRain/src/theme/`) as a ratio of the gamut limit; text on glass legible over the brightest surface behind it |
 | `xtask motion` | transition curve and duration from the motion tokens (`RefRain/src/theme/tokens-motion.css`), never spelled in a view |

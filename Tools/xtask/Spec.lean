@@ -48,7 +48,7 @@ Markdown 时的标签 `8-n`，别处引作 `Tools/xtask/Spec.lean §8-n`。
 | length | 一个 Rust／TypeScript／TSX 源文件至多 500 行（D39）；一个生产函数不得长过 `function_length`、不得多于 `argument_count` 个参数（不含接收者）；两个函数面预算都住 `Tools/xtask/budgets.toml`；函数尺寸与签名以 `syn` 量得；`.zig` 只受函数面、不受文件面与参数面，按 Zig 的词法量（§8-48、D15） |
 | comments | 一个新增或变更的 Rust／TypeScript／TSX／Zig／Python／JavaScript／CSS 源文件里，精确的 MPL 文件头之外不得有任何注释；各语言的数据字符串、raw string、template、regex 与 Zig 多行字符串的内容不算注释，Python 的模块／类／函数 docstring 算注释；块注释、JSX 注释表达式、Python `#` 与行尾注释均拒绝（D43）。上一版城市夹具是字节断言，不是源码。全量运行列出未触及旧债，日常与分支检查判变更文件（D44） |
 | unsafe | 一个新增或变更的 Rust 源文件不得含真实的 `unsafe` token；注释、字符串与 `unsafe_code` lint 名不算，宏 token 树内的 `unsafe` 照算。全量运行列出未触及旧债，日常与分支检查判变更文件；迁移期间现有 lint 与 guard 仍禁止它向既有 FFI 叶外扩散 |
-| npm | `RefRain/` 的依赖面：锁文件在盘且与 `package.json` 逐条同、运行时依赖恰为 `npm::RUNTIME` 那张表、树上每个包的许可证都在 `deny.toml` 的准许表内（§8-12） |
+| npm | `RefRain/` 的依赖面：锁文件在盘且与 `package.json` 逐条同、运行时依赖恰为 `npm::RUNTIME` 那张表、树上每个包的许可证满足分发规则（§8-12） |
 | boundary | Rust 检查不得跨进程边界够到本产品；黑箱那一半住 `Tools/adversary/` |
 | artifact | 发布出去的那件东西的形状：测试脚手架不得进产品二进制、客户端落点只有一个家（§8-18）、平台与归档命名只有一张表（§8-19）、挂到 tag 上的归档先有构件证明（§8-34） |
 | packaged | 可发布的包的生产编译单元里，`include!`、`include_str!`、`include_bytes!` 只指向包目录之内或构建脚本的 `OUT_DIR`（§8-49） |
@@ -345,7 +345,7 @@ D19（人的定规）：彩色令牌照旧只落在主轴与它的补色上，�
 
 1. **锁文件在盘上，且与清单逐条同。** `RefRain/bun.lock` 的 `workspaces` 块记着 bun 上次解算时看见的 `dependencies` 与 `devDependencies`；`package.json` 记着今天要的那份。一处不同就说明有人改了清单而没有重解，于是一台开发机装出来的东西与 CI 装出来的东西不是同一棵树。依据是**两张表逐键逐值相等**，缺、多、值不同各报一条。
 2. **运行时依赖恰为 `RUNTIME` 所列。** 这是 RefRain/Spec.lean §1 已经写下的那条界线的机器面：devDependencies 随工具链自由变动，而进到用户浏览器里的东西是一张封闭的表，名单只写在 `Tools/xtask/src/npm.rs` 的 `RUNTIME`，本节不抄它的条目与数目。**恰为**而不是**至少**——一个只查白名单不查缺失的门，会放过「运行库被误删」这一半。
-3. **树上每个包的许可证都在准许表内。** 准许表**不是本门新写的**，它就是 `deny.toml` 的 `[licenses] allow`：一个仓库对许可证只应有一个立场，工作区那一侧已经把它写下来了，本门读同一张表。许可证从 `RefRain/node_modules/<包>/package.json` 的 `license` 字段读得——锁文件不带许可证，而已装的树带。
+3. **树上每个包都有可分发的许可证。** 通用名单由 `deny.toml` 的 `[licenses] allow` 给出。门从实际安装的 `package.json` 读许可表达式，`EPL-2.0` 另按 D52 判定。
 
 **`node_modules` 不在树上时，第三条 skip 并说出理由，前两条照判。** `node_modules` 是 `.gitignore` 里的名字，一台没有跑过 `bun install` 的机器上它不存在，而**这不是缺陷**；门在自己打印的那一行里说它没看，与 `render` 缺浏览器时同一口径。前两条只读入库文件，故在任何机器上都判得动——**一道会因为环境而整体沉默的门，就是一道在 CI 之外不再存在的门**。
 
@@ -356,11 +356,12 @@ D19（人的定规）：彩色令牌照旧只落在主轴与它的补色上，�
 | `Tools/xtask/src/npm.rs` | 门本身：扫哪里（`MANIFEST`、`LOCKFILE`、`MODULES`、`PERMITTED`）、运行时白名单（`RUNTIME`）、三条断言（`check`、`judge_lockfile`、`judge_runtime`、`judge_licences`）与它们的拒词 |
 | `Tools/xtask/src/docnum/installers.rs` | 从根 repository 生成并核验 standalone installer 的默认赋值；既有 docnum check/write 共用同一读数与文件描述 |
 | `Tools/xtask/src/npm/lockfile.rs` | 两份清单怎么读成同一种形状：`bun.lock` 是带尾逗号与注释的 JSONC，故先归一再交给 `serde_json`（`read_jsonc`、`Manifest`、`manifest_of`、`lock_of`）；`deny.toml` 的准许表怎么读（`permitted`） |
+| `Tools/xtask/src/npm/source_offer.rs` | 实际客户端产物中的 EPL-2.0 许可和对应源码声明（D52） |
 | `Tools/xtask/src/npm/tests.rs` | 尾逗号与注释被归一掉；清单与锁文件不同即报；运行时依赖多一个或少一个各报一条；不在准许表上的许可证被点名；`node_modules` 缺席时第三条不产出违规 |
 
 **`license` 字段按 SPDX 表达式读**：一个标识符（`"MIT"`），或带 `AND`、`OR`、`WITH` 与括号的表达式。优先级与 SPDX 规范一致：括号先算，`WITH` 最紧（`Apache-2.0 WITH LLVM-exception` 作为一个整体在准许表里查），`AND` 次之，`OR` 最松。`OR` 任一分支准许即准许，`AND` 每一支都准许才准许，与 `cargo-deny` 对同一表达式的判法一致，所以两侧不会对同一个包各执一词。**写坏的表达式**——括号不配对、操作符悬空、空串——按「没有说」处理并被点名。旧包偶尔写 `licenses: [{type: ...}]`，本门**不认**，同样按「没有说」处理：报出来让人去看，比猜一个字段的历史写法安全。**被否的读法**：先抹掉括号再按 ` OR ` 切——`(MIT OR GPL-3.0) AND X` 会读成以 `MIT` 开头的一串 `OR`，第一支就放行，`X` 没有被判。
 
-**准许表沿用统一的 SPDX 判定。** 当前客户端目录由锁文件重建，`npm` 门读实际安装的每个包，产物许可清单则读取实际进入浏览器的模块。
+**D52 客户端 EPL-2.0 以实际分发声明为准。** 只有许可表达式允许选用 `EPL-2.0`，且产物 `THIRD-PARTY-NOTICES.txt` 在同包、同版本、同许可表达式下附有 EPL-2.0 许可和至少一个固定到完整提交的 GitHub 源码链接时，`npm` 门才准许这一分发路径。源码链接的内容由发布资料核对，形状与版本由门离线检查。此规则只及 RefRain，Rust 的准许名单由 `cargo-deny` 读。向通用名单加入 EPL-2.0 无法证明二进制随附源码声明，因此按产物判定。验收由 `cargo test --locked -p xtask epl_source_offer` 和构建后 `cargo xtask gates npm` 判定。
 
 
 
