@@ -12,6 +12,7 @@
 @import "./theme/tokens-motion.css";
 @import "./theme/tokens-layers.css";
 @import "./theme/colour.css";
+@import "./theme/palettes.css";
 @import "./theme/preference.css";
 @import "./theme/appearance.css";
 @import "./theme/surface.css";

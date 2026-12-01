@@ -77,6 +77,7 @@ describe("the city's answer", () => {
       appearance: {
         ...before.appearance,
         neutralPalette: true,
+        palette: null,
         reading: "libron" as const,
         glass: "off" as const,
         blend: 40,
@@ -98,6 +99,7 @@ describe("the city's answer", () => {
     expect(adopted(held, answer).appearance).toEqual({
       lighting: "light",
       neutralPalette: false,
+      palette: null,
       sans: "system",
       mono: "maple",
       sansStack: "",

@@ -6,6 +6,8 @@
 .workspace-document[data-writing-measure] {
   --writing-gutter: calc(var(--writing-gutter-digits, 1) * 1ch + 2 * var(--spacing-snug));
   --workspace-editor-available: calc(100% - 2 * var(--writing-gutter));
+
+  container: writing / size;
   font-family: var(--font-mono);
   font-size: var(--text-body);
 }
@@ -76,19 +78,37 @@
 
 .workspace-markdown-header.refrain-file-header {
   flex: none;
-  flex-wrap: nowrap;
-  min-block-size: calc(var(--spacing-control) + 2 * var(--spacing-pane) + var(--spacing-hair));
+}
+
+.workspace-markdown-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+  gap: var(--spacing-snug);
+}
+
+.workspace-markdown-close-label {
+  white-space: nowrap;
+}
+
+.workspace-markdown-close-icon {
+  display: none;
 }
 
 .workspace-file-name {
   display: flex;
-  flex: 1;
+  flex: auto;
   align-items: center;
   min-inline-size: 0;
+  max-inline-size: 100%;
   gap: var(--spacing-snug);
 }
 
 .workspace-file-name h2 {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -104,63 +124,6 @@
 
 .workspace-file-status[data-draft] {
   color: var(--color-alert);
-}
-
-.workspace-live-switch {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--spacing-tight);
-  min-block-size: var(--spacing-control);
-  font-size: var(--text-note);
-}
-
-.workspace-live-switch input {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  opacity: 0;
-}
-
-.workspace-live-track {
-  --track-size: calc(var(--spacing-glyph) + var(--spacing-snug));
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  inline-size: calc(2 * var(--track-size) - var(--spacing-tight));
-  block-size: var(--track-size);
-  padding-inline: var(--spacing-hair);
-  border: var(--spacing-hair) solid var(--color-edge-input);
-  border-radius: var(--radius-pill);
-  background: var(--color-raised);
-  transition: background-color var(--transition-duration-short) var(--ease-arrive);
-}
-
-.workspace-live-track::before {
-  inline-size: calc(var(--track-size) - var(--spacing-tight));
-  block-size: calc(var(--track-size) - var(--spacing-tight));
-  border-radius: var(--radius-pill);
-  background: var(--color-text-quiet);
-  content: "";
-  transition:
-    transform var(--transition-duration-short) var(--ease-arrive),
-    background-color var(--transition-duration-short) var(--ease-arrive);
-}
-
-.workspace-live-switch input:checked + .workspace-live-track {
-  background: var(--color-accent);
-}
-
-.workspace-live-switch input:checked + .workspace-live-track::before {
-  background: var(--color-page);
-  transform: translateX(calc(var(--track-size) - 4 * var(--spacing-hair)));
-}
-
-.workspace-live-switch input:focus-visible + .workspace-live-track {
-  outline: var(--spacing-hair) solid var(--color-accent);
-  outline-offset: var(--spacing-tight);
 }
 
 .workspace-writing-readout {
@@ -210,13 +173,39 @@
 }
 
 @media (pointer: coarse) {
-  .workspace-live-switch,
+  .workspace-markdown-actions :is([role="radio"], .workspace-markdown-close-label),
   .workspace-writing-digest button {
-    min-block-size: max(44px, var(--spacing-control));
+    min-block-size: var(--spacing-touch);
   }
 
   .workspace-writing-digest button svg {
     opacity: 1;
+  }
+}
+
+@container writing (inline-size < 24rem) {
+  .workspace-markdown-close-label {
+    display: none;
+  }
+
+  .workspace-markdown-close-icon {
+    display: inline-grid;
+    min-inline-size: var(--spacing-touch);
+    place-items: center;
+  }
+}
+
+@container writing (block-size < 15rem) {
+  .workspace-markdown-header.refrain-file-header {
+    padding-block: var(--spacing-tight);
+  }
+
+  .workspace-writing-readout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--spacing-base);
+    padding-block-end: 0;
   }
 }
 

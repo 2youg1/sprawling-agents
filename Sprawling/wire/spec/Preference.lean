@@ -194,6 +194,12 @@ none、soft、soft_shares、pinned；配置读者与客户端 schema 共用此�
 把预设存成颜色覆盖会把随包调色和用户编辑混在一起。线形按 D1 进位并重生。
 -/
 
+/-! D128 随外观保存内置色板
+
+`Appearance.palette: Option<ColourPalette>` 与 `lighting` 同一笔写入 `[ui]`。色板的 serde 拼写为 `aurora_night`、`mango_tango`、`watermelon`、`sea_glass`、`lilac_haze`、`coral_reef`、`deep_ocean`、`matcha_latte`、`cotton_candy`、`steel_sky`、`electric_dream`。缺席或空值沿用 D127 的 `neutral_palette`。选中命名色板时客户端提交该色板的明暗和 `neutral_palette = false`。
+同一份外观记录可在不同浏览器复现配色。把预设写进 `ThemeOverride` 会占用用户的自订覆盖，也会将预设的渲染值固化到个人文件。色板选择因此只存名字，颜色由客户端样式表提供。线形按 D1 进位并重生。
+-/
+
 /-! 设置覆盖：记录的是声明字段；TOML 拼写仍由 serde 类型决定。
 settings-control PreferencesAnswer.lang RefRain/src/views/setup_view.tsx
 settings-control PreferencesAnswer.core RefRain/src/views/settings/performance_view.tsx
@@ -212,6 +218,7 @@ settings-control Chord.action RefRain/src/views/setup/keys_view.tsx
 settings-control Chord.spelled RefRain/src/views/setup/keys_view.tsx
 settings-control Appearance.lighting RefRain/src/views/setup/colours_view.tsx
 settings-control Appearance.neutral_palette RefRain/src/views/setup/colours_view.tsx
+settings-control Appearance.palette RefRain/src/views/setup/colours_view.tsx
 settings-control Appearance.sans RefRain/src/views/setup/appearance_type_view.tsx
 settings-control Appearance.mono RefRain/src/views/setup/appearance_type_view.tsx
 settings-control Appearance.sans_stack RefRain/src/views/setup/appearance_type_view.tsx
