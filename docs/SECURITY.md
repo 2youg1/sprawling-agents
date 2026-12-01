@@ -8,7 +8,7 @@ There is no bug bounty. Public credit is optional: remain unnamed or choose a na
 
 ## Trust and scope
 
-Report unauthorized access across an enforced network, filesystem, credential or execution boundary. sprawling runs with the local User's rights, and user-approved external programs keep their own host access. For prompt injection, trusted tools and prior local access, describe the additional unauthorized effect or boundary crossing. The [threat model](threat-model.md) records what each supported interface holds and where its guarantees end.
+Report unauthorized access across an enforced network, filesystem, credential or execution boundary. sprawling runs with the local User's rights, and user-approved external programs keep their own host access. For prompt injection, trusted tools and prior local access, describe the additional unauthorized effect or boundary crossing. The [threat model](../threat-model.md) records what each supported interface holds and where its guarantees end.
 
 ## Supported versions
 

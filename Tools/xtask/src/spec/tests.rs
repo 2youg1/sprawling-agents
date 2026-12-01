@@ -31,6 +31,13 @@ fn the_skeleton_opens_with_the_notice_and_numbers_the_seventeen_sections_in_orde
 }
 
 fn judged(root: &std::path::Path) -> Result<Vec<String>, String> {
+    if !root.join(super::source::THREAT_MODEL).exists() {
+        crate::root::fixture::write(root, super::source::THREAT_MODEL, "# Threat model\n");
+    }
+    judged_as_written(root)
+}
+
+fn judged_as_written(root: &std::path::Path) -> Result<Vec<String>, String> {
     for (path, text) in [
         ("architecture.toml", "module = []\n"),
         (
@@ -326,7 +333,7 @@ fn the_model_rejects_each_kind_of_missing_citation() {
             "theorem present : True := trivial\n-- theorem imaginary : True := trivial\n",
         );
         write(
-            "docs/threat-model.md",
+            "threat-model.md",
             &format!(
                 "| `j::machine` | `crates/j/src/machine.rs` | `crates/j/src/check.rs::present` | \
                  `Tools/adversary/spec/Proof.lean::present` |\n| `{reference}` |\n"
@@ -335,7 +342,7 @@ fn the_model_rejects_each_kind_of_missing_citation() {
         assert_eq!(
             judged(&root),
             Ok(vec![format!(
-                "docs/threat-model.md:2: {kind} citation `{reference}` does not resolve"
+                "threat-model.md:2: {kind} citation `{reference}` does not resolve"
             )])
         );
     }
@@ -351,6 +358,24 @@ const MODEL_FILES: [&str; 8] = [
     "scripts/inputs.lock",
     "scripts/run.cmd",
 ];
+
+#[test]
+fn the_model_must_exist_at_the_root_even_if_the_compatibility_page_exists() {
+    let root = crate::root::fixture::relocated("spec-model-pointer-only");
+    let write = |path: &str, text: &str| crate::root::fixture::write(&root, path, text);
+    write("tools/k/k-SPEC.md", "# k\n");
+    write("crates/j/Spec.lean", "");
+    write(
+        "docs/threat-model.md",
+        "[Threat model](../threat-model.md)\n",
+    );
+    assert_eq!(
+        judged_as_written(&root),
+        Ok(vec![
+            "threat-model.md: the repository root has no threat model".to_owned(),
+        ])
+    );
+}
 
 fn checked_model_files(label: &str, files_on_disk: &[&str]) -> Result<Vec<String>, String> {
     use std::fmt::Write as _;
@@ -368,7 +393,7 @@ fn checked_model_files(label: &str, files_on_disk: &[&str]) -> Result<Vec<String
     for path in MODEL_FILES {
         writeln!(model, "| `{path}` |").unwrap();
     }
-    write("docs/threat-model.md", &model);
+    write("threat-model.md", &model);
     judged(&root)
 }
 
@@ -378,7 +403,7 @@ fn the_model_reports_each_missing_script_lockfile_and_named_file() {
         .iter()
         .zip(2..)
         .map(|(path, line)| {
-            format!("docs/threat-model.md:{line}: file citation `{path}` does not resolve")
+            format!("threat-model.md:{line}: file citation `{path}` does not resolve")
         })
         .collect();
     assert_eq!(

@@ -44,7 +44,7 @@ This source tree is at <!-- xtask:begin workspace_version -->0.18.3<!-- xtask:en
 - [Monitoring and performance](docs/maintain/performance.md) — Interpret timings, token use and costs, then measure a reproducible workload.
 - [Execution boundaries](docs/operate/operating.md#how-exec-is-confined) — Check how the selected platform and configuration constrain host commands.
 - [Privacy](docs/operate/operating.md#privacy) — Check what leaves the machine, where credentials go and what the Ledger redacts.
-- [Threat model](docs/threat-model.md) — Check trust boundaries, defensive evidence and remaining risks.
+- [Threat model](threat-model.md) — Check trust boundaries, defensive evidence and remaining risks.
 
 </technical_reference>
 

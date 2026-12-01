@@ -37,5 +37,5 @@ Rust 负责调度、权限、进程边界和记账；Markdown 与 TOML 表达工
 ## 文档
 
 - [第一次建城](../docs/start/getting-started.zh-CN.md) · [日常运维](../docs/operate/operating.md) · [ACP、MCP 和脚本](../docs/integrate/integrations.md)
-- [CLI 与 wire](../docs/wire.md) · [架构](../docs/ARCHITECTURE.md) · [安全边界](../docs/threat-model.md)
+- [CLI 与 wire](../docs/wire.md) · [架构](../docs/ARCHITECTURE.md) · [安全边界](../threat-model.md)
 - [为什么做 Sprawling](background.zh-CN.md)
