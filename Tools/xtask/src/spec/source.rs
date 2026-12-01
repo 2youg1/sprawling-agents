@@ -237,6 +237,12 @@ pub(super) fn check_threat_model(
     out: &mut Vec<Violation>,
 ) {
     let Some(text) = tree.markdown.get(THREAT_MODEL) else {
+        out.push(finding(
+            THREAT_MODEL.to_owned(),
+            "the repository root holds the threat model (Tools/xtask/Spec.lean §8-42)",
+            "the repository root has no threat model".to_owned(),
+            "restore the inventory at the repository root",
+        ));
         return;
     };
     for (index, line) in text.lines().enumerate() {

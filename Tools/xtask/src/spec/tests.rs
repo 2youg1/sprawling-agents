@@ -31,6 +31,13 @@ fn the_skeleton_opens_with_the_notice_and_numbers_the_seventeen_sections_in_orde
 }
 
 fn judged(root: &std::path::Path) -> Result<Vec<String>, String> {
+    if !root.join(super::source::THREAT_MODEL).exists() {
+        crate::root::fixture::write(root, super::source::THREAT_MODEL, "# Threat model\n");
+    }
+    judged_as_written(root)
+}
+
+fn judged_as_written(root: &std::path::Path) -> Result<Vec<String>, String> {
     for (path, text) in [
         ("architecture.toml", "module = []\n"),
         (
@@ -351,6 +358,24 @@ const MODEL_FILES: [&str; 8] = [
     "scripts/inputs.lock",
     "scripts/run.cmd",
 ];
+
+#[test]
+fn the_model_must_exist_at_the_root_even_if_the_compatibility_page_exists() {
+    let root = crate::root::fixture::relocated("spec-model-pointer-only");
+    let write = |path: &str, text: &str| crate::root::fixture::write(&root, path, text);
+    write("tools/k/k-SPEC.md", "# k\n");
+    write("crates/j/Spec.lean", "");
+    write(
+        "docs/threat-model.md",
+        "[Threat model](../threat-model.md)\n",
+    );
+    assert_eq!(
+        judged_as_written(&root),
+        Ok(vec![
+            "threat-model.md: the repository root has no threat model".to_owned(),
+        ])
+    );
+}
 
 fn checked_model_files(label: &str, files_on_disk: &[&str]) -> Result<Vec<String>, String> {
     use std::fmt::Write as _;
