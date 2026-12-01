@@ -4,7 +4,7 @@
 
 Mei is a headless agent with one tool, `python`. Give it a task directly, or stay in your usual agent and let that agent hand Mei a working directory, a question and a definition of done.
 
-The Rust core sends the task to a model through Magpie. Each Python call runs in order in the same interpreter for that run. The model can read a file, keep the parsed rows in a variable, then use them in the next call. It can invoke an installed CLI with `subprocess` or inspect a picture with `show_image(path)`. You can carry project instructions in a top-level `AGENTS.md`.
+The Rust core sends the task to a model through Magpie. Each Python call runs in order in the same interpreter for that run. The model can read a file, keep the parsed rows in a variable, then use them in the next call. It can invoke an installed CLI with `subprocess` or inspect a picture with `show_image(path)`. At the start of a new session, Mei automatically reads the workspace's top-level `AGENTS.md`, if present, and puts its instructions before your task in the first message. Review that file before starting Mei in an unfamiliar checkout, and use a workspace whose instructions you trust.
 
 ## Why I want a small worker
 
@@ -40,7 +40,9 @@ The expected answer on stdout is `README.md:1 -> README.zh-CN.md`. A script can 
 
 ### Delegate the same check
 
-Your agent can send the same brief over the Agent Client Protocol (ACP). To try this in Sprawling, use the example directory as a project. From a project room, open the ACP page, paste `mei --acp`, review the launch command and choose **add and use here**. Give the room the same task, then open the reported file at the indicated line. The city coordinates the run, Magpie supplies Mei's model route, and Mei runs Python in the room's working tree with your account's permissions. [ACP setup and supported operations](../docs/integrate/integrations.md#run-any-acp-agent-as-a-resident).
+Your agent can send the same brief over the Agent Client Protocol (ACP). In Sprawling, import the disposable example directory as a project. From a project room, open the ACP page, paste `mei --acp`, review the launch command and choose **add and use here**. This authorizes the city to launch Mei. During the run, Mei executes model-selected Python calls with the operating-system account's permissions, without prompting for each call. Use an account with access limited to the files and credentials the task needs.
+
+Give the room the link-check task, then open the reported file at the indicated line. The city dispatches the task, Magpie supplies Mei's model route, and Mei runs Python in the run's working tree. [ACP setup and supported operations](../docs/integrate/integrations.md#run-any-acp-agent-as-a-resident).
 
 ## Install
 
