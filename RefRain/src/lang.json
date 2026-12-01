@@ -1379,6 +1379,10 @@
     "en": "Writing",
     "zh": "写作"
   },
+  "writing_live": {
+    "en": "live",
+    "zh": "实时"
+  },
   "writing_measure": {
     "en": "Writing width",
     "zh": "正文宽度"
