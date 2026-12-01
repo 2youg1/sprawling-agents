@@ -21,7 +21,7 @@ const CHECKER_LIBRARY: &str = "Sprawling";
 
 const TOOLCHAIN: [&str; 3] = ["Init", "Std", "Lean"];
 
-pub(super) const THREAT_MODEL: &str = "docs/threat-model.md";
+pub(super) const THREAT_MODEL: &str = "threat-model.md";
 
 const MODEL_FILE_EXTENSIONS: &[&str] = &[
     ".cmd", ".js", ".lock", ".mjs", ".nix", ".ps1", ".py", ".sh", ".ts", ".tsx", ".yaml", ".yml",

@@ -326,7 +326,7 @@ fn the_model_rejects_each_kind_of_missing_citation() {
             "theorem present : True := trivial\n-- theorem imaginary : True := trivial\n",
         );
         write(
-            "docs/threat-model.md",
+            "threat-model.md",
             &format!(
                 "| `j::machine` | `crates/j/src/machine.rs` | `crates/j/src/check.rs::present` | \
                  `Tools/adversary/spec/Proof.lean::present` |\n| `{reference}` |\n"
@@ -335,7 +335,7 @@ fn the_model_rejects_each_kind_of_missing_citation() {
         assert_eq!(
             judged(&root),
             Ok(vec![format!(
-                "docs/threat-model.md:2: {kind} citation `{reference}` does not resolve"
+                "threat-model.md:2: {kind} citation `{reference}` does not resolve"
             )])
         );
     }
@@ -368,7 +368,7 @@ fn checked_model_files(label: &str, files_on_disk: &[&str]) -> Result<Vec<String
     for path in MODEL_FILES {
         writeln!(model, "| `{path}` |").unwrap();
     }
-    write("docs/threat-model.md", &model);
+    write("threat-model.md", &model);
     judged(&root)
 }
 
@@ -378,7 +378,7 @@ fn the_model_reports_each_missing_script_lockfile_and_named_file() {
         .iter()
         .zip(2..)
         .map(|(path, line)| {
-            format!("docs/threat-model.md:{line}: file citation `{path}` does not resolve")
+            format!("threat-model.md:{line}: file citation `{path}` does not resolve")
         })
         .collect();
     assert_eq!(
