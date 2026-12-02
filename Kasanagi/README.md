@@ -4,6 +4,15 @@
 
 Kasanagi is a native workspace for discussing versioned passages in a team Project. Members review the exact paragraph, author and readers before publishing a margin note. A local Agent can receive a grant for selected material and return work for human review.
 
+## Choose an entry point
+
+| What you want to do | Entry point |
+|---|---|
+| Open, discuss and publish in a Project | The desktop. When the release includes a platform ZIP, extract and keep `kasanagi-desktop` and `kusanagi` together. Otherwise use the source build below. |
+| Connect an MCP client to a desktop-authorized session | The `kusanagi` stdio process. On a published Project release, `@kasanagi/cli` and the `kasanagi` Cargo crate install this headless command. |
+
+Check the release's assets and the exact registry version before installing. The standalone npm pre-alpha is for reading its own retained data. [Release and migration guide](../docs/maintain/kasanagi-release.md)
+
 ## Open a Project
 
 Build the stdio process and desktop from the repository root. The shared target directory places the two executables together for a desktop-authorized Agent session.
@@ -15,7 +24,7 @@ cargo run --locked --manifest-path Kasanagi/desktop/Cargo.toml --target-dir targ
 
 Choose a new Project path and passphrase. Create a Plan, open its page and select a paragraph to write a draft. Review shows the version and intended readers. Cancel returns to the draft. Publish records the approved note locally. To collaborate, use the invitation controls on two devices and verify the displayed fingerprints through a trusted channel. Configure the reader group and relay before sending a note to another device. The desktop requires a working display. [Desktop setup](desktop/README.md)
 
-Run `kusanagi --help` for desktop and MCP setup directions. Configure a stdio client to launch `kusanagi` with an empty argument list. It discovers an empty tool list until the desktop authorizes a session. On Linux, an approved native worker runs in a restricted environment and receives a short-lived invitation to the local broker. The desktop retains the encrypted store and signing keys. [Sprawling and Mei integration checks](probes/mcp/README.md)
+Run `kusanagi --help` for desktop and MCP setup directions. Configure a stdio client to launch `kusanagi` with an empty argument list. It discovers an empty tool list until the desktop authorizes a session. For a local Agent task on Linux, select a paragraph and review the passage, roles and executable paths before approving it. The isolated worker receives a short-lived invitation to the broker. In the margin, open **Review Agent results** and use a completed result as a draft before reviewing the readers and publishing. [Desktop operation](desktop/README.md) · [Sprawling and Mei integration checks](probes/mcp/README.md) · [Two-member trial](../docs/kasanagi-team-workflow.md)
 
 ## Operate and verify
 
