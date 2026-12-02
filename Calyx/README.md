@@ -10,7 +10,7 @@
 
 ## Work in a city terminal
 
-Press Esc in a running city's quiet terminal. Type `/dispatch` followed by the task for the selected room. Esc closes a completion menu, clears an unfinished line, or runs `/stop` when the line is empty. After switching back to a room, `/stop` finds its running task. If a choice is needed, paste the command shown for the task you want to stop. Type `/web` to open the same city in RefRain, or `/quit` to close the city.
+Open a city with [Sprawling](../Sprawling/README.md#quick-start). From its CLI, type `/web` to open the same city in RefRain or `/quit` to close the city.
 
 ## Try it
 
@@ -27,6 +27,16 @@ calyx
 ```
 
 Use a disposable workspace: [Mei runs generated Python with your account's permissions](../Mei/README.md). With a release archive or source build, also run `calyx` explicitly; the crates.io Mei install is headless.
+
+## Operate the two console faces
+
+| Action | Sprawling city | Mei workspace |
+|---|---|---|
+| Open | Press Esc in the quiet host to enter the CLI. Hold Ctrl+G in the quiet host to show a local browser pairing code. | Open a terminal in the folder Mei may use and run `calyx`. |
+| Send | Type `/dispatch` followed by the task for the current room. Tab completes slash commands. | Type a prompt and press Enter. Use `/new` to start a fresh session or `/resume` to reopen one. |
+| Interrupt | Close completion or clear the draft with Esc. On an empty line, Esc invokes `/stop` for the selected room, including after you switch back to it. If several runs match, use its specific cancel command. | Esc clears a draft or interrupts the active run. Use `/quit` to close Calyx. |
+
+Open [the city terminal guide](../docs/operate/operating.md#what-the-terminal-shows) or [the Mei session guide](../Mei/README.md#use-one-step-at-a-time) for the full controls.
 
 <a name="what-it-is"></a>
 <a name="layout"></a>
