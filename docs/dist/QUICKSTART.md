@@ -13,6 +13,8 @@ Started with no command, it asks one question before it creates anything, and sh
 
 The browser `/web` opens is paired with the city without typing anything. To pair another local browser, hold Ctrl+G in the quiet host, click the pairing code to copy it, then paste and submit it in the browser within two minutes. Each code pairs one browser.
 
+You can read and edit files before connecting a model. In RefRain, choose **Add workspace** and enter an absolute folder path on this host. Open a Markdown or PDF file. Markdown autosave writes back to that folder.
+
 To make `sprawling` a word your shell resolves from anywhere, run `sprawling install` once. It copies this binary into your own program directory and puts that directory on your PATH; `sprawling install --uninstall` reverses both. Nothing there needs administrator rights.
 
 ## 2 Give it a model to think with

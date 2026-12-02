@@ -1,8 +1,51 @@
 # Operating — running work, answering it, and what to do when something breaks
 
-> **For someone using this city every day.** It covers steering and stopping work, answering what residents ask, what each page answers, driving a city from a script, and the routes out of the situations that actually occur.
->
-> It does not cover installation ([`getting-started.md`](../start/getting-started.md)) or the design ([`ARCHITECTURE.md`](../ARCHITECTURE.md)). The diagnostic log has its own file ([`logging.md`](logging.md)), because it is a thing to understand once rather than a step to follow.
+Use this guide once you have [opened your first city](../start/getting-started.md#2-raise-a-city-and-open-it). Before saving, sending or publishing, check which file, session or project the action will affect.
+
+| What you are doing | Where to operate |
+|---|---|
+| Read or edit your own Markdown or PDF | [RefRain File mode](#work-with-documents-and-sessions) opens a folder on the host. |
+| Send work to an agent and follow its output | [RefRain Session mode or the Calyx city terminal](#what-the-user-does-to-running-work) acts on the selected room and session. |
+| Return reviewed changes to an existing repository | [Register the source commit and publish a contribution branch](#review-and-publish-a-git-project). |
+| Review and share a note with selected teammates | Open a [Kasanagi Project](kasanagi.md), select the passage version and review the audience before publishing. |
+
+[Diagnostic logs](logging.md) explain how to investigate the host. [Architecture](../ARCHITECTURE.md) describes the boundaries between the host, the browser and the city.
+
+## Work with documents and sessions
+
+### Open, save and reopen a document
+
+1. In RefRain File mode, choose **Add workspace** and enter an absolute path on the computer running Sprawling. If an agent should get a separate copy of that folder, use **new / import workspace** from a city or building page.
+2. Open Markdown to edit, or open PDF to read. After a Markdown edit, wait for autosave and check it wrote back to the folder you registered. If the file changed outside the editor, compare the current version with your draft before saving again.
+3. Before closing the tab, read the save and draft status. When browser storage is full and the draft lives only in the tab, save it or copy the text.
+
+In a PDF, use page previews and zoom to locate a passage. Night mode changes how the page is drawn. Attach a region to a session to send pixels from the original page. Check the destination session before sending. [RefRain controls](../../RefRain/README.md#read-write-and-work-with-sessions)
+
+### Continue, branch or stop a session
+
+1. Open the address control and confirm the room and session. Sending in an opened historical session continues that session. In Calyx, use `/room <address>` to switch rooms and check the address below the input.
+2. To take a separate line from a past turn, select **branch from here** and send the first message. For a fresh conversation in the same room, use `/new`. In RefRain, use `/new --carry` to bring the room's current `Handoff.md` along.
+3. Use `/steer` in RefRain to add direction to a running task. Use `/stop` to cancel the selected run. In the city CLI, Esc invokes `/stop` on an empty input line. If Calyx prints several candidates, send the specific cancel command for the intended run.
+
+On restart, read the project's plan and the room's handoff before dispatching. After a reconnect, historical records can catch up while new output arrives. Check the current run outcome before sending the task again.
+
+## Review and publish a Git project
+
+Start with the commit you want residents to read. In an open city, register the repository with its absolute path and full commit ID.
+
+```sh
+sprawling project register ./cities/first <building> <repository-path> <source-commit>
+```
+
+1. Open the building and confirm its write rules and room. Give the room a result you can verify. The registered commit becomes the private project's starting point.
+2. Inspect the run's file diff and evidence. Changes offered to a city pull request need independent verification before they can merge. Record the reviewed merge ID.
+3. Publish to a new contribution branch. Inspect that branch with Git and follow the destination project's PR process.
+
+```sh
+sprawling project publish ./cities/first <building> <reviewed-merge-id> <destination-repository> <base-branch> <new-branch>
+```
+
+Use `sprawling whose ./cities/first <city-commit> --trace` to walk from a recorded city commit back to the run's calls. [Diffs, review and attribution](../start/getting-started.md#7-read-the-diff-and-the-merge-that-landed)
 
 ## What the User does to running work
 
@@ -20,9 +63,9 @@ Steering is not interruption. The instruction lands at the end of the next tool 
 
 A session's menu renames the session and changes its run policy — the mode and the write limit — while a run works there. The change is recorded as `run_policy_changed` and reaches that run before its next wave of tool calls, so no wave runs under two policies. A change made while no run works there is kept for the session: its next dispatch starts under the session's last change, whatever policy the page or a script put in the dispatch frame, and a frame's policy applies only to a session whose policy nobody changed. Every mode offers the same tools and the mode is asked at the call, so the change keeps the prompt cache; in chat mode `edit` and `exec` are refused with a note that names the way to switch. A run that sent a signal with `wait` stops at its next safe point and spends nothing until the reply comes, the run leaves its room, or 240 seconds pass; its run summary on the wire carries `waiting`, which tells it apart from a stuck run.
 
-The rest of the `/` menu starts and shapes work: `/dispatch <task>` opens a run in the room the box speaks to, `/new` starts a fresh session at the same address (`/new --carry` brings the room's handoff along), `/fork` starts a second line from the newest run in a room, `/raise <addr>` raises a building from a template, `/cd` opens the city, `/cd <addr>` opens an established building or pre-fills the raise page for an adoptable or unknown top-level name without sending `CreateBuilding`, `/model <id>` points `main` at another model, and `/effort <level>` sets how hard the model thinks, which the page then asks for with every message it sends. A level the model in force does not offer is refused before dispatch with `E_CONFIG_INVALID`, naming the levels it offers; bare `/effort` takes the level back and leaves it to the room and the model. Both complete their argument, here and in the CLI, from the models the city serves and the levels the model in force offers. `/diff` opens the changes of the run in this room, `/go` opens a page by name, `/mcp` opens the tool servers page, `/acp` opens the ACP page, `/doctor` checks this machine again, and `/help` lists every command. `/quit` closes the city, and is offered only to the CLI and to a page this machine opened. Ctrl+/ (⌘/ on a Mac) opens the palette, which offers the same list with every page and session beside it.
+In RefRain, the rest of the `/` menu starts and shapes work: `/dispatch <task>` opens a run in the room the box speaks to, `/new` starts a fresh session at the same address (`/new --carry` brings the room's handoff along), `/fork` starts a second line from the newest run in a room, `/raise <addr>` raises a building from a template, `/cd` opens the city, `/cd <addr>` opens an established building or pre-fills the raise page for an adoptable or unknown top-level name without sending `CreateBuilding`, `/model <id>` points `main` at another model, and `/effort <level>` sets how hard the model thinks, which the page then asks for with every message it sends. A level the model in force does not offer is refused before dispatch with `E_CONFIG_INVALID`, naming the levels it offers; bare `/effort` takes the level back and leaves it to the room and the model. Both complete their argument, here and in the CLI, from the models the city serves and the levels the model in force offers. `/diff` opens the changes of the run in this room, `/go` opens a page by name, `/mcp` opens the tool servers page, `/acp` opens the ACP page, `/doctor` checks this machine again, and `/help` lists every command. `/quit` closes the city, and is offered only to the CLI and to a page this machine opened. Ctrl+/ (⌘/ on a Mac) opens the palette, which offers the same list with every page and session beside it.
 
-The CLI takes the shared commands, and `/web` besides, which opens the page and leaves the terminal to the quiet host. `/cd` is available only in the page menu. In the CLI, `y` and `n` on an empty line answer the question waiting in the room you speak to, and Esc closes a menu, clears an unfinished line, or invokes `/stop` on an empty line. When you switch back to a room, `/stop` can find its running work. If the target is unclear, the CLI prints a cancellation command for each candidate.
+In Calyx, type a task and press Enter to send it to the current room. `/help` lists the console commands. `/web` opens the page and returns the terminal to the quiet host. In the CLI, `y` and `n` on an empty line answer the question waiting in the room you speak to, and Esc closes a menu, clears an unfinished line, or invokes `/stop` on an empty line. When you switch back to a room, `/stop` can find its running work. If the target is unclear, the CLI prints a cancellation command for each candidate.
 
 ## What each page answers
 

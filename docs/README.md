@@ -4,7 +4,14 @@
 
 ## Find a project
 
-Start at the project itself for features, a quick start, its stack and links to exact references: [Sprawling](../Sprawling/README.md), [RefRain](../RefRain/README.md), [Calyx](../Calyx/README.md), [Mei](../Mei/README.md), [Kasanagi](../Kasanagi/README.md) and [Tools](../Tools/README.md). This directory holds shared workflow, architecture, methods and longer references rather than a second set of product introductions.
+| Project | Get started | Operate |
+|---|---|---|
+| [Sprawling](../Sprawling/README.md) | [Install, open a city and give a room work](start/getting-started.md) | [Run, review and recover a city](operate/operating.md) |
+| [RefRain](../RefRain/README.md) | [Open a local folder without a model](start/getting-started.md#start-with-a-local-folder) | [Save documents and continue sessions](operate/operating.md#work-with-documents-and-sessions) |
+| [Calyx](../Calyx/README.md) | [Open the city or Mei console](../Calyx/README.md#operate-the-two-console-faces) | [City terminal commands](operate/operating.md#what-the-terminal-shows) |
+| [Mei](../Mei/README.md) | [Run a bounded Python worker example](../Mei/README.md#quick-start) | [Continue a session or delegate through ACP](../Mei/README.md#delegate-the-same-check) |
+| [Kasanagi](../Kasanagi/README.md) | [Install, deploy and open a Project](operate/kasanagi.md) | [Four end-to-end workflows](operate/kasanagi.md#1-control-and-converse-with-an-agent) |
+| [Tools](../Tools/README.md) | [Find the project checks](../Tools/README.md#quick-start) | [Replay, verify and package](../Tools/README.md#check-replay-and-package) |
 
 ## Start
 

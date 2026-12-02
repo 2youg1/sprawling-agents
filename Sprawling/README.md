@@ -28,6 +28,12 @@ In the browser, connect a provider, select a `main` model, and give the Mayor on
 
 Give the Mayor a small, checkable task: split a project into two pieces and say how each will be judged. Follow the handoffs in the project building. Once the work lands as a city Git commit, follow it back to the run, its tool history and review.
 
+## Operate a city
+
+1. Open the workspace and select the building and room that should receive the task. Use the Mayor for planning and a project room for execution. For an existing checkout, [register its Git repository at a full commit ID](../docs/start/getting-started.md#2-raise-a-city-and-open-it).
+2. Give the room a checkable task. Watch the conversation and answer questions from the mailbox. On an empty terminal input line, Esc invokes `/stop` for the selected room. If Calyx lists several candidates, use the cancel command for the run you want to stop.
+3. Inspect the file diff, the recorded run and the review before publishing work back to the original repository. Use `/quit` to stop the city. Before an upgrade, [export and verify a restorable backup](../docs/operate/operating.md#moving-a-city).
+
 ## Technology and entry points
 
 Rust runs dispatch, policy, process boundaries and accounting. Markdown and TOML describe the workflow, Git connects changes to runs, and Lean specifications record the crate contracts. [RefRain](../RefRain/README.md) is the browser workspace; [Calyx](../Calyx/README.md) is the native terminal console.

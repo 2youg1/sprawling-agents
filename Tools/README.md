@@ -30,3 +30,12 @@ just --list
 The [verification guide](../docs/maintain/verification.md) explains how to choose checks for a change. The [machine gate reference](../docs/gates.md) describes the guarantees the gates enforce. For each tool's interface and fixtures, start with the README linked above.
 
 Most of the commands that run these tools are recipes in the root `justfile`, and `just --list` prints them with what each one does. `benchstat` has no recipe of its own: [`Tools/benchstat/README.md`](./benchstat/README.md) names its build and analysis commands.
+
+## Check, replay and package
+
+| Task | Command or guide |
+|---|---|
+| Judge a change | Run `just verify-sources --base <base>` from the repository root to select affected source checks. A complete source run uses `just verify-sources --full --scope-base <base>`. [Verification tiers](../docs/maintain/verification.md) |
+| Replay a scenario | Use the `citysim` scenario or fixture named by the test. For throughput, choose a `TP1` workload explicitly and read the recorded outputs. [Scenario and load commands](./citysim/README.md) |
+| Verify a benchmark round | Build `sprawling-benchstat` and run `benchstat verify docs/benchmarks/<round>`. [Round layout and commands](./benchstat/README.md) |
+| Build release candidates | `just package` builds and archives Sprawling. `just dist-mei` builds the Mei and Calyx binaries. The [release workflow](../.github/workflows/release.yml) publishes the verified artifacts from a dated release tag. [Kasanagi candidate and registry checks](../docs/maintain/kasanagi-release.md) |

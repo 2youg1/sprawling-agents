@@ -57,6 +57,7 @@ Mei 从这次运行的工作树根目录启动。把同一项检查派给房间�
 | 方式 | 命令 | 得到什么 |
 |---|---|---|
 | Bun | `bun install --global @sprawling/mei@latest` | npm 包同时携带无头 `mei` 核与 Calyx 面，并提供 `mei`、`calyx` 两个命令。TTY 下 `mei` 进入 Calyx；`mei -p`、`mei --acp` 与管道仍走无头。`bunx @sprawling/mei` 可不安装直接跑一次。 |
+| [GitHub Releases](https://github.com/2youg1/sprawling-agents/releases) | 解压对应平台的 Mei 发布包。 | 同一目录下有 `mei` 和 `calyx`，交互时直接运行 `calyx`。 |
 | crates.io | `cargo install sprawling-mei --locked` | 只装无头 `mei` 核。TTY 下无 `-p` 的 `mei` 会以 `E_MEI_USAGE` 拒绝并指向本说明：此通道没有 Calyx 面。交互请用 Bun 或源码构建。 |
 
 Bun 全局安装后，**新开终端**再运行 `mei` 或 `calyx`。包的 `bin` 字段已足够：Bun 会把两个名字链进它的 global bin，**不依赖**生命周期脚本。若新壳找不到命令，先跑 `bun pm bin --global`，再（仅当前会话）：
@@ -75,7 +76,7 @@ export PATH="$(bun pm bin --global):$PATH"
 |---|---|---|
 | Bun `@sprawling/mei` | TTY 下敲 `mei`（npm shim 打开 Calyx）；`calyx` 也可 | `mei -p …`、`mei --acp` 或管道 |
 | 源码构建 / release zip | 只用 `calyx` | `mei -p …`、`mei --acp` 或管道 |
-| crates.io `sprawling-mei` | 无 Calyx 面；TTY 无 `-p` 的 `mei` 以 `E_MEI_USAGE` 拒绝 | `mei -p …` 或管道 |
+| crates.io `sprawling-mei` | 仅无头核心 | `mei -p …`、`mei --acp` 或管道 |
 
 Bun 用户只需记住 `mei`。源码、release zip 或 crates.io 的无头 `mei` 二进制不会打开 Calyx；交互请运行含 `sprawling-calyx` 构建里的 `calyx`。
 
@@ -169,8 +170,8 @@ Mei 会把工作区顶层普通文件 `AGENTS.md` 注入新会话的首条消息
 | `/resume`、`/r` | 恢复刚离开的非空会话 |
 | `/resume 路径.jsonl`、`/r 路径.jsonl` | 恢复指定的完整日志 |
 | `/e`、`/effect` | 打开 Magpie 支持的思考强度菜单，选择下一次任务的设置 |
-| Esc | 清草稿，或停止当前任务及其进程树；绝不退出 Calyx |
-| `/quit`、`/q` | 关闭当前 Calyx 及其进程树，其他会话互不影响 |
+| Esc | 清除草稿或中断当前运行，继续留在 Calyx。 |
+| `/quit`、`/q` | 关闭当前 Calyx 会话。 |
 
 模型选择继续交给 Magpie 路由，不另设 `/model` 命令。
 
