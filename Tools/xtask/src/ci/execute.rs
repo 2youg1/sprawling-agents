@@ -397,6 +397,10 @@ fn report(outcomes: &BTreeMap<String, Outcome>) -> ExitCode {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "test code")]
+mod fmt_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "test code")]
 mod tests;
 
 #[cfg(test)]
