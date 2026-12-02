@@ -76,10 +76,26 @@ for name in ('verify', 'advisories', 'archive'):
     grants = permissions(block)
     if grants != {'contents': 'read'}:
         raise AssertionError(f'release {name} can inherit publication grants: {grants}')
-acceptance = permissions(job('.github/workflows/release.yml', 'kasanagi-release-acceptance'))
+release = '.github/workflows/release.yml'
+acceptance_job = job(release, 'kasanagi-release-acceptance')
+acceptance = permissions(acceptance_job)
 if acceptance != {'contents': 'read', 'actions': 'read'}:
     raise AssertionError(f'Kasanagi acceptance can inherit publication grants: {acceptance}')
 print('nightly reusable-call permissions passed')
+
+standard_crates = job(release, 'crates')
+kasanagi_crates = job(release, 'kasanagi-crates')
+selector = r'.packages[] | select(.publish == null and .name != "kasanagi") | "\(.name) \(.version)"'
+assert f"jq -r '{selector}'" in standard_crates, 'ordinary publication must exclude Kasanagi before checking the registry'
+assert '    needs: channel\n' in standard_crates, 'ordinary publication must run independently of Kasanagi acceptance'
+assert 'PACKAGES: ${{ steps.pending.outputs.packages }}' in standard_crates
+assert 'cargo publish --locked --no-verify --allow-dirty "${selected[@]}"' in standard_crates
+assert '    needs: [kasanagi-crate-plan, kasanagi-release-acceptance]\n' in kasanagi_crates
+assert "    if: needs.kasanagi-release-acceptance.outputs.accepted == 'true'\n" in kasanagi_crates
+assert "    if: github.repository == '2youg1/sprawling-agents' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !inputs.channel && !inputs.build-only\n" in acceptance_job
+assert 'cargo publish --locked --no-verify --registry crates-io -p kasanagi ' in kasanagi_crates
+assert len(re.findall(r'(?m)^ +cargo publish ', pathlib.Path(release).read_text(encoding='utf-8'))) == 2
+print('ordinary and accepted Kasanagi crates publication are separate')
 PY
 
 cat > "$root/bin/gh" <<'SH'

@@ -811,7 +811,8 @@ jobs:
       - uses: ./.github/actions/client-artifacts
       # A re-cut tag, or a run that stopped halfway, finds some versions
       # already on crates.io; those are left out rather than failing the
-      # upload, so a rerun finishes what the last one started.
+      # upload, so a rerun finishes what the last one started. Kasanagi's
+      # protected job owns its publication and initial registry enrollment.
       - name: the packages whose version crates.io does not have yet
         id: pending
         shell: bash
@@ -826,7 +827,7 @@ jobs:
               packages="${packages} -p ${name}"
             fi
           done < <(cargo metadata --format-version 1 --no-deps --locked \
-            | jq -r '.packages[] | select(.publish == null) | "\(.name) \(.version)"')
+            | jq -r '.packages[] | select(.publish == null and .name != "kasanagi") | "\(.name) \(.version)"')
           echo "packages=${packages}" >>"${GITHUB_OUTPUT}"
       # binstall's templates cannot spell this project's tag, which carries
       # a date, so the manifest says `v{ version }` and the
@@ -1076,7 +1077,8 @@ jobs:
           fi
 
   kasanagi-crates:
-    needs: kasanagi-crate-plan
+    needs: [kasanagi-crate-plan, kasanagi-release-acceptance]
+    if: needs.kasanagi-release-acceptance.outputs.accepted == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     environment: ${{ needs.kasanagi-crate-plan.outputs.mode == 'bootstrap' && 'kasanagi-crates-bootstrap' || 'kasanagi-crates-release' }}
