@@ -28,6 +28,12 @@ sprawling up ./cities/first
 
 试试给市长一个可验收的任务，例如让它把一个小项目分成两项，并说明各自怎样算完成。到项目楼看居民如何分工；工作产出城市提交后，从该提交回查运行、工具记录和验收。
 
+## 操作城市
+
+1. 打开工作区，选要接任务的楼和房间。请市长做计划，去项目房间执行。如果已经有 Git 仓库，可以[按完整提交 ID 登记检出目录](../docs/start/getting-started.md#2-raise-a-city-and-open-it)。
+2. 交给房间一项能验收的任务，在会话里看进度，从信箱回答问题。终端输入为空时，Esc 对选中的房间执行 `/stop`。如果 Calyx 列出多个候选运行，使用对应运行的取消命令。
+3. 将工作发布回原仓库前，检查文件差异、运行记录与审查结果。输入 `/quit` 停止城市。升级之前，[导出并验证一份可恢复的备份](../docs/operate/operating.md#moving-a-city)。
+
 ## 技术栈
 
 Rust 负责调度、权限、进程边界和记账；Markdown 与 TOML 表达工作流；Git 把变更关联到运行；Lean 规格记录各 crate 的合同。[RefRain](../RefRain/README.zh-CN.md) 是浏览器工作区，[Calyx](../Calyx/README.zh-CN.md) 是原生终端。
