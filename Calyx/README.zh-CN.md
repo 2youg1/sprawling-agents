@@ -32,8 +32,8 @@ calyx
 
 | 操作 | Sprawling 城市终端 | Mei 工作区 |
 |---|---|---|
-| 打开 | 在安静宿主按 Esc 进入 CLI。给本机另一个浏览器配对时，在安静宿主按住 Ctrl+G 显示配对码。 | 在可交给 Mei 的目录打开终端，运行 `calyx`。 |
-| 发送 | 输入 `/dispatch` 和任务，交给当前房间。用 Tab 补全斜杠命令。 | 输入提示词后按 Enter。`/new` 新建会话，`/resume` 继续会话。 |
+| 打开 | 在安静宿主按 Esc 进入 CLI。给本地另一个浏览器配对时，在安静宿主按住 Ctrl+G 显示配对码。 | 在可交给 Mei 的目录打开终端，运行 `calyx`。 |
+| 发送 | 输入任务，按 Enter 交给当前房间。用 Tab 补全斜杠命令。 | 输入提示词后按 Enter。`/new` 新建会话，`/resume` 继续会话。 |
 | 中断 | Esc 先关补全或清草稿，空行时对选中的房间执行 `/stop`，切回此前的房间也一样。匹配多个运行时，使用对应运行的取消命令。 | Esc 清草稿或中断当前运行。输入 `/quit` 关闭 Calyx。 |
 
 完整按键见[城市终端指南](../docs/operate/operating.md#what-the-terminal-shows)和 [Mei 会话指南](../Mei/README.zh-CN.md#一次一步使用)。
