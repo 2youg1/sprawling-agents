@@ -32,15 +32,15 @@ cargo build --locked -p kasanagi --bin kusanagi
 cargo run --locked --manifest-path Kasanagi/desktop/Cargo.toml --target-dir target
 ```
 
-本地隔离运行使用 Linux ELF 程序，需要可用的 bubblewrap namespace。配置自己的角色程序前，可以用[原生 MCP 探针](../../Kasanagi/probes/mcp/README.md)和合成数据检验启动路径。运行 `kusanagi --help` 查看 stdio 入口。MCP 客户端以空参数启动 `kusanagi`，桌面通过启动器交付会话票据后，客户端才能发现获准的工具。
+本地隔离运行使用 Linux ELF 程序，需要可用的 bubblewrap namespace。配置自己的角色程序前，可以用[原生 MCP 探针](../../Kasanagi/probes/mcp/README.md)和合成数据检验启动路径。运行 `kusanagi --help` 查看 stdio 入口。Linux 桌面把 broker 票据交给获准的客户端。客户端以空参数启动 `kusanagi` 后可发现授权范围内的工具。独立启动时，工具列表为空。
 
 ## 建一个 Project，发表第一条本地边注
 
-1. 在 **Projects** 输入新的 **Project file** 路径和口令，选择 **Create Project**。文件保留在本机，下次可从同一路径打开。
+1. 在 **Projects** 输入新的 **Project file** 路径和口令，选择 **Create Project**。文件保留在本地，下次可从同一路径打开。
 2. 在 **Plan title** 填计划名，点 **Create plan**。在 **Page title** 填页面名，点 **Create page**。在 **New paragraph** 写一段正文，点 **Add paragraph**。
-3. 打开段落的页边栏，写一条边注，点 **Review readers**。核对正文、原段落版本和 **Fixed audience**。可以先点 **Cancel** 试一下草稿能否恢复，再选 **Publish note**。到这里，审过的内容已记录在本机 Project。
+3. 打开段落的页边栏，写一条边注，点 **Review readers**。核对正文、原段落版本和 **Fixed audience**。可以先点 **Cancel** 试一下草稿能否恢复，再选 **Publish note**。到这里，审过的内容已记录在本地 Project。
 
-本机使用到这里就能开始。多人使用时继续部署邮箱、核对设备身份和读者，再从一台设备把边注投递给另一台。
+本地使用到这里就能开始。多人使用时继续部署邮箱、核对设备身份和读者，再从一台设备把边注投递给另一台。
 
 ## 为多台设备部署邮箱
 
@@ -79,11 +79,11 @@ KASANAGI_RELAY_CONFIG="/path/to/mailboxes.toml" sprawling up ./cities/relay
 ## 2 把 Kasanagi 当作群聊软件
 
 1. Project 的所有者从 **Invitations** 创建 offer card。受邀者用 **Join by invitation** 打开，通过双方已有的可信渠道核对所有者指纹，选 **Verify and prepare request**。受邀者交回 request card，并在同一渠道核对新设备指纹。
-2. 所有者填入已核对指纹和 request card，点 **Verify and create admission**。受邀者在 **Join Project** 填入 admission card、新本机文件和口令。要在读者选择框中看到其他队友，可用 **Verify Project teammates** 向所有者请求签名名单，逐个核对设备指纹后确认。
-3. 在目标页用 **Page readers** 选中已核对的设备。群组所有者在 **Page delivery** 建立 reader group，受邀设备生成 device key package 交给所有者。所有者对照指纹应用卡片，发送相应的 Welcome 给新设备。有现有读者时，另发 membership update。各设备应用对应卡片，把页面读者与当前群组对齐，再选 **Attach group to this page**。
-4. 围绕一个段落写边注，先 **Review readers**，再 **Publish note**。点 **Deliver this note**，选择 **Prepare note delivery**，按提示与已验证设备交换当前 checkpoint，再填回应并 **Verify and continue**。对方在 **Page delivery** 选择 **Prepare to fetch next note** 并完成自己的核验，从 **Received notes** 查看收到的内容。要回复，可以在同一段落再发一条边注。
+2. 所有者填入已核对指纹和 request card，点 **Verify and create admission**。受邀者在 **Join Project** 填入 admission card、新本地文件和口令。要在读者选择框中看到其他队友，可用 **Verify Project teammates** 向所有者请求签名名单，逐个核对设备指纹后确认。
+3. 所有者和每位受邀者在自己的设备各建一个 Plan 和讨论页。加入先建立 Project 成员身份，以前的材料须另行授权。各设备在新页面的 **Page readers** 选择已核对的设备。所有者在 **Page delivery** 建立 reader group，受邀设备生成 device key package 交给所有者。所有者对照指纹应用卡片，发送相应的 Welcome 给新设备。有现有读者时，另发 membership update。各设备应用对应卡片，把页面读者与当前群组对齐，再选 **Attach group to this page**。
+4. 围绕一个段落写边注，先 **Review readers**，再 **Publish note**。点 **Deliver this note**，选择 **Prepare note delivery**，按提示与已验证设备交换当前 checkpoint，再填回应并 **Verify and continue**。对方在 **Page delivery** 选择 **Prepare to fetch next note** 并完成自己的核验，从 **Received notes** 查看收到的内容。要让首条边注附带原文，可以在审阅前勾选 **Include the original paragraph**。要回复，在已绑定群组的页面选一个段落写边注，并指明对应的来信。
 
-普通读者向群组所有者取得当前 checkpoint，所有者向另一个活跃读者取得。对方暂时不在线时，可以保留草稿或读本机缓存，等对方能够答复时再投递。
+普通读者向群组所有者取得当前 checkpoint，所有者向另一个活跃读者取得。对方暂时不在线时，可以保留草稿或读本地缓存，等对方能够答复时再投递。
 
 ## 3 把 Kasanagi 用作项目管理和软件工厂
 
