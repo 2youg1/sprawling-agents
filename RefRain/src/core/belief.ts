@@ -175,11 +175,14 @@ export function createBelief(now: () => number): BeliefStore {
 
   function foldRun(record: EventRecord): string | null {
     const held = current;
-    const run = held.runs[record.run] ?? unseen(record.run, record.seq);
-    if (run.lastSeq > record.seq) {
+    const run = held.runs[record.run];
+    if (
+      run !== undefined &&
+      (run.lastSeq > record.seq || (run.lastSeq === record.seq && run.sequenceFrom === "record"))
+    ) {
       return null;
     }
-    const [next, bad] = fold(run, record);
+    const [next, bad] = fold(run ?? unseen(record.run, record.seq), record);
     folded(held, record.run, next);
     return bad;
   }

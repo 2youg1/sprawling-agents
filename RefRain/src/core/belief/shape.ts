@@ -22,6 +22,9 @@ export interface RunBelief {
   readonly sessionBegan?: Seq | undefined;
   readonly imageInput?: boolean | undefined;
   readonly lastSeq: Seq;
+
+  readonly sequenceFrom?: "snapshot" | "record";
+
   readonly doing: Doing;
 
   readonly model: string | null;

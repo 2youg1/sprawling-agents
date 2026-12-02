@@ -39,7 +39,7 @@ export function unseen(run: RunId, at: Seq): RunBelief {
 }
 
 export function fold(held: RunBelief, record: EventRecord): [RunBelief, string | null] {
-  const moved: RunBelief = { ...held, lastSeq: record.seq, ask: null };
+  const moved: RunBelief = { ...held, lastSeq: record.seq, sequenceFrom: "record", ask: null };
   switch (record.kind) {
     case "run_started": {
       const [opening, bad] = openingOf(record);
@@ -62,13 +62,16 @@ export function fold(held: RunBelief, record: EventRecord): [RunBelief, string |
     }
     case "model_called": {
       const [model, bad] = modelOf(record);
+      const keepText =
+        held.sequenceFrom === undefined ||
+        (held.sequenceFrom === "snapshot" && held.lastSeq === record.seq);
       return [
         {
           ...moved,
           doing: PHASES.model_called,
           model: model ?? held.model,
-          saying: "",
-          thinking: "",
+          saying: keepText ? held.saying : "",
+          thinking: keepText ? held.thinking : "",
         },
         bad,
       ];
