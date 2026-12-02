@@ -60,6 +60,34 @@ test("recovering old probes leaves a newer live result for the same provider", (
   expect(get(store.belief).probes.size).toBe(0);
 });
 
+test("a history replay of a live model call leaves subsequent deltas in place", () => {
+  const store = createBelief(() => 0);
+  const request = AskId.make(1);
+  const walk = createGapWalk(
+    () => request,
+    store,
+    { invalidate: () => undefined, reconnected: () => undefined, resumed: () => undefined },
+    "en",
+  );
+  const call: EventRecord = { ...record(2), kind: "model_called", data: { model: "resident" } };
+  walk.welcomed("epoch", Seq.make(1));
+  walk.lagged(Seq.make(2), Seq.make(2));
+  expect(walk.fold(call)).toBeNull();
+  store.say({ run: call.run, increment: { said: "live words" } });
+  store.say({ run: call.run, increment: { thought: "live thought" } });
+  const visible = get(store.belief);
+  const history = Schema.decodeUnknownSync(AskOutcome)({
+    answer: { history_range: { from: 2, to: 2, records: [call] } },
+  });
+
+  expect(walk.answered(request, history)).toBe(true);
+  expect(get(store.belief).runs[call.run]).toMatchObject({
+    saying: "live words",
+    thinking: "live thought",
+  });
+  expect(get(store.belief)).toBe(visible);
+});
+
 test("recovering a halt in one building retains a later halt in another", () => {
   const store = createBelief(() => 0);
   const request = AskId.make(1);
