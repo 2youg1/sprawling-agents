@@ -20,6 +20,16 @@ release notes and their commits.
 
 ---
 
+## v0.19.0-261203
+
+Wire moves from 83 to 84. Stop the city and verify a restorable backup before upgrading, then reload open RefRain tabs.
+
+- City residents coordinate concurrent work from committed records. Session recovery shares its ledger reads, and historical catch-up and live events can arrive together without repeating the effect of a record (#438).
+- The Calyx city terminal finds running work after a room switch. On an empty CLI line, Esc invokes `/stop`. Hold Ctrl+G in the quiet host to reveal the local browser pairing code (#438).
+- RefRain keeps the selected workspace, file version and draft across delayed reads and saves. It adds writing-pane controls, PDF night mode and book view improvements, and eleven colour themes (#420, #429, #430, #438).
+- Kasanagi introduces versioned Project passages, reviewed margin notes, reader groups and locally authorized Agent handoffs. The desktop and registry candidates have a separate [acceptance and publication process](maintain/kasanagi-release.md) (#435).
+- The bilingual product guides cover setup and common operations for the city, RefRain, Calyx, Mei, Kasanagi and Tools.
+
 ## v0.18.3-261127
 
 The wire moves from 82 to 83. Reload RefRain tabs after upgrading. The ledger format stays at 2 and the configuration format stays at 1. Stop the city and verify a restorable backup before updating.

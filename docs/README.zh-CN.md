@@ -12,6 +12,8 @@
 
 原首页的特色、快速开始、项目地图和签名说明，请见上方的中文首页。
 
+[上手指南](start/getting-started.zh-CN.md) · [Kasanagi 安装、部署与操作](operate/kasanagi.zh-CN.md)
+
 [Kasanagi 团队编码工作流与实测](kasanagi-team-workflow.md)
 
 [Kasanagi 数据流与安全边界](kasanagi-data-flow.md)（英文）
