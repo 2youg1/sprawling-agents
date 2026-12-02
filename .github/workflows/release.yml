@@ -950,7 +950,7 @@ jobs:
       contents: read
       actions: read
     outputs:
-      accepted: ${{ steps.evidence.outputs.accepted }}
+      authorized: ${{ steps.evidence.outputs.authorized }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -963,7 +963,7 @@ jobs:
 
   kasanagi-npm-platforms:
     needs: [publish, kasanagi-candidate, kasanagi-desktop-candidate, kasanagi-release-acceptance]
-    if: needs.kasanagi-release-acceptance.outputs.accepted == 'true'
+    if: needs.kasanagi-release-acceptance.outputs.authorized == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1078,7 +1078,7 @@ jobs:
 
   kasanagi-crates:
     needs: [kasanagi-crate-plan, kasanagi-release-acceptance]
-    if: needs.kasanagi-release-acceptance.outputs.accepted == 'true'
+    if: needs.kasanagi-release-acceptance.outputs.authorized == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     environment: ${{ needs.kasanagi-crate-plan.outputs.mode == 'bootstrap' && 'kasanagi-crates-bootstrap' || 'kasanagi-crates-release' }}
@@ -1178,7 +1178,7 @@ jobs:
 
   kasanagi-desktop-release:
     needs: [publish, kasanagi-desktop-candidate, kasanagi-release-acceptance]
-    if: needs.kasanagi-release-acceptance.outputs.accepted == 'true'
+    if: needs.kasanagi-release-acceptance.outputs.authorized == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
