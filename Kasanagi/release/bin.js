@@ -3,9 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-const { spawnSync } = require('node:child_process');
-const { constants } = require('node:os');
-const { name, optionalDependencies } = require('./package.json');
+const { spawnSync } = require("node:child_process");
+const { constants } = require("node:os");
+const { name, optionalDependencies } = require("./package.json");
 
 const platform = `${process.platform}-${process.arch}`;
 const dependency = `${name}-${platform}`;
@@ -14,7 +14,7 @@ if (!Object.hasOwn(optionalDependencies, dependency)) {
   process.exit(1);
 }
 
-const filename = process.platform === 'win32' ? 'kusanagi.exe' : 'kusanagi';
+const filename = process.platform === "win32" ? "kusanagi.exe" : "kusanagi";
 let executable;
 try {
   executable = require.resolve(`${dependency}/bin/${filename}`);
@@ -23,7 +23,7 @@ try {
   process.exit(1);
 }
 
-const child = spawnSync(executable, process.argv.slice(2), { stdio: 'inherit' });
+const child = spawnSync(executable, process.argv.slice(2), { stdio: "inherit" });
 if (child.error) {
   console.error(`Could not start the kusanagi MCP server: ${child.error.message}`);
   process.exit(1);
