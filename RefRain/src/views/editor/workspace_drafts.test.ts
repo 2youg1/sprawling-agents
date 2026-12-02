@@ -8,10 +8,11 @@ import { flush } from "solid-js";
 import { loadPreferences } from "../../core/prefs";
 import { keptRows, memory } from "../../core/rows";
 import { get } from "../../core/store";
+import { B3Hash } from "../../wire";
 import { workspaceDrafts } from "./workspace_drafts";
 
-const ORIGINAL = "a".repeat(64);
-const ACCEPTED = "b".repeat(64);
+const ORIGINAL = B3Hash.make("a".repeat(64));
+const ACCEPTED = B3Hash.make("b".repeat(64));
 const AT = "workspace-document:paper";
 const SENT = [{ from: 5, to: 5, insert: " sent" }];
 const FOLLOWING = [{ from: 5, to: 5, insert: " sent again" }];
