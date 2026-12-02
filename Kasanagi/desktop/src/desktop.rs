@@ -321,7 +321,12 @@ impl Desktop {
             .update(cx, |field, cx| field.set_value("", window, cx));
         if passphrase.is_empty() {
             window.focus(&self.fields.passphrase.read(cx).focus_handle(cx), cx);
-            return Err("Enter the Project passphrase.".into());
+            return Err(action
+                .failure(
+                    &selected,
+                    kasanagi::project_store::StoreError::InvalidPassphrase,
+                )
+                .into());
         }
         let passphrase = secrecy::SecretString::from(passphrase);
         self.opening = true;
@@ -347,8 +352,13 @@ impl Desktop {
                         window.focus(&view.fields.plan.read(cx).focus_handle(cx), cx);
                     }
                     Err(error) => {
+                        let focus = if error.is_passphrase_error() {
+                            &view.fields.passphrase
+                        } else {
+                            &view.fields.path
+                        };
+                        window.focus(&focus.read(cx).focus_handle(cx), cx);
                         view.notice(error.to_string(), true);
-                        window.focus(&view.fields.passphrase.read(cx).focus_handle(cx), cx);
                     }
                 }
                 cx.notify();

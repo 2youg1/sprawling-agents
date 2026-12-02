@@ -8,9 +8,10 @@ use std::sync::Arc;
 
 use gpui_kit::component::input::InputState;
 use gpui_kit::{AppContext as _, Context, Entity, Focusable as _, PathPromptOptions, Window};
-use kasanagi::project_store::BackupNotes;
+use kasanagi::project_store::{BackupNotes, LocalProjectTrust, StoreError};
 use secrecy::SecretString;
 
+use crate::storage_diagnostic::{StorageAction, StorageDiagnostic};
 use crate::workspace::{Result, Workspace, project_path};
 
 use super::Desktop;
@@ -207,11 +208,14 @@ impl Desktop {
                     BackupNotes::Exclude
                 };
                 cx.background_spawn(async move {
+                    let failure =
+                        |cause| StorageDiagnostic::new(StorageAction::Export, &target, cause);
                     store
                         .lock()
-                        .map_err(|_| "Reopen the Project before backing up.")?
-                        .export_backup(&target, &backup_passphrase, notes)?;
-                    Ok::<Option<Workspace>, Box<dyn std::error::Error + Send + Sync>>(None)
+                        .map_err(|_| failure(StoreError::ReopenRequired))?
+                        .export_backup(&target, &backup_passphrase, notes)
+                        .map_err(failure)?;
+                    Ok::<Option<Workspace>, StorageDiagnostic>(None)
                 })
             }
             ArchiveMode::Restore => {
@@ -227,14 +231,22 @@ impl Desktop {
                     .project_passphrase
                     .update(cx, |input, cx| input.set_value("", window, cx));
                 cx.background_spawn(async move {
-                    let store = kasanagi::project_store::LocalProjectTrust::open_default()?
-                        .restore_backup(
+                    let result = (|| {
+                        let store = LocalProjectTrust::open_default()?.restore_backup(
                             &source,
                             &target,
                             &backup_passphrase,
                             &project_passphrase,
                         )?;
-                    Ok(Some(Workspace::from_store(target, store)?))
+                        Workspace::from_store(target.clone(), store)
+                    })();
+                    result.map(Some).map_err(|cause| {
+                        StorageDiagnostic::new(
+                            StorageAction::Restore { backup: source },
+                            &target,
+                            cause,
+                        )
+                    })
                 })
             }
             ArchiveMode::Closed => return Err("Choose a backup operation first.".into()),

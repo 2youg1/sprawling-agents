@@ -11,7 +11,7 @@ use rusqlite::{Connection, OpenFlags, params};
 use secrecy::SecretString;
 use zeroize::Zeroizing;
 
-use super::database::{self, APPLICATION_ID, SCHEMA_VERSION};
+use super::database::{self, APPLICATION_ID, LegacyParagraphs, SCHEMA_VERSION, SchemaVersion};
 use super::local_notes::has_notes_table;
 use super::{AuthorityAccess, LocalProjectTrust, ProjectStore, StoreError};
 use crate::identity::ProjectId;
@@ -101,7 +101,9 @@ impl Restore<'_> {
             backup_passphrase,
             project_passphrase,
         } = self;
-        let source = source.canonicalize().map_err(|_| StoreError::NotFound)?;
+        let source = source
+            .canonicalize()
+            .map_err(|error| database::path_error(&error))?;
         require_self_contained(&source)?;
         let source_uri = archive_input_uri(&source)?;
         let (project, guarded) = database::write_new_file(destination, |staged| {
@@ -111,18 +113,24 @@ impl Restore<'_> {
                 OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_URI,
             )?;
             let project = with_peer(&db, source_uri.as_str(), backup_passphrase, || {
-                database::validate_header_at(&db, ARCHIVE_PEER, ARCHIVE_APPLICATION_ID)?;
-                let project = db.query_row(
+                let snapshot = db.unchecked_transaction()?;
+                let schema =
+                    database::validate_header_at(&snapshot, ARCHIVE_PEER, ARCHIVE_APPLICATION_ID)?;
+                let project = snapshot.query_row(
                     "SELECT project FROM archive_peer.project_identity WHERE singleton = 1",
                     [],
                     |row| database::fixed(row, 0).map(ProjectId::from_stored_bytes),
                 )?;
-                db.query_row(
+                snapshot.query_row(
                     "SELECT sqlcipher_export('main', 'archive_peer')",
                     [],
                     |_| Ok(()),
                 )?;
+                if matches!(schema, SchemaVersion::Legacy) {
+                    database::backfill_paragraph_positions(&snapshot, LegacyParagraphs::Archive)?;
+                }
                 require_self_contained(&source)?;
+                snapshot.commit()?;
                 Ok(project)
             })?;
             set_header(&db, None, APPLICATION_ID)?;

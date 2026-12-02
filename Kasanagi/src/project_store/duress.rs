@@ -13,7 +13,7 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 
 use super::trust::sync_directory;
-use super::{AuthorityAccess, LocalProjectTrust, ProjectStore, StoreError};
+use super::{AuthorityAccess, LocalProjectTrust, ProjectStore, StoreError, database};
 use crate::identity::{ProjectId, ProjectPublicKey};
 
 const RECORD_LIMIT: u64 = 1024;
@@ -170,12 +170,12 @@ pub(super) fn target_fingerprint(path: &Path) -> Result<[u8; 32], StoreError> {
 }
 
 fn scoped_path(path: &Path) -> Result<PathBuf, StoreError> {
-    let absolute = std::path::absolute(path).map_err(|_| StoreError::NotFound)?;
-    let name = absolute.file_name().ok_or(StoreError::NotFound)?;
-    let parent = absolute.parent().ok_or(StoreError::NotFound)?;
+    let absolute = std::path::absolute(path).map_err(|error| database::path_error(&error))?;
+    let name = absolute.file_name().ok_or(StoreError::PathMissing)?;
+    let parent = absolute.parent().ok_or(StoreError::PathMissing)?;
     Ok(parent
         .canonicalize()
-        .map_err(|_| StoreError::NotFound)?
+        .map_err(|error| database::path_error(&error))?
         .join(name))
 }
 

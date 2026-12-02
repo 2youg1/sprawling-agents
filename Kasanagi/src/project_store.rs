@@ -184,12 +184,16 @@ pub enum StoreError {
     UnsupportedCipherBackend,
     #[error("another process holds this Project open")]
     Busy,
+    #[error("access to the Project storage was denied")]
+    AccessDenied,
     #[error("the Project handle belongs to a different Project")]
     WrongProject,
     #[error("select three absolute program paths of at most 4096 bytes each")]
     InvalidPrograms,
     #[error("the Project record does not exist")]
     NotFound,
+    #[error("the selected file or its parent folder does not exist")]
+    PathMissing,
     #[error("the saved draft changed after review")]
     DraftChanged,
     #[error(
@@ -231,6 +235,8 @@ pub enum StoreError {
     TrustMismatch,
     #[error("protected operations were permanently disabled for this local Project identity")]
     TrustErased,
+    #[error("local Project access was revoked and erasure could not be verified")]
+    EraseUnverified,
     #[error("enter a distinct duress phrase between 16 and 1024 bytes, without NUL")]
     InvalidDuressPhrase,
     #[error(
@@ -251,23 +257,15 @@ pub enum StoreError {
 
 impl From<rusqlite::Error> for StoreError {
     fn from(error: rusqlite::Error) -> Self {
-        let code = error.sqlite_error_code();
-        if matches!(
-            code,
-            Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
-        ) {
-            return Self::Busy;
+        match error.sqlite_error_code() {
+            Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Self::Busy,
+            Some(ErrorCode::PermissionDenied | ErrorCode::ReadOnly) => Self::AccessDenied,
+            Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => {
+                Self::BadPassphraseOrFormat
+            }
+            _ if matches!(error, rusqlite::Error::QueryReturnedNoRows) => Self::NotFound,
+            _ => Self::Storage,
         }
-        if matches!(
-            code,
-            Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt)
-        ) {
-            return Self::BadPassphraseOrFormat;
-        }
-        if matches!(error, rusqlite::Error::QueryReturnedNoRows) {
-            return Self::NotFound;
-        }
-        Self::Storage
     }
 }
 

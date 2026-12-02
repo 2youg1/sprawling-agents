@@ -90,6 +90,18 @@ fn repository_review_binds_one_checkout_and_records_only_approved_metadata()
     );
     let edited = store.replace_paragraph(updated.anchor, "Human edit")?;
     assert_eq!(store.approved_repository_commit(edited.anchor)?, None);
+    let listed = store.list_paragraphs(page.id)?;
+    assert_eq!(
+        listed
+            .iter()
+            .map(|paragraph| paragraph.anchor.paragraph)
+            .collect::<Vec<_>>(),
+        [
+            plain.anchor.paragraph,
+            committed.anchor.paragraph,
+            updated.anchor.paragraph
+        ]
+    );
     Ok(())
 }
 

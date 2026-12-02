@@ -17,7 +17,7 @@ use crate::identity::{IdentityError, ProjectDeviceKey, ProjectId, ProjectPublicK
 use crate::publication::PublicationAuthority;
 
 pub(super) const APPLICATION_ID: i64 = 0x4B53_4E01;
-pub(super) const SCHEMA_VERSION: i64 = 1;
+pub(super) const SCHEMA_VERSION: i64 = 2;
 const KDF_ITERATIONS: i64 = 256_000;
 const SQLITE_VERSION: &str = "3.54.1";
 const PASSPHRASE_DOMAIN: &str = "kasanagi-project-passphrase-v1:";
@@ -93,6 +93,25 @@ CREATE TABLE independent_checkpoint(
     nonce BLOB NOT NULL CHECK(length(nonce) = 16)
 ) STRICT;
 ";
+const PARAGRAPH_POSITIONS: &str = "
+CREATE TABLE paragraph_positions(
+    page_id BLOB NOT NULL REFERENCES pages(id),
+    id BLOB NOT NULL CHECK(length(id) = 16),
+    position INTEGER NOT NULL CHECK(position > 0),
+    PRIMARY KEY(page_id, id),
+    UNIQUE(page_id, position)
+) STRICT;
+";
+
+pub(super) enum SchemaVersion {
+    Legacy,
+    Current,
+}
+
+pub(super) enum LegacyParagraphs {
+    Project,
+    Archive,
+}
 
 pub(super) enum LocalIdentity<'a> {
     Maintainer,
@@ -122,11 +141,13 @@ pub(super) fn write_new_file<T>(
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let parent = parent.canonicalize().map_err(|_| StoreError::Storage)?;
+    let parent = parent.canonicalize().map_err(|error| path_error(&error))?;
     let target = parent.join(path.file_name().ok_or(StoreError::Storage)?);
-    let temp = tempfile::NamedTempFile::new_in(parent).map_err(|_| StoreError::Storage)?;
+    let temp = tempfile::NamedTempFile::new_in(parent).map_err(|error| path_error(&error))?;
     let output = build(temp.path())?;
-    temp.as_file().sync_all().map_err(|_| StoreError::Storage)?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| path_error(&error))?;
     temp.persist_noclobber(target)
         .map_err(|error| path_error(&error.error))?;
     Ok(output)
@@ -163,6 +184,7 @@ fn stage(
     let state = authority.durable_bytes().map_err(|_| StoreError::Storage)?;
     let db = conn.transaction_with_behavior(TransactionBehavior::Exclusive)?;
     db.execute_batch(SCHEMA)?;
+    db.execute_batch(PARAGRAPH_POSITIONS)?;
     Checkpoint::initial()?.install(&db)?;
     if let Some((inviter, generation)) = roster {
         super::enrollment::install_roster_authority(&db, inviter, generation)?;
@@ -191,7 +213,7 @@ pub(super) fn open(
 ) -> Result<ProjectStore, StoreError> {
     let path = path.canonicalize().map_err(|error| path_error(&error))?;
     let mut conn = unlocked(&path, passphrase)?;
-    validate_header(&conn, APPLICATION_ID)?;
+    validate_header_at(&conn, None, APPLICATION_ID)?;
     let mode: String =
         conn.pragma_update_and_check(None, "locking_mode", "EXCLUSIVE", |row| row.get(0))?;
     if mode != "exclusive" {
@@ -203,6 +225,7 @@ pub(super) fn open(
         return Err(StoreError::Storage);
     }
     let db = conn.transaction_with_behavior(TransactionBehavior::Exclusive)?;
+    let schema = validate_header_at(&db, None, APPLICATION_ID)?;
     let (project, stored_key, seed, maintainer, authority_bytes) = db.query_row(
         "SELECT project, device, device_seed, maintainer, authority FROM project_identity WHERE singleton = 1",
         [],
@@ -225,6 +248,10 @@ pub(super) fn open(
     }
     let authority = PublicationAuthority::from_durable(project, &authority_bytes)
         .map_err(|_| StoreError::BadPassphraseOrFormat)?;
+    if matches!(schema, SchemaVersion::Legacy) {
+        backfill_paragraph_positions(&db, LegacyParagraphs::Project)?;
+        db.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    }
     let mut instance = [0_u8; 32];
     rand::fill(&mut instance).map_err(|_| StoreError::Storage)?;
     let proof = duress::unlock_proof(&instance, passphrase);
@@ -243,20 +270,37 @@ pub(super) fn open(
     })
 }
 
-pub(super) fn validate_header(conn: &Connection, application: i64) -> Result<(), StoreError> {
-    validate_header_at(conn, None, application)
-}
-
 pub(super) fn validate_header_at(
     conn: &Connection,
     schema: Option<&str>,
     application: i64,
-) -> Result<(), StoreError> {
+) -> Result<SchemaVersion, StoreError> {
     let id: i64 = conn.pragma_query_value(schema, "application_id", |row| row.get(0))?;
     let version: i64 = conn.pragma_query_value(schema, "user_version", |row| row.get(0))?;
-    if id != application || version != SCHEMA_VERSION {
-        return Err(StoreError::BadPassphraseOrFormat);
+    match (id == application, version) {
+        (true, 1) => Ok(SchemaVersion::Legacy),
+        (true, SCHEMA_VERSION) => Ok(SchemaVersion::Current),
+        _ => Err(StoreError::BadPassphraseOrFormat),
     }
+}
+
+pub(super) fn backfill_paragraph_positions(
+    db: &Connection,
+    source: LegacyParagraphs,
+) -> Result<(), StoreError> {
+    let paragraphs = match source {
+        LegacyParagraphs::Project => "main.paragraphs",
+        LegacyParagraphs::Archive => "archive_peer.paragraphs",
+    };
+    db.execute_batch(PARAGRAPH_POSITIONS)?;
+    db.execute(
+        &format!(
+            "INSERT INTO paragraph_positions (page_id, id, position)
+             SELECT page_id, id, ROW_NUMBER() OVER (PARTITION BY page_id ORDER BY MIN(rowid))
+             FROM {paragraphs} GROUP BY page_id, id"
+        ),
+        [],
+    )?;
     Ok(())
 }
 
@@ -318,13 +362,15 @@ pub(super) fn random_id() -> Result<u128, StoreError> {
     Ok(u128::from_be_bytes(bytes))
 }
 
-fn path_error(error: &std::io::Error) -> StoreError {
-    let kind = error.kind();
-    if kind == ErrorKind::AlreadyExists {
-        return StoreError::Exists;
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "I/O error kinds are non-exhaustive; unmapped failures retain the storage operation at the desktop boundary"
+)]
+pub(super) fn path_error(error: &std::io::Error) -> StoreError {
+    match error.kind() {
+        ErrorKind::AlreadyExists => StoreError::Exists,
+        ErrorKind::NotFound => StoreError::PathMissing,
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => StoreError::AccessDenied,
+        _ => StoreError::Storage,
     }
-    if kind == ErrorKind::NotFound {
-        return StoreError::NotFound;
-    }
-    StoreError::Storage
 }

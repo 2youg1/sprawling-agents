@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use gpui_kit::{AppContext as _, Context, Focusable as _, Window};
+use kasanagi::project_store::StoreError;
 
+use crate::storage_diagnostic::{StorageAction, StorageDiagnostic};
 use crate::workspace::Result;
 
 use super::Desktop;
@@ -85,6 +87,8 @@ impl Desktop {
         self.notice("Erasing this Project’s local content…", false);
         cx.notify();
         let work = cx.background_spawn(async move {
+            let failure =
+                |cause| StorageDiagnostic::new(StorageAction::Erase, &workspace.path, cause);
             if let Some(agent) = agent {
                 agent.wait()?;
             }
@@ -92,12 +96,10 @@ impl Desktop {
                 session.shut_down(&workspace)?;
             }
             let store = Arc::try_unwrap(workspace.store)
-                .map_err(
-                    |_| "Another local session still holds the Project. Reopen before retrying.",
-                )?
+                .map_err(|_| failure(StoreError::Busy))?
                 .into_inner()
-                .map_err(|_| "The local store is unavailable. Reopen before retrying.")?;
-            store.erase_local()?;
+                .map_err(|_| failure(StoreError::ReopenRequired))?;
+            store.erase_local().map_err(failure)?;
             Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
         });
         cx.spawn_in(window, async move |owner, cx| {
@@ -106,6 +108,9 @@ impl Desktop {
                 view.opening = false;
                 match result {
                     Ok(()) => view.notice("This Project’s local content was erased.", false),
+                    Err(error) if error.is::<StorageDiagnostic>() => {
+                        view.notice(error.to_string(), true)
+                    }
                     Err(error) => {
                         view.notice(format!("Local erase could not be verified. {error}"), true)
                     }

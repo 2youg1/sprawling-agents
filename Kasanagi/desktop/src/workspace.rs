@@ -11,10 +11,12 @@ use kasanagi::group::AttachmentInfo;
 use kasanagi::identity::ProjectPublicKey;
 use kasanagi::project_store::{
     Draft, DraftId, DraftPreview, DuressOutcome, LocalProjectTrust, Note, Page, PageRef, Paragraph,
-    Plan, PlanId, ProjectStore,
+    Plan, PlanId, ProjectStore, StoreError,
 };
 use kasanagi::publication::{NoteAnchor, PublicationTime};
 use secrecy::SecretString;
+
+use crate::storage_diagnostic::{StorageAction, StorageDiagnostic};
 
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -25,6 +27,17 @@ pub(crate) enum ProjectOperation {
     Open,
     Create,
     Cache,
+}
+
+impl ProjectOperation {
+    pub(crate) fn failure(self, path: &Path, cause: StoreError) -> StorageDiagnostic {
+        let action = match self {
+            Self::Open => StorageAction::Open,
+            Self::Create => StorageAction::Create,
+            Self::Cache => StorageAction::OpenCached,
+        };
+        StorageDiagnostic::new(action, path, cause)
+    }
 }
 
 pub(crate) struct Workspace {
@@ -51,32 +64,34 @@ pub(crate) struct Margin {
 }
 
 impl Workspace {
-    pub fn open(path: PathBuf, passphrase: SecretString, action: ProjectOperation) -> Result<Self> {
-        let trust = LocalProjectTrust::open_default()?;
+    pub fn open(
+        path: PathBuf,
+        passphrase: SecretString,
+        action: ProjectOperation,
+    ) -> std::result::Result<Self, StorageDiagnostic> {
+        let failure = |cause| action.failure(&path, cause);
+        let trust = LocalProjectTrust::open_default().map_err(failure)?;
         if !matches!(action, ProjectOperation::Create) {
-            match trust.apply_duress(&path, &passphrase)? {
+            match trust.apply_duress(&path, &passphrase).map_err(failure)? {
                 DuressOutcome::NotMatched => (),
                 DuressOutcome::Erased => {
-                    return Err(kasanagi::project_store::StoreError::BadPassphraseOrFormat.into());
+                    return Err(failure(StoreError::BadPassphraseOrFormat));
                 }
-                DuressOutcome::CutoffOnly => return Err(
-                    "Local Project access was revoked. The file or its encrypted journals could not all be verified clear.".into(),
-                ),
+                DuressOutcome::CutoffOnly => return Err(failure(StoreError::EraseUnverified)),
             }
         }
         let store = match action {
-            ProjectOperation::Open => ProjectStore::open_with_trust(&path, &passphrase, &trust)?,
-            ProjectOperation::Create => {
-                ProjectStore::create_with_trust(&path, &passphrase, &trust)?
-            }
+            ProjectOperation::Open => ProjectStore::open_with_trust(&path, &passphrase, &trust),
+            ProjectOperation::Create => ProjectStore::create_with_trust(&path, &passphrase, &trust),
             ProjectOperation::Cache => {
-                ProjectStore::open_cached_with_trust(&path, &passphrase, &trust)?
+                ProjectStore::open_cached_with_trust(&path, &passphrase, &trust)
             }
-        };
-        Self::from_store(path, store)
+        }
+        .map_err(failure)?;
+        Self::from_store(path.clone(), store).map_err(failure)
     }
 
-    pub fn from_store(path: PathBuf, store: ProjectStore) -> Result<Self> {
+    pub fn from_store(path: PathBuf, store: ProjectStore) -> std::result::Result<Self, StoreError> {
         let plans = store.list_plans()?;
         Ok(Self {
             path,

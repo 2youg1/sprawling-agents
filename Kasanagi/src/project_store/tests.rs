@@ -8,7 +8,8 @@ use std::fs;
 
 use super::*;
 use crate::publication::{
-    PublicationError, PublicationOutcome, PublicationRequest, PublicationTime,
+    ParagraphId, ParagraphVersion, PublicationError, PublicationOutcome, PublicationRequest,
+    PublicationTime,
 };
 
 const NOW: PublicationTime = PublicationTime(100);
@@ -413,6 +414,70 @@ fn an_old_encrypted_snapshot_cannot_revive_membership() -> Result<(), StoreError
     assert_eq!(
         stale.update_draft(draft.id, "旧库只可保存私人草稿")?.body,
         "旧库只可保存私人草稿"
+    );
+    Ok(())
+}
+
+#[test]
+fn paragraph_order_survives_edits_encrypted_upgrade_and_a_failed_append() -> Result<(), StoreError>
+{
+    let directory = tempfile::tempdir().map_err(|_| StoreError::Storage)?;
+    let file = directory.path().join("project.db");
+    let phrase = SecretString::from("a synthetic reading order fixture");
+    let trust = LocalProjectTrust::in_test_directory(&directory.path().join("authority"))?;
+    let mut store = ProjectStore::create_with_trust(&file, &phrase, &trust)?;
+    let plan = store.create_plan("Reading order")?;
+    let page = store.create_page(plan.id, "Passages", [store.device()].into())?;
+    for (id, body) in [(200, "First"), (100, "Second")] {
+        store.change(|db, authority, _| {
+            content::record_paragraph(
+                db,
+                authority,
+                (page.id, ParagraphId(id), ParagraphVersion(1)),
+                body,
+            )
+        })?;
+    }
+    let paragraphs = store.list_paragraphs(page.id)?;
+    let [first, second] = paragraphs.as_slice() else {
+        return Err(StoreError::Storage);
+    };
+    assert!(first.anchor.paragraph.0 > second.anchor.paragraph.0);
+    store.replace_paragraph(first.anchor, "Revised first")?;
+    let bodies = |store: &ProjectStore| -> Result<Vec<String>, StoreError> {
+        Ok(store
+            .list_paragraphs(page.id)?
+            .into_iter()
+            .map(|p| p.body)
+            .collect())
+    };
+    assert_eq!(bodies(&store)?, ["Revised first", "Second"]);
+    store
+        .conn
+        .execute_batch("DROP TABLE paragraph_positions; PRAGMA user_version = 1;")?;
+    drop(store);
+
+    let mut store = ProjectStore::open_with_trust(&file, &phrase, &trust)?;
+    assert_eq!(bodies(&store)?, ["Revised first", "Second"]);
+    assert!(matches!(
+        ProjectStore::open(&file, &phrase),
+        Err(StoreError::Busy)
+    ));
+    store.conn.execute_batch(
+        "CREATE TEMP TRIGGER rejected_paragraph BEFORE INSERT ON paragraphs
+         WHEN new.body = 'Failed append' BEGIN SELECT RAISE(ABORT, 'transaction test'); END;",
+    )?;
+    assert!(store.add_paragraph(page.id, "Failed append").is_err());
+    store.add_paragraph(page.id, "Third")?;
+    assert_eq!(bodies(&store)?, ["Revised first", "Second", "Third"]);
+    let mut positions = store
+        .conn
+        .prepare("SELECT position FROM paragraph_positions WHERE page_id=?1 ORDER BY position")?;
+    assert_eq!(
+        positions
+            .query_map([page.id.id.0.to_be_bytes()], |row| row.get::<_, i64>(0))?
+            .collect::<Result<Vec<_>, _>>()?,
+        [1, 2, 3]
     );
     Ok(())
 }

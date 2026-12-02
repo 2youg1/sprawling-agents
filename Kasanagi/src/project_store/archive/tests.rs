@@ -8,13 +8,80 @@ use std::fs;
 
 use super::*;
 use crate::project_store::LocalProjectTrust;
-use crate::publication::PublicationTime;
+use crate::project_store::content::record_paragraph;
+use crate::publication::{ParagraphId, ParagraphVersion, PublicationTime};
 
 const PERSONAL_NOTE: &str = "独立渠道核对时写的私人备注";
 const OWN_DRAFT: &str = "侧门闭馆后亦可归还雨伞";
 const OTHER_NOTE: &str = "这条备注只属于第二个项目";
 const NOW: PublicationTime = PublicationTime(10);
 const EXPIRES: PublicationTime = PublicationTime(20);
+
+#[test]
+fn paragraph_order_in_current_and_legacy_archives_uses_the_correct_source() -> Result<(), StoreError>
+{
+    let directory = tempfile::tempdir().map_err(|_| StoreError::Storage)?;
+    let phrase = SecretString::from("a synthetic archived reading order fixture");
+    let mut store = ProjectStore::create(&directory.path().join("source.db"), &phrase)?;
+    let plan = store.create_plan("Reading order")?;
+    let page = store.create_page(plan.id, "Passages", [store.device()].into())?;
+    for (id, revision, body) in [
+        (200, 1, "First"),
+        (100, 1, "Second"),
+        (200, 2, "Revised first"),
+    ] {
+        store.change(|db, authority, _| {
+            record_paragraph(
+                db,
+                authority,
+                (page.id, ParagraphId(id), ParagraphVersion(revision)),
+                body,
+            )
+        })?;
+    }
+    let backup_path = directory.path().join("order.backup");
+    store.export_backup(&backup_path, &phrase, BackupNotes::Exclude)?;
+    drop(store);
+
+    let archive = database::unlocked(&backup_path, &phrase)?;
+    archive.execute(
+        "UPDATE paragraphs SET rowid = rowid + 1000 WHERE id = ?1",
+        [200_u128.to_be_bytes()],
+    )?;
+    drop(archive);
+    let bodies = |store: &ProjectStore| -> Result<Vec<String>, StoreError> {
+        Ok(store
+            .list_paragraphs(page.id)?
+            .into_iter()
+            .map(|p| p.body)
+            .collect())
+    };
+    let current = ProjectStore::restore_backup(
+        &backup_path,
+        &directory.path().join("current.db"),
+        &phrase,
+        &phrase,
+    )?;
+    assert_eq!(bodies(&current)?, ["Revised first", "Second"]);
+    drop(current);
+
+    let archive = database::unlocked(&backup_path, &phrase)?;
+    archive.execute_batch("DROP TABLE paragraph_positions; PRAGMA user_version = 1;")?;
+    drop(archive);
+    let original_bytes = fs::read(&backup_path).map_err(|_| StoreError::Storage)?;
+    let legacy = ProjectStore::restore_backup(
+        &backup_path,
+        &directory.path().join("legacy.db"),
+        &phrase,
+        &phrase,
+    )?;
+    assert_eq!(bodies(&legacy)?, ["Second", "Revised first"]);
+    assert_eq!(
+        fs::read(&backup_path).map_err(|_| StoreError::Storage)?,
+        original_bytes
+    );
+    Ok(())
+}
 
 #[test]
 fn backup_is_encrypted_and_only_includes_notes_when_selected() -> Result<(), StoreError> {

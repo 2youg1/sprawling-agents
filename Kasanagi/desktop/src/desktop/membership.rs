@@ -307,7 +307,7 @@ impl Desktop {
                 .map_err(|_| "Prepare the enrollment request again.")?;
             let mut store = request.complete(&path, &passphrase, &admission, now)?;
             store.establish_trust(&trust)?;
-            Workspace::from_store(path, store)
+            Ok::<_, Box<dyn std::error::Error + Send + Sync>>(Workspace::from_store(path, store)?)
         });
         cx.spawn_in(window, async move |owner, cx| {
             let result = work.await;

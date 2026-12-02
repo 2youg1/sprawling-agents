@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Transaction, params};
 
 use super::database::{id, random_id, version};
 use super::{Page, PageRef, Paragraph, Plan, PlanId, ProjectStore, StoreError};
@@ -166,10 +166,11 @@ impl ProjectStore {
         self.check_page(page)?;
         let page_version = current_page_version(&self.conn, page.id)?;
         let mut query = self.conn.prepare(
-            "SELECT p.id, p.revision, p.body FROM paragraphs AS p
-             WHERE p.page_id = ?1 AND p.revision =
-               (SELECT MAX(revision) FROM paragraphs WHERE page_id = p.page_id AND id = p.id)
-             ORDER BY p.id",
+            "SELECT p.id, p.revision, p.body
+             FROM paragraph_positions AS s JOIN paragraphs AS p
+               ON p.page_id = s.page_id AND p.id = s.id AND p.revision =
+                 (SELECT MAX(revision) FROM paragraphs WHERE page_id = s.page_id AND id = s.id)
+             WHERE s.page_id = ?1 ORDER BY s.position",
         )?;
         let rows = query.query_map([page.id.0.to_be_bytes()], |row| {
             Ok(Paragraph {
@@ -219,7 +220,7 @@ impl ProjectStore {
 }
 
 pub(super) fn record_paragraph(
-    db: &Connection,
+    db: &Transaction<'_>,
     authority: &mut PublicationAuthority,
     (page, paragraph, revision): (PageRef, ParagraphId, ParagraphVersion),
     body: &str,
@@ -228,15 +229,7 @@ pub(super) fn record_paragraph(
     let mut paragraphs = current_paragraph_versions(db, page.id)?;
     let _previous = paragraphs.insert(paragraph, revision);
     let page_version = authority.replace_page(page.id, readers, paragraphs)?;
-    db.execute(
-        "INSERT INTO paragraphs VALUES (?1, ?2, ?3, ?4)",
-        params![
-            page.id.0.to_be_bytes(),
-            paragraph.0.to_be_bytes(),
-            revision.0.to_be_bytes(),
-            body
-        ],
-    )?;
+    insert_paragraph_revision(db, (page.id, paragraph, revision), body)?;
     db.execute(
         "UPDATE pages SET version = ?1 WHERE id = ?2",
         params![
@@ -254,6 +247,27 @@ pub(super) fn record_paragraph(
         },
         body: body.into(),
     })
+}
+
+pub(super) fn insert_paragraph_revision(
+    db: &Transaction<'_>,
+    (page, paragraph, revision): (PageId, ParagraphId, ParagraphVersion),
+    body: &str,
+) -> Result<(), StoreError> {
+    let page = page.0.to_be_bytes();
+    let paragraph = paragraph.0.to_be_bytes();
+    db.execute(
+        "INSERT INTO paragraph_positions (page_id, id, position)
+         SELECT ?1, ?2, COALESCE(MAX(position), 0) + 1
+         FROM paragraph_positions WHERE page_id = ?1
+         ON CONFLICT(page_id, id) DO NOTHING",
+        params![page, paragraph],
+    )?;
+    db.execute(
+        "INSERT INTO paragraphs (page_id, id, revision, body) VALUES (?1, ?2, ?3, ?4)",
+        params![page, paragraph, revision.0.to_be_bytes(), body],
+    )?;
+    Ok(())
 }
 
 pub(super) fn current_page_version(

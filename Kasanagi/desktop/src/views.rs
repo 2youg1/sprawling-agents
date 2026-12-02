@@ -157,6 +157,7 @@ impl Render for Desktop {
                     }),
             )
             .when_some(self.status.as_ref(), |root, status| {
+                let diagnostic = status.text.starts_with("```toml\n");
                 root.child(
                     readable(
                         "operation-status",
@@ -173,7 +174,16 @@ impl Render for Desktop {
                     .border_color(palette.border)
                     .bg(palette.raised)
                     .text_sm()
-                    .text_color(if status.attention {
+                    .when(diagnostic, |block| {
+                        block
+                            .max_h(px(280.0))
+                            .overflow_y_scroll()
+                            .bg(palette.margin)
+                            .font_family(Theme::global(cx).mono_font_family.clone())
+                    })
+                    .text_color(if diagnostic {
+                        palette.ink
+                    } else if status.attention {
                         palette.warning
                     } else {
                         palette.emphasis
