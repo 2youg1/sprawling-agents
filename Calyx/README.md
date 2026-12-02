@@ -8,6 +8,10 @@
 - **Drive it from the keyboard.** Type a slash prefix and use Tab for command completion in the city console. In Mei, `/e` sets effort for the next run, and Esc can stop the current run without closing Calyx.
 - **Keep the interface separate from the harness.** Zig handles terminal input, editing and drawing. Its renderer takes a scene and returns a frame; the narrow Rust bridge connects it to the city. Mei stays a separate headless process, so scripts and ACP clients do not need the screen.
 
+## Work in a city terminal
+
+Press Esc in a running city's quiet terminal. Type `/dispatch` followed by the task for the selected room. Esc closes a completion menu, clears an unfinished line, or runs `/stop` when the line is empty. After switching back to a room, `/stop` finds its running task. If a choice is needed, paste the command shown for the task you want to stop. Type `/web` to open the same city in RefRain, or `/quit` to close the city.
+
 ## Try it
 
 Install [Magpie](https://usemagpie.ai), configure a model route and leave it running. With Bun, install Mei:
@@ -22,7 +26,7 @@ Open a new terminal. If `calyx` is not found, run `bun pm bin --global` and add 
 calyx
 ```
 
-Use a disposable workspace: [Mei runs generated Python with your account's permissions](../Mei/README.md). With a release archive or source build, also run `calyx` explicitly; the crates.io Mei install is headless. If you already run a Sprawling city, press Esc in the host terminal, type `/w`, and press Tab. Select `/web` to return to RefRain on the same city.
+Use a disposable workspace: [Mei runs generated Python with your account's permissions](../Mei/README.md). With a release archive or source build, also run `calyx` explicitly; the crates.io Mei install is headless.
 
 <a name="what-it-is"></a>
 <a name="layout"></a>

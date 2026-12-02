@@ -3,8 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, mpsc};
 
 use crate::scene::Scene;
 use console_ffi::{CityConfig, CityHost, run_city_ui};
@@ -16,7 +17,9 @@ use super::terminal::{Inside, Started, Terminal};
 use wire::CloseMode;
 
 const UI_DEPTH: usize = 256;
+const PUMP_BATCH: usize = 64;
 
+#[derive(Clone, Copy)]
 #[repr(u32)]
 enum HostEventKind {
     Empty = 0,
@@ -82,12 +85,14 @@ struct FaceBytes {
 struct Bridge {
     terminal: Terminal,
     inside: Inside,
-    session: Mutex<Option<Session>>,
-    queue: Mutex<VecDeque<Queued>>,
-    watching: Mutex<tokio::sync::broadcast::Receiver<wire::Committed>>,
-    face: Mutex<tokio::sync::watch::Receiver<Face>>,
-    shown: Mutex<Face>,
-    notice_tx: std::sync::mpsc::SyncSender<String>,
+    session: RefCell<Option<Session>>,
+    queue: RefCell<VecDeque<Queued>>,
+    watching: RefCell<tokio::sync::broadcast::Receiver<wire::Committed>>,
+    face: RefCell<tokio::sync::watch::Receiver<Face>>,
+    shown: Cell<Face>,
+    needs_meta: Cell<bool>,
+    notices: mpsc::Receiver<String>,
+    say: Say,
 }
 
 struct Queued {
@@ -101,12 +106,11 @@ pub(super) fn start(
     watching: tokio::sync::broadcast::Receiver<wire::Committed>,
     face: tokio::sync::watch::Receiver<Face>,
 ) -> Started {
-    let (to, from) = std::sync::mpsc::sync_channel::<String>(UI_DEPTH);
-    let notice_tx = to.clone();
+    let (to, from) = mpsc::sync_channel::<String>(UI_DEPTH);
     let notice: Say = Arc::new(move |line: String| match to.try_send(line) {
         Ok(()) => {}
-        Err(std::sync::mpsc::TrySendError::Full(_)) => {}
-        Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {}
+        Err(mpsc::TrySendError::Full(_)) => {}
+        Err(mpsc::TrySendError::Disconnected(_)) => {}
     });
     let session = match Session::begin() {
         Ok(session) => Some(session),
@@ -116,24 +120,19 @@ pub(super) fn start(
             None
         }
     };
-    let bridge = Arc::new(Bridge {
+    let bridge = Bridge {
         terminal,
         inside,
-        session: Mutex::new(session),
-        queue: Mutex::new(VecDeque::new()),
-        watching: Mutex::new(watching),
-        face: Mutex::new(face),
-        shown: Mutex::new(Face::Opening),
-        notice_tx,
-    });
-    let notices = Arc::clone(&bridge);
-    std::thread::spawn(move || {
-        for line in from {
-            notices.push(HostEventKind::Notice, line.into_bytes());
-        }
-    });
-    let writer_bridge = Arc::clone(&bridge);
-    let writer = std::thread::spawn(move || writer_bridge.run_zig());
+        session: RefCell::new(session),
+        queue: RefCell::default(),
+        watching: RefCell::new(watching),
+        face: RefCell::new(face),
+        shown: Cell::new(Face::Opening),
+        needs_meta: Cell::new(true),
+        notices: from,
+        say: Arc::clone(&notice),
+    };
+    let writer = std::thread::spawn(move || bridge.run_zig());
     Started {
         writer: Some(writer),
         notice,
@@ -142,18 +141,13 @@ pub(super) fn start(
 
 impl Bridge {
     fn push(&self, kind: HostEventKind, bytes: Vec<u8>) {
-        if let Ok(mut q) = self.queue.lock() {
-            if q.len() >= UI_DEPTH {
-                q.pop_front();
-            }
-            q.push_back(Queued { kind, bytes });
-        }
+        self.queue.borrow_mut().push_back(Queued { kind, bytes });
     }
 
-    fn run_zig(self: &Arc<Self>) {
-        let url = self.terminal.url.clone();
-        let city = self.terminal.city.clone();
-        let token = self.terminal.token.clone().unwrap_or_default();
+    fn run_zig(&self) {
+        let url = &self.terminal.url;
+        let city = &self.terminal.city;
+        let token = self.terminal.token.as_deref().unwrap_or("");
         let surface = match self.terminal.surface {
             Surface::QuietHost => 1u32,
             Surface::Cli | Surface::Headless => 0u32,
@@ -171,68 +165,52 @@ impl Bridge {
             token_len: token.len(),
             surface,
         };
-        let code: i32 = run_city_ui(&config, self.as_ref());
-        if code != 0 {}
+        run_city_ui(&config, self);
     }
 
     fn pump(&self) {
-        if let Ok(mut face) = self.face.lock() {
-            let now = *face.borrow_and_update();
-            let mut shown = self
-                .shown
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if now != *shown {
-                *shown = now;
-                self.push(HostEventKind::Face, face_bytes(now));
-            }
+        let now = *self.face.borrow_mut().borrow_and_update();
+        if self.shown.replace(now) != now {
+            self.push(HostEventKind::Face, face_bytes(now));
         }
-        loop {
-            let committed = {
-                let Ok(mut watching) = self.watching.lock() else {
-                    break;
-                };
-                match watching.try_recv() {
-                    Ok(c) => c,
-                    Err(tokio::sync::broadcast::error::TryRecvError::Lagged(n)) => {
-                        drop(watching);
-                        self.push(
-                            HostEventKind::Notice,
-                            format!("  missed {n} ledger commit(s)").into_bytes(),
-                        );
-                        continue;
-                    }
-                    Err(_) => break,
+        for line in self.notices.try_iter().take(PUMP_BATCH) {
+            self.push(HostEventKind::Notice, line.into_bytes());
+        }
+        let mut refresh = self.needs_meta.replace(false);
+        for _ in 0..PUMP_BATCH {
+            let committed = match self.watching.borrow_mut().try_recv() {
+                Ok(record) => record,
+                Err(tokio::sync::broadcast::error::TryRecvError::Lagged(n)) => {
+                    self.push(
+                        HostEventKind::Notice,
+                        format!("  missed {n} ledger commit(s)").into_bytes(),
+                    );
+                    continue;
                 }
+                Err(_) => break,
             };
-            let entries = {
-                let Ok(mut session) = self.session.lock() else {
-                    break;
-                };
-                match session.as_mut() {
-                    Some(session) => {
-                        let room = session.room.clone();
-                        session
-                            .seen
-                            .read(committed.record(), &room, local_time::local)
-                    }
-                    None => Vec::new(),
-                }
+            let mut session = self.session.borrow_mut();
+            let Some(session) = session.as_mut() else {
+                continue;
             };
+            refresh = true;
+            let entries = session
+                .seen
+                .read(committed.record(), &session.room, local_time::local);
             if !entries.is_empty() {
                 self.push(
                     HostEventKind::Entries,
                     Scene::entry_list(&entries).bytes().to_vec(),
                 );
             }
+        }
+        if refresh {
             self.push_live_meta();
         }
     }
 
     fn push_live_meta(&self) {
-        let Ok(session) = self.session.lock() else {
-            return;
-        };
+        let session = self.session.borrow();
         let Some(session) = session.as_ref() else {
             return;
         };
@@ -278,18 +256,12 @@ impl Bridge {
         bytes.extend_from_slice(offer.as_bytes());
         bytes.extend_from_slice(waiting.as_bytes());
         if calling_count > 0 {
-            bytes.extend_from_slice(
-                &u32::try_from(call_name.len())
-                    .unwrap_or(u32::MAX)
-                    .to_le_bytes(),
-            );
-            bytes.extend_from_slice(call_name.as_bytes());
-            bytes.extend_from_slice(
-                &u32::try_from(call_subject.len())
-                    .unwrap_or(u32::MAX)
-                    .to_le_bytes(),
-            );
-            bytes.extend_from_slice(call_subject.as_bytes());
+            for field in [call_name, call_subject] {
+                bytes.extend_from_slice(
+                    &u32::try_from(field.len()).unwrap_or(u32::MAX).to_le_bytes(),
+                );
+                bytes.extend_from_slice(field.as_bytes());
+            }
         }
         self.push(HostEventKind::LiveMeta, bytes);
     }
@@ -297,16 +269,20 @@ impl Bridge {
 
 impl CityHost for Bridge {
     fn poll(&self, into: &mut [u8]) -> (u32, usize) {
-        self.pump();
-        let Some(Queued { kind, bytes }) = self.queue.lock().ok().and_then(|mut q| q.pop_front())
-        else {
+        if self.queue.borrow().is_empty() {
+            self.pump();
+        }
+        let mut queue = self.queue.borrow_mut();
+        let Some(event) = queue.front() else {
             return (HostEventKind::Empty.code(), 0);
         };
-        let Some(slot) = into.get_mut(..bytes.len()) else {
-            return (HostEventKind::Empty.code(), 0);
-        };
-        slot.copy_from_slice(&bytes);
-        (kind.code(), bytes.len())
+        let size = event.bytes.len();
+        let kind = event.kind.code();
+        if let Some(slot) = into.get_mut(..size) {
+            slot.copy_from_slice(&event.bytes);
+            queue.pop_front();
+        }
+        (kind, size)
     }
 
     fn tell(&self, event: u32, arg: u32) {
@@ -346,29 +322,21 @@ impl CityHost for Bridge {
     }
 
     fn carry_line(&self, line: &str) {
-        let tx = self.notice_tx.clone();
-        let say: Say = Arc::new(move |text: String| match tx.try_send(text) {
-            Ok(()) => {}
-            Err(std::sync::mpsc::TrySendError::Full(_)) => {}
-            Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {}
-        });
         let next = {
-            let Ok(mut session) = self.session.lock() else {
-                return;
-            };
+            let mut session = self.session.borrow_mut();
             let Some(session) = session.as_mut() else {
                 return;
             };
-            session.carry(&self.terminal, &self.inside, line, &say)
+            session.carry(&self.terminal, &self.inside, line, &self.say)
         };
         match next {
-            Next::Stay => self.push_live_meta(),
+            Next::Stay => self.needs_meta.set(true),
             Next::Web => self.inside.tell(Event::Web),
             Next::Quit => self
                 .inside
                 .tell(Event::Quit(Asker::Console, CloseMode::Drain)),
             Next::AskBeforeQuit(going) => {
-                say(format!(
+                (self.say)(format!(
                     "  {going} run(s) still working; Enter drains, n interrupts, Esc keeps serving"
                 ));
                 self.push(HostEventKind::Asking, going.to_le_bytes().to_vec());

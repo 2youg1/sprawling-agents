@@ -15,6 +15,7 @@ export interface Store {
 
 export interface Rows extends Store {
   readonly unkept: Readable<ReadonlySet<string>>;
+  readonly storedItem: (key: string) => string | null | undefined;
 }
 
 const NONE: Readable<ReadonlySet<string>> = readable(new Set());
@@ -23,6 +24,7 @@ export function memory(): Rows {
   const held = new Map<string, string>();
   return {
     getItem: (key) => held.get(key) ?? null,
+    storedItem: (key) => held.get(key) ?? null,
     setItem: (key, value) => {
       held.set(key, value);
     },
@@ -75,6 +77,7 @@ function guarded(store: Store): Rows {
   return {
     getItem: (key) =>
       pending.has(key) ? (pending.get(key) ?? null) : attempted(() => store.getItem(key)),
+    storedItem: (key) => attempted(() => ({ value: store.getItem(key) }))?.value,
     setItem: (key, value) => change(key, value, () => store.setItem(key, value)),
     removeItem: (key) => change(key, null, () => store.removeItem(key)),
     unkept: unkept.store,
@@ -85,6 +88,7 @@ function tabOnly(spare: Rows): Rows {
   const unkept = unkeptRows();
   return {
     getItem: spare.getItem,
+    storedItem: spare.storedItem,
     setItem: (key, value) => {
       spare.setItem(key, value);
       unkept.mark(key, "tab");

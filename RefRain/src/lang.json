@@ -1344,8 +1344,24 @@
     "zh": "原文已变，草稿仍保留在这里。"
   },
   "refrain_previous_draft": {
-    "en": "An unsaved edit belongs to an earlier file version. Copy the changes to recover them.",
-    "zh": "有未保存的编辑属于文件旧版。可复制改动以恢复。"
+    "en": "Earlier draft changes are available. Copy their records, including file versions, edit ranges, and inserted text.",
+    "zh": "有旧草稿的改动可取回。复制的记录包含文件版本、改动范围和插入的文字。"
+  },
+  "refrain_copy_earlier_drafts": {
+    "en": "Copy earlier draft changes",
+    "zh": "复制旧草稿的改动"
+  },
+  "refrain_discard_earlier_drafts": {
+    "en": "Discard earlier draft changes",
+    "zh": "丢弃旧草稿的改动"
+  },
+  "refrain_discard_earlier_drafts_detail": {
+    "en": "Remove these earlier changes from this browser. Your current draft stays in the editor.",
+    "zh": "从此浏览器中移除这些旧改动。当前草稿仍留在编辑器里。"
+  },
+  "refrain_earlier_drafts_discard_refused": {
+    "en": "The browser could not remove the earlier changes. Copy them before leaving.",
+    "zh": "浏览器未能移除旧改动。离开前可复制。"
   },
   "refrain_registered_draft_unkept": {
     "en": "The browser could not retain this draft. Copy it before leaving.",

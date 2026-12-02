@@ -14,15 +14,17 @@ interface Gap {
   readonly at: Seq;
 
   readonly to: Seq;
-
-  readonly records: GapRecords;
 }
 
-type GapRecords = "folded" | "invalidating";
+interface Flight {
+  readonly id: AskId;
+  readonly gap: Gap;
+}
 
 const GAP_PAGE = 200;
 
 const RESUME_PAGES = 2;
+const WAITING_GAPS = 2;
 
 export interface GapWalk {
   readonly fold: (record: EventRecord) => string | null;
@@ -41,9 +43,7 @@ export function createGapWalk(
   lang: Lang,
 ): GapWalk {
   const gaps: Gap[] = [];
-  let fetching: Seq | null = null;
-
-  let gapAsk: AskId | null = null;
+  let flight: Flight | null = null;
 
   let mark: Seq | null = null;
 
@@ -56,32 +56,22 @@ export function createGapWalk(
 
   function askGap(): void {
     const front = gaps[0];
-    if (front === undefined || fetching !== null) {
-      return;
-    }
-    fetching = front.at;
-    gapAsk = ask({ history_range: { from: front.at, to: front.to, limit: GAP_PAGE } });
+    if (front === undefined || flight !== null) return;
+    const id = ask({ history_range: { from: front.at, to: front.to, limit: GAP_PAGE } });
+    if (id !== null) flight = { id, gap: front };
   }
 
-  function filled(range: HistoryRangeAnswer): void {
+  function filled(gap: Gap, range: HistoryRangeAnswer): void {
     let bad: string | null = null;
-    const records = gaps[0]?.records ?? "folded";
     for (const record of range.records) {
       const unreadable = fold(record);
-      if (records === "invalidating") asking.invalidate(record);
+      asking.invalidate(record);
       bad ??= unreadable;
     }
     if (bad !== null) store.refused(unreadableRecord(lang, bad));
-    if (fetching === null || range.from !== fetching) {
-      return;
-    }
-    fetching = null;
-    const front = gaps.shift();
-
+    gaps.shift();
     const cursor = range.next ?? null;
-    if (front !== undefined && cursor !== null) {
-      gaps.unshift({ ...front, at: cursor });
-    }
+    if (cursor !== null) gaps.unshift({ ...gap, at: cursor });
     askGap();
   }
 
@@ -94,40 +84,78 @@ export function createGapWalk(
     epoch = named ?? epoch;
   }
 
+  function farthest(): Seq | null {
+    const queued = gaps.at(-1)?.to ?? null;
+    if (queued === null || (mark !== null && mark > queued)) return mark;
+    return queued;
+  }
+
+  function snapshot(through: Seq | null): void {
+    gaps.splice(0, gaps.length);
+    flight = null;
+    mark = through;
+    asking.reconnected();
+  }
+
+  function queue(at: Seq, to: Seq): boolean {
+    if (gaps.length === WAITING_GAPS) {
+      snapshot(to);
+      return false;
+    }
+    gaps.push({ at, to });
+    return true;
+  }
+
   function resume(head: Seq | null): void {
-    const owed = gaps.reduce(
-      (far, gap) => (gap.to > far ? gap.to : far),
-      mark ?? head ?? Seq.make(0),
-    );
-    if (mark === null || head === null || head < mark || head - owed > RESUME_PAGES * GAP_PAGE) {
-      asking.reconnected();
+    const owed = farthest();
+    if (owed === null || head === null || head < owed || head - owed > RESUME_PAGES * GAP_PAGE) {
+      snapshot(head);
       return;
     }
-
-    gaps.splice(0, gaps.length, ...gaps.map((gap): Gap => ({ ...gap, records: "invalidating" })));
-    if (head > owed) gaps.push({ at: Seq.make(owed + 1), to: head, records: "invalidating" });
+    if (head > owed && !queue(Seq.make(owed + 1), head)) return;
     asking.resumed();
   }
 
   return {
     fold,
     lagged(from, to) {
-      gaps.push({ at: from, to, records: "folded" });
+      const owed = farthest();
+      if (from <= to && (owed === null || to > owed)) {
+        queue(owed === null ? from : Seq.make(Math.max(from, owed + 1)), to);
+      }
       askGap();
     },
     welcomed(named, head) {
-      fetching = null;
-      gapAsk = null;
+      flight = null;
       renewed(named);
       resume(head);
       askGap();
     },
     answered(askId, outcome) {
-      if (askId !== gapAsk) return false;
-      gapAsk = null;
-      if ("answer" in outcome && "history_range" in outcome.answer)
-        filled(outcome.answer.history_range);
+      if (flight?.id !== askId) return false;
+      const { gap } = flight;
+      flight = null;
+      if (
+        "answer" in outcome &&
+        "history_range" in outcome.answer &&
+        follows(gap, outcome.answer.history_range)
+      ) {
+        filled(gap, outcome.answer.history_range);
+      } else {
+        snapshot(farthest());
+        if ("refusal" in outcome) store.refused(outcome.refusal);
+      }
       return true;
     },
   };
+}
+
+function follows(gap: Gap, page: HistoryRangeAnswer): boolean {
+  if (page.from !== gap.at || page.to !== gap.to) return false;
+  const length = page.records.length;
+  if (length === 0 || length > GAP_PAGE) return false;
+  if (!page.records.every((record, index) => record.seq === gap.at + index)) return false;
+  const last = gap.at + length - 1;
+  const next = page.next ?? null;
+  return next === null ? last === gap.to : next === last + 1 && next <= gap.to;
 }

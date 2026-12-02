@@ -281,22 +281,11 @@ impl Workspace {
     }
 
     pub fn replace_readers(
-        &mut self,
+        &self,
         page: PageRef,
         readers: BTreeSet<ProjectPublicKey>,
     ) -> Result<()> {
-        self.with_store(|store| Ok(store.replace_readers(page, readers)?))?;
-        let prior = self.margin.as_ref().map(|margin| margin.anchor.paragraph);
-        self.select_page(page)?;
-        if let Some(anchor) = self
-            .paragraphs
-            .iter()
-            .find(|p| Some(p.anchor.paragraph) == prior)
-            .map(|p| p.anchor)
-        {
-            self.select_paragraph(anchor)?;
-        }
-        Ok(())
+        self.with_store(|store| Ok(store.replace_readers(page, readers)?))
     }
 }
 
@@ -321,4 +310,66 @@ fn required<'a>(value: &'a str, message: &'static str) -> Result<&'a str> {
         return Err(message.into());
     }
     Ok(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use kasanagi::project_store::PendingEnrollment;
+
+    use super::*;
+
+    #[test]
+    fn saving_page_readers_preserves_the_selected_draft_for_review() -> Result<()> {
+        let files = tempfile::tempdir()?;
+        let path = files.path().join("library.kasanagi");
+        let passphrase = SecretString::from("Temporary test passphrase");
+        let mut store = ProjectStore::create(&path, &passphrase)?;
+        let now = PublicationTime(100);
+        let owner = store.device();
+        let invitation = store.issue_invitation(now, PublicationTime(400))?;
+        let mut teammate = PendingEnrollment::prepare(&invitation, &owner.fingerprint(), now)?;
+        let admission =
+            store.accept_enrollment(teammate.request_card(), &teammate.fingerprint(), now)?;
+        let teammate = teammate.complete(
+            &files.path().join("teammate.kasanagi"),
+            &passphrase,
+            &admission,
+            now,
+        )?;
+        let plan = store.create_plan("Umbrella library")?;
+        let page = store.create_page(plan.id, "Return instructions", BTreeSet::from([owner]))?;
+        let paragraph = store.add_paragraph(page.id, "Return umbrellas before closing.")?;
+        store.create_draft(paragraph.anchor, "First alternative")?;
+        store.create_draft(paragraph.anchor, "Second alternative")?;
+        let drafts = store.list_drafts(paragraph.anchor)?;
+        let [first, second] = drafts.as_slice() else {
+            return Err("Expected two drafts for one paragraph.".into());
+        };
+
+        let mut workspace = Workspace::from_store(path, store)?;
+        workspace.select_plan(plan.id)?;
+        workspace.select_page(page.id)?;
+        workspace.select_paragraph(paragraph.anchor)?;
+        workspace.select_draft(second.id)?;
+        let edited = "Edited alternative for the whole team.";
+        assert_eq!(workspace.save_draft(edited)?, second.id);
+
+        let readers = BTreeSet::from([owner, teammate.device()]);
+        workspace.replace_readers(page.id, readers.clone())?;
+        let margin = workspace.margin.as_ref().ok_or("The margin closed.")?;
+        let active = margin.current_draft().ok_or("The editor lost its draft.")?;
+        assert_eq!(active.id, second.id);
+        assert_eq!(active.body, edited);
+        assert!(
+            margin
+                .drafts
+                .iter()
+                .any(|draft| draft.id == first.id && draft.body == first.body)
+        );
+        let review = workspace.preview(active.id, now)?;
+        assert_eq!(review.readers(), &readers);
+        assert_eq!(review.draft().id, second.id);
+        assert_eq!(review.draft().body, edited);
+        Ok(())
+    }
 }

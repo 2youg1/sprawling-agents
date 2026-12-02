@@ -3,8 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
+import { copyEarlierDrafts, type Draft } from "../../core/document_save";
 import { fill, say, type Lang } from "../../core/lang";
+import Copy from "../parts/copy.solid";
+import Dialog from "../parts/dialog_view";
 import Glyph from "../parts/glyph.solid";
 import type { ContextTool } from "../parts/context_tools";
 import { CONTEXT_FORMATS, markdownShortcut, type MarkdownFormat } from "./markdown_editing";
@@ -98,35 +101,60 @@ export function WorkspaceDocumentTools(props: Props) {
 export function WorkspaceDocumentFeedback(props: {
   readonly lang: Lang;
   readonly changed: boolean;
-  readonly staleDraft: string | undefined;
+  readonly earlierDrafts: readonly Draft[];
+  readonly onDiscardDrafts: (drafts: readonly Draft[]) => void;
+  readonly discardRefused: boolean;
   readonly draftUnkept: boolean;
   readonly receipt: WriteReceipt;
   readonly attachRefused: boolean;
   readonly draft: () => string | undefined;
 }) {
+  const [confirming, setConfirming] = createSignal<readonly Draft[]>();
   return (
     <>
       <Show when={props.changed}>
         <p role="status">{say(props.lang, "refrain_external_changed")}</p>
       </Show>
-      <Show when={props.staleDraft !== undefined}>
-        <div class="workspace-document-error" role="status">
-          <p>{say(props.lang, "refrain_previous_draft")}</p>
-          <button
-            type="button"
-            data-control="surface"
-            onClick={() => {
-              const stored = props.staleDraft;
-              if (stored !== undefined) void navigator.clipboard.writeText(stored);
-            }}
-          >
-            <Glyph name="copy" size="sm" />
-            {say(props.lang, "refrain_copy_draft")}
-          </button>
+      <Show when={props.earlierDrafts.length > 0}>
+        <div class="workspace-document-error">
+          <p role="status">{say(props.lang, "refrain_previous_draft")}</p>
+          <div class="flex flex-wrap items-center gap-snug">
+            <Copy
+              text={() => copyEarlierDrafts(props.earlierDrafts) ?? ""}
+              note={say(props.lang, "refrain_copy_earlier_drafts")}
+            />
+            <button
+              type="button"
+              data-control="surface"
+              onClick={() => setConfirming(props.earlierDrafts)}
+            >
+              {say(props.lang, "refrain_discard_earlier_drafts")}
+            </button>
+          </div>
         </div>
       </Show>
+      <Dialog
+        open={confirming() !== undefined}
+        title={say(props.lang, "refrain_discard_earlier_drafts")}
+        detail={say(props.lang, "refrain_discard_earlier_drafts_detail")}
+        confirmLabel={say(props.lang, "refrain_discard_earlier_drafts")}
+        cancelLabel={say(props.lang, "part_cancel")}
+        destructive
+        onConfirm={() => {
+          const drafts = confirming();
+          setConfirming(undefined);
+          if (drafts !== undefined) props.onDiscardDrafts(drafts);
+        }}
+        onCancel={() => setConfirming(undefined)}
+      />
+      <Show when={props.discardRefused}>
+        <p role="status">{say(props.lang, "refrain_earlier_drafts_discard_refused")}</p>
+      </Show>
       <Show when={props.draftUnkept}>
-        <p role="status">{say(props.lang, "refrain_registered_draft_unkept")}</p>
+        <div class="workspace-document-error">
+          <p role="status">{say(props.lang, "refrain_registered_draft_unkept")}</p>
+          <Copy text={() => props.draft() ?? ""} note={say(props.lang, "refrain_copy_draft")} />
+        </div>
       </Show>
       <Show when={props.receipt.detail !== undefined}>
         <details class="workspace-document-error">

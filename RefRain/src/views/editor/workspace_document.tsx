@@ -5,16 +5,13 @@
 
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
-import { Effect, Option, Result, Schema } from "effect";
+import { Effect, Result } from "effect";
 import type { EditorChange } from "../../core/document_pos";
-import { readDraft, writeDraft } from "../../core/document_save";
 import { EDITABLE_BYTES_MAX } from "../../core/document_windows";
 import { langOf, say } from "../../core/lang";
 import type { Lang } from "../../core/lang";
-import { preferences } from "../../core/prefs";
 import { storeValue } from "../../core/solid_store";
 import { writingPreferences } from "../../core/writing";
-import { B3Hash } from "../../wire";
 import { ContextTools } from "../parts/context_tools";
 import type { DocumentRewrite } from "../talk/attachments";
 import { openEditor } from "./editing";
@@ -24,6 +21,7 @@ import type { PreviewResource } from "./markdown_widgets";
 import { phrasesIn } from "./reading";
 import { MarkdownFileHead, MarkdownReadout } from "./workspace_chrome";
 import { createWritingTools } from "./workspace_context";
+import { workspaceDrafts } from "./workspace_drafts";
 import { WorkspaceDocumentSurface, workspaceFormat } from "./workspace_preview";
 import { WorkspaceProposal } from "./workspace_proposal";
 import { writeRefusal, type WriteReceipt } from "./workspace_receipt";
@@ -88,8 +86,6 @@ export default function WorkspaceDocument(props: WorkspaceDocumentProps) {
   const [lineBytes, setLineBytes] = createSignal(0);
   const [attachRefused, setAttachRefused] = createSignal(false);
   const [shownVersion, setShownVersion] = createSignal<string>();
-  const [draftUnkept, setDraftUnkept] = createSignal(false);
-  const [staleDraft, setStaleDraft] = createSignal<string>();
   const [editRevision, setEditRevision] = createSignal(0);
   const [gutterDigits, setGutterDigits] = createSignal(1);
   let host: HTMLDivElement | undefined;
@@ -98,15 +94,12 @@ export default function WorkspaceDocument(props: WorkspaceDocumentProps) {
   let baseline: ReturnType<typeof decodeWorkspaceText> = null;
   let busy = false;
   let alive = true;
-  let draftKey: string | undefined;
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   let draftDue = 0;
-  let closedDraft: string | undefined;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let saveDue: number | undefined;
   let reviewing = false;
-  const prefs = preferences();
-  const validVersion = Schema.decodeUnknownOption(B3Hash);
+  const drafts = workspaceDrafts();
   const changed = () => shownVersion() !== undefined && shownVersion() !== props.version;
   const tools = createWritingTools({
     lang,
@@ -145,7 +138,7 @@ export default function WorkspaceDocument(props: WorkspaceDocumentProps) {
   }
 
   function keepSoon(): void {
-    if (draftKey === undefined) return;
+    if (props.identity === undefined) return;
     draftDue = performance.now() + DRAFT_DELAY;
     draftTimer ??= setTimeout(keepWhenQuiet, DRAFT_DELAY);
   }
@@ -153,12 +146,8 @@ export default function WorkspaceDocument(props: WorkspaceDocumentProps) {
   function keepDraft(): void {
     clearTimeout(draftTimer);
     draftTimer = undefined;
-    if (draftKey === undefined || editor === null || baseline === null) return;
-    const version = Option.getOrNull(validVersion(baseline.version));
-    if (version === null) return;
-    const changes = editor.changes();
-    if (changes.length > 0 || staleDraft() === undefined)
-      prefs.setDraft(draftKey, writeDraft({ version, changes }));
+    if (editor !== null && baseline !== null)
+      drafts.keep(baseline.version, baseline.editor.length, editor.changes());
   }
 
   function refreshBytes(): void {
@@ -195,6 +184,7 @@ export default function WorkspaceDocument(props: WorkspaceDocumentProps) {
     if (next === null) return;
     baseline = next;
     original = bytes;
+    drafts.follow(version, next.editor.length);
     editor.follow(next.editor);
     editor.readOnly(original.length > EDITABLE_BYTES_MAX);
     refreshBytes();
@@ -248,17 +238,12 @@ export default function WorkspaceDocument(props: WorkspaceDocumentProps) {
       if (baseline !== null) current.rebaseChange(baseline.editor, change);
       current.readOnly(original.length > EDITABLE_BYTES_MAX);
     }
-    if (draftKey !== undefined && (alive || prefs.draft(draftKey) === closedDraft)) {
-      const landed = Option.getOrNull(validVersion(accepted.version));
-      if (landed !== null)
-        prefs.setDraft(draftKey, writeDraft({ version: landed, changes: current.changes() }));
-    }
+    if (baseline !== null) drafts.keep(accepted.version, baseline.editor.length, current.changes());
     if (!alive) return;
     setShownVersion(accepted.version);
     setDirty(current.hasChanges());
     refreshBytes();
     setReceipt({ kind: "saved" });
-    setStaleDraft(undefined);
     if (change !== undefined) props.onProposalDecision?.("accepted");
     scheduleSave();
   }
@@ -303,20 +288,13 @@ export default function WorkspaceDocument(props: WorkspaceDocumentProps) {
     if (baseline === null) return;
     original = props.bytes;
     setShownVersion(baseline.version);
-    draftKey = props.identity === undefined ? undefined : `workspace-document:${props.identity}`;
-    const stored = draftKey === undefined ? "" : prefs.draft(draftKey);
-    const prior = readDraft(stored, Number.MAX_SAFE_INTEGER);
-    const restored =
-      prior?.version === baseline.version ? readDraft(stored, baseline.editor.length) : null;
-    if (prior !== null && restored === null) setStaleDraft(stored);
-    const stopDraft =
-      draftKey === undefined ? undefined : prefs.draftUnkept(draftKey).subscribe(setDraftUnkept);
+    const restored = drafts.open(props.identity, baseline.version, baseline.editor.length);
     globalThis.addEventListener("pagehide", keepDraft);
     const writingMarkdown = untrack(markdown);
     editor = openEditor({
       parent: host,
       text: baseline.editor,
-      changes: restored?.changes ?? [],
+      changes: restored,
       label: props.name,
       phrases: phrasesIn(lang()),
       markdown: writingMarkdown
@@ -369,9 +347,8 @@ export default function WorkspaceDocument(props: WorkspaceDocumentProps) {
     return () => {
       globalThis.removeEventListener("pagehide", keepDraft);
       keepDraft();
-      closedDraft = draftKey === undefined ? undefined : prefs.draft(draftKey);
       clearTimeout(saveTimer);
-      stopDraft?.();
+      drafts.close();
       alive = false;
       tools.controller.close(false);
       editor?.destroy();
@@ -441,8 +418,12 @@ export default function WorkspaceDocument(props: WorkspaceDocumentProps) {
       <WorkspaceDocumentFeedback
         lang={lang()}
         changed={changed()}
-        staleDraft={staleDraft()}
-        draftUnkept={draftUnkept() && dirty()}
+        earlierDrafts={drafts.earlier()}
+        onDiscardDrafts={(confirmed) => {
+          if (drafts.discard(confirmed)) requestAnimationFrame(() => editor?.focus());
+        }}
+        discardRefused={drafts.discardRefused()}
+        draftUnkept={drafts.unkept() && dirty()}
         receipt={receipt()}
         attachRefused={attachRefused()}
         draft={() => editor?.text()}

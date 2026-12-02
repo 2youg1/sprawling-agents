@@ -200,10 +200,12 @@ export class Session {
       this.followRefusals(),
       this.followLink(),
     );
+    globalThis.addEventListener("pagehide", this.flushDraft);
   }
 
   close(): void {
-    this.keep();
+    globalThis.removeEventListener("pagehide", this.flushDraft);
+    this.flushDraft();
     this.receiptStop?.();
     this.receiptStop = undefined;
     for (const stop of this.stops.splice(0)) stop();
@@ -344,6 +346,10 @@ export class Session {
     const remaining = this.keepAt - performance.now();
     if (remaining > 0) this.pause = setTimeout(this.keepWhenQuiet, remaining);
     else this.keep();
+  };
+
+  private readonly flushDraft = (): void => {
+    if (this.pause !== undefined) this.keep();
   };
 
   private keep(): void {

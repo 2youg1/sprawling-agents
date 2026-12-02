@@ -90,8 +90,7 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
     });
   }
 
-  const queue: ServerFrame[] = [];
-  let scheduled = false;
+  let queue: { readonly frames: ServerFrame[]; readonly paint: () => void } | null = null;
 
   let lastAsk = 0;
   let frameNumber = 0;
@@ -160,13 +159,11 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
         return;
       case "answered": {
         const { ask_id, as_of, outcome } = action.answered;
-        if ("refusal" in outcome) store.refused(outcome.refusal);
-
         if (walk.answered(ask_id, outcome)) return;
         if ("answer" in outcome && "city" in outcome.answer) {
           store.adoptCity(outcome.answer.city);
         }
-        asking.answered(ask_id, as_of, outcome);
+        asking.answered(ask_id, as_of, outcome, store.refused);
         return;
       }
       case "saying":
@@ -220,22 +217,36 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
         clearTimeout(reconnect);
         reconnect = null;
       }
-      const open = line;
-      line = null;
-      open?.close();
+      closeLine();
     }
   }
 
   function drain(): void {
-    scheduled = false;
+    const received = queue;
+    if (received === null) return;
+    queue = null;
     store.batch(() => {
-      for (const frame of queue.splice(0, queue.length)) {
+      for (const frame of received.frames) {
         step({ kind: "received", frame });
       }
     });
   }
 
+  function afterFrames(event: LinkEvent): void {
+    store.batch(() => {
+      drain();
+      step(event);
+    });
+  }
+
+  function closeLine(): void {
+    const previous = line;
+    line = null;
+    previous?.close();
+  }
+
   function open(): void {
+    closeLine();
     frameNumber = 0;
     const mine = () => line === opened;
     const opened: Line = dial({
@@ -248,7 +259,7 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
       closed: () => {
         if (!mine()) return;
         line = null;
-        step({ kind: "closed" });
+        afterFrames({ kind: "closed" });
       },
     });
     line = opened;
@@ -258,29 +269,29 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
     frameNumber += 1;
     const decoded = inspectFrame(text);
     if (Result.isFailure(decoded)) {
-      step({ kind: "undecodable", frame: frameNumber, failure: decoded.failure });
+      afterFrames({ kind: "undecodable", frame: frameNumber, failure: decoded.failure });
       return;
     }
     const frame = decoded.success;
 
     if ("welcome" in frame || "refusal" in frame) {
-      store.batch(() => {
-        drain();
-        step({ kind: "received", frame });
-      });
+      afterFrames({ kind: "received", frame });
       return;
     }
-    queue.push(frame);
-    if (!scheduled) {
-      scheduled = true;
-
-      if (hidden()) setTimeout(drain, 0);
-      else requestAnimationFrame(drain);
+    if (queue !== null) {
+      queue.frames.push(frame);
+      return;
     }
+    const paint = (): void => {
+      if (queue?.paint === paint) drain();
+    };
+    queue = { frames: [frame], paint };
+    if (hidden()) setTimeout(paint, 0);
+    else requestAnimationFrame(paint);
   }
 
   function visibilityChanged(): void {
-    if (queue.length > 0) drain();
+    drain();
     if (hidden() || reconnect === null) return;
     step(unbook({ kind: "wait_elapsed" }));
   }
@@ -327,7 +338,7 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
     },
     retry() {
       closing.set(null);
-      step(unbook({ kind: "retry" }));
+      afterFrames(unbook({ kind: "retry" }));
     },
     closeCity(mode) {
       if (!isLive(link) || !sendText(encodeFrame({ command: closeCity(mode) }))) return false;

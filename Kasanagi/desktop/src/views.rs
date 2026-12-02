@@ -31,6 +31,8 @@ mod reading;
 mod relay;
 mod repository;
 
+pub(crate) use reading::{ReadingFocus, ReadingScroll};
+
 #[derive(Clone, Copy)]
 struct Palette {
     paper: Hsla,
@@ -61,7 +63,7 @@ impl Palette {
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::from_theme(Theme::global(cx));
-        let narrow = window.viewport_size().width < px(960.0);
+        let narrow = ReadingScroll::stacked(window);
         let content = match &self.workspace {
             Some(workspace) if self.erase_review.is_some() => {
                 self.erase_view(workspace, palette, cx).into_any_element()
@@ -335,7 +337,11 @@ impl Desktop {
             .min_h_0()
             .w_full()
             .flex()
-            .when(narrow, |view| view.flex_col().overflow_y_scroll())
+            .when(narrow, |view| {
+                view.flex_col()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.reading_scroll.handle)
+            })
             .child(self.plan_outline(workspace, palette, narrow, cx))
             .child(self.page_view(workspace, palette, narrow, cx))
             .child(self.margin_view(workspace, palette, narrow, cx))

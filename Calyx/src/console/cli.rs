@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use kernel::{Address, Effort};
+use kernel::{Address, Effort, IdemKey};
 
 use super::language::{Line, Reach, help, parse};
 use super::stream::Room;
@@ -80,10 +80,7 @@ impl Session {
                 },
                 say,
             ),
-            Line::Stop => match self.seen.run {
-                Some(run) => self.post(inside, wire::WireCommand::Cancel { run, idem }, say),
-                None => say(format!("  no run is working in {}", self.room.as_str())),
-            },
+            Line::Stop => self.stop(inside, idem, say),
             Line::Halt(reach) => {
                 let scope = self.scope(reach);
                 self.post(inside, wire::WireCommand::Halt { scope, idem }, say);
@@ -142,6 +139,68 @@ impl Session {
             }
         }
         Next::Stay
+    }
+
+    fn stop(&self, inside: &Inside, idem: IdemKey, say: &Say) {
+        let cancel = |run| self.post(inside, wire::WireCommand::Cancel { run, idem }, say);
+        let visible = self.seen.run;
+        if let Some(run) = visible
+            && let Ok(wire::Answer::Run(Some(summary))) =
+                (inside.answering)(wire::Query::RunView { run }).1
+            && summary.run == run
+            && self.working_here(&summary)
+        {
+            cancel(run);
+            return;
+        }
+
+        let unable = |detail: &str| {
+            say(format!(
+                "  cannot check running work in {}. {detail} Try /stop when the city view is available.",
+                self.room
+            ));
+        };
+        let city = match (inside.answering)(wire::Query::CityView).1 {
+            Ok(wire::Answer::City(city)) => city,
+            Ok(wire::Answer::Unavailable { reason, .. }) => {
+                unable(reason.as_deref().unwrap_or("The city view is unavailable."));
+                return;
+            }
+            Ok(_) => {
+                unable("The city returned a different view.");
+                return;
+            }
+            Err(error) => {
+                unable(&error.to_string());
+                return;
+            }
+        };
+        let running: Vec<_> = city
+            .runs
+            .into_iter()
+            .filter(|run| self.working_here(run))
+            .collect();
+        if let Some(run) = visible.filter(|run| running.iter().any(|summary| summary.run == *run)) {
+            cancel(run);
+            return;
+        }
+        match (visible, running.as_slice()) {
+            (_, []) => say(format!("  no run is working in {}", self.room)),
+            (None, [only]) => cancel(only.run),
+            (_, running) => {
+                say(format!("  choose which run to stop in {}", self.room));
+                for run in running {
+                    if let Some(task) = run.task.as_deref().and_then(|task| task.lines().next()) {
+                        say(format!("  {task}"));
+                    }
+                    say(format!("  /wire cancel {{\"run\":\"{}\"}}", run.run));
+                }
+            }
+        }
+    }
+
+    fn working_here(&self, run: &wire::RunSummary) -> bool {
+        run.addr.as_ref() == Some(&self.room) && run.started.is_some() && !run.frozen
     }
 
     fn scope(&self, reach: Reach) -> wire::HaltScope {

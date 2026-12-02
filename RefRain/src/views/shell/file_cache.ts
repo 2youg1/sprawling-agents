@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { WorkspaceRecord } from "../../core/workspace";
+import type { WorkspaceClient, WorkspaceInfo, WorkspaceRecord } from "../../core/workspace";
 
 export interface OpenedFile {
   readonly workspace: string;
@@ -18,12 +18,46 @@ export function cacheKey(workspace: string, record: string): string {
   return JSON.stringify([workspace, record]);
 }
 
+export function observedVersion(
+  [opened, spaces]: readonly [OpenedFile | null, readonly WorkspaceInfo[]],
+  workspace: string,
+  id: string,
+): string | undefined {
+  if (opened?.workspace === workspace && opened.record.id === id) return opened.record.version;
+  return spaces.find((each) => each.id === workspace)?.recent.find((record) => record.id === id)
+    ?.version;
+}
+
+export function supersededReading(
+  started: string | undefined,
+  known: string | undefined,
+  answered: string,
+): boolean {
+  return known !== undefined && known !== started && known !== answered;
+}
+
 export class FileCache {
   readonly #held = new Map<string, OpenedFile>();
   #size = 0;
 
   get(workspace: string, id: string): OpenedFile | undefined {
     return this.#held.get(cacheKey(workspace, id));
+  }
+
+  async read(
+    workspace: string,
+    record: WorkspaceRecord,
+    bytes: WorkspaceClient["bytes"],
+  ): Promise<OpenedFile> {
+    const cached = this.get(workspace, record.id);
+    return {
+      workspace,
+      record,
+      bytes:
+        cached?.record.version === record.version
+          ? cached.bytes
+          : await bytes(workspace, record.id, record.version),
+    };
   }
 
   delete(workspace: string, id: string): void {

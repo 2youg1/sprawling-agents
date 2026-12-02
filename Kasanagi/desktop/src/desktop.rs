@@ -14,6 +14,7 @@ use kasanagi::identity::ProjectPublicKey;
 use kasanagi::project_store::{DraftId, DraftPreview, PageRef, PlanId};
 use kasanagi::publication::NoteAnchor;
 
+use crate::views::{ReadingFocus, ReadingScroll};
 use crate::workspace::{ProjectOperation, Result, Workspace, project_path};
 
 pub(crate) mod agent;
@@ -47,6 +48,7 @@ pub(crate) struct Desktop {
     pub status: Option<Status>,
     pub opening: bool,
     pub reader_scroll: ScrollHandle,
+    pub reading_scroll: ReadingScroll,
     pub selected_paragraph: FocusHandle,
     pub audience: FocusHandle,
     pub mcp: McpPanel,
@@ -140,6 +142,7 @@ impl Desktop {
             status: None,
             opening: false,
             reader_scroll: ScrollHandle::new(),
+            reading_scroll: ReadingScroll::default(),
             selected_paragraph: cx.focus_handle(),
             audience: cx.focus_handle(),
             mcp: McpPanel::new(window, cx),
@@ -228,7 +231,7 @@ impl Desktop {
                 let body = self.fields.note.read(cx).value();
                 self.project()?.save_draft(&body)?;
                 self.notice("Draft saved on this device.", false);
-                window.focus(&self.fields.note.read(cx).focus_handle(cx), cx);
+                self.focus_reading(ReadingFocus::Draft, window, cx);
             }
             Action::ReanchorDraft => {
                 self.persist_editor(cx)?;
@@ -244,7 +247,7 @@ impl Desktop {
                 let project = self.project()?;
                 let draft = project.save_draft(&body)?;
                 self.review = Some(project.preview(draft, crate::publication_time()?)?);
-                window.focus(&self.audience, cx);
+                self.focus_reading(ReadingFocus::Audience, window, cx);
             }
             Action::Cancel => {
                 self.review = None;
@@ -277,7 +280,7 @@ impl Desktop {
                 }
                 self.load_note(window, cx);
                 self.notice("Margin note published to the local Project.", false);
-                window.focus(&self.selected_paragraph, cx);
+                self.focus_reading(ReadingFocus::Paragraph, window, cx);
             }
             Action::Mcp(action) => return self.run_mcp(action, window, cx),
             Action::Agent(action) => return self.run_agent(action, window, cx),
@@ -349,7 +352,7 @@ impl Desktop {
                         } else {
                             view.notice("Project unlocked on this device.", false);
                         }
-                        window.focus(&view.fields.plan.read(cx).focus_handle(cx), cx);
+                        view.focus_reading(ReadingFocus::PlanTitle, window, cx);
                     }
                     Err(error) => {
                         let focus = if error.is_passphrase_error() {
@@ -426,12 +429,12 @@ impl Desktop {
 
     fn plan_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_selection(window, cx);
-        window.focus(&self.fields.page.read(cx).focus_handle(cx), cx);
+        self.focus_reading(ReadingFocus::PageTitle, window, cx);
     }
 
     fn page_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_selection(window, cx);
-        window.focus(&self.fields.paragraph.read(cx).focus_handle(cx), cx);
+        self.focus_reading(ReadingFocus::NewParagraph, window, cx);
     }
 
     fn clear_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -448,7 +451,20 @@ impl Desktop {
     fn focus_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.attachment.clear(window, cx);
         self.load_note(window, cx);
-        window.focus(&self.fields.note.read(cx).focus_handle(cx), cx);
+        self.focus_reading(ReadingFocus::Draft, window, cx);
+    }
+
+    fn focus_reading(&self, target: ReadingFocus, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = match target {
+            ReadingFocus::PlanTitle => self.fields.plan.read(cx).focus_handle(cx),
+            ReadingFocus::PageTitle => self.fields.page.read(cx).focus_handle(cx),
+            ReadingFocus::NewParagraph => self.fields.paragraph.read(cx).focus_handle(cx),
+            ReadingFocus::Paragraph => self.selected_paragraph.clone(),
+            ReadingFocus::Draft => self.fields.note.read(cx).focus_handle(cx),
+            ReadingFocus::Audience => self.audience.clone(),
+        };
+        window.focus(&focus, cx);
+        self.reading_scroll.reveal(target, window);
     }
 
     fn load_note(&self, window: &mut Window, cx: &mut Context<Self>) {

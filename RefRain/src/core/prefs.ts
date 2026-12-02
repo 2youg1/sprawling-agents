@@ -133,6 +133,7 @@ export interface PreferenceDoor {
   readonly setChord: (action: string, spelled: string) => void;
 
   readonly draft: (at: string) => string;
+  readonly storedDraft: (at: string) => string | undefined;
   readonly setDraft: (at: string, text: string) => void;
 
   readonly draftUnkept: (at: string) => Readable<boolean>;
@@ -308,6 +309,10 @@ export function loadPreferences(rows: Rows, browserLang: string): PreferenceDoor
       told({ chord: { action, spelled } });
     },
     draft: (at) => rows.getItem(ROWS.draft + at) ?? "",
+    storedDraft(at) {
+      const stored = rows.storedItem(ROWS.draft + at);
+      return stored === null ? "" : stored;
+    },
     setDraft(at, text) {
       if (text === "") rows.removeItem(ROWS.draft + at);
       else rows.setItem(ROWS.draft + at, text);

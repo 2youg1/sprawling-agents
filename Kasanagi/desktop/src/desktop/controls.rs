@@ -98,6 +98,7 @@ impl Desktop {
         self.duress.clear(window, cx);
         self.legacy.clear(window, cx);
         self.repository.clear(window, cx);
+        self.reading_scroll = Default::default();
         self.review = None;
         self.erase_review = None;
         self.clear_selection(window, cx);

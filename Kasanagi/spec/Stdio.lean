@@ -24,8 +24,7 @@ has no effect. The trust boundary comes from `threat-model.md`.
 `Kasanagi/src/stdio.rs` parses each complete UTF-8 JSON object and maps it to this model.
 String and integer IDs are carried back verbatim on replies to requests. The model
 omits request IDs and caller-supplied payloads because they do not participate in the
-security decision. A legacy invocation with process arguments exits unsuccessfully
-without speaking the protocol.
+security decision. The process classifies its arguments before starting the stdio reader.
 `Kasanagi/src/stdio/tests.rs` checks encoding, malformed input, negotiation and framing
 through `serve`. `Kasanagi/release/package.py` drives the installed `kusanagi` through
 process pipes in the `test-cargo` and `test-npm` packaging checks.
@@ -34,6 +33,28 @@ checks for a scoped delegate and returned result.
 -/
 
 namespace Kasanagi.Stdio
+
+inductive Invocation where
+  | stdio | help | rejected
+  deriving DecidableEq
+
+/- D7. An empty argument list starts MCP. The sole argument `--help` prints a human-readable
+guide to stdout and succeeds without opening a Project or reading stdin. The guide names the
+desktop as the place to create or open a Project and the empty argument list as the MCP entry.
+All other argument lists exit unsuccessfully and silently. Printing this guide on the empty
+argument path would mix human instructions with frames, and accepting Project selectors as
+arguments would create a second authority alongside the desktop. -/
+def invocation : List String → Invocation
+  | [] => .stdio
+  | ["--help"] => .help
+  | _ => .rejected
+
+theorem empty_arguments_start_stdio : invocation [] = .stdio := rfl
+
+theorem sole_help_is_informational : invocation ["--help"] = .help := rfl
+
+theorem help_with_additional_arguments_is_rejected (extra : String) :
+    invocation ["--help", extra] = .rejected := rfl
 
 /- D1. Keep one MCP version, shared in value with the current Sprawling MCP client.
 An initialize request proposing any other version receives this supported version, as
