@@ -10,10 +10,10 @@ import type { Readable } from "./store";
 import { readProbed } from "./probed";
 import { PHASES } from "./doing";
 import { haltOf, policyChange, sessionStart } from "./reading";
-import { sameScope } from "./scope";
+import { scopeKey } from "./scope";
 
 import { CITY_RUN, Seq, TimeMs } from "../wire";
-import type { AxError, CityAnswer, Delta, EventRecord, LogLine, RunId } from "../wire";
+import type { AxError, CityAnswer, Delta, EventRecord, HaltScope, LogLine, RunId } from "../wire";
 
 import type { Belief, RunBelief } from "./belief/shape";
 import { LOG_WINDOW, merged } from "./belief/shape";
@@ -27,7 +27,7 @@ export type { Belief, Notice, RunBelief } from "./belief/shape";
 
 export interface BeliefStore {
   readonly belief: Readable<Belief>;
-  readonly adoptCity: (city: CityAnswer) => void;
+  readonly adoptCity: (asOf: Seq, city: CityAnswer) => void;
   readonly apply: (record: EventRecord) => string | null;
   readonly say: (delta: Delta) => void;
   readonly logged: (line: LogLine) => void;
@@ -38,6 +38,12 @@ export interface BeliefStore {
   readonly batch: (folds: () => void) => void;
 }
 
+interface HaltChange {
+  readonly seq: Seq;
+  readonly scope: HaltScope;
+  readonly stopped: boolean;
+}
+
 export function createBelief(now: () => number): BeliefStore {
   const empty = (): Belief => ({
     runs: {},
@@ -45,18 +51,19 @@ export function createBelief(now: () => number): BeliefStore {
     rooms: new Map(),
     cancelled: 0,
     halted: [],
-    haltedAt: Seq.make(0),
     refusal: null,
     notices: [],
     city: null,
     sessions: {},
     policies: {},
-    probed: null,
+    probes: new Map(),
     logs: [],
   });
   let current: Belief = empty();
   const store = writable<Belief>(current);
   let depth = 0;
+  let haltAsOf: Seq | null = null;
+  const haltChanges = new Map<string, HaltChange>();
 
   function written(next: Belief): void {
     current = next;
@@ -78,12 +85,8 @@ export function createBelief(now: () => number): BeliefStore {
     );
   }
 
-  function adoptCity(city: CityAnswer): void {
+  function adoptCity(asOf: Seq, city: CityAnswer): void {
     const held = current;
-    const stated = city.runs.reduce(
-      (far, run) => (run.last_seq > far ? run.last_seq : far),
-      Seq.make(0),
-    );
     const runs: Record<string, RunBelief> = {};
     const listed = new Set<string>();
     for (const summary of city.runs) {
@@ -100,9 +103,20 @@ export function createBelief(now: () => number): BeliefStore {
       live: liveOf(runs),
       rooms: roomsOf(runs),
       cancelled: cancelledOf(runs),
-      halted: stated >= held.haltedAt ? [...city.halted] : held.halted,
-      haltedAt: stated >= held.haltedAt ? stated : held.haltedAt,
+      halted: adoptHalts(asOf, city.halted),
     });
+  }
+
+  function adoptHalts(asOf: Seq, scopes: readonly HaltScope[]): readonly HaltScope[] {
+    if (haltAsOf !== null && asOf <= haltAsOf) return current.halted;
+    haltAsOf = asOf;
+    const active = new Map(scopes.map((scope) => [scopeKey(scope), scope]));
+    for (const [key, change] of haltChanges) {
+      if (change.seq < asOf) haltChanges.delete(key);
+      else if (change.stopped) active.set(key, change.scope);
+      else active.delete(key);
+    }
+    return [...active.values()];
   }
 
   function halted(record: EventRecord): string | null {
@@ -110,15 +124,15 @@ export function createBelief(now: () => number): BeliefStore {
     const scope = stated.scope;
     const word = stated.state;
     if (scope === null || word === null) return bad;
+    if (haltAsOf !== null && record.seq < haltAsOf) return null;
+    const key = scopeKey(scope);
+    const previous = haltChanges.get(key);
+    if (previous !== undefined && record.seq <= previous.seq) return null;
+    const stopped = word === "halted";
+    haltChanges.set(key, { seq: record.seq, scope, stopped });
     const held = current;
-    if (record.seq > held.haltedAt) {
-      const without = held.halted.filter((each) => !sameScope(each, scope));
-      written({
-        ...held,
-        halted: word === "halted" ? [...without, scope] : without,
-        haltedAt: record.seq,
-      });
-    }
+    const without = held.halted.filter((each) => scopeKey(each) !== key);
+    written({ ...held, halted: stopped ? [...without, scope] : without });
     return null;
   }
 
@@ -144,7 +158,13 @@ export function createBelief(now: () => number): BeliefStore {
     }
     if (record.kind === "endpoint_probed") {
       const found = readProbed(record.data);
-      if (found !== null) written({ ...held, probed: found });
+      if (found === null) return null;
+      const previous = held.probes.get(found.name);
+      if (previous === undefined || record.seq > previous.seq) {
+        const probes = new Map(held.probes);
+        probes.set(found.name, { seq: record.seq, result: found });
+        written({ ...held, probes });
+      }
       return null;
     }
     if (record.run === CITY_RUN) {
@@ -225,6 +245,8 @@ export function createBelief(now: () => number): BeliefStore {
   }
 
   function forget(): void {
+    haltAsOf = null;
+    haltChanges.clear();
     written(empty());
   }
 

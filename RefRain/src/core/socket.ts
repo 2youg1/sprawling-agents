@@ -161,7 +161,7 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
         const { ask_id, as_of, outcome } = action.answered;
         if (walk.answered(ask_id, outcome)) return;
         if ("answer" in outcome && "city" in outcome.answer) {
-          store.adoptCity(outcome.answer.city);
+          store.adoptCity(as_of, outcome.answer.city);
         }
         asking.answered(ask_id, as_of, outcome, store.refused);
         return;

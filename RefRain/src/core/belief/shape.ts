@@ -37,6 +37,11 @@ export interface RunBelief {
   thinking: string;
 }
 
+interface ProbeBelief {
+  readonly seq: Seq;
+  readonly result: Probed;
+}
+
 export interface Belief {
   runs: Record<string, RunBelief>;
 
@@ -45,9 +50,7 @@ export interface Belief {
   rooms: ReadonlyMap<string, readonly RunId[]>;
 
   cancelled: number;
-  halted: HaltScope[];
-
-  haltedAt: Seq;
+  halted: readonly HaltScope[];
 
   refusal: AxError | null;
 
@@ -58,7 +61,7 @@ export interface Belief {
 
   policies: Record<string, PolicyChange>;
 
-  probed: Probed | null;
+  probes: ReadonlyMap<string, ProbeBelief>;
 
   logs: LogLine[];
 }

@@ -84,6 +84,28 @@ function writeWorkspaceRecord({ active, earlier }: WorkspaceDrafts): string {
   return JSON.stringify({ format: 1, active, earlier });
 }
 
+export function distinctDrafts(drafts: readonly Draft[]): readonly Draft[] {
+  return [...new Map(drafts.map((draft) => [writeDraft(draft), draft])).values()];
+}
+
+export function preservePendingDrafts(
+  stored: string,
+  effective: string,
+  ownsActive: boolean,
+): string | null {
+  const held = workspaceRecord(stored);
+  const pending = workspaceRecord(effective);
+  if (held === null || pending === null) return null;
+  const seen = new Set(held.earlier.map(writeDraft));
+  if (held.active !== null) seen.add(writeDraft(held.active));
+  const carried =
+    ownsActive || pending.active === null ? pending.earlier : [...pending.earlier, pending.active];
+  const additions = distinctDrafts(carried).filter((draft) => !seen.has(writeDraft(draft)));
+  return additions.length === 0
+    ? stored
+    : writeWorkspaceRecord({ active: held.active, earlier: [...held.earlier, ...additions] });
+}
+
 export function replaceWorkspaceDraft(
   stored: string,
   observed: Draft | null,

@@ -28,11 +28,11 @@ export function scopeOf(spelled: string | null): HaltScope | null {
   return null;
 }
 
-export function sameScope(left: HaltScope, right: HaltScope): boolean {
-  if (left === CITY || right === CITY) return left === right;
-  if ("building" in left && "building" in right) return left.building === right.building;
-  if ("workshop" in left && "workshop" in right) return left.workshop === right.workshop;
-  return false;
+export function scopeKey(scope: HaltScope): string {
+  if (scope === CITY) return CITY;
+  return "building" in scope
+    ? `${BUILDING}${AT}${scope.building}`
+    : `${WORKSHOP}${AT}${scope.workshop}`;
 }
 
 export function buildingIsShut(halted: readonly HaltScope[], addr: Address): boolean {

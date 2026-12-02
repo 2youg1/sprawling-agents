@@ -16,6 +16,14 @@ export interface Store {
 export interface Rows extends Store {
   readonly unkept: Readable<ReadonlySet<string>>;
   readonly storedItem: (key: string) => string | null | undefined;
+  readonly forgetPending: (key: string) => void;
+  readonly rewrite: (key: string, change: RowRewrite) => boolean;
+}
+
+interface RowRewrite {
+  readonly before: string | null;
+  readonly stored: string | null;
+  readonly effective: string | null;
 }
 
 const NONE: Readable<ReadonlySet<string>> = readable(new Set());
@@ -25,6 +33,13 @@ export function memory(): Rows {
   return {
     getItem: (key) => held.get(key) ?? null,
     storedItem: (key) => held.get(key) ?? null,
+    forgetPending: () => undefined,
+    rewrite: (key, { before, stored, effective }) => {
+      if ((held.get(key) ?? null) !== before || stored !== effective) return false;
+      if (stored === null) held.delete(key);
+      else held.set(key, stored);
+      return true;
+    },
     setItem: (key, value) => {
       held.set(key, value);
     },
@@ -64,9 +79,14 @@ function guarded(store: Store): Rows {
   const unkept = unkeptRows();
   const pending = new Map<string, string | null>();
 
-  function change(key: string, value: string | null, keep: () => void): void {
+  function write(key: string, value: string | null): void {
+    if (value === null) store.removeItem(key);
+    else store.setItem(key, value);
+  }
+
+  function change(key: string, value: string | null): void {
     const stored = attempted(() => {
-      keep();
+      write(key, value);
       return true;
     });
     if (stored === null) pending.set(key, value);
@@ -74,12 +94,31 @@ function guarded(store: Store): Rows {
     unkept.mark(key, stored === null ? "tab" : "browser");
   }
 
+  function forgetPending(key: string): void {
+    if (pending.delete(key)) unkept.mark(key, "browser");
+  }
+
   return {
     getItem: (key) =>
       pending.has(key) ? (pending.get(key) ?? null) : attempted(() => store.getItem(key)),
     storedItem: (key) => attempted(() => ({ value: store.getItem(key) }))?.value,
-    setItem: (key, value) => change(key, value, () => store.setItem(key, value)),
-    removeItem: (key) => change(key, null, () => store.removeItem(key)),
+    forgetPending,
+    rewrite(key, { before, stored, effective }) {
+      const accepted = attempted(() => {
+        if (store.getItem(key) !== before) return false;
+        if (stored !== before) write(key, stored);
+        return true;
+      });
+      if (accepted !== true) return false;
+      if (effective === stored) forgetPending(key);
+      else {
+        pending.set(key, effective);
+        unkept.mark(key, "tab");
+      }
+      return true;
+    },
+    setItem: change,
+    removeItem: (key) => change(key, null),
     unkept: unkept.store,
   };
 }
@@ -89,6 +128,12 @@ function tabOnly(spare: Rows): Rows {
   return {
     getItem: spare.getItem,
     storedItem: spare.storedItem,
+    forgetPending: spare.forgetPending,
+    rewrite(key, edit) {
+      if (!spare.rewrite(key, edit)) return false;
+      unkept.mark(key, edit.stored === null ? "browser" : "tab");
+      return true;
+    },
     setItem: (key, value) => {
       spare.setItem(key, value);
       unkept.mark(key, "tab");

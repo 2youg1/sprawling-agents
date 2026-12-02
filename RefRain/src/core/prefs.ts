@@ -135,6 +135,11 @@ export interface PreferenceDoor {
   readonly draft: (at: string) => string;
   readonly storedDraft: (at: string) => string | undefined;
   readonly setDraft: (at: string, text: string) => void;
+  readonly forgetPendingDraft: (at: string) => void;
+  readonly rewriteDraft: (
+    at: string,
+    change: { readonly before: string; readonly stored: string; readonly effective: string },
+  ) => boolean;
 
   readonly draftUnkept: (at: string) => Readable<boolean>;
 
@@ -317,6 +322,13 @@ export function loadPreferences(rows: Rows, browserLang: string): PreferenceDoor
       if (text === "") rows.removeItem(ROWS.draft + at);
       else rows.setItem(ROWS.draft + at, text);
     },
+    forgetPendingDraft: (at) => rows.forgetPending(ROWS.draft + at),
+    rewriteDraft: (at, { before, stored, effective }) =>
+      rows.rewrite(ROWS.draft + at, {
+        before: before === "" ? null : before,
+        stored: stored === "" ? null : stored,
+        effective: effective === "" ? null : effective,
+      }),
     draftUnkept: (at) => derived(rows.unkept, (names) => names.has(ROWS.draft + at)),
     editor: () => get(editorHeld),
     editorHeld,
