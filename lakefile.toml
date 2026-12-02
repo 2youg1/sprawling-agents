@@ -24,6 +24,9 @@ debug.skipKernelTC = false
 [[lean_lib]]
 name = "Spec"
 globs = [
+  "Kasanagi.Spec",
+  "Kasanagi.desktop.Spec",
+  "Kasanagi.spec.+",
   "Mei.Spec",
   "Mei.spec.+",
   "Calyx.Spec",
