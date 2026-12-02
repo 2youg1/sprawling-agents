@@ -338,6 +338,9 @@ jobs:
   gates-artifacts:
     runs-on: windows-latest
     timeout-minutes: 20
+    outputs:
+      client-inputs-id: ${{ steps.client-inputs.outputs.artifact-id }}
+      client-inputs-sha256: ${{ steps.pack-client-inputs.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -355,6 +358,25 @@ jobs:
       # `--no-deps` because the action above has just run `build-web`.
       - name: the gates that judge the client bundle
         run: just --no-deps gates-artifacts
+      # Nextest's client slice needs the built page and the same installed
+      # package manifests and licence files judged by xtask's npm gate.
+      - name: pack the judged client test inputs
+        id: pack-client-inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target
+          archive=target/client-test-inputs.tar.gz
+          python .github/actions/client-artifacts/test-inputs.py pack "$archive"
+          echo "sha256=$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: client-inputs
+        with:
+          name: client-test-inputs-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: target/client-test-inputs.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
 
   # The one gates verdict branch protection names. Reads both halves.
   gates:
@@ -541,7 +563,8 @@ jobs:
   # the `environment` `just test-slice-plan` gives it.
   test-slice:
     name: test (${{ matrix.name }})
-    needs: test-build
+    needs: [test-build, gates-artifacts]
+    if: ${{ !cancelled() && needs.test-build.result == 'success' }}
     runs-on: windows-2022
     timeout-minutes: 30
     strategy:
@@ -570,10 +593,26 @@ jobs:
           path: target/tests
           key: trybuild-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Sprawling/*/tests/**', 'Tools/*/tests/**') }}
           restore-keys: trybuild-${{ runner.os }}-${{ matrix.name }}-
-      # xtask's npm gate has tests that read the installed client tree and
-      # refuse when it is missing, which is what a bare runner has.
-      - uses: ./.github/actions/client-artifacts
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         if: matrix.environment == 'client'
+        with:
+          bun-version-file: RefRain/package.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.environment == 'client' && needs.gates-artifacts.outputs.client-inputs-id != ''
+        with:
+          artifact-ids: ${{ needs.gates-artifacts.outputs.client-inputs-id }}
+          path: target/client-test-inputs
+          merge-multiple: true
+      - name: restore the client inputs judged in this run
+        if: matrix.environment == 'client'
+        env:
+          CLIENT_INPUTS_SHA256: ${{ needs.gates-artifacts.outputs.client-inputs-sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=target/client-test-inputs/client-test-inputs.tar.gz
+          printf '%s  %s\n' "$CLIENT_INPUTS_SHA256" "$archive" | sha256sum --check
+          python .github/actions/client-artifacts/test-inputs.py unpack "$archive"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: nextest-archive
