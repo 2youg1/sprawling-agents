@@ -103,7 +103,10 @@ esac
             format!(r#"#!/bin/bash
 set -eu -o pipefail
 export SPRAWLING_GUARD_RECORD="$2"
-'{executable}' --exact tools::exec::tests::container::guardian::guardian_process --ignored --nocapture --quiet | awk '/^ready$/ {{print; fflush()}}'
+'{executable}' --exact tools::exec::tests::container::guardian::guardian_process --ignored --nocapture --quiet |
+    while IFS= read -r line; do
+        if [[ "$line" == ready ]]; then printf '%s\n' "$line"; fi
+    done
 touch '{exited}'
 "#),
         ).unwrap();

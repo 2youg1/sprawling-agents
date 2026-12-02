@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::Outbound as _;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 
 fn vault() -> gateway::SecretResolver {
     Box::new(|reference: &kernel::SecretRef| {
@@ -16,9 +16,18 @@ fn vault() -> gateway::SecretResolver {
     })
 }
 
-/// The announcement's deadline bounds opening the stream, not the
-/// stream: a server that stays quiet for longer than that deadline
-/// after announcing is still answered on the same stream.
+fn link(addr: std::net::SocketAddr) -> crate::McpLink {
+    crate::McpLink::open(
+        &kernel::McpTransport::Sse {
+            url: format!("http://{addr}/sse"),
+            headers: Vec::new(),
+        },
+        std::path::Path::new("."),
+        &vault(),
+    )
+    .unwrap()
+}
+
 #[test]
 fn a_stream_outlives_the_deadline_it_was_opened_within() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -38,11 +47,16 @@ fn a_stream_outlives_the_deadline_it_was_opened_within() {
         assert!(post.read(&mut buf).unwrap() > 0);
         post.write_all(b"HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
             .unwrap();
+        stream.write_all(b"data: ").unwrap();
         std::thread::sleep(Duration::from_millis(600));
         stream
-            .write_all(format!("data: {answer}\n\n").as_bytes())
+            .write_all(format!("{answer}\n\n").as_bytes())
             .unwrap();
         stream.flush().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        assert_eq!(stream.read(&mut buf).unwrap(), 0);
     });
     let mut held = SseServer::open_within(
         &format!("http://{addr}/sse"),
@@ -55,12 +69,11 @@ fn a_stream_outlives_the_deadline_it_was_opened_within() {
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}",
         TimeoutMs(5_000),
     );
+    drop(held);
     server.join().unwrap();
     assert_eq!(answered.unwrap(), answer);
 }
 
-/// A path is what a server behind a proxy announces, and it is
-/// resolved against the address this city actually reached.
 #[test]
 fn an_announced_path_is_resolved_against_the_streams_own_address() {
     assert_eq!(
@@ -69,8 +82,6 @@ fn an_announced_path_is_resolved_against_the_streams_own_address() {
     );
 }
 
-/// A whole url is taken as it stands: a server that names another
-/// host means that host.
 #[test]
 fn an_announced_url_is_taken_as_it_stands() {
     assert_eq!(
@@ -79,9 +90,6 @@ fn an_announced_url_is_taken_as_it_stands() {
     );
 }
 
-/// A server that answers 401 is up, understood the request and wants
-/// an account. That is a different answer from a server that is
-/// down, and the code says so.
 #[test]
 fn a_server_wanting_an_account_refuses_with_the_credential_code() {
     assert_eq!(
@@ -94,14 +102,12 @@ fn a_server_wanting_an_account_refuses_with_the_credential_code() {
     );
 }
 
-/// A message the server took (202) and never answered may already have
-/// done its work, so the lost answer is marked as an effect nobody can
-/// see: a retryer that reads `retry()` does not send the call again.
 #[test]
-fn a_message_the_server_took_and_never_answered_is_not_sent_again() {
+fn a_late_answer_cannot_be_taken_by_the_next_call_on_a_clone() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let (done, hold) = std::sync::mpsc::channel::<()>();
+    let (posted, posting) = std::sync::mpsc::channel::<()>();
     let server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
         let mut buf = vec![0u8; 65536];
@@ -129,29 +135,49 @@ connection: close
 ",
         )
         .unwrap();
+        posted.send(()).unwrap();
         hold.recv().unwrap();
+        let late = b"data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"late\":true}}\n\n";
+        let _closed_or_sent = stream.write_all(late);
+        listener.set_nonblocking(true).unwrap();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+        );
     });
-    let mut held = SseServer::open(&format!("http://{addr}/sse"), &[], &vault()).unwrap();
+    let mut held = link(addr);
+    let mut other = held.clone();
 
-    let lost = held
-        .call(
+    let in_flight = std::thread::spawn(move || {
+        held.call(
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"}",
             TimeoutMs(200),
         )
+    });
+    posting.recv().unwrap();
+    let next = other
+        .call(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}",
+            TimeoutMs(1_000),
+        )
         .unwrap_err();
 
-    done.send(()).unwrap();
-    server.join().unwrap();
+    let lost = in_flight.join().unwrap().unwrap_err();
     assert_eq!(
         (lost.code(), lost.retry()),
         (&AxCode::Timeout, kernel::Retry::Unknown)
     );
+    assert!(other.has_ended());
+    assert_eq!(
+        (next.code(), next.retry()),
+        (&AxCode::ToolUnavailable, kernel::Retry::No)
+    );
+    done.send(()).unwrap();
+    server.join().unwrap();
 }
 
-/// A stream that ends after the server took the message (202) may end
-/// after the work was done, so the lost answer is not a call to repeat.
 #[test]
-fn a_stream_that_ends_after_the_call_was_taken_leaves_the_effect_unknown() {
+fn a_stream_ending_after_a_call_retires_the_shared_connection() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let server = std::thread::spawn(move || {
@@ -184,7 +210,8 @@ connection: close
         drop(post);
         drop(stream);
     });
-    let mut held = SseServer::open(&format!("http://{addr}/sse"), &[], &vault()).unwrap();
+    let mut held = link(addr);
+    let other = held.clone();
 
     let lost = held
         .call(
@@ -198,11 +225,9 @@ connection: close
         (lost.code(), lost.retry()),
         (&AxCode::ToolUnavailable, kernel::Retry::Unknown)
     );
+    assert!(other.has_ended());
 }
 
-/// A `data:` line past the ceiling is refused rather than read whole.
-/// The server did answer the call, so the call learns that its answer
-/// was not read and that what the server did is unknown.
 #[test]
 fn an_event_past_the_ceiling_is_refused_and_the_effect_left_unknown() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -222,8 +247,6 @@ fn an_event_past_the_ceiling_is_refused_and_the_effect_left_unknown() {
         post.write_all(b"HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
             .unwrap();
         let event = format!("data: {}\n\n", "x".repeat(crate::MESSAGE_CEILING + 1));
-        // The reader stops at the ceiling and lets the stream go, so the
-        // rest of this write may meet a closed connection.
         let _unread = stream.write_all(event.as_bytes());
     });
     let mut held = SseServer::open(&format!("http://{addr}/sse"), &[], &vault()).unwrap();

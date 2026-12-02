@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A worker's standing started from its snapshot is the standing a
-//! start from genesis builds, byte for byte.
-
 use kernel::{Address, RunId, Seq};
 use storage::{StoredSnapshot, WholeFold};
 
@@ -13,8 +10,6 @@ use super::*;
 use crate::views::snapshot::start::{FoldStart, snapshot_dir, start};
 use crate::worker::RunWorker;
 
-/// Buildings named `lab<n>`, and one repeat of `lab0` under a new key,
-/// so the refusals `Entrance` keeps are in the folds too.
 fn raise(worker: &mut RunWorker, names: std::ops::Range<u8>) {
     for n in names {
         let create = |name: &str, key: u8| wire::Command::CreateBuilding {
@@ -71,11 +66,6 @@ fn a_standing_after_a_cut_folds_only_the_tail_into_the_same_bytes() {
     );
 }
 
-/// Every line before the snapshot's sealed into a segment of its own,
-/// then the first line rewritten into another line that is still
-/// canonical and still continues genesis: only the second line's `prev`
-/// breaks, in a segment the open's tail scan never reads, and the
-/// snapshot's fit checks only the line at its seq.
 #[test]
 fn a_worker_refuses_a_line_rewritten_before_the_snapshot_in_a_sealed_segment() {
     let dir = tempfile::tempdir().unwrap();
@@ -120,11 +110,6 @@ fn a_worker_refuses_a_line_rewritten_before_the_snapshot_in_a_sealed_segment() {
     assert_eq!(refused, Err(storage::LineFault::ChainBreak.into_ax(2)));
 }
 
-/// Folds filled from records that put a signal in the collaboration
-/// fold's queue, a claim in its plan holders and a digest in the
-/// governed rules, so a field added, removed or reordered among them
-/// changes the bytes, and so does the encoding of a digest
-/// (`Sprawling/accounting/spec/Views/Snapshot.lean` §8-24).
 fn encoding_fixture() -> StandingFolds {
     let room = Address::parse("lab/room1").unwrap();
     let signal = collab::Signal::new(
@@ -168,8 +153,9 @@ fn encoding_fixture() -> StandingFolds {
             .into_iter()
             .map(|(kind, data)| (RunId::from_bytes([7; 16]), kind, data))
             .chain(
-                crate::views::snapshot::tests::provider_registrations()
+                crate::views::snapshot::tests::proposal_dispositions()
                     .into_iter()
+                    .chain(crate::views::snapshot::tests::provider_registrations())
                     .map(|(run, kind, value)| {
                         (
                             run,

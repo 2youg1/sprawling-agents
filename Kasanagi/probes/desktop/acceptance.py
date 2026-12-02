@@ -23,6 +23,7 @@ PASSPHRASE = "Disposable desktop acceptance passphrase"
 PARAGRAPH = "Return the umbrella to the library after closing. 雨伞归还。"
 NOTE = "Keep the selected paragraph and its reading position. 保留阅读位置。"
 ROLE_RESULT = "Coordinator reviewed: Secondary reviewed: Worker checked the approved Git snapshot."
+ATSPI_FOCUSED = 1 << 12
 
 
 def wait_for(probe, label):
@@ -137,6 +138,50 @@ class NativeWindow:
         if accepted.strip() != "(true,)":
             raise RuntimeError(f"The native control refused the action {label!r}")
 
+    def viewport(self):
+        size = dict(re.findall(r"^(WIDTH|HEIGHT)=(\d+)$", command(
+            "xdotool", "getwindowgeometry", "--shell", self.window,
+        ), re.MULTILINE))
+        return int(size["WIDTH"]), int(size["HEIGHT"])
+
+    def bounds(self, target):
+        extents = self.bus(*target, "org.a11y.atspi.Component.GetExtents", "1")
+        return tuple(map(int, re.findall(r"-?\d+", extents)))
+
+    def click_scrolled(self, label):
+        window_width, window_height = self.viewport()
+        command("xdotool", "mousemove", "--window", self.window,
+                str(window_width // 2), str(window_height // 2))
+        for _ in range(40):
+            x, y, width, height = self.bounds(self.control(label))
+            if 55 <= y and y + height < window_height:
+                command("xdotool", "mousemove", "--window", self.window,
+                        str(x + width // 2), str(y + height // 2), "click", "1")
+                return
+            command("xdotool", "click", "5" if y + height >= window_height else "4")
+        raise RuntimeError(f"The stacked workspace could not show {label!r}")
+
+    def on_screen(self, label, focused=False):
+        window_width, window_height = self.viewport()
+
+        def visible():
+            try:
+                target = dict(self.controls()).get(label)
+                if target is None:
+                    return False
+                x, y, width, height = self.bounds(target)
+                if not (0 <= x and x + width <= window_width and 0 <= y and y + height <= window_height):
+                    return False
+                if focused:
+                    state = self.bus(*target, ACCESSIBLE + ".GetState")
+                    bits = re.search(r"uint32 (\d+)", state)
+                    return bits is not None and bool(int(bits[1]) & ATSPI_FOCUSED)
+                return True
+            except subprocess.CalledProcessError:
+                return False
+
+        wait_for(visible, f"{label!r} within the native window" + (" with focus" if focused else ""))
+
     def press(self, label):
         target = self.control(label)
         command("xdotool", "windowraise", self.window, "windowfocus", self.window)
@@ -174,7 +219,8 @@ class NativeWindow:
 
 
 def scenario(window, directory):
-    window.enter("Project file path", str(directory / "acceptance.kasanagi"))
+    original = directory / "acceptance.kasanagi"
+    window.enter("Project file path", str(original))
     window.enter("Project passphrase", PASSPHRASE)
     window.click("Create Project")
     window.enter("Plan title", "Acceptance plan")
@@ -184,22 +230,46 @@ def scenario(window, directory):
     window.enter("New paragraph", PARAGRAPH)
     window.click("Add paragraph")
     window.control(PARAGRAPH)
-    window.click("Margin notes for paragraph 1")
+    window.enter("Page title", "Another page")
+    window.click("Create page")
+    window.click("Library returns")
+    command("xdotool", "windowsize", "--sync", window.window, "700", "500")
+    window.click_scrolled("Margin notes for paragraph 1")
+    window.on_screen("Margin note draft", focused=True)
     window.enter("Margin note draft", NOTE)
-    window.click("Review readers")
+    window.click_scrolled("Review readers")
     window.control("Publish note")
-    window.click("Cancel")
+    window.control(NOTE)
+    window.control("Fixed audience")
+    if not any(label.startswith("This device · ") for label, _ in window.controls()):
+        raise RuntimeError("The fixed audience omitted the current device from accessibility")
+    window.on_screen("Review readers")
+    window.click_scrolled("Cancel")
     window.control("Review cancelled. The draft is saved on this device.")
+    window.on_screen("Margin note draft", focused=True)
+    window.press("Another page")
+    window.on_screen("New paragraph", focused=True)
     window.click("Close Project")
+    window.enter("Project file path", str(directory / "another.kasanagi"))
+    window.enter("Project passphrase", PASSPHRASE)
+    window.click("Create Project")
+    window.on_screen("Plan title", focused=True)
+    window.click("Close Project")
+    window.enter("Project file path", str(original))
     window.enter("Project passphrase", PASSPHRASE)
     window.click("Open Project")
-    window.click("Acceptance plan")
-    window.click("Library returns")
-    window.click("Margin notes for paragraph 1")
-    window.click("Review readers")
-    window.click("Publish note")
+    window.press("Acceptance plan")
+    window.press("Library returns")
+    window.click_scrolled("Margin notes for paragraph 1")
+    window.on_screen("Margin note draft", focused=True)
+    window.click_scrolled("Review readers")
+    window.control("Publish note")
+    window.on_screen("Review readers")
+    window.click_scrolled("Publish note")
     window.control("Margin note published to the local Project.")
+    window.on_screen("Margin notes for paragraph 1")
     window.control(NOTE)
+    command("xdotool", "windowsize", "--sync", window.window, "1220", "810")
     window.click("Page delivery")
     window.click("Create reader group")
     window.click("Attach group to this page")
@@ -404,6 +474,6 @@ if __name__ == "__main__":
     if arguments.repository:
         print("Native desktop reviewed and bound an exact repository summary, opened its margin and refused a second checkout.")
     elif role_program is None:
-        print("Native desktop published an authorized local note and resumed its initial reader group after a trusted reopen.")
+        print("Native desktop kept narrow-window focus visible, restored the draft across project switches, and resumed its initial reader group after a trusted reopen.")
     else:
         print("Native desktop verified the scoped role handoffs, published the reviewed Coordinator draft, reopened immediately after Project close, and closed the window during an Agent task.")

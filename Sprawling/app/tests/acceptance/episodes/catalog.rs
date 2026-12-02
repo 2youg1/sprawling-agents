@@ -346,6 +346,25 @@ pub(super) fn delegate(setup: &Setup) -> Episode {
     }
 }
 
+pub(super) fn delegate_detail() -> Episode {
+    Episode {
+        step: Step {
+            tool: "tool",
+            args: json!({ "op": "detail", "name": "delegate" }),
+        },
+        holds: |seen| {
+            let text = answered_text(seen.answer)?;
+            ensure(
+                text.contains("selected by the destination room")
+                    && text.contains("keeps its session history")
+                    && text.contains("`ephemeral` (default)")
+                    && text.contains("`resident` for ongoing work in status"),
+                format!("the delegation guide read {text:?}"),
+            )
+        },
+    }
+}
+
 pub(super) fn workshop(setup: &Setup) -> Episode {
     Episode {
         step: Step {
@@ -413,7 +432,12 @@ pub(super) fn list(namespace: &'static str) -> Episode {
         holds: |seen| {
             let text = answered_text(seen.answer)?;
             ensure(
-                text.lines().all(|line| line.starts_with("- ")),
+                text.lines().all(|line| {
+                    line.strip_prefix("- ").is_some_and(|entry| {
+                        let (name, hint) = entry.split_once(':').unwrap_or((entry, ""));
+                        name != "delegate" || hint.contains("selected by the destination room")
+                    })
+                }),
                 format!("a namespace listed {text:?}"),
             )
         },

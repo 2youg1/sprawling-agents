@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! `VIEWS_FOLD_RULES` moves whenever the encoding of `Views` does
-//! (`Sprawling/app/Spec.lean` §8-91).
-
 use kernel::{Address, EventKind, Payload, RunId};
 
 use super::*;
@@ -13,10 +10,6 @@ use crate::views::tests::{Place, view_record};
 
 mod read_back;
 
-/// A view folded from records that fill the inbox, the discard bin, the
-/// registry, the commits and the governed rules, so a field added,
-/// removed or reordered among them changes the bytes, and so does the
-/// encoding of either digest a snapshot holds (`Sprawling/accounting/spec/Views/Snapshot.lean` §8-24).
 fn fixture(city_root: &Path) -> Views {
     let mut views = Views::new(city_root);
     let room = Address::parse("lab/room1").unwrap();
@@ -55,6 +48,7 @@ fn fixture(city_root: &Path) -> Views {
         records
             .into_iter()
             .map(|(kind, data)| (run, kind, data))
+            .chain(proposal_dispositions())
             .chain(provider_registrations()),
     ) {
         let serde_json::Value::Object(data) = data else {
@@ -67,9 +61,34 @@ fn fixture(city_root: &Path) -> Views {
     views
 }
 
-/// Registrations the endpoint book folds, one of them listing a model,
-/// so the encoding of `ModelFacts` in the book is part of the digest
-/// (kernel D58).
+pub(crate) fn proposal_dispositions() -> [(RunId, EventKind, serde_json::Value); 4] {
+    let run = RunId::from_bytes([7; 16]);
+    let user_first = B3Hash::digest(b"the person closed this proposal first");
+    let resident_first = B3Hash::digest(b"the resident closed this proposal first");
+    [
+        (
+            run,
+            EventKind::ProposalDecided,
+            serde_json::json!({"proposal": user_first, "verdicts": []}),
+        ),
+        (
+            run,
+            EventKind::ProposalWithdrawn,
+            serde_json::json!({"proposal": user_first}),
+        ),
+        (
+            run,
+            EventKind::ProposalWithdrawn,
+            serde_json::json!({"proposal": resident_first}),
+        ),
+        (
+            run,
+            EventKind::ProposalDecided,
+            serde_json::json!({"proposal": resident_first, "verdicts": []}),
+        ),
+    ]
+}
+
 pub(crate) fn provider_registrations() -> [(RunId, EventKind, serde_json::Value); 13] {
     let old = RunId::from_bytes([7; 16]);
     let fresh = RunId::from_bytes([8; 16]);
@@ -171,8 +190,6 @@ fn legacy_and_explicit_accounts_decode_from_the_actual_views_snapshot() {
     );
 }
 
-/// The city's configuration booked as the digest of five bytes: the
-/// governed rules hold a `B3Hash` (`Sprawling/accounting/spec/Views/Snapshot.lean` §8-24).
 pub(crate) fn rules_changed() -> serde_json::Value {
     let changed = kernel::event::record::RulesChanged {
         scope: kernel::event::Scope::City,
@@ -198,9 +215,6 @@ fn the_fold_rules_name_carries_the_digest_of_the_views_encoding() {
     );
 }
 
-/// Views hold run ids - commit facts, predecessors, skill pins - and a
-/// snapshot or a twin reads them back from the same binary encoding they
-/// were written in. A city with one commit in it could not be served.
 #[test]
 fn a_run_id_reads_back_from_the_snapshot_encoding() {
     let run = RunId::from_bytes([7u8; 16]);
@@ -208,9 +222,6 @@ fn a_run_id_reads_back_from_the_snapshot_encoding() {
     assert_eq!(postcard::from_bytes::<RunId>(&bytes).unwrap(), run);
 }
 
-/// A snapshot holds a digest as its bytes and reads the same digest
-/// back, while every format a reader sees still spells it in hex
-/// (`Sprawling/kernel/Spec.lean` §8-84): the hex decode was most of decoding the views.
 #[test]
 fn a_digest_is_its_bytes_in_the_snapshot_and_its_hex_in_json() {
     let oid = kernel::GitOid::from_bytes([0xcd; 20]);

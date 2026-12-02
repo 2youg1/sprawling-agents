@@ -69,7 +69,9 @@ describe("a row the browser would not keep", () => {
     expect(door.getItem("option")).toBe("old");
     door.setItem("option", "draft");
     expect(door.getItem("option")).toBe("draft");
-    expect(durable.getItem("option")).toBe("old");
+    expect(door.storedItem("option")).toBe("old");
+    durable.setItem("option", "from another tab");
+    expect(door.storedItem("option")).toBe("from another tab");
     expect(unkeptIn(door)).toEqual(["option"]);
     blocked = false;
     door.setItem("option", "draft");

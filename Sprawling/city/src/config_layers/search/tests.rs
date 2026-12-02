@@ -4,6 +4,7 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 use super::*;
+use kernel::layout::CityLayout;
 use kernel::{AxCode, SecretRef};
 
 fn room() -> Address {

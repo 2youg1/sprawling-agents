@@ -59,6 +59,7 @@ pub(crate) fn for_builders(setup: &Setup) -> Vec<Episode> {
         catalog::rules(),
         catalog::exec(),
         catalog::delegate(setup),
+        catalog::delegate_detail(),
         catalog::workshop(setup),
         crate::web_search::episode(),
         catalog::succeed(),
