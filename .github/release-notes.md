@@ -1,9 +1,9 @@
-sprawling <!-- xtask:begin workspace_version -->0.18.3<!-- xtask:end --> 通过 HTTP/3 提供远程 RefRain，配对和会话走 WebTransport。RefRain 改进了 Markdown 编辑和主题预览，计划会记录任务依赖并显示分阶段进度。Mei 缩短了打开长会话和启动 Python 工具的等待。Cargo 可从分别发布的 Calyx 和渲染器包构建终端壳。
+sprawling <!-- xtask:begin workspace_version -->0.19.0<!-- xtask:end --> 改进了城市并发派发、会话恢复和实时记录同步。Calyx 切回房间后可定位运行，RefRain 在切换工作区时保留当前文件和草稿，并改进了 Markdown 编辑工具和 PDF 阅读。Kasanagi 的 Project 桌面与 stdio MCP 进入发布候选流程，制品和注册表发布以独立验收为准。
 
-Wire 从 82 升到 83，升级后请刷新已打开的 RefRain 页面。账本格式仍为 2，配置格式仍为 1。已有 `route = "h3"` 配置需移除 `command` 字段。
+Wire 从 83 升到 84。升级前停止城市并验证可恢复的备份，升级后刷新已打开的 RefRain 标签页。
 
 ---
 
-sprawling 0.18.3 serves remote RefRain over HTTP/3, with WebTransport for pairing and sessions. RefRain improves Markdown editing and theme previews. Plans retain task dependencies and show progress by stage. Mei reduces waits when opening long sessions and starting Python tools. Cargo builds the terminal shell from the separately published Calyx and renderer crates.
+sprawling 0.19.0 improves concurrent city dispatch, session recovery and live record delivery. Calyx finds runs after a room switch. RefRain preserves the selected file and draft when switching workspaces and improves Markdown controls and PDF reading. The Kasanagi Project desktop and stdio MCP enter the release candidate lane. Their artifacts and registry publication depend on separate acceptance.
 
-Wire moves from 82 to 83. Reload open RefRain tabs after upgrading. The ledger format stays at 2 and the configuration format stays at 1. Existing `route = "h3"` configurations remove the `command` field.
+Wire moves from 83 to 84. Stop the city and verify a restorable backup before upgrading. Reload open RefRain tabs after upgrading.
