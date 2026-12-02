@@ -73,9 +73,9 @@ pub(super) fn verb(scope: Option<&str>) -> ExitCode;
 -/
 
 /-!
-## 8-104 `sprawling check <city>`：每份 TOML 一行错，行列可点（`main::check`；`Sprawling/city/Spec.lean` §8-29）
+## 8-104 `sprawling check <city>`：每份有错的治理 TOML 打印一行（`main::check`；`Sprawling/city/Spec.lean` §8-29）
 
-只读动词。它把 `city::check` 的每条 Finding 印成一行，写到 stderr：有位置时 `路径:行:列: 码: 消息`，没有位置时 `路径: 码: 消息`；路径是城根下的相对路径，用 `/` 分隔，编辑器与终端都能把它当成跳转目标。码是 `AxCode::as_str`，消息是错误的 subject。
+只读动词。它把 `city::check` 的每条 Finding 印成一行，写到 stderr。TOML 有定位时打印 `路径:行:列: 码: 消息`，无定位时打印 `路径: 码: 消息`。路径取自 `Finding::path`，是从城根起、用 `/` 分隔的相对路径。码是 `AxCode::as_str`，消息是错误的 subject。
 
 - 退出码：全部读过 → 0；有任一条 Finding → 1；命令行读不懂 → 2（与 §8-89 同一规矩）；城本身读不了（列楼失败、I/O 失败）→ 1，并按一条普通拒绝印出。
 - 全部读过时 stdout 印一行 `ok: <n> file(s)`，n 是读到的文件数。
@@ -342,6 +342,10 @@ pub monotonic: fn() -> Instant,             // 生产交 monotonic_now；派活�
 
 `gauge --pid` 在进程表无法打开时报告读取来源的错误。测量一条命令时，进程表无法打开只使树的采样缺失，
 命令退出码与墙钟读数仍有意义。把打开失败解释成找不到 PID 会把系统计数器的问题报成用户输错了进程号。
+
+D125 **一个进程的线程共享该进程的内存，进程树每拍只记录进程。** Linux 的 `sysinfo` 默认枚举 task，
+会以所属进程作其父节点，并为它返回同一进程的内存。树的读取在刷新前禁用 task 枚举，真实子进程继续沿父
+进程关系进入树。被否：遍历后再丢掉 task，虽然能修正总数，采样仍随线程数量重复收集相同的进程计数。
 
 **选哪个对象。** 给了 `--pid` 是 `Process`，`--` 之后有词是 `Command`，都没有是 `City`。命令行错误退 2（§8-103 的 `Line`），一行说明哪里错、最近的合法写法是什么：`--pid` 与 `--` 同时出现；`--at`、`--token` 配 `Process` 或 `Command`；`--every`、`--samples` 配 `City`（城的拍距由城定，§8-96）；`--every` 在范围外或不是整数；`--samples` 为 0 或不是整数；`--` 之后没有词。
 

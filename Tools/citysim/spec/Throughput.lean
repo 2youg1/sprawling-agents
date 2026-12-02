@@ -14,9 +14,11 @@
 /-!
 ### 8-14 吞吐台场景（`instrument_throughput`）
 
-**负载形。** 一座城，一栋楼 `lab`，楼里 N 个房间 `lab/r<i>`，N ∈ {1, 4, 16, 64}。每个房间同时派一个 run（`CommandDesk::post` 的 `Dispatch`，一次全部投出）。每个 run 的脚本是 M 次工具调用再作结，读写交替：奇数次是 `status`（只读，无对外效果），偶数次是 `edit` 新建一个本 run 独有的文件（写，触发写入波前的检查点）。M 是 `TOOL_CALLS`，默认 4。
+**负载形。** 一座城，一栋楼 `lab`，楼里 N 个房间 `lab/r<i>`。每个房间同时派一个 run（`CommandDesk::post` 的 `Dispatch`，一次全部投出）。每个 run 的脚本是 M 次工具调用再作结，读写交替：奇数次是 `status`（只读，无对外效果），偶数次是 `edit` 在派发目标所属楼的写域内新建一个本 run 独有的文件 `lab/note-<i>-<turn>.txt`，写入 `noted\n` 并触发工具波检查点。M 是 `TOOL_CALLS`，默认 4。
 
 **模型延迟三档**（`Latency`）：`zero`（替身立刻作答）、`fixed50`（每次模型调用前替身睡 50 ms）、`measured`（从测试城账本折出的 `model_called` 到 `model_returned` 的延迟分布，只存折出的分位数，按 run 与调用的位次确定地取值，不用随机源）。分布住 `MEASURED_LATENCY_MS`，一个常量；换一座城的读数就是改这个常量。
+
+**选择仪表档。** `SPRAWLING_TP1_RUNS` 未设置时跑 `1,4,16,64`，显式可选 `1,4,16,64,128,256`。`SPRAWLING_TP1_LATENCY` 未设置时跑上述三档，显式可选其名字。两个变量均用逗号分隔，去掉每项首尾空白，合法档按声明顺序各跑一次。空变量、空项、不在列表的项及非 Unicode 值均让测试在启动空载测量前失败，诊断写出变量及合法项。混合合法与非法输入也拒绝整组。
 
 **读数**（一次运行一组，每组一行吞吐、每处等待一行）：
 
@@ -43,13 +45,19 @@
 
 **本台之外的等待**：折叠滞后与广播滞后由 `Sprawling/app` 的 `instrument_view_backlog` 读（`budgets.toml` 的 `[fold_lag]`、`[broadcast_lag]`）；私有内存节拍还没有读数的计算者（`[private_memory_beat]` 的 `measured_by` 写着缺什么）。
 
-**计数对拍**（`throughput_counts`，在 `just check` 里跑）：N = 4、`zero` 档、M = 4 时，`run_frozen` 恰 N 条，`tool_called` 恰 N·M 条，每个 `tool_called` 都有它的 `tool_result`。计数只取决于脚本，不取决于时钟，所以三个平台的 CI 都能跑它。
+**场景对拍**（`throughput_counts`，在 `just check` 里跑）：N = 4、`zero` 档、M = 4 时，每间房恰有一个开始并冻结的 run，恰有 M 组按脚本顺序配对的成功工具结果。每个 `edit` 的目标路径由同一 run 的 `checkpoint_committed` 记录点名，对应的 Git 提交中可读到准确字节。每一档计时结束后也逐项检查这些记录和文件，全部通过才印读数。计数只取决于脚本，不取决于时钟，所以三个平台的 CI 都能跑它。
 
 **平台**：场景与等待的读法不碰平台接口，Windows、macOS、Linux 上一样跑；`relay_under_load` 的屏障份额随平台的落盘调用不同，读数照实报告。
 
 D23 **吞吐台住在 `sprawling-accounting` 的仪表里，本规格只规定它。** 吞吐路径（pool、lane、relay、账本线程的一次 serve）都是 `accounting::worker` 里 `pub(in crate::worker)` 的件，驱动它们的替身 provider 与造城的夹具也只在该 crate 的测试构型里编译；本 crate 够不到，与 D18 是同一个理由。被否：给 `accounting` 开一扇公共门让 citysim 驱动一座城的 pool——那扇门没有生产调用者。**重开参数**：citysim 的替身 provider（§8-10）能当一座真城的 provider、且 `sprawling` 的二进制能被场景从外面拉起并派活时，场景搬到 citysim 的 bench，从进程外量。
 
 D24 **这一段的等待从账本与仪表外侧读。** pool 与 relay 已有各自的等待时点（`lane_waited`、`queue_waited`），但它们只在 accounting 的测试构型里可达（D23），而表要的是端到端的份额——投出到落账、负载往返减空载——所以表从外侧量，不改 worker 的任何行为；外侧读数分不出「等待」与「工作」时，表里写明它是哪几段的和。被否：为这一次测量在 pool 与 relay 上再加时点——两个时点已经在生产里，再加要改 worker 的生产代码与 `Sprawling/app/spec/Accounting/Worker.lean`。**重开参数**：`lane` 与 `relay_under_load` 两行改读那两个时点时（例如 D23 的重开条件成立），行名不变，多一个 `seg=` 字段。
+-/
+
+/-!
+D28 **吞吐读数以实际完成的工具波为前提。** 拒绝也留下 `tool_result`，仅数账本事件会把失败的编辑算进写入负载。剧本使用所属楼的路径。仪表和场景测试都逐一检查配对的成功回执，并从各自的 Git 提交核对文件字节。Git 读取在计时外。被否：扩大测试城的写域以收下城根路径，这会削掉吞吐负载本该经过的生产写域判定。
+
+D29 **显式选择整组校验，默认规模维持原预算。** 一个错误项足以让整组退出失败，调用者才不会把部分运行或空输出当成选定的测量。128 和 256 可显式选取。被否：把大档放进默认矩阵，每次 `just bench` 都会承担它们的成本。
 -/
 
 namespace Citysim.Throughput

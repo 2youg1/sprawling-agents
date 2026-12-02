@@ -117,7 +117,7 @@ impl Listening {
 
 **本章测试**：`assembly::listening::tests::a_serve_refused_at_the_socket_writes_no_line`：测试自己先占住端口，`listen` 返回错误，账本的每一行与之前逐字节相同。锁的那一半由 storage 的 `a_second_writer_of_a_city_is_refused_until_the_first_lets_go` 守住。`assembly::listening::tests::every_line_written_while_opening_reaches_the_views`：带一份金库退回的通知开城，`open_for_service` 写下一行 `provider_degraded`，视图答问的 `as_of` 在期限内走到账本的行数（D81）。
 
-### 8-99 视图在自己的线程上折叠并发布快照，写线程与折叠都不等读者（`bin::serving::folding`、`accounting::views::answering`）
+### 8-99 视图在自己的线程上折叠并发布快照，允许一个旧快照被慢读持有（`bin::serving::folding`、`accounting::views::answering`）
 
 ```rust
 // bin::serving::folding —— shape: adapter
@@ -127,7 +127,7 @@ pub(super) struct Folding {
     pub(super) lend: Box<dyn FnOnce(Arc<Mutex<gateway::Custodian>>) + Send>,
     pub(super) thread: std::thread::JoinHandle<()>,
 }
-pub(crate) struct Copies { pub(crate) published: Arc<Published>, pub(crate) spare: Views }
+pub(crate) struct Copies { pub(crate) published: Arc<ViewPublication>, pub(crate) spare: Views }
 pub(crate) struct Broadcast { pub(crate) to_clients: broadcast::Sender<wire::Committed>, pub(crate) head: Arc<wire::LedgerHead> }
 pub(crate) fn spawn_folding(
     copies: Copies,
@@ -135,12 +135,12 @@ pub(crate) fn spawn_folding(
     setting: CorePriority, // 视图线程是否升档（§8-93）
     clock: fn() -> Instant, // 服务中切快照的节奏用的钟，由 bin::assembly 交进来（§8-91）
 ) -> Result<Folding, AxError>; // StorageFatal「start the view fold」：线程起不来
-// accounting::views::answering
-pub(crate) struct Published { /* 私有：Mutex<Arc<Views>> */ }
-impl Published {
-    pub(crate) fn new(views: Views) -> Published;
-    pub(crate) fn snapshot(&self) -> Arc<Views>;                    // 读者拿的快照
-    pub(crate) fn replace(&self, latest: Arc<Views>) -> Arc<Views>; // 发布新的一份，交回被换下的那份
+// bin::serving::folding::publication
+pub(crate) struct ViewPublication { /* 已发布的视图与归还通知 */ }
+impl ViewPublication {
+    pub(crate) fn new(views: Views) -> ViewPublication;
+    pub(crate) fn snapshot(&self) -> ReadSnapshot;
+    pub(crate) fn answer(&self, query: &wire::Query) -> (kernel::Seq, Result<wire::Answer, AxError>);
 }
 // accounting::worker::folds
 impl Views { pub(crate) fn twin(&self) -> Result<Views, AxError>; } // 克隆出第二份，共用账本索引与计划缓存（§8-144）
@@ -148,15 +148,17 @@ impl Views { pub(crate) fn twin(&self) -> Result<Views, AxError>; } // 克隆出
 
 **写线程只做一次 `send`。** 观察者（`observer`）、机器体检的落点（`machine`）与借出金库的 `lend` 都只把一份 `Fold`（一条已提交的记录、一份 `DoctorAnswer`，或工作线程打开的金库）放进无界 `mpsc` 通道，然后返回。名为 `sprawling-views` 的线程每次把通道里已到的全部取出为一批，按到达顺序折叠。被拒：观察者在写线程上直接锁视图——读者持锁多久，写线程的下一次落盘就晚多久。
 
-**两份视图轮换，读者拿快照。** 折叠线程持有备用的一份 `Views`，`Published` 持有发布出去的那份 `Arc<Views>`。每一批：折进备用份，用 `replace` 把它发布，广播这批记录，再收回换下来的那份（`Arc::try_unwrap`；读者还拿着就让出时间片再试），把同一批折进去，它成为下一批的备用份。读者用 `snapshot` 拷一只 `Arc`，锁只罩住这一次指针拷贝；`answer_outside_the_lock` 在快照上 `prepare`，放下快照再 `finish`。于是读者之间不互等，读者不等折叠，折叠在广播之前不等任何读者，收回时只等在换下之前拿到快照、还在做纯内存 `prepare` 的读者。`prepare` 因此只做纯内存的事：连时间也要花在读盘、git 或网络上的查询在快照里只拷走它要的小数据，`finish` 在快照放下后才去读；`McpHealth` 的握手（每台服务器最多等 `HANDSHAKE_PATIENCE`）与 `Toolkits` 的中介书架都是这样，拷走的是 `LiveAsk`（城根、城地址、保管人的 `Arc`）。在快照里握手会让收回一直自旋到握手超时，其间没有一批能折叠或广播。第二份由 `Views::twin` 在 `start_served_views` 折完之后克隆出来（§8-144），不再读一遍历史；两份共用同一只账本索引与计划缓存的 `Arc`，所以多出的内存只是折叠本身的一份。计划缓存在快照里按它自己编码，锁不进快照。被拒：每批克隆一份整的视图发布——每条记录一次整份拷贝，40 万行城上一份 22 ms；`RwLock<Views>`——折叠的写锁要等每个在读的读者，新读者又排在写锁后面。代价是折叠常驻两份，每条记录折两次。
+**发布后收回旧视图。** 开城由 `Views::twin` 建备用份（§8-144）。每批先折进备用份，发布该视图，再广播。能立即收回的旧视图原地补折并丢掉批次；还借着时只暂留编码规模至多 256 KiB 的一批。超过该预算立即丢批次，只保留换下的视图用于计量占用；下一批需要备用视图时从发布品克隆，或者在批次仍保留时补折。判断预算用限制大小的编码接收端，遇超限停止，无需分配整份编码。会话切片交接只消费一次。`ReadSnapshot` 放下视图之后发归还通知；`ViewPublication::answer` 用同一快照上的 `prepare_at` 取位点和查询数据，放下快照再 `finish`，包括 `McpHealth` 握手与 `Toolkits` 中介书架。通道关闭后，直接在最新发布的视图上切快照并退出，不为从未到来的下一批等旧视图。`a_large_batch_releases_its_events_with_or_without_an_older_reader` 以真实工具正文和同批金库的引用数验证两条路径都丢掉大批。
+
+**D126 一份备用空间容纳一个慢读。** 上一代还有读者且尚有备用空间时，克隆最新发布的视图直接继续，省掉这一次补折。若已有一份更早的视图因慢读而留存，折叠线程等归还通知：立即上一代归还就取回其空间，更早一代先归还就可重新占用备用空间。因而进程同时保留至多三份折叠，仍共用账本索引和计划缓存的 `Arc`。换下的读者无需阻止第一、第二批发布；占满三份时只有折叠等，记账线程继续送提交。一直循环探测会消耗一个核，每批深拷贝则按整城大小花费时间（历史 40 万行夹具单次 22 ms）。两种做法均被否决。验收：`a_reader_holding_the_views_holds_up_neither_the_writer_nor_the_fold` 跨两批持有读租约；`three_views_wait_for_a_release_and_shutdown_needs_no_spare` 检查容量、较老视图归还唤醒以及没有下一批时的关闭。`Sprawling/app/spec/Serving.lean` 的 `ViewReuse` 模型证明分配上界和任意一代归还后的下一步。
 
 **积压的读数是一件仪表。** `serving::folding::tests::instruments` 的 `instrument_view_backlog`（`#[ignore]`，`just bench` 按名字跑它，与 §8-84 的两件同一个过滤器）起一个真实的 `spawn_folding`：一条线程经 `observer` 连续送入 2,000 条记录，一条读者线程在其间反复拿快照做一次 `answer_outside_the_lock`，测试线程从 `to_clients` 收广播。读数一行：每条记录从 `send` 到广播收到的时延（`samples`、`floor_us`、`p50_us`、`p99_us`、`max_us`），突发中已送出未广播的最大条数（`max_backlog`），整次突发用时（`burst_ms`），行尾带 `machine=<os>-<arch>, <n> core(s)`，与 §8-84 的仪表同一形。它量的是视图线程在突发下落后多少，不加断言：墙钟因机器而异。**被否：在视图线程里写诊断或加原子计数。** 前者在服务中的城上每批一行、淹没别的日志；后者要一个线上字段才有读者，而线格式归一批一进的纪元。
 
 **广播排在发布之后。** 客户端收到一条记录再去查询，拿到的快照已经含有这条记录。
 
-**没有读者能毒化的视图锁。** 读者只读不可变的快照，恐慌不会撕坏它。`Published` 的锁里只有一次 `Arc` 拷贝或交换，没有会恐慌的操作，换下来的那份在锁外交回；即便锁中毒，锁里仍是一只完整的 `Arc`，所以照取不误（`PoisonError::into_inner`）。视图拒绝折叠的记录照旧写一条诊断到标准错误后跳过；折叠线程自己恐慌则线程结束，观察者此后每次 `send` 失败都说出这条记录到不了视图，恢复办法是重启服务，视图从 Ledger 重建。
+**没有读者能毒化的视图锁。** 读者只读不可变的快照，恐慌不会撕坏它。`Published` 的锁里只有一次 `Arc` 拷贝或交换，归还信号有独立的条件变量。即便锁中毒，锁里仍是一只完整的 `Arc`，所以照取不误（`PoisonError::into_inner`）。视图拒绝折叠的记录照旧写一条诊断到标准错误后跳过；折叠线程自己恐慌则线程结束，观察者此后每次 `send` 失败都说出这条记录到不了视图，恢复办法是重启服务，视图从 Ledger 重建。
 
-**金库经通道借给两份视图。** 金库在工作线程里打开，`spawn_worker` 收到它之后调用 `lend`，两份视图各拿到同一只句柄；在这之前的快照里没有金库，要用凭证的读法按「借不到」作答。
+**金库经通道借给视图。** 金库在工作线程里打开，`spawn_worker` 收到它之后调用 `lend`。含这批的视图各拿到同一只句柄；在这之前的快照里没有金库，要用凭证的读法按「借不到」作答。
 
 **线程随写线程结束。** `attend` 返回后写线程丢掉 `RunWorker`（连同观察者与 `machine`），通道随之关闭，折叠线程把通道里剩下的折完、发布、广播完再退出；写线程 join 它之后才结束，所以 `serve` 对写线程的 join 也等到了最后一次广播。
 
@@ -319,7 +321,7 @@ pub(crate) fn start_served_views(ledger_dir: &Path, log: &mut Diagnostics, cost:
 
 **切快照：服务起步时，折叠越过快照就切一次。** `serve` 调 `start_served_views`：它先经 `fold_city` 让视图与 worker 的 `Standing` 从各自的快照一遍读起（§8-122），再在视图折过的最后一行切一份视图快照（`snapshot::start::cut_at`），最后交出视图；这一遍没有折到任何新行时什么也不写。这个频率不含常数：切一次的代价是一次编码加一次 `sync`，与视图大小成正比；它省下的是下一次起步重折这段尾部的时间，与尾部长度成正比，而尾部只在上次起步之后增长。一次性的查询（`views::ask`）经 `Views::rebuild` 只读快照，不切：读命令不写盘。**写不下快照不让 `serve` 失败**：失败写成一条 `Refuse` 诊断，内容是失败原因与恢复办法，视图照常交出。快照只是下一次起步的捷径：没切成，下一次起步从旧快照或从创世多折一段，结果逐字节相同，只慢一些；而账本写不下时历史本身就缺了，两者不能同样对待。**被否：写不下快照就让 `serve` 失败。** 那让一个只影响下次起步速度的故障（快照目录满、权限错）挡住整座城。
 
-**切快照：服务中，按测得的折叠成本。** 折叠线程（`serving::folding`）每批把记录折进两份视图之后，在这一批最后一条已提交记录处用备用份切一份视图快照（`Views::cut_snapshot_at`）：那条记录的 `canonical_line` 就是账本里的那行字节，所以切快照不再读账本，而备用份此刻没有读者。节奏由 `folding` 里的 `Cadence` 定：它累计自上次切快照以来折叠已提交记录所花的时间（下一次起步要重折的尾部，大致就是这么多时间），累计到上一次切快照所花时间的 `CUT_SHARE_INVERSE`（= 10）倍时再切；还没量过切快照时，第一批之后就切，并量出它。通道关闭（写线程与另两处落点都已放手）时，自上次切快照以来折过记录就再切一次，于是正常停下的城下一次起步不折尾部。于是切快照占折叠线程的时间不超过十分之一，而下一次起步要重折的尾部不超过十次切快照的时间；两者都从运行这座城的主机上测出的时间推出，没有按某一类机器调的行数或秒数。时间由 `bin::assembly` 以 `clock` 参数交进来，交的是单调时钟唯一的采样点 `serving::standing::monotonic_now`，`folding` 的节奏自己不采样，测试可以交另一只钟。**视图拒折过一条记录之后，本进程不再切**：快照会把被拒的那条当作已折叠，下一次从快照起步就接受了全量折叠会拒绝的历史。切不成（编码失败、写盘失败）只写一行 stderr，视图照常发布：快照只是下一次起步的捷径。**被否：另起一条线程再读一遍账本来切。** 那是每次切快照多读一遍尾部的行，而折叠线程手里已经有这些字节。**被否：固定每 N 条记录切一次。** N 在慢盘上太密、在快盘上太疏，切快照的代价与视图大小成正比，不与记录条数成正比。
+**切快照：服务中，按测得的折叠成本。** 折叠线程（`serving::folding`）每批发布之后，在这一批最后一条已提交记录处从最新发布的视图切一份快照（`Views::cut_snapshot_at`）：那条记录的 `canonical_line` 就是账本里的那行字节，所以切快照不再读账本，而备用份此刻没有读者。节奏由 `folding` 里的 `Cadence` 定：它累计自上次切快照以来折叠已提交记录所花的时间（下一次起步要重折的尾部，大致就是这么多时间），累计到上一次切快照所花时间的 `CUT_SHARE_INVERSE`（= 10）倍时再切；还没量过切快照时，第一批之后就切，并量出它。通道关闭（写线程与另两处落点都已放手）时，自上次切快照以来折过记录就再切一次，于是正常停下的城下一次起步不折尾部。于是切快照占折叠线程的时间不超过十分之一，而下一次起步要重折的尾部不超过十次切快照的时间；两者都从运行这座城的主机上测出的时间推出，没有按某一类机器调的行数或秒数。时间由 `bin::assembly` 以 `clock` 参数交进来，交的是单调时钟唯一的采样点 `serving::standing::monotonic_now`，`folding` 的节奏自己不采样，测试可以交另一只钟。**视图拒折过一条记录之后，本进程不再切**：快照会把被拒的那条当作已折叠，下一次从快照起步就接受了全量折叠会拒绝的历史。切不成（编码失败、写盘失败）只写一行 stderr，视图照常发布：快照只是下一次起步的捷径。**被否：另起一条线程再读一遍账本来切。** 那是每次切快照多读一遍尾部的行，而折叠线程手里已经有这些字节。**被否：固定每 N 条记录切一次。** N 在慢盘上太密、在快盘上太疏，切快照的代价与视图大小成正比，不与记录条数成正比。
 
 **本节接口的当前状态**：切快照（编码与 `sync`）在折叠线程上做，这一批之后的下一批要等它写完；把写盘交给另一条线程、折叠线程只编码，是这一接口余下的一步。页面上看不到这次开城从哪里起步、历史证明到哪一行：两者要成为 `CityAnswer` 的字段（改线格式）；在那之前它们在日志里（上文与 §8-90）。
 

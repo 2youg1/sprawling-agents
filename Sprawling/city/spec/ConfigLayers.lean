@@ -3,6 +3,8 @@
 -- file, You can obtain one at https://mozilla.org/MPL/2.0/.
 -- Copyright (c) 2026 2youg1 and the sprawling contributors
 
+import Sprawling.city.spec.ConfigLayers.Ladder
+
 /-!
 # city::config_layers
 
@@ -18,7 +20,7 @@ pub enum Layer { City, Building, Resident }        // 穷尽三级，与 kernel:
 pub fn path(city_root: &Path, addr: &Address, layer: Layer) -> Result<PathBuf, AxError>;
 pub struct ConfigLayer { /* model / harness / effort / sandbox / mcp / search / second_threshold / clock_stamp / keep_warm / shelves / naming / remote / agents / catalog —— 私有 */ }
 impl ConfigLayer {
-    pub fn parse(text: &str) -> Result<ConfigLayer, AxError>;   // 纯函数，无 I/O
+    pub fn parse(text: &str) -> Result<ConfigLayer, AxError>;   // 只判字节内容，不带文件位置
     pub fn model(&self) -> Option<&str>;                        // 这一级冻下的模型，照写下的读回
     pub fn effort(&self) -> Option<Effort>;
     pub fn sandbox(&self) -> Option<&SandboxLimits>;   pub fn mcp(&self) -> Option<&[McpServer]>;
@@ -46,8 +48,16 @@ pub fn freeze_naming(city_root: &Path, addr: &Address, version: B3Hash) -> Resul
 
 // config_layers::ladder（crate 内）
 impl Layer {
-    const ALL: [Layer; 3];                                                // 由远及近；与 Layer 由同一张表 rungs! 声明
-    fn file(self, city_root: &Path, addr: &Address) -> Result<PathBuf, AxError>;
+    pub(crate) const ALL: [Layer; 3];                               // 由远及近；与 Layer 由同一张表 rungs! 声明
+    pub(crate) fn file(self, city_root: &Path, addr: &Address) -> Result<PathBuf, AxError>;
+}
+pub(crate) struct LayerFile { /* 路径与文件实际所处的层级 —— 私有 */ }
+impl LayerFile {
+    pub(crate) fn city(city_root: &Path) -> Self;
+    pub(crate) fn at(city_root: &Path, addr: &Address, requested: Layer) -> Result<Self, AxError>;
+    pub(crate) fn path(&self) -> &Path;
+    pub(crate) fn parse(&self, text: &str) -> Result<ConfigLayer, AxError>;
+    pub(crate) fn read(&self) -> Result<ConfigLayer, AxError>;
 }
 pub(crate) struct Ladder { /* Vec<(Layer, ConfigLayer)> —— 私有，由远及近 */ }
 impl Ladder {
@@ -57,20 +67,20 @@ impl Ladder {
 }
 ```
 
-**一条梯子是一个值**：`Ladder::read` 按 `Layer::ALL` 由远及近读一遍，落点重复的一级丢弃；`load` 逐个关切在梯子上 fold，不逐级点名。加一级因此是 `Layer` 多一个臂：`file` 与 `tagged` 两处穷尽匹配同时报编译错，直到新一级被安置，而每个关切一次拿到它；`ALL` 是一个数组字面量，编译器不会因为它漏了一级而报错，新一级要在同一次改动里写进去。`tagged` 是「哪一级填 `LayeredValue` 的哪一格」的唯一一处答案——今天 `kernel::LayeredValue` 只有三格，所以人层（`~/.sprawling/config.toml`）进梯子时，`kernel::config` 与本模块在同一次改动里走完。
+**一条梯子是一个值**：`Ladder::read` 按 `Layer::ALL` 由远及近取 `LayerFile`，实际层级与请求一致才读，每个落点只读一次。`LayerFile::at` 决定实际层级，`tagged` 决定哪一级填 `LayeredValue` 的哪一格，`rungs!` 一次声明 `Layer` 与 `ALL`。今天 `kernel::LayeredValue` 只有三格，所以增加一级时，`kernel::config` 与本模块在同一次改动里走完。
 
 **来源与值一起答**：`settled_effort` 与 `load` 爬同一条梯子，区别只在它把说出这个值的那一级留着而不是丢掉。只被告知结果的设置页说不出「这是这间房自己写的」还是「这是全城都有的」，于是它只能把三份文件各读一遍、把同一条梯子再爬一次——**同一个问题两个答案，就是从第二次爬梯开始的**。谁压过谁仍由 `kernel::LayeredValue::resolve` 判：`tagged` 只负责「哪一级填哪一格」，`resolve` 是 `tagged` 去掉那一级，所以这条映射在本 crate 里只有一处。`None` 是整条梯子什么都没说，也就是这座城有意把强度交给供应方，而不是替人填一档。`settled_second` 是同一条路的第二个值：第二道提醒阈值也说得出是那一级写的。
 
 **写面与读面同源**：`write_second_threshold` 与 `write_session` 走同一扇门（读—改—写整份 `CONFIG.toml`，别人写的键原样保留），收的值已经是 `SecondThreshold`——域在那一个构造点判定过，写面不再判一次；要值的字符串形状或拒因句式，答案在 `kernel::config`。
 
-**`own_layer` 答的是另一个问题**：梯子回答「一个 Run 被什么治理」，它回答「这个地址自己写下了什么」。差别正是它存在的理由——城或楼那一级给出的默认值不是这个地址做的选择，所以它不能当作选择的记录。文件是地址自己的那份 `CONFIG.toml`（`Layer::Resident` 的落点，也就是会话写的那一份），哪怕梯子把同一份文件当作两级里更远的级读了一次；地址就是楼时两者是同一个文件，所以那种地址自己就是它的会话（§8-14）。这份文件按梯子读它的那一级判：地址就是楼时是楼那一级，所以楼写下的 `[search]` 与 `[catalog]` 在楼根上开的会话里照读，不被当作房间那一级的表拒掉。
+**`own_layer` 回答「这个地址自己写下了什么」**：城或楼的默认值不算房间的选择记录。`own_layer` 与会话写面都请求 `Layer::Resident` 的落点（§8-14）。地址就是楼时，`LayerFile::at` 把这个请求归到 `Building`，所以楼根会话照读楼层写下的 `[search]` 与 `[catalog]`。楼页也从同一个楼层文件读设置。
 
 **门面上换名**（`lib.rs` 按能力组织，不按文件组织）：`load` 已归 `policy`，故本模块对外是 `city::load_config`；`path` 对外是 `city::config_path`；`building::create` 对外是 `city::create_building`，`created_payload` 对外是 `city::building_created_payload`（名字读起来就是它记的那个事件）。
 
 - **文件名只有一份，层级由位置决定**：City 层住 `<city>/.sprawling/CONFIG.toml`（reserved prefix 内，因此任何 Resident 的写域都永远叠不上它——「Agent 改不了自己的配置」因此是判定而非推理）；Building 层住 `<city>/<building>/.sprawling/CONFIG.toml`；Resident 层住 `<city>/<addr>/.sprawling/CONFIG.toml`（§8-11）。三处同名，读者认一次就认得完。
-- **地址就是楼时只有两级**：`addr` 与它的 building 相同时，下两级指向同一个文件，只读一次并放在 Building 级。同一份文件在两级各算一次不改变结果，却会让读者以为它能覆盖自己。
+- **配置生效、检查与提交共享层级判定**：`LayerFile::city` 取城根配置，`LayerFile::at` 以实际落点确定级别。`LayerFile::parse` 解析内容并拒绝超出该级可写范围的表。生效读取、检查与落盘前的候选校验都走本方法；`ConfigLayer::parse` 仍是无位置的公开内容解析。地址就是楼时梯子只保留 City 与 Building 两级。
 - **缺文件不是错，读不动才是**（同 `resident`）：未声明即每级 `None`，落到 `kernel::consts_policy` 的缺省；一份存在却读不出的配置报 `E_STORAGE_FATAL`。
-- **梯子上的拒词带着文件，其余照解析器说的**：`ladder::stated` 读一份解析不了的文件时，把文件路径加在 subject 前面，码、action、nearby 与恢复语都照 `ConfigLayer::parse` 给的原样交出。恢复语是写拒词的那一处按它的场合写的（`two_residents` 指向 `/new` 或删键，`unreadable` 指向报错所在的那张表），梯子只知道「哪份文件」，不知道「怎么改」（D8 (a)）。
+- **读拒词带着文件，其余照解析器说的**：`LayerFile::parse` 的拒词不带路径，`LayerFile::read` 补一次实际路径，码、action、nearby 与恢复语照原样交出（D8 (a)）。
 - **不认的键即拒**（`deny_unknown_fields`）：静默忽略一个拼错的键，会产生「我设了 effort 而什么也没发生」这个无从诊断的状态。本版读哪些键，由 `ConfigFile` 的字段给出，此处不复述；拒绝文字也不复述这张键表——serde 的报错点名不认识的键、列出该表接受的键，恢复语只从原文里取出报错所在的那张表头（`[model]`、`[[mcp]]`）并说改哪一节。`[clock]` 只受理 `stamp` 一个键（§8-31）；`zones` 仍拒，写它得到的是 serde 点名这个键的那句拒绝而不是一份沉默。
 - **梯子不在本模块重建**：下层胜上层由 `kernel::LayeredValue::resolve` 给，冻结由 `kernel::config::freeze` 给；本模块只回答「哪三份文件、怎么读」。一条规则一个权威。
 - **effort 属 `FrozenConfig` 而非 `LiveConfig`**：改它会作废 message cache breakpoints，因此改动只影响下一个 Run（理由已写在 `kernel::config`，此处不重述只遵守）。
@@ -91,11 +101,11 @@ definition = "<server-definition-b3>"       # 旧引用迁移前可缺席
 tools = { docs_search = "<tool-definition-b3>" }  # 旧引用迁移前可缺席；空表＝明确不选工具
 ```
 
-- **定义恰好一个 scope**：`[[mcp]]` 是定义，通常只在城层；`[[mcp_ref]]` 只在楼层，按 label 选择并携 pin，不携 command、URL、args、env 或 headers。最近一级写下引用集合即决定选择，空 `mcp_ref = []` 明确一个也不用；没有引用的旧楼层以本层 `[[mcp]]` 作为旧式选择，没写任何选择的楼沿用城层定义。
-- **重名不遮蔽**：同 label 的跨 scope 等值定义在迁移时改成引用；不同定义只有在近层行写 `conflict = true` 时才作为这栋楼自己的定义保留，否则 `E_CONFIG_INVALID`。引用点名一个没有定义的 label 同样拒，恢复语让人先在城层定义或修正 label。
-- **迁移**：开城时把等值楼行改写为无 pin 的旧引用；真正不同的楼本地定义保留并显式写 `conflict = true`。第一次 run 把当时列出的服务器定义与工具填成初始 pin 后，引用不再是旧式。缺 pin 的旧配置是唯一的自动准入路径；已有 pin 后的新工具、改工具或消失工具都按 drift 处理，绝不自动接受。
-- **`[skills.pins]`**：Reading Room 的名字到 canonical manifest digest，只写楼层；`[skills] shelves` 仍只在城层，两者可同节而作用域分别判断。旧阅览室第一次 run 把当时解析到的候选填成 pin；之后安装同名新候选不移动 pin。保存目录时经既有 RULES 与 CONFIG 写门一起更新名字、档位和 pin。
-- **写面**：`write_mcp_references` 整张替换楼层引用，`write_skill_pins` 整张替换楼层 skill pin；迁移专用的 `migrate_mcp_reference` 与 `migrate_skill_pin` 只填补仍为 `None` 的旧 pin，不覆盖人已经保存的新值。`mcp_ref` 的字段名由 `config_layers::mcp` 一处声明，写行、迁移与拒词都从那里取，不在写面重拼。所有写面仍走 `change`，落盘前由 `ConfigLayer::parse` 复读。
+- **定义恰好一个 scope**：`[[mcp]]` 是定义，通常只在城层；楼的 `[[mcp_ref]]` 按 label 选择并携 pin，不携 command、URL、args、env 或 headers。引用集合最靠近可写在楼层，空 `mcp_ref = []` 也算声明并明确一个也不用；最近一级写下引用集合即决定选择。没有引用的旧楼层以本层 `[[mcp]]` 作为旧式选择，没写任何选择的楼沿用城层定义。
+- **重名不遮蔽**：同 label 的跨 scope 等值定义在迁移时改成引用；不同定义只有在近层行写 `conflict = true` 时才作为这栋楼自己的定义保留，否则 `E_CONFIG_INVALID`。引用点名一个没有可见定义的 label 同样拒，恢复语指向保留或恢复定义，或删除同 label 的 `[[mcp_ref]]`。
+- **迁移**：开城时把等值楼行改写为无 pin 的旧引用；真正不同的楼本地定义保留并显式写 `conflict = true`。`migrate_mcp` 在文档锁内以无位置的 `ConfigLayer::parse` 解读已有楼文件，辨认旧定义，不让它成为生效配置。没有实际迁移时返回 `Ok(false)` 且保留原文字节，楼的错层设置仍可在开城后检查和修复。需要落地的候选必须经目标 `LayerFile::parse`，拒绝保留原文并返回写错误；修复后可重试，成功后再迁移返回 `Ok(false)`。第一次 run 把当时列出的服务器定义与工具填成初始 pin 后，引用不再是旧式。缺 pin 的旧配置是唯一的自动准入路径；已有 pin 后的新工具、改工具或消失工具都按 drift 处理，绝不自动接受。
+- **`[skills.pins]`**：Reading Room 的名字到 canonical manifest digest。非空表最靠近可写在楼层，空表算作没有 pin；`[skills] shelves` 仍只在城层，两者可同节而作用域分别判断。旧阅览室第一次 run 把当时解析到的候选填成 pin；之后安装同名新候选不移动 pin。保存目录时经既有 RULES 与 CONFIG 写门一起更新名字、档位和 pin。
+- **写面**：`write_mcp_references` 整张替换楼层引用，`write_skill_pins` 整张替换楼层 skill pin；迁移专用的 `migrate_mcp_reference` 与 `migrate_skill_pin` 只填补仍为 `None` 的旧 pin，不覆盖人已经保存的新值。`mcp_ref` 的字段名由 `config_layers::mcp` 一处声明，写行、迁移与拒词都从那里取。普通写和楼级 `migrate_mcp` 都在原文件的文档锁内由目标 `LayerFile::parse` 校验整份候选，成功才替换。拒绝的写保持原文字节与既有写错误的码和 action。
 
 D112 楼的连接器配置只保存引用、位置与 pin，定义默认只在城层。理由：一栋楼想多用或少用一台服务器不该重述传输与凭据引用；城层修改命令后，所有引用它的楼应在下一次 run 使用新定义，同时工具自己的 digest 仍决定哪些内容已获批准。被否：整表上梯复制 `[[mcp]]`，改一处必须逐楼重复，且近层静默遮蔽远层。重开参数：出现独立于楼的第二个定义拥有者时，先扩展 scope 类型与重复判定，不在引用行里塞第二份定义。
 
@@ -130,12 +140,20 @@ pub fn write_mcp(city_root: &Path, addr: &Address, layer: Layer, servers: &[McpS
 ```
 
 - **与 `write_session` 同一道门**：梯子（城→楼→房间）本就是「一个 Run 被什么治理」的权威，第二个存储就是第二个答案。其余键原样保留，因为可能是人手写的。
-- **写出的字节必须是 `ConfigFile` 读得回来的那种，`change` 在落盘前自己读一遍**：`McpServer` 的 serde 形状是嵌套的，而文件语法是平的（`label` ＋ `command`/`args`/`env` 或 `url`/`headers`/`transport`），写面照文件语法拼，一条往返测试逐支覆盖三种 transport。`Sse` 一行必写出 `transport = "sse"`：缺省是 `http`，不写就会被读回成另一种 transport。拼错之外还有组合错：往一份点名了 harness 的文件里写会话的 `[model] name`，写出的文件每个读者都拒，整栋楼从此派不出活。所以 `change` 把改好的整份文本先交给 `ConfigLayer::parse`，拒了就以 `E_CONFIG_INVALID` 拒这次写，原文件一字不动。读面是文件语法的唯一权威，写面复读一次，就不必在写面另记一份「哪些键不能并存」。
+- **候选字节必须能从目标文件读回**：普通写面和楼级 MCP 迁移在原文件的文档锁内把改好的整份文本交给目标 `LayerFile::parse`，通过才替换。内容或层级拒绝保留 `E_CONFIG_INVALID`、写 action、目标路径和解析拒词指明的修复，原文件一字不动。已有的合法 TOML 可以通过普通写来移除有误的配置；只有最终候选通过整份校验才允许写入。`McpServer` 的 serde 形状是嵌套的，文件语法则是平的（`label` ＋ `command`/`args`/`env` 或 `url`/`headers`/`transport`），写面照文件语法拼，一条往返测试逐支覆盖三种 transport。`Sse` 一行必写出 `transport = "sse"`，因为缺省是 `http`。
 - **空的 `mcp` 表要写出来而不是省略**：省略即继承上一级，而一个人删掉最后一台服务器不是想继承一台。
 - **`env` 与 `headers` 逐值判定凭据，落盘之前就拒**：一个值只要不是 `SecretRef::parse` 认得的 `secret:realm/name`，名字命中 `kernel::secret::scan::names_a_credential` 或值命中 `kernel::secret::scan::scan` 即以 `AxCode::ConfigInvalid` 拒，恢复语指向金库。判定在 `write_mcp` 进 `change` 之前逐对做，因此一次被拒的写入一个字节都没落；拒绝文字报出是哪一台服务器、哪一张表、哪一个名字，因为人手里只有那句话。**理由是这份文件进版本库**：楼的 `CONFIG.toml` 由 `city::gitignore` 放行进历史（§8-21），写进去的 key 就在这个项目的每一次克隆里。**判定不重建**：「什么叫凭据」是 `kernel::secret` 的答案，与 `[sandbox] env_passthrough` 走 `EnvVarName::parse` 是同一个权威的两次调用。
-- **读面用同一个判定**：`config_layers::mcp` 把一张 `[[mcp]]` 表解成 `McpServer` 之后、交出之前，对每一台调同一个 `validate`（`pub(crate)`，实现只有一处；`write_mcp` 进 `change` 之前调的也是它）。所以手写进 `CONFIG.toml` 的明文 key 在读这份文件时以 `E_CONFIG_INVALID` 拒，拒绝文字与写面那一句相同，只在 subject 前多一个文件（梯子加的，D8 (a)）；`secret:realm/name` 引用与不像凭据的字面值照旧读得回来。理由同写面：这份文件进版本库，读得回来的明文 key 等于这座城认可了它留在每一次克隆里。手写明文的旧配置因此第一次读就被拒，这是一次行为变化，恢复语指向金库：把值存进 vault，在原处写它的引用。
+- **读面用同一个判定**：`config_layers::mcp` 把一张 `[[mcp]]` 表解成 `McpServer` 之后、交出之前，对每一台调同一个 `validate`（`pub(crate)`，实现只有一处；`write_mcp` 进 `change` 之前调的也是它）。所以手写进 `CONFIG.toml` 的明文 key 在读这份文件时以 `E_CONFIG_INVALID` 拒，读拒词的 subject 带文件路径（D8 (a)）；`secret:realm/name` 引用与不像凭据的字面值读得回来。配置文件会进版本库，因此拒词的恢复语指向金库：把值存进 vault，在原处写它的引用。
 - **url 的判定**：`Http` 与 `Sse` 的 `url` 在同一个 `validate` 里判，读写两面一起。用 `url::Url` 解析，scheme 只收 `http`／`https`；带 userinfo（`user:pass@`）、host 为空、query 里有一个参数的名字命中 `names_a_credential` 或值命中 `scan`（都按 percent 解码之后判）、或 url 原文任何一处命中 `scan`（path 里的 key 也算）即拒。拒绝文字只写服务器、原因和参数名，不写 url 本身，因为被拒的 url 正带着一个 key。这一段判定是 `config_layers::mcp` 的 `check_url`，`validate` 与 `[search]` 的解析都调它。不像凭据的 query 与 fragment 照原字节保留，已有配置里的这类 url 照旧读得回来；凭据要走的路是带引用的 header。用 `url::Url` 而不是自己切字符串的理由见 D26。
-- **所有写面只有一条写路径**：各自把要说的话包成 `Change`（穷尽：`Session` / `Forget` / `Sandbox` / `Mcp` / `Search` / `SecondThreshold` / `Naming` / `KeepWarm` / `Effort` / `Agent` / `Seat` / `Catalog` / `SkillShelves`，另有阅览室 pin 与既有迁移臂），同走内部的 `change`——取 `city::document` 对这份文件的持有、读、改一个键、整份原子换上去。各自读写时，两个会话改同一份 `CONFIG.toml` 会各自从同一份原件出发，后写的那一个抄掉先写的那一个的改动。`[model]` 那一节的三个值由同一条 `table` 找到或建出，免得三处对「该写进哪张表」各有各的说法。
+- **普通写面用 `Change` 表达改动**：`change` 持有 `city::document` 给这份文件的锁，从现有字节做改动、校验和原子替换。两个会话改同一份 `CONFIG.toml` 时，后写的会话从先写已落下的版本开始。`migrate_mcp` 也在这把锁内读楼层、规划迁移并校验候选；没有迁移时原文字节不动。
+
+`write_building_config(city_root: &Path, building: &Building, patch: BuildingConfig<'_>) -> Result<(), AxError>` 提交 `ConfigureBuilding` 带来的楼层设置。`BuildingConfig` 载可缺省的 `catalog`、`sandbox`、`mcp`、`mcp_references`、`skill_pins`、已判过域的 `second_threshold` 和 `reading_room`。缺省保留原值，空补丁无需读写文件。要改阅览室时持有 RULES 锁并在写入前先求出这份候选。CONFIG 的字段在 CONFIG 锁内依现有 `Change` 构造一份候选并经 `LayerFile::parse` 校验。`mcp` 或 `mcp_references` 在场时，配置读取使用的同一解析器按候选的楼层行及城层行求值。引用可由同名的城层定义满足，也可在同一帧明确移除。没有改 MCP 定义或引用的请求仍可独立编辑其他字段。两份候选全部通过才各自原子替换。语义拒绝保留原文；跨文件的存储失败可以发生在另一份文件已替换之后。
+-/
+
+/-! D117 楼配置的一帧从同一版本构造一个候选
+
+逐字段写入允许先改目录表，再因无效 MCP 设置拒绝同一帧，且没留下相应的 `building_configured`。每个字段复用自己的 TOML 写法，整份候选交给目标读取规则判定。
+只校验请求里显式携带的引用会允许删除其余仍被引用的定义。对 MCP 的任一改动按完整候选求值，让定义和引用可以在同一帧协调更新。
 -/
 
 /-!
@@ -190,11 +208,11 @@ header = "x-api-key"
 
 - **求值**：`search_supplier` 是「一个 run 的 `web_search` 接哪一家」的唯一答案。`Default` 答 `default_search_supplier()`，`Custom` 答 `id` 等于 `selected` 的那一家，`Off` 答 `None`（这里不提供 `web_search`）。`Custom` 的答案恒不是缺省那一家，除非人把它列进了 `suppliers` 并选了它；`selected` 在列表里找不到时以 `E_CONFIG_INVALID` 拒，不回落（D25）。冻结的值是 `FrozenConfig.search`（`Sprawling/kernel/spec/Config.lean` §8-22），accounting 在 Run 起点对它调一次本函数（`Sprawling/accounting/spec/Connectors.lean` §8-35）。
 - **缺省那一家只在这里声明**：`id = "exa"`，`url = "https://mcp.exa.ai/mcp"`，`remote = "web_search_exa"`，`query = "query"`，`objective = "objective"`，`count = "numResults"`，一个匿名账号 `anonymous`。设置页显示的缺省地址由 `Query::Config` 从这个函数读回，页面与 kernel 都不写第二份。这组参数名的出处见 D25。
-- **解析时拒**（`E_CONFIG_INVALID`，梯子在 subject 前加上文件）：`choice` 不是三种拼写之一；`"default"`／`"off"` 带着 `selected` 或 `suppliers`；`"custom"` 缺 `selected`、`suppliers` 为空或 `selected` 不在其中；两家同 `id`；`url` 过不了 `[[mcp]]` 的 url 判定（§8-4b，D26）；`remote` 或 `query` 为空；写了的 `objective`／`count` 为空，或三个参数名里有两个相同；`accounts` 过不了 `ProviderAccount` 的校验（空表、重复 id 或引用、匿名账号带 header）；带引用的账号没写 `header`；任何不认的键。
+- **内容解析时拒**（`E_CONFIG_INVALID`）：`choice` 不是三种拼写之一；`"default"`／`"off"` 带着 `selected` 或 `suppliers`；`"custom"` 缺 `selected`、`suppliers` 为空或 `selected` 不在其中；两家同 `id`；`url` 过不了 `[[mcp]]` 的 url 判定（§8-4b，D26）；`remote` 或 `query` 为空；写了的 `objective`／`count` 为空，或三个参数名里有两个相同；`accounts` 过不了 `ProviderAccount` 的校验（空表、重复 id 或引用、匿名账号带 header）；带引用的账号没写 `header`；任何不认的键。
 - **带引用的账号必须写 `header`**：MCP 的 header 值按整个值兑付（一个 `secret:realm/name` 换成整份密文），所以 Key 只能原样放进一个具名 header；`Authorization: Bearer` 要一个兑付者不加的前缀。缺省那一家收 `x-api-key`。重开参数：出现一家只收 Bearer 的供应方。
-- **只写在城与楼两级**：房间那一级写 `[search]` 由梯子拒（`Sprawling/city/spec/ConfigLayers/Ladder.lean` 的 `Confined.Search`），恢复语指向楼或城的 `CONFIG.toml`。理由：设置页编辑城那一级、只读列出各楼的覆盖，房间那一级的值会治理一个 run 却不出现在页面上；房间的文件又是会话写记录的地方（§8-14）。楼一级整值覆盖城一级，同 `[[mcp]]`。
+- **只写在城与楼两级**：`LayerFile::parse` 拒绝房间文件里的 `[search]`（`Sprawling/city/spec/ConfigLayers/Ladder.lean` 的 `Confined.Search`），恢复语指向楼或城的 `CONFIG.toml`。理由：设置页编辑城那一级、只读列出各楼的覆盖，房间那一级的值会治理一个 run 却不出现在页面上；房间的文件又是会话写记录的地方（§8-14）。楼一级整值覆盖城一级，同 `[[mcp]]`。
 - **写面**：`write_search` 只写城那一级（设置页只编辑那一级），把值包成 `Change::Search`，先调读面同一个校验，过了才进 `change`，`change` 再复读整份文本（§8-4b）。`Default` 也写出 `choice = "default"`，读回的就是写下的。
-- **读回来源**：`settled_search` 与 `settled_effort` 爬同一条梯子，连同说出值的那一级答：在某栋楼（或它的房间）的地址上问，答的是这里被什么治理。没有地址指城根，所以设置页要编辑的城那一级由 `city_search` 单独读：它只读城自己那份 `CONFIG.toml`，与梯子读那一级用的是同一个 `stated`，一栋楼自己写了 `[search]` 也不会把楼的值当成城的值答出来（`Sprawling/wire/spec/Answer/Config.lean` §8-86）。没有 `[search]` 的旧 `CONFIG.toml` 照旧读得回来，两者都答 `None`，求值为 `Default`。
+- **读回来源**：`settled_search` 与 `settled_effort` 爬同一条梯子，连同说出值的那一级答：在某栋楼（或它的房间）的地址上问，答的是这里被什么治理。没有地址指城根，所以设置页要编辑的城那一级由 `city_search` 单独读：它只读城自己那份 `CONFIG.toml`，与梯子读那一级共用 `LayerFile::read`，一栋楼自己写了 `[search]` 也不会把楼的值当成城的值答出来（`Sprawling/wire/spec/Answer/Config.lean` §8-86）。没有 `[search]` 的旧 `CONFIG.toml` 照旧读得回来，两者都答 `None`，求值为 `Default`。
 - **不在本模块的事**：机密楼不提供 `web_search`、账号怎么选、失败怎么恢复、连接怎么复用，都在 `Sprawling/accounting/spec/Connectors.lean` §8-35。本模块只回答文件说了什么、它指哪一家。
 -/
 
@@ -224,8 +242,8 @@ how = "core"
 
 - **值的形状与读法不在本模块**：`Exposure`、`ExposureTable` 与两张表的读法（楼的工具键、楼的命名空间键、城的工具键、城的命名空间键依次）住 `kernel::config`（`Sprawling/kernel/Spec.lean` §8-22）；哪两件工具挪不动、表不说时取什么住 `runtime::catalog::exposure`（`Sprawling/runtime/spec/Catalog.lean` §8-60，runtime D111）。本模块只回答文件说了什么、写在哪几级、怎么写回去。
 - **两张表各自冻结，不整值上梯**：楼的表没提到的工具仍落到城的表，所以 `load` 把城与楼两级各自那张交给 `freeze`，`FrozenConfig.catalog` 持两张（`CatalogExposure { city, building }`），不是 `LayeredValue::resolve` 取最近的一张。`skills` 同理按 skill 名读楼再读城，缺省 `Dormant`；skill 的 `Core` 注入 pin 版本的完整 `SKILL.md`，`Dormant` 只占一行，`Off` 不进 run（city D113）。
-- **解析时拒**（`E_CONFIG_INVALID`，梯子在 subject 前加上文件）：不认的键（`tools`、`namespaces`、`skills` 之外）；值不是三种拼写之一；`tools` 的键不合工具名的文法（`kernel::ToolName::parse`）；`namespaces` 的键不合命名空间的文法（ASCII 小写与数字，`kernel::ServerLabel::parse`，预留命名空间也合这条文法）；`skills` 的键用与书架索引相同的单段名。今天没有哪件工具或 skill 叫这个名字不拒：服务器与候选版本来去，写下的表不该因为它今天没连上就失效。
-- **只写在城与楼两级**：房间那一级写 `[catalog]` 由梯子拒（`Sprawling/city/spec/ConfigLayers/Ladder.lean` 的 `Confined.Catalog`），恢复语指向楼或城的 `CONFIG.toml`。理由见 D34。
+- **内容解析时拒**（`E_CONFIG_INVALID`）：不认的键（`tools`、`namespaces`、`skills` 之外）；值不是三种拼写之一；`tools` 的键不合工具名的文法（`kernel::ToolName::parse`）；`namespaces` 的键不合命名空间的文法（ASCII 小写与数字，`kernel::ServerLabel::parse`，预留命名空间也合这条文法）；`skills` 的键用与书架索引相同的单段名。今天没有哪件工具或 skill 叫这个名字不拒：服务器与候选版本来去，写下的表不该因为它今天没连上就失效。
+- **只写在城与楼两级**：`LayerFile::parse` 拒绝房间文件里的 `[catalog]`（`Sprawling/city/spec/ConfigLayers/Ladder.lean` 的 `Confined.Catalog`），恢复语指向楼或城的 `CONFIG.toml`。理由见 D34。
 - **写面整张替换**：楼页的能力节一次保存整张表（`Sprawling/wire/Spec.lean` §8-99）。`write_catalog` 写楼那一级，城那一级经 `CitySetting::Catalog`；两者都先过读面同一个 `check`（对外名 `check_catalog`，一帧同时写别的会被拒的项时，调用方在落任何一项之前先用它判），再进 `change`，`change` 落盘前复读整份文本（§8-4b）。空表把 `catalog` 键整个拿掉，这一级回到继承：写一份与上一级相同的值，上一级以后改了这一级也不跟。
 - **属于 format 1**：`[catalog]` 与认得 `format` 的第一版同一版发布，不另登记一级 `Rung`（`Sprawling/city/spec/Format.lean` §8-42 的加键规则从下一版起适用）。
 -/
@@ -280,9 +298,14 @@ stamp = "minute"   # "off" | "minute" | "five_minute" | "hour"
 
 理由：模型编辑器后来改动只能影响新 Session；另一个文件或只存内存都会让重启与分支失去这条边界。被否：每次 dispatch 重读端点当前默认值——那正是会静默移动旧 Session 的做法。 -/
 
+/-! D36 每份配置的实际路径和层级共用一个值
+
+城、楼与房间的配置文件同名，表的合法范围却依位置而定。把路径与实际层级一并构造成 `LayerFile`，检查、运行读取与写候选都经它的 `parse`；楼根上的会话请求归到楼层。仅传路径或仅解析内容会让检查放行房间的 `[search]`；各调用者另外传入层级则要分别处理楼根的双重身份，仍会得到两种结果。
+-/
+
 /-! D6 定规：`[resident] harness` 上梯子，会话记录压过它
 
-**决定**：`[resident] harness` 按城／楼／房间的梯子取最近一级（`settled_harness`），`[model] name` 仍只是地址自己那一层的会话记录。同一层两键并存在解析时拒。地址自己那一层有会话记录时，`settled_harness` 答 `None`，梯子上的 harness 从 `/new` 开的下一段会话起生效。`change` 落盘前用 `ConfigLayer::parse` 读一遍自己要写下的字节，读不回的不写。
+**决定**：`[resident] harness` 按城／楼／房间的梯子取最近一级（`settled_harness`），`[model] name` 仍只是地址自己那一层的会话记录。同一层两键并存在解析时拒。地址自己那一层有会话记录时，`settled_harness` 答 `None`，梯子上的 harness 从 `/new` 开的下一段会话起生效。`change` 落盘前用目标 `LayerFile::parse` 校验整份候选。
 
 **理由**：房间在派活时才开，人事先只能把 harness 写在楼层或城层，所以它必须上梯子；`[model] name` 是城在会话第一次 run 时写下的记录，别的房间继承它就把一段会话的选择变成了别人的默认。会话记录压过梯子，一段会话就只有一个居民，provider 对这段会话缓存的前缀也不会在中途失效（`Sprawling/app/Spec.lean` §8-79）。写路径复读一次，是因为地址就是楼时楼层与房间层是同一个文件：派活路径若在别处漏了分流，把 `[model] name` 写进点名了 harness 的楼，每个读者都会拒这份文件，整栋楼派不出活；复读让这件事停在写之前，而判定仍只有 `parse` 一处。
 
@@ -345,14 +368,17 @@ stamp = "minute"   # "off" | "minute" | "five_minute" | "hour"
 /-!
 ## 模型：每一次写都先让读者读一遍
 
-所有写面（`write_session`、`forget_session`、`write_sandbox`、`write_mcp`、`write_search`、`write_second_threshold`、`write_city_setting`、`freeze_naming`）都把要说的话包成一个 `Change`，走同一个 `change`：在文档锁里读出整份文件，读不成一份 TOML 文档就拒；改它要改的键；把改好的整份文本交给 `ConfigLayer::parse`，读者拒了就拒这次写，什么都不落；读者收下才整份换上（§8-4b、D6）。锁与整份换上是 `Sprawling/city/spec/Document.lean` 的模型，这里只说「写下的总是读者收得下的」。
+`change` 在文档锁里读出整份文件，读不成一份 TOML 文档就拒；改它要改的键；把改好的整份文本交给目标 `LayerFile::parse`，通过才整份换上（§8-4b、D36）。模型中的 `edit` 给出候选，覆盖普通配置改动及已生成候选的楼 MCP 迁移。旧文件作为迁移输入的内容解析与无需迁移的分支由 §8-4 的迁移契约规定。锁与整份换上由 `Sprawling/city/spec/Document.lean` 建模。
 
-* `change` 交出的文本读者一定收下（`a_change_lands_only_what_the_reader_accepts`）。
+* `change` 交出的文本由同一目标的 `LayerFile.read` 读取时一定通过（`a_change_lands_only_what_the_reader_accepts`）。
 * 被拒的一次写不动文件（`a_refused_change_leaves_the_file`）。
+* 候选仍含该层够不到的表时，整个写动作被拒，原文完整保留（`a_change_that_writes_too_near_leaves_the_file`）。
 * 所以一份读者收得下的配置，经过任意多次写之后仍然收得下（`the_layer_on_disk_stays_readable`）：写面不需要另记一份「哪些键不能并存」，读面是文件语法唯一的权威。
 -/
 
 namespace City.ConfigLayers
+
+open Ladder
 
 /-- `change` 的拒绝：原文读不成文档，或改完之后读者不收。 -/
 inductive Refused where
@@ -361,47 +387,77 @@ inductive Refused where
   deriving DecidableEq, Repr
 
 /-- `change_at`：读出原文，改，交给读者，收下才交出要换上的文本。 -/
-def change {Text : Type} (readable parses : Text → Bool) (edit : Text → Text) (onDisk : Text) :
-    Except Refused Text :=
+def change {Text C : Type} (file : LayerFile) (readable : Text → Bool)
+    (contents : Text → Except Refusal C) (confined : C → List Confined)
+    (tooNear : Confined → Refusal) (edit : Text → Text) (onDisk : Text) : Except Refused Text :=
   if readable onDisk then
-    if parses (edit onDisk) then .ok (edit onDisk) else .error .ParserRefused
+    match file.parse contents confined tooNear (edit onDisk) with
+    | .ok _ => .ok (edit onDisk)
+    | .error _ => .error .ParserRefused
   else .error .Unreadable
 
 /-- 一次写之后盘上的文本：收下的换上，拒了的不动。 -/
-def land {Text : Type} (readable parses : Text → Bool) (edit : Text → Text) (onDisk : Text) : Text :=
-  match change readable parses edit onDisk with
+def land {Text C : Type} (file : LayerFile) (readable : Text → Bool)
+    (contents : Text → Except Refusal C) (confined : C → List Confined)
+    (tooNear : Confined → Refusal) (edit : Text → Text) (onDisk : Text) : Text :=
+  match change file readable contents confined tooNear edit onDisk with
   | .ok written => written
   | .error _ => onDisk
 
-theorem a_change_lands_only_what_the_reader_accepts {Text : Type} (readable parses : Text → Bool)
-    (edit : Text → Text) (onDisk written : Text)
-    (landed : change readable parses edit onDisk = .ok written) : parses written = true := by
+theorem a_change_lands_only_what_the_reader_accepts {Text C : Type} (file : LayerFile)
+    (readable : Text → Bool) (contents : Text → Except Refusal C) (confined : C → List Confined)
+    (tooNear : Confined → Refusal) (edit : Text → Text) (onDisk written : Text)
+    (landed : change file readable contents confined tooNear edit onDisk = .ok written) :
+    ∃ layer, file.read contents confined tooNear written = .ok layer := by
   unfold change at landed
   split at landed
   · split at landed
-    · cases landed
-      assumption
-    · cases landed
+    next layer accepted =>
+      cases landed
+      exact ⟨layer, by simp [LayerFile.read, accepted, Except.mapError]⟩
+    next _ _ => cases landed
   · cases landed
 
-theorem a_refused_change_leaves_the_file {Text : Type} (readable parses : Text → Bool)
-    (edit : Text → Text) (onDisk : Text) (refused : Refused)
-    (refusal : change readable parses edit onDisk = .error refused) :
-    land readable parses edit onDisk = onDisk := by
+theorem a_refused_change_leaves_the_file {Text C : Type} (file : LayerFile) (readable : Text → Bool)
+    (contents : Text → Except Refusal C) (confined : C → List Confined)
+    (tooNear : Confined → Refusal) (edit : Text → Text) (onDisk : Text) (refused : Refused)
+    (refusal : change file readable contents confined tooNear edit onDisk = .error refused) :
+    land file readable contents confined tooNear edit onDisk = onDisk := by
   simp [land, refusal]
 
-theorem the_layer_on_disk_stays_readable {Text : Type} (readable parses : Text → Bool)
-    (edits : List (Text → Text)) (onDisk : Text) (reads : parses onDisk = true) :
-    parses (edits.foldl (fun held edit => land readable parses edit held) onDisk) = true := by
+theorem a_change_that_writes_too_near_leaves_the_file {Text C : Type} (file : LayerFile)
+    (readable : Text → Bool) (contents : Text → Except Refusal C) (confined : C → List Confined)
+    (tooNear : Confined → Refusal) (edit : Text → Text) (onDisk : Text) (layer : C)
+    (original : readable onDisk = true) (parsed : contents (edit onDisk) = .ok layer)
+    (table : Confined) (writes : table ∈ confined layer) (near : reaches file.rung table = false) :
+    change file readable contents confined tooNear edit onDisk = .error .ParserRefused ∧
+      land file readable contents confined tooNear edit onDisk = onDisk := by
+  obtain ⟨named, _, rejected⟩ :=
+    a_table_written_too_near_is_refused file contents confined tooNear (edit onDisk) layer parsed
+      table writes near
+  have refused : change file readable contents confined tooNear edit onDisk = .error .ParserRefused :=
+    by simp [change, original, rejected]
+  exact ⟨refused, a_refused_change_leaves_the_file file readable contents confined tooNear edit
+    onDisk .ParserRefused refused⟩
+
+theorem the_layer_on_disk_stays_readable {Text C : Type} (file : LayerFile) (readable : Text → Bool)
+    (contents : Text → Except Refusal C) (confined : C → List Confined)
+    (tooNear : Confined → Refusal) (edits : List (Text → Text)) (onDisk : Text)
+    (reads : ∃ layer, file.read contents confined tooNear onDisk = .ok layer) :
+    ∃ layer, file.read contents confined tooNear
+      (edits.foldl (fun held edit => land file readable contents confined tooNear edit held) onDisk) =
+        .ok layer := by
   induction edits generalizing onDisk with
   | nil => exact reads
   | cons edit rest later =>
     apply later
-    show parses (land readable parses edit onDisk) = true
-    cases landed : change readable parses edit onDisk with
+    show ∃ layer, file.read contents confined tooNear
+      (land file readable contents confined tooNear edit onDisk) = .ok layer
+    cases landed : change file readable contents confined tooNear edit onDisk with
     | ok written =>
       simp only [land, landed]
-      exact a_change_lands_only_what_the_reader_accepts readable parses edit onDisk written landed
+      exact a_change_lands_only_what_the_reader_accepts file readable contents confined tooNear edit
+        onDisk written landed
     | error refused =>
       simp only [land, landed]
       exact reads

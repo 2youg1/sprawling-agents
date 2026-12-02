@@ -8,10 +8,10 @@ use std::sync::mpsc;
 
 use kernel::{AxCode, AxError, EventRecord, Payload, RunId};
 
-use crate::serving::folding::{Broadcast, Copies, Folding, spawn_folding};
+use crate::serving::folding::{Broadcast, Copies, Folding, ViewPublication, spawn_folding};
 use crate::serving::output_ring::OutputRing;
 use accounting::person::CorePriority;
-use accounting::views::{Published, Views};
+use accounting::views::Views;
 use accounting::worker::health::Health;
 use accounting::worker::{CommandDesk, RunWorker, Serving, Standing};
 
@@ -35,7 +35,7 @@ pub(super) struct Opening {
 
 pub(super) struct Outward {
     pub(super) desk: Arc<CommandDesk>,
-    pub(super) views: Arc<Published>,
+    pub(super) views: Arc<ViewPublication>,
 
     pub(super) spare: Views,
     pub(super) to_clients: tokio::sync::broadcast::Sender<wire::Committed>,

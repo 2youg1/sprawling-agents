@@ -11,7 +11,7 @@ use kernel::{
     SandboxLimits,
 };
 
-use super::super::{ConfigLayer, Layer, path};
+use super::super::{ConfigLayer, Layer, LayerFile};
 use crate::document;
 
 pub enum Change<'a> {
@@ -279,19 +279,47 @@ pub fn change(
     layer: Layer,
     change: Change<'_>,
 ) -> Result<(), AxError> {
-    change_at(&path(city_root, addr, layer)?, change)
+    change_at(&LayerFile::at(city_root, addr, layer)?, change)
 }
 
-pub fn change_at(file: &Path, change: Change<'_>) -> Result<(), AxError> {
-    document::edit(file, |held| {
-        let mut document = read_document(file)?;
-        change.state(&mut document, file)?;
-        let rendered =
-            toml::to_string_pretty(&document).map_err(|err| refuse_file(file, &err.to_string()))?;
+pub fn change_at(file: &LayerFile, change: Change<'_>) -> Result<(), AxError> {
+    change_checked(file, [change], |_| Ok(()))
+}
 
-        ConfigLayer::parse(&rendered).map_err(|err| refuse_file(file, err.subject()))?;
-        held.replace(rendered.as_bytes())
+pub(super) fn change_checked<'a>(
+    file: &LayerFile,
+    changes: impl IntoIterator<Item = Change<'a>>,
+    validate: impl FnOnce(&ConfigLayer) -> Result<(), AxError>,
+) -> Result<(), AxError> {
+    let mut changes = changes.into_iter().peekable();
+    if changes.peek().is_none() {
+        return Ok(());
+    }
+    document::edit(file.path(), |held| {
+        let mut document = match read_text(file.path())? {
+            Some(text) => parse_document(file.path(), &text)?,
+            None => toml::Table::new(),
+        };
+        for change in changes {
+            change.state(&mut document, file.path())?;
+        }
+        replace_document(file, held, &document, validate)
     })
+}
+
+pub(super) fn replace_document(
+    file: &LayerFile,
+    held: &document::Held<'_>,
+    document: &toml::Table,
+    validate: impl FnOnce(&ConfigLayer) -> Result<(), AxError>,
+) -> Result<(), AxError> {
+    let text = toml::to_string_pretty(document)
+        .map_err(|err| refuse_file(file.path(), &err.to_string()))?;
+    let config = file
+        .parse(&text)
+        .map_err(|err| refused_content(file.path(), &err))?;
+    validate(&config)?;
+    held.replace(text.as_bytes())
 }
 
 pub(super) fn rows(servers: &[McpServer]) -> Vec<toml::Value> {
@@ -431,12 +459,20 @@ fn tabled(pairs: &[(String, String)]) -> toml::Table {
     table
 }
 
-pub(super) fn read_document(file: &Path) -> Result<toml::Table, AxError> {
+pub(super) fn read_text(file: &Path) -> Result<Option<String>, AxError> {
     match std::fs::read_to_string(file) {
-        Ok(text) => toml::from_str(&text).map_err(|err| refuse_file(file, &err.to_string())),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(toml::Table::new()),
+        Ok(text) => Ok(Some(text)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(refuse_file(file, &err.to_string())),
     }
+}
+
+pub(super) fn parse_document(file: &Path, text: &str) -> Result<toml::Table, AxError> {
+    toml::from_str(text).map_err(|err| refuse_file(file, &err.to_string()))
+}
+
+pub(super) fn refused_content(file: &Path, error: &AxError) -> AxError {
+    refuse_file(file, error.subject()).rewrite_recovery(error.recovery())
 }
 
 pub(super) fn refuse_file(path: &Path, why: &str) -> AxError {

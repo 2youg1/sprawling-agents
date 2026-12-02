@@ -81,6 +81,12 @@ pub(crate) fn config_answer(city_root: &Path, addr: &Address, vault: Option<&Arc
 - 验收：`accounting::views::providers::tests` 的 `every_key_state_is_read_from_what_the_vault_describes`、`the_search_answer_names_the_city_value_apart_from_a_building_override`；`accounting::worker::credentials::tests::accounts::readback` 的 `each_account_reads_its_key_state_and_the_tuning_reads_back_as_attached`（真实 worker 挂上三个账号，金库借出前全是 `Unread`，借出后按次序读出）；`accounting::tuning::tests` 的 `a_tuning_read_back_attaches_to_the_same_tuning`；`accounting::worker::credentials::tests::endpoints` 的 `the_placeholder_answers_what_a_pick_with_empty_boxes_registers`（真实 worker：问到的窗口、上限与来源，等于随后一次不带数字的 `SelectModel` 登记下的）；`accounting::worker::commanding::tests::configuring` 的两条（城一级 `[search]` 写下并读回、被拒的一帧什么都不落）。
 -/
 
+/-!
+### 楼页配置读取（`accounting::views::building_page`）
+
+`BuildingAnswer` 从 `city::own_layer` 读取这栋楼的实际楼层 `CONFIG.toml`，并将同一读取结果用于页面的 sandbox 与 MCP。配置被拒时，`BuildingAnswer.problems` 记录文件诊断，sandbox 与 MCP 使用已有的空展示，楼页仍交出文档、计划与房间等可读内容。独立读取保留了修复配置时需要看到的楼内容。直接解析配置文本会漏掉层级拒绝，整页拒绝则会使可读文档随配置一起消失。
+-/
+
 /-! D13 ACP 页的检测找厂商目录经 `Views.places` 这个 `fn` 指针，不经 `Machine`，也不在开城时算好
 
 理由：这一问读的是此刻这台电脑上的目录与文件，与 `registry`、`upstream` 同形——没有状态、服务中的城交一次（生产交 `bin::doctor::host::place_set_up`，读厂商文档写的变量与家目录，`Sprawling/agent_protocols/Spec.lean` D19）、`None` 就答空的 `detected`（D10）；它不启动任何程序，所以不必等 `DoctorRefresh`。被否决的做法：给 `Machine` 加一个方法——`Machine` 属于 worker，读面拿不到它，而且 doctor 的逐项查法已经在 `bin::doctor::Machine::look` 里，再加一个方法就是第二条查法；在开城时把检测的结果算进 `DoctorAnswer`——那是一个线上的形状改动，而且人装完一个 agent，要等到下一次 `DoctorRefresh` 才看得到它。

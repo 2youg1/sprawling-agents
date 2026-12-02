@@ -30,6 +30,8 @@ pub(crate) enum Wake {
 
     Goal(GoalAsk),
 
+    WithdrawProposal(Box<ProposalWithdrawal>),
+
     Home(Box<Arrival>),
 
     Answered(Box<Answer>),
@@ -43,6 +45,8 @@ pub(crate) struct Drained {
     pub written: Vec<EventDraft>,
 
     pub goals: Vec<GoalAsk>,
+
+    pub withdrawals: Vec<ProposalWithdrawal>,
 
     pub answers: Vec<Answer>,
 }
@@ -60,6 +64,35 @@ pub struct Relay {
     asking: mpsc::Sender<Wake>,
     health: Health,
     monotonic: fn() -> Instant,
+}
+
+pub(crate) struct ProposalWithdrawal {
+    pub draft: EventDraft,
+    pub back: mpsc::SyncSender<Result<EventRef, AxError>>,
+    queued: Instant,
+}
+
+impl Relay {
+    pub(in crate::worker) fn withdraw_proposal(
+        &self,
+        draft: EventDraft,
+    ) -> Result<EventRef, AxError> {
+        let (back, answer) = mpsc::sync_channel(0);
+        self.health.asked();
+        self.asking
+            .send(Wake::WithdrawProposal(Box::new(ProposalWithdrawal {
+                draft,
+                back,
+                queued: (self.monotonic)(),
+            })))
+            .map_err(|_| {
+                self.health.withdrawn();
+                gone("the accounting thread is no longer taking withdrawals")
+            })?;
+        answer
+            .recv()
+            .map_err(|_| gone("the accounting thread ended before answering"))?
+    }
 }
 
 impl Ledger for Relay {
@@ -148,6 +181,7 @@ impl RelayGate {
             .slept((self.monotonic)().saturating_duration_since(asleep));
         let mut written = Vec::new();
         let mut goals = Vec::new();
+        let mut withdrawals = Vec::new();
         let mut answers = Vec::new();
         let mut drafts = Vec::new();
         let mut senders = Vec::new();
@@ -168,6 +202,12 @@ impl RelayGate {
                 }
                 Wake::Claim(ask) => written.extend(self.booked.answer(ask, ledger)),
                 Wake::Goal(ask) => goals.push(ask),
+                Wake::WithdrawProposal(ask) => {
+                    self.health
+                        .queue_waited((self.monotonic)().saturating_duration_since(ask.queued));
+                    self.health.taken(1);
+                    withdrawals.push(*ask);
+                }
                 Wake::Home(arrival) => homes.push_back(*arrival),
                 Wake::Answered(answer) => answers.push(*answer),
                 Wake::Command | Wake::Close => {}
@@ -177,6 +217,7 @@ impl RelayGate {
             return Drained {
                 written,
                 goals,
+                withdrawals,
                 answers,
             };
         }
@@ -210,6 +251,7 @@ impl RelayGate {
         Drained {
             written,
             goals,
+            withdrawals,
             answers,
         }
     }

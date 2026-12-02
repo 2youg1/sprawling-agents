@@ -95,11 +95,9 @@ impl JsonlLedger {
         self.prev = prev;
 
         if let Some(sessions) = self.sessions.as_mut() {
-            for record in &records {
-                if let Err(error) = sessions.absorb(record) {
-                    eprintln!("a session slice was refused and skipped: {error}");
-                }
-            }
+            sessions.absorb_batch(&records, |error| {
+                eprintln!("a session slice was refused and skipped: {error}");
+            });
         }
 
         if let Some(observer) = self.observer.as_mut() {

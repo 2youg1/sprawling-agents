@@ -20,6 +20,7 @@
 pub struct Views { /* 折叠状态，私有 */ }
 impl Views {
     pub fn twin(&self) -> Result<Views, AxError>;   // Ok(self.clone())
+    pub fn prepare_at(&self, query: &wire::Query) -> (kernel::Seq, Prepared);
 }
 // accounting::views::snapshot::start
 /// 一次从已证明的历史起步，和这一路逐行核对过的行数（证明的与折叠的合计）。
@@ -35,6 +36,8 @@ impl RoomSessions {
 ```
 
 (a) **第二份视图是克隆。** 折叠线程轮换两份视图（`Sprawling/app/Spec.lean` §8-99），第二份原先经快照编码复制：编码再解码，再把共享的句柄接回去。`Views` 的每个字段都能 `Clone`：折出来的字段深拷贝；账本索引、计划缓存、金库与停机值都在 `Arc` 里，克隆之后仍与原份共享；`machine`、`registry`、`upstream`、`programs` 照值带过去。所以 `#[derive(Clone)]` 给出的正是 `twin` 原先的结果，字段清单仍只写在 `Views` 的定义里。40 万行夹具城上，编码再解码 350 ms，克隆 22 ms（`Sprawling/app/Spec.lean` §8-144）。为此 `storage::HotView`、`storage::Attribution`、`Governance` 与 `CommitFacts` 派生 `Clone`。
+
+`prepare_at` 从同一份不可变视图取 `next_unfolded` 和拥有数据的 `Prepared`。发布适配器据此在放下快照后完成查询；折叠拒绝时 `head` 可以已经移动，所以返回位点由 `next_unfolded` 决定。已有 `answer_outside_the_lock` 与城的可归还读租约共用这个入口。
 
 (b) **一次性重建每行只核对一遍。** `start_audited` 先判起点，再决定要不要先证明：
 - 快照合身（`SnapshotStart::Resume`）：先 `storage::prove_chain`（只读记录），`Whole` 才解码快照、折尾部；快照之前的行起步时不看，只有这次证明看。
@@ -59,6 +62,7 @@ const STANDING_FOLD_RULES: &str = "standing-fold-<16 位十六进制>"; // Stand
 - **所以夹具折进每一种出现在快照里的摘要。** 视图的夹具多折一条 `checkpoint_committed`（`commits`、`commit_seqs`、`last_commit` 各存一个 `GitOid`）与一条 `rules_changed`（`governance.rules` 存一个 `B3Hash`）；Standing 的夹具多折同一条 `rules_changed`（它的 `governance` 是同一个类型）。kernel 里摘要的编码再变，两道门都变红，旧快照按 `WholeFold::OtherFoldVersion` 从创世折一次。
 - **EndpointBook 同时保存成功 Session 亲和与未成功调用的非秘密账号身份**，实时与重放共用 `Sprawling/gateway/spec/Router.lean` 的绑定规则与当前 Session 的 Run 成员资格，旧 Session 的 Run 不能在恢复后重新绑定；格式与成员资格折叠规则更改必须重取两个 fold rules 摘要，旧投影从 genesis 重建。
 - **两个格式夹具都登记 Provider**：旧凭据登记与显式有序账号一起进入 EndpointBook，夹具编码覆盖缺席的账号字段与带账号的字段；实际 Views 快照往返比较完整端点簿，检测字段省略造成的 postcard 解码错位。
+- **两个夹具都折入有两条终态的旧提案历史。** 提案的第一条终态决定处理结果（§8-22）。这个结果也在快照里，两个 fold rules 摘要覆盖此顺序。旧快照从账本重建。
 - **摘要在快照里是字节。** `views::snapshot::tests` 断言一个 `GitOid` 与一个 `B3Hash` 的快照编码就是它们的 20 与 32 个字节、读回相等，JSON 拼写仍是十六进制（`Sprawling/kernel/Spec.lean` §8-84）。
 - **被否：夹具不动，改编码的人记得改常量。** 这正是两个常量带摘要后缀要免掉的那种记忆；而这次的改动在 kernel，改它的人看不见 accounting 的常量。
 -/

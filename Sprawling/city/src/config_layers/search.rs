@@ -8,13 +8,12 @@ use std::path::Path;
 
 use kernel::config::{SearchConfiguration, SearchSupplier};
 use kernel::event::record::{ProviderAccount, validate_provider_accounts};
-use kernel::layout::CityLayout;
 use kernel::{Address, AxError, ServerLabel};
 
-use super::ConfigLayer;
 use super::ladder::{Ladder, Layer};
 use super::refuse::{refuse, refuse_with};
 use super::write::{Change, change_at};
+use super::{ConfigLayer, LayerFile};
 
 mod section;
 pub(super) use section::{SearchSection, spelled, stated};
@@ -71,10 +70,7 @@ pub fn city_search(city_root: &Path) -> Result<Option<SearchConfiguration>, AxEr
 
 pub fn write_search(city_root: &Path, configuration: &SearchConfiguration) -> Result<(), AxError> {
     check(configuration)?;
-    change_at(
-        &CityLayout::new(city_root).city_config(),
-        Change::Search(configuration),
-    )
+    change_at(&LayerFile::city(city_root), Change::Search(configuration))
 }
 
 fn check(configuration: &SearchConfiguration) -> Result<(), AxError> {

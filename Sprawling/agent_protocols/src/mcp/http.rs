@@ -50,7 +50,7 @@ impl HttpServer {
         resolve: &gateway::SecretResolver,
     ) -> Result<HttpServer, AxError> {
         let headers = redeem(headers, resolve, "reach an mcp server")?;
-        let client = client_for(url, WholeRequest::DefaultTimeout)?;
+        let client = client_for(url, None)?;
         Ok(HttpServer {
             url: url.to_owned(),
             headers,
@@ -274,20 +274,14 @@ fn one_message(body: &str) -> Option<String> {
         .filter(|line| line.starts_with('{'))
 }
 
-pub(super) enum WholeRequest {
-    DefaultTimeout,
-
-    Unbounded,
-}
-
 pub(super) fn client_for(
     url: &str,
-    whole_request: WholeRequest,
+    blocking_wait: Option<Duration>,
 ) -> Result<reqwest::blocking::Client, AxError> {
     let builder = gateway::client_for(kernel::Proxying::ExceptLocal, url);
-    match whole_request {
-        WholeRequest::DefaultTimeout => builder,
-        WholeRequest::Unbounded => builder.timeout(None),
+    match blocking_wait {
+        Some(wait) => builder.timeout(wait),
+        None => builder,
     }
     .build()
     .map_err(|err| {

@@ -21,6 +21,7 @@ pub use cache::RulesCache;
 pub use desktop::{DESKTOP_SCOPE_FILE, desktop_scope_path, write_desktop_scope};
 
 pub(crate) use evaluate::Written as RulesShape;
+pub(crate) use evaluate::write_reading_room_with;
 pub use evaluate::{
     RulesEdit, check_reading_room, evaluate, write_reading_room, write_rules_against,
     write_rules_against_with,

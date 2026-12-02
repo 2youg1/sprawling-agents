@@ -15,18 +15,18 @@ impl RunWorker {
         let watch = city::Watch::load(&self.city_root)?;
         let standing: Vec<Address> = city::buildings(&self.city_root)?;
         let listening = watch.listening(&standing);
-        if listening.is_empty() {
+        let Some(first) = listening.first() else {
             self.note(
                 runtime::diagnostics::Level::Refuse,
                 "city::watch",
                 &format!("{source}: nothing in this city is listening for that"),
             );
             return Ok(());
-        }
-        let mut rules = Vec::new();
-        let mut fallback = None;
-        for entry in &listening {
-            rules.push(collab::Rule {
+        };
+        let fallback = first.addr().clone();
+        let rules = listening
+            .into_iter()
+            .map(|entry| collab::Rule {
                 matches: entry.matches().to_owned(),
                 landing: entry.addr().clone(),
                 reflex: if entry.starts_work() {
@@ -34,17 +34,11 @@ impl RunWorker {
                 } else {
                     collab::Reflex::Notify
                 },
-            });
-            if fallback.is_none() {
-                fallback = Some(entry.addr().clone());
-            }
-        }
-        let Some(fallback) = fallback else {
-            return Ok(());
-        };
+            })
+            .collect();
         let triage = collab::Triage::new(rules, fallback)?;
 
-        let landing = triage.decide(&collab::Arrival {
+        let collab::Routed { landing, matched } = triage.decide_with_rule(&collab::Arrival {
             source: source.to_owned(),
             subject: subject.to_owned(),
             tainted: true,
@@ -59,16 +53,12 @@ impl RunWorker {
             ),
         );
 
-        let pre_authorised = listening
-            .iter()
-            .find(|entry| entry.addr() == &landing.addr)
-            .is_some_and(|entry| entry.starts_work());
-        if !pre_authorised {
+        if !matched.is_some_and(|rule| rule.reflex == collab::Reflex::Full) {
             self.note(
                 runtime::diagnostics::Level::Effect,
                 "city::watch",
                 &format!(
-                    "{source} was noticed at {}; no source at that address is marked starts_work",
+                    "{source} was noticed at {}; no matching watch rule authorizes work",
                     landing.addr.as_str()
                 ),
             );

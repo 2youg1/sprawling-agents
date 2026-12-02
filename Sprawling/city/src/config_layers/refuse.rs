@@ -3,8 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use std::path::Path;
-
 use kernel::layout::CONFIG_FILE;
 use kernel::{AxCode, AxError, RESERVED_PREFIX};
 
@@ -110,7 +108,7 @@ impl Confined {
     }
 }
 
-pub(super) fn too_near(file: &Path, table: Confined) -> AxError {
+pub(super) fn too_near(table: Confined) -> AxError {
     let key = table.key();
     let into = match table.nearest() {
         Layer::City => format!("the city root's `{RESERVED_PREFIX}/{CONFIG_FILE}`"),
@@ -119,7 +117,7 @@ pub(super) fn too_near(file: &Path, table: Confined) -> AxError {
         }
     };
     refuse_with(
-        format!("{}: `{key}`", file.display()),
+        format!("`{key}` belongs in {into}"),
         format!("move `{key}` into {into}: {}", table.because()),
     )
 }

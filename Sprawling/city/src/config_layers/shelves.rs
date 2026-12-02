@@ -5,11 +5,9 @@
 
 use std::path::{Path, PathBuf};
 
-use kernel::layout::CityLayout;
 use kernel::{AxCode, AxError};
 
-use super::Layer;
-use super::ladder;
+use super::stated_city_config;
 
 pub(crate) const SHELVES_KEY: &str = "[skills] shelves";
 
@@ -25,7 +23,7 @@ pub fn city_shelves(city_root: &Path, home: &Path) -> Result<Vec<PathBuf>, AxErr
 }
 
 pub fn stated_skill_shelves(city_root: &Path) -> Result<Vec<String>, AxError> {
-    let layer = ladder::stated(&CityLayout::new(city_root).city_config(), Layer::City)?;
+    let layer = stated_city_config(city_root)?;
     Ok(layer.shelves().unwrap_or_default().to_vec())
 }
 
@@ -77,7 +75,8 @@ fn shelf_path(raw: &str, home: &Path) -> Result<PathBuf, AxError> {
 )]
 mod tests {
     use super::*;
-    use crate::config_layers::ConfigLayer;
+    use crate::config_layers::{ConfigLayer, Layer, LayerFile};
+    use kernel::Address;
 
     #[test]
     fn the_name_a_refusal_shows_is_the_key_this_build_reads() {
@@ -91,10 +90,10 @@ mod tests {
     #[test]
     fn a_shelf_below_the_city_layer_is_refused() {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("CONFIG.toml");
         let document = format!("{} = [\"/elsewhere\"]\n", SHELVES_KEY.replace("] ", "]\n"));
-        std::fs::write(&file, document).unwrap();
-        let err = ladder::stated(&file, Layer::Building).unwrap_err();
+        let lab = Address::parse("lab").unwrap();
+        let building = LayerFile::at(dir.path(), &lab, Layer::Building).unwrap();
+        let err = building.parse(&document).unwrap_err();
         assert_eq!(err.code(), &AxCode::ConfigInvalid);
         assert!(
             err.recovery().contains("city"),
@@ -102,7 +101,7 @@ mod tests {
             err.recovery()
         );
         assert!(
-            ladder::stated(&file, Layer::City).is_ok(),
+            LayerFile::city(dir.path()).parse(&document).is_ok(),
             "the city layer owns this key"
         );
     }

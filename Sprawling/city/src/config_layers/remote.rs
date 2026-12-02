@@ -6,11 +6,10 @@
 use std::net::SocketAddr;
 use std::path::Path;
 
-use kernel::layout::CityLayout;
 use kernel::{AxCode, AxError};
 use serde::Deserialize;
 
-use super::{Layer, ladder};
+use super::LayerFile;
 
 pub(crate) const REMOTE_KEY: &str = "[remote]";
 
@@ -26,11 +25,11 @@ pub enum RemoteRoute {
 }
 
 pub fn remote_route(city_root: &Path) -> Result<RemoteRoute, AxError> {
-    let file = CityLayout::new(city_root).city_config();
-    ladder::stated(&file, Layer::City)?
+    let file = LayerFile::city(city_root);
+    file.read()?
         .remote()
         .cloned()
-        .ok_or_else(|| unchosen(&file))
+        .ok_or_else(|| unchosen(file.path()))
 }
 
 fn unchosen(file: &Path) -> AxError {
@@ -48,7 +47,8 @@ fn unchosen(file: &Path) -> AxError {
 #[allow(clippy::unwrap_used, reason = "test code")]
 mod tests {
     use super::*;
-    use crate::config_layers::ConfigLayer;
+    use crate::config_layers::{ConfigLayer, Layer};
+    use kernel::Address;
 
     const TABLE: &str = r#"[remote]
 route = "h3"
@@ -79,10 +79,12 @@ private_key = "/key.pem"
         let dir = tempfile::tempdir().unwrap();
         let refused = remote_route(dir.path()).unwrap_err();
         assert!(refused.subject().contains(REMOTE_KEY));
-        let file = CityLayout::new(dir.path()).city_config();
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, TABLE).unwrap();
-        assert!(ladder::stated(&file, Layer::Building).is_err());
+        let file = LayerFile::city(dir.path());
+        std::fs::create_dir_all(file.path().parent().unwrap()).unwrap();
+        std::fs::write(file.path(), TABLE).unwrap();
+        let lab = Address::parse("lab").unwrap();
+        let building = LayerFile::at(dir.path(), &lab, Layer::Building).unwrap();
+        assert!(building.parse(TABLE).is_err());
         assert!(remote_route(dir.path()).is_ok());
     }
 }

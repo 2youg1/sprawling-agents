@@ -36,7 +36,7 @@ A refusal is one `kernel::AxError`: the action, the subject, a stable code and a
 - `E_AUTH_REQUIRED` — an agent answered `-32000`; the recovery lists the login methods it offered, minus the subscription login this city never starts (D18).
 - `E_PROVIDER` — a broker failure, or a harness that refused the request, could not be written to, or closed its output before answering.
 
-A request that went out and lost its answer is `Retry::Unknown` and is not resent automatically, because the server may have done the work; the person who can see the call decides. The state after a refusal is part of the contract: a reader that refuses one message reads nothing more from that source and a stdio child is collected, so the holder of the link opens a new connection on the next dispatch; an HTTP session that answers 404 with a session id is marked ended and its session id forgotten; a refused `admit` leaves no dispatch behind.
+A request that went out and lost its answer is `Retry::Unknown` because the server may have done the work. The person who can see the call decides whether to ask again. A stdio reader refusal collects the child. An HTTP 404 with a session id retires the connection and forgets that id. SSE retires the shared connection when the stream closes, refuses a frame or misses a reply deadline. A retired SSE link refuses new requests through all its handles. On the next dispatch, the connection holder opens a fresh link, performs the handshake and lists tools again. A refused `admit` leaves no dispatch behind.
 
 ## Constraints a reader acts on
 

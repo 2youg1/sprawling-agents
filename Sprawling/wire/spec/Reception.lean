@@ -21,9 +21,9 @@ pub struct Lagged { pub from: Seq, pub to: Seq }   // 两端都含
 pub enum ServerFrame { …, Lagged(Lagged) }
 ```
 
-**两端都取自会话自己数得出的记录，不取自广播报的那个数。** `RecvError::Lagged(u64)` 只说跳过了多少条，一个端点也不给；一个只拿到跳过量的人无法把丢掉的那一段要回来。所以会话新增一份状态——**上一条已发的 `EventRecord.seq`**——`from` 是它之后的第一条；`to` 是**恢复后首条回退一位**，因为「这一段到哪结束」只有在下一条记录到达时才成为事实。同一个值同时装着「已发到哪」和「还欠不欠一段范围」，故它是 `Stream::{Even, Owed}` 而不是一个 bool 加一个 `Option<Seq>`。
+**两端由已覆盖的序号和下一条记录决定。** `RecvError::Lagged(u64)` 只说跳过了多少条，一个端点也不给。会话的起点是 `Welcome.resume_from`，随后每条已发的 `EventRecord.seq` 推进这个位置。`from` 是已覆盖之后的第一条；`to` 是恢复后首条回退一位。`Stream::{Even, Owed}` 同时保有这个位置和是否观察到广播跳过。
 
-**`Even` 里的 seq 断口同样是一段欠账。** 一条记录可能根本没进广播（§8-47：拼不出帧），这时订阅不报 `Lagged`，会话仍是 `Even`；已发过记录的 `Even(Some(last))` 遇到 `next > last + 1`，照样先发 `Lagged { last + 1, next - 1 }`。判定只有 `decide_lag` 一处；`Even(None)` 不算——会话的视图从欢迎开始，欢迎之前的记录是问题而不是欠账。
+**`Even` 里的 seq 断口同样是一段欠账。** 一条记录可能根本没进广播（§8-47：拼不出帧），这时订阅不报 `Lagged`，会话仍是 `Even`。已覆盖序号的 `Even(Some(last))` 遇到 `next > last + 1`，照样先发 `Lagged { last + 1, next - 1 }`。判定只有 `decide_lag` 一处。`Even(None)` 保留空账本的开场语义。
 
 **四路语义不同，故四路分开陈述**（四路指一个会话的四个接收臂：自己的拒绝、事件、增量、日志）：
 
@@ -47,15 +47,13 @@ pub enum ServerFrame { …, Lagged(Lagged) }
 `Query::History` 只有 `before: Option<Seq>` 的向后翻页，回答的是「这之前发生了什么」；区间两头都有，从尾巴走到区间的近端要为此付掉中间每一条记录的代价。故新增一条查询：**答面是 `HistoryRangeAnswer { from, to, records, next }`，不是复用 `HistoryAnswer`。**
 
 - **两个端点回声**：提问没有游标可握（两个 seq 来自一帧，那一帧早已被丢掉），所以答必须说出自己切的是哪一段——否则同一页同时开着记录视图与补拉时，两条答无法分辨。
-- **`next` 而不是 `more`**：服务端知道账本里这一段的下一条在哪，答一个游标就是把它已经知道的告诉你；客户端因此不做序号算术。
+- **`next` 而不是 `more`**：服务端知道账本里这一段的下一条在哪，答一个游标就是把它已经知道的告诉你；客户端核对记录与游标相接后从 `next` 继续。
 - **`HISTORY_MAX = 500` 由服务端钳，客户端要不到更多**；一次补拉是多页，`next` 说下一页从哪起。
 - **走不到的那一步结束区间而不是指一个越界的游标**：一条读不回来的行，或者一条越过账本尾部的区间，都让 `next` 是 `None`。反过来会让客户端对着同一个 `from` 永远问下去。
 - **`QUERY_NAMES` 从 33 增到 34**，schema 哈希随之变（33→34 名字表长了一项，故哈希无论如何都要动，版本因此同集进位）。旧页面在握手期被明确拒绝，这正是该机制存在的理由。
 - **实现住 `sprawling::views::answering::history_range`**，与 `history` 并排、共用同一个 `LedgerIndex::reader`；本 crate 不读盘。
 
-**客户端的补拉走的是「一次一页、答的游标推进」，不是「一次一个可替换的窗口」**：区间排成队列（两次丢失是两个区间），队首一页在飞，答回来了才前进或出队。可替换的窗口在「一页在飞时又来一次丢失」这一刻会丢掉中间那一段。补到的记录**像别的记录一样折进 belief**（`store.apply`），且**不使任何已答的问题变旧**：它们是旧记录而不是新闻，为它们把所有答案标旧等于把整座城重问一遍。视图要不要直接画这一段，是前端道的事（本波只有 socket 半边问它）。
-
-**客户端的 socket 半边**因此是本层唯一会「问一句、等一句、再问」的地方：`RefRain/src/core/socket.ts` 的 `askGap()` 与 `filled()` 两小段，判断仍全在 `link.ts`。
+`RefRain/src/core/gap_walk.ts` 依 RefRain §4-40 按区间排队，队首一次请求一页。客户端先校验端点与游标，再把记录折进 belief，并按答案的 `as_of` 只重新查询受影响且较旧的答案。补拉被拒、答页不能推进或缺口积压超限时，客户端转为刷新已观察到的视图，废弃旧页回包。
 
 #### 三 每一面都要凭据：把凭据装进面里
 
@@ -127,10 +125,10 @@ theorem a_served_face_demands_the_given_key {Digest : Type}
     (served : decideBind address key = .Serve face) : some face.key = key := by
   cases address <;> cases key <;> simp [decideBind] at served <;> subst served <;> rfl
 
-/-- 区间的近端：上一条已发之后的那一条；什么都没发过时是 `Seq::FIRST`，即 1。 -/
+/-- 区间的近端：已覆盖之后的那一条；没有覆盖位置时是 `Seq::FIRST`，即 0。 -/
 def lagStart : Option Nat → Nat
   | some last => last + 1
-  | none => 1
+  | none => 0
 
 /-- `decide_lag`：一次丢失之后会话要说出的区间。`delivered` 是这个会话上一条发出的记录，`next` 是丢失之后到达的第一条；两端都含。Rust 里 `checked_add` 溢出时答 `None`，产出 `next` 的账本到不了那一步，模型用 `Nat` 不写这一支。 -/
 def decideLag (delivered : Option Nat) (next : Nat) : Option (Nat × Nat) :=

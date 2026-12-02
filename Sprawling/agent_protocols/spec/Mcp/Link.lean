@@ -135,4 +135,37 @@ theorem other_failures_preserve_lifetime (held : Lifetime) (failures : List Fail
       have head := noEnded failure (List.mem_cons_self)
       cases failure <;> simp_all [afterFailures, afterFailure]
 
+/- D20 SSE 的活连接同一时间只允许一项从 POST 到相应答复的交接；等答期限到、读端拒词或 EOF
+   都使这条流失效。带来同一个会话的所有 clone 共用这一事实。把期限到过的流
+   留给下一次调用（被否）会让迟到的旧答复走进下一次调用。失效不替调用重发，
+   Residents 在下一次派活重连并重新握手和 listing。 -/
+
+inductive StreamEvent where
+  | answered
+  | postRefused
+  | eof
+  | readRefused
+  | timedOut
+  deriving DecidableEq, Repr
+
+def streamAfter (held : Lifetime) (event : StreamEvent) : Lifetime :=
+  match event with
+  | .answered | .postRefused => held
+  | .eof | .readRefused | .timedOut => .ended
+
+def mayPost : Lifetime → Bool
+  | .live => true
+  | .ended => false
+
+theorem an_ended_stream_refuses_posts (events : List StreamEvent) :
+    mayPost (events.foldl streamAfter .ended) = false := by
+  induction events with
+  | nil => rfl
+  | cons event rest ih => cases event <;> simpa [List.foldl, streamAfter] using ih
+
+theorem a_lost_stream_requires_a_new_connection (held : Lifetime) (event : StreamEvent)
+    (lost : event = .eof ∨ event = .readRefused ∨ event = .timedOut) :
+    nextDispatch (streamAfter held event) = .connect := by
+  rcases lost with rfl | rfl | rfl <;> rfl
+
 end AgentProtocols.Mcp.Link

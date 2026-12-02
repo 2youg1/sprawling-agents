@@ -107,7 +107,11 @@ pub(super) fn resolve(
             .filter(|(rungs, _)| *rungs <= scope)
             .flat_map(|(_, layer)| layer.definitions.iter().flatten())
             .rfind(|definition| definition.server.label == reference.label)
-            .ok_or_else(|| refusal(&label, "no definition with this label exists"))?;
+            .ok_or_else(|| {
+                refusal(&label, "no definition with this label exists").rewrite_recovery(
+                    "keep or restore the definition, or remove its reference from the Catalog (the matching `[[mcp_ref]]` in CONFIG.toml)",
+                )
+            })?;
         servers.push(definition.server.clone());
         references.push(reference);
     }

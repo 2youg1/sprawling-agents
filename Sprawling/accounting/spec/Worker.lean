@@ -93,6 +93,7 @@ impl CommandDesk {
 - **exec 的判定留在 worker，读数来自主机。** `limits.shell` 为假时 worker 根本不问 `exec_host.shell`；「坏掉的不交给 run」是 doctor 的判定，所以 `ExecHost` 的路径函数只交可用的那一份（`doctor::host::usable_python`、`usable_shell`、`usable_pwsh`），`limits.interpreter` 决定问 `shell` 还是 `pwsh`；Python 臂用宿主解释器，围栏由楼所选的臂提供，不再另选执行引擎。
 - **装配根只留自由函数与直接碰主机的生产适配器。** `bin::assembly` 里剩下：`production`（上面四项）、`listening`（占端口、开写者）、`attending`（起写者线程、接上视图折叠线程与广播，交回 vault 与 `Health`）、`chain_watch`（起审计线程并报告）、`dropping`（拖进对话框的文件）。它们只经本节与 §8-10 列出的 `pub` 面碰 worker。
 - **失败**：构造器与 `form` 原样传账本、CAS、`city` 与 `Standing::fold` 的 `AxError`，本节不另造错误码。
+- **`Command::Wake`**：装配读取城的 `Watch`，先用现存楼筛规则，再交 `collab::Triage::decide_with_rule`。只用这次命中的规则判事先许可（`city::Watch` §8-7、collab D22）。许可项经 `Unasked::Arrival` 派工，命中未许可规则或落在候补处只给诊断。正文仍以外来 taint 交给 run。
 - **测试的手**：`accounting::worker::fixture::hands()` 交一份不碰主机的 `Hands`——内存里的 vault、读墙钟的测试钟、一台什么都没有的机器、宽裕的内存与卷、拒绝的文件管理器、空的浏览器表、拒绝的桌面程序、拒绝的需求表、没有解释器与 shell。要真的某一只手的测试，自己换上那一只。
 -/
 
@@ -154,6 +155,11 @@ impl CommandDesk {
 /-! ### 选区图像与会话提交
 
 `accounting::worker::dispatching::images` 验证 PNG 编码与尺寸并将裁图原始字节写入对应 run 的 CAS。派遣使用实际路由模型的输入能力。Steer 依据 `run_started.image_input` 与指定 run 的房间验证图片，收到该 run 的 `steer_received.idem` 后才回执。run 结束时未被消费的 Steer 带原请求键拒绝。同一键核对第一结果。历史续聊以房间与起始 seq 选择原会话、从其尾部恢复对话，写入 `session_began`，不会打开新段或读当前段的 Handoff。
+-/
+
+/-! ### 楼的 ConfigureBuilding
+
+`ConfigureBuilding` 的语义拒绝发生在治理文件写入前（`Sprawling/wire/spec/Answer/Catalog.lean` §8-99）。阈值由 `SecondThreshold` 判，外部 skill pin 先核对，再用 `city::write_building_config` 校验请求需要的 RULES 和楼级 CONFIG 候选。候选失败时原字节保留，且没有 `building_configured`。成功后需要改的 DESKTOP 仍用现有文档写门，全部成功才记 `building_configured`。跨文件出现 I/O 失败时报告错误，之前已原子替换的独立文件可能已经提交。
 -/
 
 /-! ### 接口仍写在 sprawling 规格里的模块

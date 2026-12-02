@@ -402,7 +402,7 @@ pub(crate) fn catalog_builtins(
         (record, playback::PlaybackTool::definition()?),
         (
             record,
-            proposal::ProposalTool::<crate::worker::Relay>::definition()?,
+            proposal::ProposalTool::<proposal::Proposing>::definition()?,
         ),
     ];
     if let Some(supplier) = search {

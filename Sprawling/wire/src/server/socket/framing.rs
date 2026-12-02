@@ -53,11 +53,12 @@ pub(crate) fn framed<R>(
     arrivals: Vec<Arrival<R>>,
 ) -> (Vec<Said<R>>, Stream) {
     let live = phase == SessionState::Live;
+    let covered = stream.delivered();
     let mut said = Vec::with_capacity(arrivals.len());
     let after = arrivals
         .into_iter()
         .fold(stream, |stream, arrival| match arrival {
-            Arrival::Record(seq, record) if live => {
+            Arrival::Record(seq, record) if live && covered.is_none_or(|last| last < seq) => {
                 let (lag, next) = stream.before(seq);
                 said.extend(lag.map(Said::Lagged));
                 said.push(Said::Record(record));
@@ -100,6 +101,32 @@ mod tests {
     use super::{Arrival, Said, framed};
     use crate::reception::{SessionState, Stream};
 
+    #[test]
+    fn queued_records_at_the_welcome_position_are_already_covered() {
+        let at = Seq::new(100);
+        let next = Seq::new(102);
+        let (said, stream) = framed(
+            Stream::Even(Some(at)),
+            SessionState::Live,
+            vec![
+                Arrival::Record(at, at),
+                Arrival::Skipped,
+                Arrival::Record(next, next),
+            ],
+        );
+        assert_eq!(
+            said,
+            [
+                Said::Lagged(crate::Lagged {
+                    from: Seq::new(101),
+                    to: Seq::new(101)
+                }),
+                Said::Record(next)
+            ],
+        );
+        assert_eq!(stream, Stream::Even(Some(next)));
+    }
+
     fn arrivals(ledger: &[u64], skipped: &[bool]) -> Vec<Arrival<u64>> {
         let mut arrivals = Vec::new();
         let mut lost = false;
@@ -118,11 +145,12 @@ mod tests {
         arrivals: Vec<Arrival<u64>>,
         cuts: &[usize],
         phase: SessionState,
+        initial: Stream,
     ) -> (Vec<Said<u64>>, Stream) {
         let mut points: Vec<usize> = cuts.iter().map(|cut| (*cut).min(arrivals.len())).collect();
         points.sort_unstable();
         let mut said = Vec::new();
-        let mut stream = Stream::opening();
+        let mut stream = initial;
         let mut rest = arrivals;
         let mut taken = 0;
         for point in points {
@@ -146,6 +174,7 @@ mod tests {
             gaps in proptest::collection::vec(1u64..4, 0..40),
             skipped in proptest::collection::vec(any::<bool>(), 40),
             cuts in proptest::collection::vec(0usize..48, 0..6),
+            welcome in proptest::option::of(0u64..12),
         ) {
             let ledger: Vec<u64> = gaps
                 .iter()
@@ -158,12 +187,13 @@ mod tests {
             let kept: Vec<u64> = ledger
                 .iter()
                 .zip(&skipped)
-                .filter(|(_, gone)| !**gone)
+                .filter(|(seq, gone)| !**gone && welcome.is_none_or(|head| head < **seq))
                 .map(|(seq, _)| *seq)
                 .collect();
 
-            let whole = framed(Stream::opening(), SessionState::Live, arrivals(&ledger, &skipped));
-            let cut = told_in_frames(handed, &cuts, SessionState::Live);
+            let initial = Stream::Even(welcome.map(Seq::new));
+            let whole = framed(initial, SessionState::Live, arrivals(&ledger, &skipped));
+            let cut = told_in_frames(handed, &cuts, SessionState::Live, initial);
             prop_assert_eq!(&cut, &whole);
 
             let records: Vec<u64> = whole
@@ -178,7 +208,8 @@ mod tests {
             prop_assert!(records.windows(2).all(|pair| pair[0] < pair[1]));
 
             if let (Some(first), Some(last)) = (records.first(), records.last()) {
-                for k in *first..=*last {
+                let from = welcome.map_or(*first, |head| head + 1);
+                for k in from..=*last {
                     let told = whole.0.iter().any(|said| match said {
                         Said::Record(seq) => *seq == k,
                         Said::Lagged(lag) => lag.from.value() <= k && k <= lag.to.value(),

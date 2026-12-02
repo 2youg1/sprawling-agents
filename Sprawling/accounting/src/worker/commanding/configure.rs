@@ -32,53 +32,23 @@ impl RunWorker {
         let threshold = context_second_threshold
             .map(kernel::config::SecondThreshold::parse)
             .transpose()?;
-        if let Some(references) = mcp_references {
-            city::check_mcp_references(&self.city_root, building.addr(), references)?;
-        }
-        if let Some(names) = reading_room {
-            city::check_reading_room(&self.city_root, building.addr(), names)?;
-        }
-
         if let Some(pins) = skill_pins {
             admit_external_pins(&self.city_root, building.addr(), pins)?;
         }
 
-        if let Some(table) = catalog {
-            city::write_catalog(&self.city_root, building.addr(), table)?;
-        }
-        if let Some(limits) = sandbox {
-            city::write_sandbox(
-                &self.city_root,
-                building.addr(),
-                city::Layer::Building,
-                limits,
-            )?;
-        }
-        if let Some(servers) = mcp {
-            city::write_mcp(
-                &self.city_root,
-                building.addr(),
-                city::Layer::Building,
-                servers,
-            )?;
-        }
-        if let Some(references) = mcp_references {
-            city::write_mcp_references(&self.city_root, building.addr(), references)?;
-        }
-        if let Some(pins) = skill_pins {
-            city::write_skill_pins(&self.city_root, building.addr(), pins)?;
-        }
-        if let Some(names) = reading_room {
-            city::write_reading_room(&self.city_root, building.addr(), names)?;
-        }
-        if let Some(threshold) = threshold {
-            city::write_second_threshold(
-                &self.city_root,
-                building.addr(),
-                city::Layer::Building,
-                threshold,
-            )?;
-        }
+        city::write_building_config(
+            &self.city_root,
+            &building,
+            city::BuildingConfig {
+                catalog: catalog.as_ref(),
+                sandbox: sandbox.as_ref(),
+                mcp: mcp.as_deref(),
+                mcp_references: mcp_references.as_deref(),
+                skill_pins: skill_pins.as_ref(),
+                second_threshold: threshold,
+                reading_room: reading_room.as_deref(),
+            },
+        )?;
 
         if let Some(allowlist) = desktop {
             city::write_desktop_scope(&self.city_root, building.addr(), allowlist)?;

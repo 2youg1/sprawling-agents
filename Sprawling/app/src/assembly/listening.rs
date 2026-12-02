@@ -14,17 +14,17 @@ use crate::doctor::host;
 use crate::monitor::sampler::Gauges;
 use crate::outside::keeper::CityKey;
 use crate::serving::Serving;
+use crate::serving::folding::ViewPublication;
 use crate::serving::output_ring::OutputRing;
 use crate::serving::standing::monotonic_now;
 use accounting::offered::Offered;
-use accounting::views::Published;
 use accounting::worker::opening_cost::{OpeningCost, Phase};
 use accounting::worker::{CommandDesk, acp_dispatch, start_served_views};
 use lifetime::{EVENTS, Living, closing_from_a_page, live};
 use monitor_feed::watched;
 
 fn hearing(
-    views: Arc<Published>,
+    views: Arc<ViewPublication>,
     vault: Arc<std::sync::Mutex<gateway::Custodian>>,
 ) -> wire::TranscribeSink {
     Arc::new(move |bytes: Vec<u8>, media: String| {
@@ -94,7 +94,7 @@ pub async fn listen(serving: Serving) -> Result<Listening, AxError> {
     )?;
     let (spare, offered, halt) = handed(&mut rebuilt)?;
     cost.lap(Phase::Twin);
-    let views = Arc::new(Published::new(rebuilt));
+    let views = Arc::new(ViewPublication::new(rebuilt));
     let privacy = super::privacy::page();
     let answering = super::privacy::answering(Arc::clone(&views), privacy.clone());
     let started_from = views.snapshot();

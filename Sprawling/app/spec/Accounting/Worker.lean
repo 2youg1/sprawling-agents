@@ -1092,6 +1092,12 @@ pub(crate) struct RelayRequest {
     queued: std::time::Instant,
 }
 
+pub(crate) struct ProposalWithdrawal {
+    pub draft: EventDraft,
+    pub back: std::sync::mpsc::SyncSender<Result<EventRef, AxError>>,
+    queued: std::time::Instant,
+}
+
 /// 池那一侧的脸：唯一的 `kernel::Ledger` 实现，池线程只有它。
 pub(crate) struct Relay { /* 一个 Sender */ }
 impl kernel::Ledger for Relay {
@@ -1100,9 +1106,12 @@ impl kernel::Ledger for Relay {
     /// 整批作为**一个**请求发下去，然后**阻塞**等一封回信：一次往返，与同时排队的别的请求共用一道屏障。
     fn append_all(&mut self, drafts: Vec<EventDraft>) -> Result<Vec<EventRef>, AxError>;
 }
+impl Relay {
+    pub(in crate::worker) fn withdraw_proposal(&self, draft: EventDraft) -> Result<EventRef, AxError>;
+}
 
 /// 唤醒记账线程的一切，同在一条队列上：每张嘴一个变体，再加关门。
-pub(crate) enum Wake { Relay(RelayRequest), Claim(ClaimAsk), Goal(GoalAsk), Home(Box<Arrival>), Answered(Box<Answer>), Command, Close }
+pub(crate) enum Wake { Relay(RelayRequest), Claim(ClaimAsk), Goal(GoalAsk), WithdrawProposal(Box<ProposalWithdrawal>), Home(Box<Arrival>), Answered(Box<Answer>), Command, Close }
 
 /// 一次看队列最多等多久。
 pub(crate) enum Patience { Now, For(Duration), Unbounded }
@@ -1116,15 +1125,18 @@ impl RelayGate {
     pub(crate) fn bell(&self) -> mpsc::Sender<Wake>;
     /// 按 `patience` 等第一条消息，再用 `try_recv` 把排在后面的一次取尽：relay 请求**合成一道屏障**
     /// 写下去，回家的活按到达次序放进 `homes`，Command 与 Close 只负责唤醒。
-    /// 认领按队列次序当场答复；目标登记与交出去的请求的回答不在这里处理，按到达次序交回。
+    /// 认领按队列次序当场答复；提案撤回、目标登记与交出去的请求的回答各按到达次序交回。
     pub(crate) fn serve(&mut self, patience: Patience, ledger: &mut impl kernel::Ledger,
                         homes: &mut VecDeque<Arrival>) -> Drained;
 }
 /// 一次看队列留给记账线程的东西：账本收下的每一行（按账本次序，交给各份折叠），
+/// 等着判定后追加的提案撤回（普通追加折入后、目标登记前答复），
 /// 等着目标表答复的登记（按到达次序，交给 `RunWorker::answer_goal`），
 /// 与交出去的 provider 请求的回答（按到达次序，交给 `RunWorker::take_answer`，§8-42-9）。
-pub(crate) struct Drained { pub(crate) written: Vec<EventDraft>, pub(crate) goals: Vec<GoalAsk>, pub(crate) answers: Vec<Answer> }
+pub(crate) struct Drained { pub written: Vec<EventDraft>, pub goals: Vec<GoalAsk>, pub withdrawals: Vec<ProposalWithdrawal>, pub answers: Vec<Answer> }
 ```
+
+`withdraw_proposal` 交给同一队列，由记账线程按 `Sprawling/accounting/spec/Worker/Workbench/Tools.lean` §8-30 判定卡、落账、折回。撤回单独回信，被拒的撤回不影响普通追加的答复。
 
 **为什么 `append` 阻塞**：`kernel::Ledger` 的契约写着「`Ok(ref)` 意味着这条记录在那个适配器的介质里已经耐久」。
 一个不阻塞的 relay 会在记录还没落盘时就回 `Ok`，那是把契约改写成「已经排队」——

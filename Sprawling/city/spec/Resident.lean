@@ -31,7 +31,7 @@ impl Dossier { pub fn apply(&mut self, who: &str, record: &EventRecord); pub fn 
 ```
 
 - **文件缺失不是错误，读不动才是**：多数房间没有常驻身份，故 `NotFound` 落为 `Ephemeral`；而一个**存在却读不出**的描述必须报错——静默降级成 Ephemeral 会让同一个地址在两次运行中读到两套指令，且没人看得出来。
-- **Ephemeral 的段文本明说「你没有常驻身份」**：给它编一个性格，等于让一个用完即弃的执行体以为自己有历史。
+- **Ephemeral 的段文本明说「你没有常驻身份」**：没有 `URBANITE.md` 时不为这个地址虚构常驻角色。Room 的 Session 与 Ledger 条目仍按其地址保存。
 - **Dossier 是投影不是文件**：做过什么已经在 Ledger 里；旁边再存一份摘要就是同一段过去的第二个说法。
 - **`is_live` 由计数得出而非由标志位**：标志位需要有人清除，而崩溃之后没有人清除标志位。
 -/
