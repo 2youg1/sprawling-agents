@@ -9,7 +9,7 @@ use gpui_kit::component::input::{Input, Textarea};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Role, div, px};
 
-use crate::desktop::relay::RelayAction;
+use crate::desktop::relay::{AdmissionCard, RelayAction};
 use crate::desktop::{Action, Desktop};
 use crate::relay_session::{PageDelivery, TransferKind};
 
@@ -311,8 +311,26 @@ impl Desktop {
                     .when(available && state.owner.is_none(), |view| view.child(self.relay_button("resume-group", "Resume group ownership", RelayAction::ResumeGroup, cx))))
                 .child(field_label("Verified peer fingerprint"))
                 .child(Input::new(&self.relay.fingerprint).id("group-peer").aria_label("Verified peer fingerprint"))
+                .when(available && state.local_owner, |view| view.child(self.relay_button(
+                    "recover-group-admission", "Recover pending invitation", RelayAction::RecoverAdmission, cx)))
+                .when(available && !state.attached, |view| view.child(div().text_sm().text_color(palette.quiet)
+                    .child("This page remembers the prepared group. Applying another verified Welcome replaces this preparation.")))
                 .when(available, |view| view.child(div().text_sm().text_color(palette.quiet)
                     .child("For a checkpoint, readers ask the group owner. The owner asks another active reader."))))
+            .when_some(state.admission_recipient, |view, recipient| {
+                view.child(
+                    div().flex().flex_col().gap_2().p_3().rounded_md().bg(palette.margin)
+                        .child(field_label("Welcome recipient"))
+                        .child(readable("group-admission-recipient", Role::Paragraph, recipient.fingerprint()))
+                        .child(div().text_sm().text_color(palette.quiet)
+                            .child("Send the Welcome to this device. Send the membership update to existing readers."))
+                        .child(div().flex().gap_2().flex_wrap()
+                            .child(self.relay_button("copy-admission-welcome", "Copy welcome card",
+                                RelayAction::CopyAdmission(AdmissionCard::Welcome), cx))
+                            .child(self.relay_button("copy-admission-commit", "Copy membership update",
+                                RelayAction::CopyAdmission(AdmissionCard::Commit), cx))),
+                )
+            })
             .child(field_label(if awaiting { "Checkpoint response from that verified peer" } else { "Group card or checkpoint request" }))
             .child(Textarea::new(&self.relay.card).aria_label(if awaiting { "Checkpoint response" } else { "Group card or checkpoint request" }).disabled(self.opening))
             .when(!awaiting, |view| view.child(div().flex().gap_2().flex_wrap()
@@ -395,7 +413,7 @@ impl Desktop {
                                     cx,
                                 )
                                 .primary()
-                                .disabled(state.group.is_none()),
+                                .disabled(!state.attached),
                             )
                         })
                         .child(
@@ -405,7 +423,7 @@ impl Desktop {
                                 RelayAction::Prepare(TransferKind::Fetch),
                                 cx,
                             )
-                            .disabled(state.group.is_none()),
+                            .disabled(!state.attached),
                         )
                     }),
             )

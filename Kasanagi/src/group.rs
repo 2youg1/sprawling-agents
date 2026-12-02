@@ -5,9 +5,7 @@
 
 use openmls::prelude::{
     BasicCredential, Ciphersuite, CredentialWithKey, GroupId, KeyPackage, KeyPackageIn, LeafNode,
-    MlsGroup, MlsGroupCreateConfig, MlsGroupJoinConfig, MlsMessageBodyIn, MlsMessageIn,
-    MlsMessageOut, OpenMlsRand, PURE_CIPHERTEXT_WIRE_FORMAT_POLICY, ProcessedMessageContent,
-    ProtocolVersion, Sender, StagedWelcome,
+    MlsGroup, MlsMessageIn, MlsMessageOut, ProcessedMessageContent, ProtocolVersion, Sender,
     tls_codec::{Deserialize, Serialize},
 };
 use openmls_traits::{
@@ -21,12 +19,14 @@ use thiserror::Error;
 use crate::identity::{ProjectDeviceKey, ProjectId, ProjectPublicKey};
 use crate::project_store::{ProjectStore, StoreError};
 
+mod admission;
 pub(crate) mod attachment;
 mod checkpoint;
 mod exchange;
 mod inbox;
 mod note_wire;
 mod notes;
+mod setup;
 mod storage;
 #[cfg(test)]
 mod tests;
@@ -199,43 +199,6 @@ impl ProjectStore {
         Ok(Some(owner))
     }
 
-    pub fn create_reader_group(&mut self) -> Result<GroupOwner, GroupError> {
-        self.check_local_group_member()?;
-        let project = self.project();
-        let (tx, _, device) = self.capability_transaction()?;
-        let provider = open_provider(&tx)?;
-        let route = GroupRef {
-            project,
-            id: provider
-                .rand()
-                .random_array()
-                .map_err(|_| GroupError::Mls)?,
-        };
-        let group = MlsGroup::new_with_group_id(
-            &provider,
-            &DeviceSigner(device),
-            &MlsGroupCreateConfig::builder()
-                .ciphersuite(cipher_suite()?)
-                .padding_size(PRIVATE_MESSAGE_PADDING)
-                .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
-                .use_ratchet_tree_extension(true)
-                .build(),
-            route.mls_id(),
-            credential(device.public_key()),
-        )
-        .map_err(|_| GroupError::Mls)?;
-        tx.execute(
-            "INSERT INTO reader_group VALUES (?1, ?2)",
-            params![route.id, device.public_key().as_bytes()],
-        )?;
-        save_provider(&tx, &provider)?;
-        tx.commit()?;
-        Ok(GroupOwner {
-            group: route,
-            epoch: group.epoch().as_u64(),
-        })
-    }
-
     pub fn create_reader_key_package(&mut self) -> Result<Vec<u8>, GroupError> {
         self.check_local_group_member()?;
         let (tx, _, device) = self.capability_transaction()?;
@@ -301,56 +264,15 @@ impl ProjectStore {
             welcome: to_wire(&welcome)?,
         };
         save_control(&tx, owner.group, group.epoch().as_u64(), &change.commit)?;
+        admission::save(
+            &tx,
+            (owner.group, member, group.epoch().as_u64()),
+            &change.welcome,
+        )?;
         save_provider(&tx, &provider)?;
         tx.commit()?;
         owner.epoch = group.epoch().as_u64();
         Ok(change)
-    }
-
-    pub fn accept_reader_welcome(
-        &mut self,
-        owner: ProjectPublicKey,
-        inbound: &[u8],
-    ) -> Result<GroupRef, GroupError> {
-        if !self.authority().is_verified_member(owner) {
-            return Err(GroupError::UnverifiedMember);
-        }
-        let project = self.project();
-        let MlsMessageBodyIn::Welcome(welcome) = decode(inbound)?.extract() else {
-            return Err(GroupError::InvalidWire);
-        };
-        let (tx, _, device) = self.capability_transaction()?;
-        let provider = open_provider(&tx)?;
-        let config = MlsGroupJoinConfig::builder()
-            .padding_size(PRIVATE_MESSAGE_PADDING)
-            .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
-            .build();
-        let staged = StagedWelcome::new_from_welcome(&provider, &config, welcome, None)
-            .map_err(|_| GroupError::InvalidWire)?;
-        if !matches_leaf(
-            staged
-                .welcome_sender()
-                .map_err(|_| GroupError::InvalidWire)?,
-            owner,
-        ) || !staged
-            .own_leaf_node()
-            .is_some_and(|leaf| matches_leaf(leaf, device.public_key()))
-        {
-            return Err(GroupError::WrongOwner);
-        }
-        let group = staged.into_group(&provider).map_err(|_| GroupError::Mls)?;
-        let id = group
-            .group_id()
-            .as_slice()
-            .try_into()
-            .map_err(|_| GroupError::InvalidWire)?;
-        tx.execute(
-            "INSERT INTO reader_group VALUES (?1, ?2)",
-            params![id, owner.as_bytes()],
-        )?;
-        save_provider(&tx, &provider)?;
-        tx.commit()?;
-        Ok(GroupRef { id, project })
     }
 
     pub fn remove_group_reader(
@@ -380,6 +302,7 @@ impl ProjectStore {
             .map_err(|_| GroupError::Mls)?;
         let wire = to_wire(&commit)?;
         save_control(&tx, owner.group, group.epoch().as_u64(), &wire)?;
+        admission::forget(&tx, owner.group)?;
         save_provider(&tx, &provider)?;
         tx.commit()?;
         owner.epoch = group.epoch().as_u64();

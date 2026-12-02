@@ -23,7 +23,10 @@ use crate::workspace::Result;
 pub(crate) struct PageDelivery {
     pub page: PageRef,
     pub group: Option<GroupRef>,
+    pub attached: bool,
+    pub local_owner: bool,
     pub owner: Option<GroupOwner>,
+    pub admission_recipient: Option<ProjectPublicKey>,
     pub cards: Vec<ExchangeCard>,
     pub pending: Option<Transfer>,
     pub selected_note: Option<(RequestKey, String)>,
@@ -75,11 +78,14 @@ impl ExchangeCard {
 }
 
 impl PageDelivery {
-    pub fn new(page: PageRef, group: Option<GroupRef>) -> Self {
+    pub fn new(page: PageRef, group: Option<GroupRef>, attached: bool, local_owner: bool) -> Self {
         Self {
             page,
             group,
+            attached,
+            local_owner,
             owner: None,
+            admission_recipient: None,
             cards: Vec::new(),
             pending: None,
             selected_note: None,
@@ -107,21 +113,27 @@ impl PageDelivery {
                     .owner
                     .as_mut()
                     .ok_or("Resume ownership of this reader group first.")?;
-                let update = store.add_group_reader(owner, member, card.bytes())?;
-                self.cards = vec![
-                    ExchangeCard::new("Copy welcome card", GroupCard::welcome(&update.welcome)?),
-                    ExchangeCard::new("Copy membership update", GroupCard::commit(&update.commit)?),
-                ];
+                store.add_group_reader(owner, member, card.bytes())?;
+                self.cards.clear();
+                self.admission_recipient = Some(member);
             }
             GroupCardKind::Welcome => {
                 let owner = verified_peer(store, fingerprint)?;
-                self.group = Some(store.accept_reader_welcome(owner, card.bytes())?);
+                let active = store.group_for_page(self.page)?;
+                let prepared =
+                    store.accept_reader_welcome_for_page(self.page, owner, card.bytes())?;
+                self.group = Some(prepared);
+                self.attached = active == self.group;
+                self.local_owner = false;
                 self.owner = None;
+                self.admission_recipient = None;
+                self.cards.clear();
                 self.received.clear();
                 self.cursor = None;
             }
             GroupCardKind::Commit => {
                 store.accept_reader_commit(self.selected_group()?, card.bytes().to_vec())?;
+                self.admission_recipient = None;
             }
         }
         Ok(())

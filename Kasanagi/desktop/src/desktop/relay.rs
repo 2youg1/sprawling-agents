@@ -21,6 +21,9 @@ use crate::{checkpoint_time, publication_time};
 
 use super::Desktop;
 
+mod admission;
+pub(crate) use admission::AdmissionCard;
+
 pub(crate) struct RelayPanel {
     pub visible: bool,
     pub state: Option<PageDelivery>,
@@ -47,6 +50,8 @@ pub(crate) enum RelayAction {
     AttachGroup,
     KeyPackage,
     ApplyCard,
+    RecoverAdmission,
+    CopyAdmission(AdmissionCard),
     RemoveReader,
     AnswerChallenge,
     Copy(usize),
@@ -125,6 +130,8 @@ impl Desktop {
                 cx.write_to_clipboard(ClipboardItem::new_string(item.value.clone()));
                 self.notice("Card copied for the verified device.", false);
             }
+            RelayAction::CopyAdmission(card) => return self.copy_admission(card, cx),
+            RelayAction::RecoverAdmission => return self.recover_admission(cx),
             RelayAction::Transfer => return self.transfer(window, cx),
             RelayAction::ResumeGroup => return self.resume_group(window, cx),
             RelayAction::Prepare(kind) => return self.prepare_transfer(kind, window, cx),
@@ -231,14 +238,28 @@ impl Desktop {
             .as_ref()
             .is_none_or(|state| state.page != page)
         {
-            let (group, received) = workspace.with_store(|store| {
+            let (group, attached, local_owner, received) = workspace.with_store(|store| {
+                let active = store.group_for_page(page)?;
+                let (group, local_owner) = if workspace.cache_only {
+                    (active, false)
+                } else {
+                    let prepared = store.prepared_group_for_page(page)?;
+                    let group = prepared.or(active);
+                    let local_owner = group
+                        .map(|route| store.owns_reader_group(route))
+                        .transpose()?
+                        .unwrap_or(false);
+                    (group, local_owner)
+                };
                 Ok((
-                    store.group_for_page(page)?,
+                    group,
+                    active.is_some() && active == group,
+                    local_owner,
                     store.cached_page_notes(page, 100)?,
                 ))
             })?;
             self.relay.clear(window, cx);
-            let mut delivery = PageDelivery::new(page, group);
+            let mut delivery = PageDelivery::new(page, group, attached, local_owner);
             delivery.received = received;
             self.relay.state = Some(delivery);
         }
@@ -263,17 +284,20 @@ impl Desktop {
                 if state.group.is_some() {
                     return Err("The page already has a reader group selected.".into());
                 }
-                let owner = store.create_reader_group()?;
+                let owner = store.create_page_reader_group(state.page)?;
                 state.group = Some(owner.group());
+                state.local_owner = true;
                 state.owner = Some(owner);
                 Ok("Group created. Match page readers to the group before attaching it.")
             }
             RelayAction::AttachGroup => {
                 store.attach_page_group(state.page, state.selected_group()?)?;
+                state.attached = true;
                 Ok("The current reader group is attached to this page.")
             }
             RelayAction::KeyPackage => {
                 let package = store.create_reader_key_package()?;
+                state.admission_recipient = None;
                 state.cards = vec![ExchangeCard::new(
                     "Copy device key package",
                     GroupCard::key_package(&package)?,
@@ -291,6 +315,7 @@ impl Desktop {
                     .as_mut()
                     .ok_or("Resume ownership before removing a reader.")?;
                 let update = store.remove_group_reader(owner, peer)?;
+                state.admission_recipient = None;
                 state.cards = vec![ExchangeCard::new(
                     "Copy reader removal",
                     GroupCard::commit(&update)?,
@@ -299,6 +324,7 @@ impl Desktop {
             }
             RelayAction::AnswerChallenge => {
                 let proof = store.answer_checkpoint_exchange(card.trim())?;
+                state.admission_recipient = None;
                 state.cards = vec![ExchangeCard::new("Copy checkpoint response", proof)];
                 Ok("Current checkpoint response prepared.")
             }
@@ -334,6 +360,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
+        if !matches!(kind, TransferKind::OpenGroup) && !self.relay.state()?.attached {
+            return Err("Attach the group to this page before starting a delivery action.".into());
+        }
         let workspace = self.workspace.as_ref().ok_or("Open a Project first.")?;
         let fingerprint = self.relay.fingerprint.read(cx).value();
         let target = match kind {
@@ -388,6 +417,7 @@ impl Desktop {
             let verified = verified_peer(store, &fingerprint)?;
             Ok(store.prepare_checkpoint_exchange(group, verified, publication_time()?)?)
         })?;
+        state.admission_recipient = None;
         state.pending = Some(Transfer {
             group,
             page: state.page,

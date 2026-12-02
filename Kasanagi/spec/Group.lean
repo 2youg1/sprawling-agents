@@ -46,12 +46,25 @@ and group in the same commit as the verified note. The desktop reads up to the l
 such receipts when the page is reopened. -/
 
 /-! D46. The mailbox client accepts only private MLS application messages from
-the shared log. An application for another reader group advances the scan without exposing it to the
-selected page. The explicit membership exchange separately parses private MLS
+the shared log. An application for another reader group advances the scan without
+exposing it to the selected page. The explicit membership exchange parses private MLS
 Commit messages for the selected group and verifies the authorized owner before
 merging. The format check precedes group mutation in both paths. -/
 
+/-! D48. The owner stores the already-encrypted Welcome at the same commit as its
+MLS state, the consumed KeyPackage and the exact corresponding Commit. Recovery
+requires the current trusted local owner and the named verified active reader at
+the same group epoch. It returns the original bytes, without a new membership
+operation or an owner handle. Requiring an independent witness for this read would
+block first admission before the reader receives the Welcome. An epoch advance
+ends recovery of the earlier pair. Removal clears the stored Welcome. Cache-only
+and stale restored files cannot use this path. -/
+
 namespace Kasanagi.Group
+
+/-! 页面创建本地读者群或接受已验证的 Welcome 时，同一可信事务保留页面的准备路径。
+可信重新打开通过该路径继续原来的群组设置。准备路径不能发送、下载或改变页的读者。
+当当前页读者集合与 MLS 成员相等并明确附加时，解除准备状态。 -/
 
 structure State where
   scope : Nat
@@ -115,6 +128,33 @@ theorem an_advanced_epoch_requires_the_peer_path (state : State) (advanced : sta
 theorem absent_local_trust_holds_owner_recovery (state : State) :
     canResumeInitialOwner state false true = false := by
   simp [canResumeInitialOwner]
+
+def canRecoverAdmission (state : State) (recordedEpoch : Nat) (trusted activeRecipient : Bool) : Bool :=
+  state.active && trusted && activeRecipient &&
+    decide (state.requester = state.owner ∧ state.epoch = recordedEpoch)
+
+theorem an_obsolete_admission_cannot_be_recovered (state : State) (recordedEpoch : Nat)
+    (obsolete : recordedEpoch < state.epoch) : canRecoverAdmission state recordedEpoch true true = false := by
+  simp [canRecoverAdmission, Ne.symm (Nat.ne_of_lt obsolete)]
+
+/-! 读者被移出后可通过新的 KeyPackage 加回同一群组。替换旧 MLS 状态前，OpenMLS
+先验证 Welcome，可信 Project 核对本机身份和原来钉住的拥有者，且新时期必须严格晚于已存时期。
+更新与 KeyPackage 消费在同一事务中完成。页面绑定和已合法缓存的边注保留。Welcome
+不会成为用于新密文的当前检查点，恢复的旧副本也不带来现时权限。 -/
+def canReplaceFromWelcome (stored : State) (welcomeScope welcomeOwner welcomeEpoch : Nat)
+    (verifiedWelcome currentProject sameDevice : Bool) : Bool :=
+  verifiedWelcome && currentProject && sameDevice &&
+    decide (welcomeScope = stored.scope ∧ welcomeOwner = stored.owner ∧ stored.epoch < welcomeEpoch)
+
+theorem an_earlier_or_equal_welcome_cannot_replace (stored : State) (incoming : Nat)
+    (old : incoming ≤ stored.epoch) :
+    canReplaceFromWelcome stored stored.scope stored.owner incoming true true true = false := by
+  simp [canReplaceFromWelcome, Nat.not_lt_of_ge old]
+
+theorem a_different_owner_cannot_replace (stored : State) (other epoch : Nat)
+    (wrong : other ≠ stored.owner) :
+    canReplaceFromWelcome stored stored.scope other epoch true true true = false := by
+  simp [canReplaceFromWelcome, wrong]
 
 /-!
 §11–14。拒绝群组或 Project 不符、未授权变更、重复或超界的线消息以及缺独立证据

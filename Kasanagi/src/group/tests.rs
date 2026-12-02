@@ -14,8 +14,11 @@ use super::*;
 use crate::project_store::{LocalProjectTrust, PageRef, PendingEnrollment};
 use crate::publication::{NoteAnchor, PublicationOutcome, PublicationTime, RequestKey};
 
+mod admission;
 mod attachment;
 mod padding;
+mod readmission;
+mod setup;
 mod witness;
 
 fn current(

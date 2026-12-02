@@ -165,6 +165,12 @@ impl ProjectStore {
         }
         tx.execute("INSERT INTO group_pages VALUES (?1, ?2) ON CONFLICT(page_id) DO UPDATE SET group_id=excluded.group_id",
             params![page.page_id().0.to_be_bytes(), route.id])?;
+        if super::setup::has_preparation_table(&tx)? {
+            tx.execute(
+                "DELETE FROM group_preparation WHERE page_id=?1",
+                [page.page_id().0.to_be_bytes()],
+            )?;
+        }
         tx.commit()?;
         Ok(())
     }

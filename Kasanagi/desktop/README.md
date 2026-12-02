@@ -17,7 +17,9 @@ After another device joins, a member can choose **Verify Project teammates** and
 
 Select a Plan and page, then open a paragraph’s margin. A note stays a draft through review or cancellation. The Publish action sends the reviewed note and fixed readers to the local authorization service. For a fresh delivery checkpoint, readers ask the verified group owner. The owner asks a different active reader. Readers can continue using their local cache while the owner is unavailable. Configure a separate mailbox for each reader group. The relay settings stay in memory while you use that page.
 
-After a trusted reopen, **Resume group ownership** can recover an attached group that still has its founding device as the sole reader at its original epoch. Once the group has shared membership, resuming ownership uses a fresh peer checkpoint.
+After a trusted reopen, **Resume group ownership** can recover a prepared or attached group that still has its founding device as the sole reader at its original epoch. Once the group has shared membership, resuming ownership uses a fresh peer checkpoint.
+
+If the group owner closes the Project before sending the invitation cards, reopen it and choose **Recover pending invitation** in the same page’s **Page delivery**. Enter the verified device fingerprint, check the displayed recipient and copy the Welcome for that device. The membership update goes to existing readers. After accepting the Welcome, the recipient can return to the same page later, match **Page readers** to the group and explicitly attach it. Delivery starts after attachment.
 
 Use **Repository summary** on a page to choose a local Git checkout and review its summary with the current Page readers. **Add reviewed summary** binds the local Project to that checkout and opens the new paragraph’s margin. A later Agent review uses that exact paragraph and its approved commit. The isolated worker receives scoped metadata while the checkout stays on the host.
 
