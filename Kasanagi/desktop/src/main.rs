@@ -3,7 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use gpui_kit::component::Theme;
 use gpui_kit::{AppContext, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use kasanagi::publication::PublicationTime;
 
 use crate::desktop::Desktop;
 
@@ -29,6 +33,12 @@ fn main() {
             ..WindowOptions::default()
         };
         match gpui_kit::open_window(options, cx, |window, cx| {
+            Theme::sync_system_appearance(Some(window), cx);
+            window
+                .observe_window_appearance(|window, cx| {
+                    Theme::sync_system_appearance(Some(window), cx);
+                })
+                .detach();
             cx.new(|cx| Desktop::new(window, cx))
         }) {
             Ok(_) => cx.activate(true),
@@ -38,4 +48,18 @@ fn main() {
             }
         }
     });
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the desktop assembly supplies current time for local authority checks"
+)]
+fn publication_time() -> workspace::Result<PublicationTime> {
+    Ok(PublicationTime(
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
+    ))
+}
+
+fn checkpoint_time() -> PublicationTime {
+    publication_time().unwrap_or(PublicationTime(u64::MAX))
 }

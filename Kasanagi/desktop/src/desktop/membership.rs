@@ -13,7 +13,8 @@ use kasanagi::project_store::{LocalProjectTrust, PageRef, PendingEnrollment};
 use kasanagi::publication::PublicationTime;
 use secrecy::SecretString;
 
-use crate::workspace::{Result, Workspace, project_path, publication_time};
+use crate::publication_time;
+use crate::workspace::{Result, Workspace, project_path};
 
 use super::Desktop;
 
@@ -86,11 +87,11 @@ impl MembershipPanel {
 
     pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Desktop>) {
         self.step = MembershipStep::Closed;
-        self.note_target = None;
         self.reset(window, cx);
     }
 
-    fn reset(&self, window: &mut Window, cx: &mut Context<Desktop>) {
+    fn reset(&mut self, window: &mut Window, cx: &mut Context<Desktop>) {
+        self.note_target = None;
         self.card
             .update(cx, |field, cx| field.set_value("", window, cx));
         self.fingerprint
@@ -107,6 +108,7 @@ impl Desktop {
     ) -> Result<()> {
         match action {
             MembershipAction::Join => {
+                self.membership.reset(window, cx);
                 self.fields
                     .passphrase
                     .update(cx, |field, cx| field.set_value("", window, cx));
@@ -132,6 +134,7 @@ impl Desktop {
             MembershipAction::Complete => return self.complete_join(window, cx),
             MembershipAction::Invite => {
                 self.persist_editor(cx)?;
+                self.membership.reset(window, cx);
                 self.membership.step = MembershipStep::Invite(None);
                 self.focus_enrollment(window, cx);
             }
@@ -190,12 +193,12 @@ impl Desktop {
                 let (members, selected) = workspace.with_store(|store| {
                     Ok((store.verified_members()?, store.page_readers(page)?))
                 })?;
+                self.membership.reset(window, cx);
                 self.membership.step = MembershipStep::Readers(ReaderSelection {
                     page,
                     members,
                     selected,
                 });
-                self.membership.note_target = None;
                 window.focus(&self.audience, cx);
             }
             MembershipAction::Toggle(reader) => {
@@ -222,7 +225,7 @@ impl Desktop {
                     .with_store(|store| Ok(store.identity_note(member)?))?;
                 self.membership.note_target = Some(member);
                 self.membership.card.update(cx, |field, cx| {
-                    field.set_value(note.unwrap_or_else(String::new), window, cx);
+                    field.set_value(note.unwrap_or_default(), window, cx);
                 });
                 window.focus(&self.membership.card.read(cx).focus_handle(cx), cx);
             }
@@ -234,7 +237,7 @@ impl Desktop {
                 let note = self.membership.card.read(cx).value();
                 self.project()?.with_store(|store| {
                     Ok(store
-                        .set_identity_note(member, (!note.is_empty()).then_some(note.as_str()))?)
+                        .set_identity_note(member, (!note.is_empty()).then_some(note.as_ref()))?)
                 })?;
                 self.close_identity_note(window, cx);
                 self.notice("Private identity note saved on this device.", false);
@@ -272,10 +275,7 @@ impl Desktop {
     }
 
     fn close_identity_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.membership.note_target = None;
-        self.membership
-            .card
-            .update(cx, |field, cx| field.set_value("", window, cx));
+        self.membership.reset(window, cx);
         window.focus(&self.audience, cx);
     }
 
@@ -305,24 +305,19 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let result = work.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.opening = false;
-                    match result {
-                        Ok(workspace) => {
-                            view.membership.clear(window, cx);
-                            view.workspace = Some(workspace);
-                            view.notice("Joined Project with a verified device.", false);
-                            window.focus(&view.fields.plan.read(cx).focus_handle(cx), cx);
-                        }
-                        Err(error) => view.notice(error.to_string(), true),
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.opening = false;
+                match result {
+                    Ok(workspace) => {
+                        view.membership.clear(window, cx);
+                        view.workspace = Some(workspace);
+                        view.notice("Joined Project with a verified device.", false);
+                        window.focus(&view.fields.plan.read(cx).focus_handle(cx), cx);
                     }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    Err(error) => view.notice(error.to_string(), true),
+                }
+                cx.notify();
+            });
         })
         .detach();
         Ok(())

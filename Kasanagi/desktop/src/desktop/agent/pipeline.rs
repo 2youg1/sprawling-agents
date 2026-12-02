@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use kasanagi::broker::{Broker, BrokerActivity};
 use kasanagi::capability::{
-    AgentId, CapabilityAction, CapabilitySession, GrantScope, TaskId, issue_capability,
-    list_agent_task_results, revoke_capability,
+    AgentId, AgentOutput, CapabilityAction, CapabilitySession, GrantScope, ReportStage, TaskId,
+    issue_capability, list_latest_agent_task_results, revoke_capability,
 };
 use kasanagi::identity::ProjectPublicKey;
 use kasanagi::project_store::ProjectStore;
@@ -23,7 +23,8 @@ use kasanagi::worker;
 use tempfile::TempDir;
 
 use crate::mcp_session::copy_program;
-use crate::workspace::{Result, publication_time};
+use crate::publication_time;
+use crate::workspace::Result;
 
 const INSTRUCTION_BYTES: usize = 512;
 pub(super) const TASK_SECONDS: u64 = 300;
@@ -80,6 +81,7 @@ pub(crate) struct Approval {
     pub anchor: NoteAnchor,
     pub body: String,
     pub instruction: String,
+    pub git_oid: Option<String>,
     pub reviewer: ProjectPublicKey,
     pub actors: [Program; 3],
     pub task: TaskId,
@@ -100,6 +102,16 @@ impl Task {
             .find(|(_, actor)| *actor == holder)
             .map(|(slot, _)| slot)
     }
+
+    pub fn latest(self, reports: Vec<AgentOutput>) -> Vec<AgentOutput> {
+        let mut latest = BTreeMap::new();
+        for report in reports {
+            if let Some(slot) = self.role(report.holder) {
+                let _previous = latest.insert(slot, report);
+            }
+        }
+        latest.into_values().collect()
+    }
 }
 
 impl Approval {
@@ -113,11 +125,15 @@ impl Approval {
         if instruction.is_empty() || instruction.len() > INSTRUCTION_BYTES {
             return Err("Enter a task instruction of up to 512 UTF-8 bytes.".into());
         }
-        let (body, reviewer) = {
+        let (body, reviewer, git_oid) = {
             let store = store
                 .lock()
                 .map_err(|_| "Reopen the Project to resume local access.")?;
-            (store.get_paragraph(anchor)?.body, store.device())
+            (
+                store.get_paragraph(anchor)?.body,
+                store.device(),
+                store.approved_repository_commit(anchor)?,
+            )
         };
         let directory = tempfile::tempdir()?;
         let [coordinator, secondary, worker] = paths;
@@ -139,6 +155,7 @@ impl Approval {
             anchor,
             body,
             instruction: instruction.into(),
+            git_oid,
             reviewer,
             actors,
             task: TaskId(random_id()?),
@@ -176,6 +193,7 @@ impl Approval {
         ]);
         if child.is_some() {
             actions.insert(CapabilityAction::TaskDelegate);
+            actions.insert(CapabilityAction::ChildResultGet);
         }
         Ok(GrantScope {
             holder: actor.holder,
@@ -199,6 +217,7 @@ impl Approval {
             "role": actor.key(),
             "task": format!("{:032x}", self.task.0),
             "instruction": self.instruction,
+            "git_oid": self.git_oid,
             "source": {
                 "page_id": format!("{:032x}", anchor.page.0),
                 "paragraph_id": format!("{:032x}", anchor.paragraph.0),
@@ -322,7 +341,10 @@ impl Pipeline {
             }
             let now = publication_time()?;
             let current = project.get_paragraph(approval.anchor)?;
-            if current.body != approval.body || project.device() != approval.reviewer {
+            if current.body != approval.body
+                || project.device() != approval.reviewer
+                || project.approved_repository_commit(approval.anchor)? != approval.git_oid
+            {
                 return Err(
                     "The source or reviewing device changed. Review the task again.".into(),
                 );
@@ -343,7 +365,15 @@ impl Pipeline {
         let completed = ran?;
         stopped?;
         revoked?;
-        if completed && list_agent_task_results(&mut project, approval.task)?.is_empty() {
+        if completed
+            && !list_latest_agent_task_results(&mut project, approval.task)?
+                .iter()
+                .any(|report| {
+                    report.holder == approval.actors[0].holder
+                        && report.stage == ReportStage::Completed
+                        && report.child_receipt.is_some()
+                })
+        {
             return Err("The Agent task stopped before an authorized result was returned.".into());
         }
         Ok(if completed {

@@ -119,14 +119,9 @@ impl Desktop {
                 Ok(Ok(files)) => Ok(files.and_then(|mut files| files.pop())),
                 _ => Err("File picker unavailable. Enter the backup file path."),
             };
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.set_archive_path(selection, true, window, cx);
-                })
-                .is_err()
-            {
-                return;
-            }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.set_archive_path(selection, true, window, cx);
+            });
         })
         .detach();
     }
@@ -148,14 +143,9 @@ impl Desktop {
                 Ok(Ok(path)) => Ok(path),
                 _ => Err("File picker unavailable. Enter the destination file path."),
             };
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.set_archive_path(selection, false, window, cx);
-                })
-                .is_err()
-            {
-                return;
-            }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.set_archive_path(selection, false, window, cx);
+            });
         })
         .detach();
         Ok(())
@@ -253,7 +243,7 @@ impl Desktop {
         self.notice("Applying the encrypted Project backup operation…", false);
         cx.spawn_in(window, async move |owner, cx| {
             let result = work.await;
-            if owner.update_in(cx, |view, window, cx| {
+            let _updated = owner.update_in(cx, |view, window, cx| {
                 view.opening = false;
                 match result {
                     Ok(restored) => {
@@ -268,9 +258,7 @@ impl Desktop {
                     Err(error) => view.notice(error.to_string(), true),
                 }
                 cx.notify();
-            }).is_err() {
-                return;
-            }
+            });
         }).detach();
         Ok(())
     }

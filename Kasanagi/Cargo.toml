@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 readme = "README.md"
 description = "Project-scoped identity, publication authorization and the Kasanagi stdio MCP endpoint"
-publish = ["crates-io"]
+publish.workspace = true
 include = ["Cargo.toml", "Cargo.lock", "README.md", "README.zh-CN.md", "src/**", "Spec.lean", "spec/**"]
 
 [lib]
@@ -23,6 +23,8 @@ url.workspace = true
 wtransport = { version = "=0.7.2", default-features = false, features = ["aws-lc-rs"] }
 aws-lc-rs.workspace = true
 blake3.workspace = true
+cap-fs-ext.workspace = true
+cap-std.workspace = true
 secrecy.workspace = true
 zeroize.workspace = true
 tempfile.workspace = true
@@ -33,6 +35,9 @@ rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled
 serde.workspace = true
 thiserror.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.5", features = ["fs"] }
 
 [lints]
 workspace = true

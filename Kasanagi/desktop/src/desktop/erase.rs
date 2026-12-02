@@ -102,22 +102,17 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let result = work.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.opening = false;
-                    match result {
-                        Ok(()) => view.notice("This Project’s local content was erased.", false),
-                        Err(error) => {
-                            view.notice(format!("Local erase could not be verified. {error}"), true)
-                        }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.opening = false;
+                match result {
+                    Ok(()) => view.notice("This Project’s local content was erased.", false),
+                    Err(error) => {
+                        view.notice(format!("Local erase could not be verified. {error}"), true)
                     }
-                    window.focus(&view.fields.path.read(cx).focus_handle(cx), cx);
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                }
+                window.focus(&view.fields.path.read(cx).focus_handle(cx), cx);
+                cx.notify();
+            });
         })
         .detach();
     }

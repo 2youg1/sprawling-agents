@@ -11,19 +11,13 @@ use std::time::Duration;
 
 use super::*;
 
-const PROMPT: &str = "Ship the approved scoped change.";
-const REVIEW: &str = "Review: Ship the approved scoped";
+pub(super) const PROMPT: &str = "Ship the approved scoped change.";
+pub(super) const REVIEW: &str = "Review: Ship the approved scoped";
 
-pub(super) fn verify(kusanagi: &Path) -> Result<()> {
-    worker::check_available()?;
+pub(super) fn private_passages(directory: &Path) -> Result<(ProjectStore, NoteAnchor, NoteAnchor)> {
     let trust = LocalProjectTrust::open_default()?;
-    let directory = tempfile::tempdir()?;
-    let (mut project, unrelated) = create_project(
-        directory.path(),
-        "Scoped",
-        "Unselected Project passage.",
-        &trust,
-    )?;
+    let (mut project, unrelated) =
+        create_project(directory, "Scoped", "Unselected Project passage.", &trust)?;
     let plans = project.list_plans()?;
     let plan = plans.first().ok_or("missing fixture plan")?.id;
     let reviewed = project.preview_memory(plan, "Private notebook", PROMPT)?;
@@ -32,13 +26,15 @@ pub(super) fn verify(kusanagi: &Path) -> Result<()> {
         "preview persisted a second page",
     )?;
     let imported = project.import_memory(reviewed)?;
-    let anchor = imported.passage.anchor;
-    let marker = directory.path().join("host-only.txt");
-    std::fs::write(&marker, "host file fixture")?;
-    let trap = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-    trap.set_nonblocking(true)?;
-    let now = fixture_time()?;
-    let scope = GrantScope {
+    Ok((project, imported.passage.anchor, unrelated))
+}
+
+pub(super) fn draft_scope(
+    project: &ProjectStore,
+    anchor: NoteAnchor,
+    now: u64,
+) -> Result<GrantScope> {
+    Ok(GrantScope {
         holder: AgentId(12),
         task: TaskId(4),
         reviewer: project.device(),
@@ -51,7 +47,19 @@ pub(super) fn verify(kusanagi: &Path) -> Result<()> {
         discussion: None,
         child: None,
         expires_at: PublicationTime(now.checked_add(90).ok_or("clock")?),
-    };
+    })
+}
+
+pub(super) fn verify(kusanagi: &Path) -> Result<()> {
+    worker::check_available()?;
+    let directory = tempfile::tempdir()?;
+    let (mut project, anchor, unrelated) = private_passages(directory.path())?;
+    let marker = directory.path().join("host-only.txt");
+    std::fs::write(&marker, "host file fixture")?;
+    let trap = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    trap.set_nonblocking(true)?;
+    let now = fixture_time()?;
+    let scope = draft_scope(&project, anchor, now)?;
     let token = issue_capability(&mut project, scope, PublicationTime(now))?;
     let store = Arc::new(Mutex::new(project));
     let broker = Broker::start_isolated(CapabilitySession::open(Arc::clone(&store), token))?;

@@ -17,6 +17,7 @@ use crate::publication::{
 
 mod effects;
 mod grant;
+mod reports;
 mod review;
 
 #[cfg(test)]
@@ -26,7 +27,7 @@ pub(crate) use effects::check_linked_draft;
 pub use grant::{issue_capability, revoke_capability};
 pub use review::{
     AgentOutput, adopt_agent_result, list_agent_discussion, list_agent_results,
-    list_agent_task_results,
+    list_agent_task_results, list_latest_agent_task_results,
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -38,6 +39,7 @@ pub enum CapabilityAction {
     DiscussionPost,
     TaskDelegate,
     ResultReturn,
+    ChildResultGet,
 }
 
 impl CapabilityAction {
@@ -49,6 +51,7 @@ impl CapabilityAction {
             Self::DiscussionPost => "discussion_post",
             Self::TaskDelegate => "task_delegate",
             Self::ResultReturn => "result_return",
+            Self::ChildResultGet => "child_result_get",
         }
     }
 }
@@ -110,6 +113,26 @@ pub enum CapabilityCall {
         body: String,
         request: RequestKey,
     },
+    ReportReturn {
+        report: ResultReport,
+        request: RequestKey,
+    },
+    ChildResultGet,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportStage {
+    Progress,
+    #[default]
+    Completed,
+}
+
+pub struct ResultReport {
+    pub body: String,
+    pub stage: ReportStage,
+    pub git_oid: Option<String>,
+    pub child_receipt: Option<u128>,
 }
 
 impl CapabilityCall {
@@ -120,7 +143,8 @@ impl CapabilityCall {
             Self::DraftCreate { .. } => CapabilityAction::DraftCreate,
             Self::DiscussionPost { .. } => CapabilityAction::DiscussionPost,
             Self::TaskDelegate { .. } => CapabilityAction::TaskDelegate,
-            Self::ResultReturn { .. } => CapabilityAction::ResultReturn,
+            Self::ResultReturn { .. } | Self::ReportReturn { .. } => CapabilityAction::ResultReturn,
+            Self::ChildResultGet => CapabilityAction::ChildResultGet,
         }
     }
 }
@@ -156,6 +180,29 @@ pub enum CapabilityReply {
         receipt: String,
         replayed: bool,
     },
+    ChildResult {
+        report: Option<ChildReport>,
+    },
+}
+
+#[derive(Serialize)]
+pub struct ChildReport {
+    pub receipt: String,
+    pub holder: String,
+    pub task: String,
+    pub body: String,
+    pub stage: ReportStage,
+    pub git_oid: Option<String>,
+    pub child_receipt: Option<String>,
+    pub sources: Vec<ReportedSource>,
+}
+
+#[derive(Serialize)]
+pub struct ReportedSource {
+    pub page_id: String,
+    pub page_version: String,
+    pub paragraph_id: String,
+    pub revision: String,
 }
 
 #[derive(Debug, Error)]
@@ -176,6 +223,8 @@ pub enum CapabilityError {
     ResourceDenied,
     #[error("the fixed destination cannot read every source in the trusted context")]
     DisclosureDenied,
+    #[error("the reported Git commit is outside the reviewed task snapshot")]
+    GitNotApproved,
     #[error("the request key already recorded a different effect")]
     RequestConflict,
     #[error("the request body exceeds the Project capability limit")]
@@ -207,6 +256,7 @@ impl CapabilityError {
             Self::ActionDenied => "E_CAPABILITY_ACTION",
             Self::ResourceDenied => "E_CAPABILITY_RESOURCE",
             Self::DisclosureDenied => "E_CAPABILITY_DISCLOSURE",
+            Self::GitNotApproved => "E_GIT_SCOPE",
             Self::RequestConflict => "E_REQUEST_CONFLICT",
             Self::BodyTooLarge => "E_BODY_LIMIT",
             Self::Store(
@@ -236,6 +286,9 @@ impl CapabilityError {
             | Self::ResourceDenied => "Ask the Project owner to review the requested scope.",
             Self::DisclosureDenied => {
                 "Start a new authorized context with sources the destination can read."
+            }
+            Self::GitNotApproved => {
+                "Use the full reviewed commit for the task or return a report without Git evidence."
             }
             Self::RequestConflict => {
                 "Use the original request unchanged or assign a new request key."

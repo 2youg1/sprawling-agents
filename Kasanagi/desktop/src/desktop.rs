@@ -27,6 +27,7 @@ pub(crate) mod mcp;
 pub(crate) mod membership;
 pub(crate) mod memory;
 pub(crate) mod relay;
+pub(crate) mod repository;
 
 use agent::{AgentAction, AgentPanel};
 use archive::{ArchiveAction, ArchivePanel};
@@ -37,6 +38,7 @@ use mcp::{McpAction, McpPanel};
 use membership::{MembershipAction, MembershipPanel};
 use memory::{MemoryAction, MemoryPanel};
 use relay::{RelayAction, RelayPanel};
+use repository::{RepositoryAction, RepositoryPanel};
 
 pub(crate) struct Desktop {
     pub workspace: Option<Workspace>,
@@ -57,6 +59,7 @@ pub(crate) struct Desktop {
     pub attachment: AttachmentForm,
     pub erase_review: Option<ProjectPublicKey>,
     pub legacy: LegacyPanel,
+    pub repository: RepositoryPanel,
 }
 
 pub(crate) struct Fields {
@@ -102,6 +105,7 @@ pub(crate) enum Action {
     Archive(ArchiveAction),
     Attachment(AttachmentAction),
     Legacy(LegacyAction),
+    Repository(RepositoryAction),
 }
 
 impl Desktop {
@@ -125,11 +129,9 @@ impl Desktop {
         window.focus(&fields.path.read(cx).focus_handle(cx), cx);
         let owner = cx.weak_entity();
         window.on_window_should_close(cx, move |_, cx| {
-            if let Ok(allowed) = owner.update(cx, |view, cx| view.can_close(cx)) {
-                allowed
-            } else {
-                true
-            }
+            owner
+                .update(cx, |view, cx| view.can_close(cx))
+                .unwrap_or(true)
         });
         Self {
             workspace: None,
@@ -150,6 +152,7 @@ impl Desktop {
             attachment: AttachmentForm::new(window, cx),
             erase_review: None,
             legacy: LegacyPanel::new(window, cx),
+            repository: RepositoryPanel::new(window, cx),
         }
     }
 
@@ -237,7 +240,7 @@ impl Desktop {
                 }
                 let project = self.project()?;
                 let draft = project.save_draft(&body)?;
-                self.review = Some(project.preview(draft)?);
+                self.review = Some(project.preview(draft, crate::publication_time()?)?);
                 window.focus(&self.audience, cx);
             }
             Action::Cancel => {
@@ -253,7 +256,7 @@ impl Desktop {
                     .review
                     .take()
                     .ok_or("Review the readers before publishing.")?;
-                if let Err(error) = self.project()?.publish(&review) {
+                if let Err(error) = self.project()?.publish(&review, crate::publication_time) {
                     self.focus_note(window, cx);
                     return Err(error);
                 }
@@ -285,6 +288,7 @@ impl Desktop {
             Action::Archive(action) => return self.run_archive(action, window, cx),
             Action::Attachment(action) => return self.run_attachment(action, window, cx),
             Action::Legacy(action) => return self.run_legacy(action, window, cx),
+            Action::Repository(action) => return self.run_repository(action, window, cx),
         }
         Ok(())
     }
@@ -320,32 +324,30 @@ impl Desktop {
             cx.background_spawn(async move { Workspace::open(selected, passphrase, action) });
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
-            if this
-                .update_in(cx, |view, window, cx| {
-                    view.opening = false;
-                    match result {
-                        Ok(workspace) => {
-                            let cache = workspace.cache_only;
-                            view.agent.clear();
-                            view.workspace = Some(workspace);
-                            if cache {
-                                view.notice("Cached access only. Reopen with trusted Project state to publish.", true);
-                            } else {
-                                view.notice("Project unlocked on this device.", false);
-                            }
-                            window.focus(&view.fields.plan.read(cx).focus_handle(cx), cx);
+            let _updated = this.update_in(cx, |view, window, cx| {
+                view.opening = false;
+                match result {
+                    Ok(workspace) => {
+                        let cache = workspace.cache_only;
+                        view.agent.clear();
+                        view.workspace = Some(workspace);
+                        if cache {
+                            view.notice(
+                                "Cached access only. Reopen with trusted Project state to publish.",
+                                true,
+                            );
+                        } else {
+                            view.notice("Project unlocked on this device.", false);
                         }
-                        Err(error) => {
-                            view.notice(error.to_string(), true);
-                            window.focus(&view.fields.passphrase.read(cx).focus_handle(cx), cx);
-                        }
+                        window.focus(&view.fields.plan.read(cx).focus_handle(cx), cx);
                     }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    Err(error) => {
+                        view.notice(error.to_string(), true);
+                        window.focus(&view.fields.passphrase.read(cx).focus_handle(cx), cx);
+                    }
+                }
+                cx.notify();
+            });
         })
         .detach();
         Ok(())
@@ -363,41 +365,31 @@ impl Desktop {
                 Ok(Ok(Some(files))) => files.into_iter().next(),
                 Ok(Ok(None)) => return,
                 Ok(Err(_)) | Err(_) => {
-                    if owner
-                        .update_in(cx, |view, _, cx| {
-                            view.notice(
-                                "File picker unavailable. Enter the Project file path.",
-                                true,
-                            );
-                            cx.notify();
-                        })
-                        .is_err()
-                    {
-                        return;
-                    }
+                    let _updated = owner.update_in(cx, |view, _, cx| {
+                        view.notice(
+                            "File picker unavailable. Enter the Project file path.",
+                            true,
+                        );
+                        cx.notify();
+                    });
                     return;
                 }
             };
             if let Some(selected) = selected {
-                if owner
-                    .update_in(cx, |view, window, cx| {
-                        if let Some(path) = selected.to_str() {
-                            view.fields.path.update(cx, |field, cx| {
-                                field.set_value(path.to_owned(), window, cx)
-                            });
-                            window.focus(&view.fields.passphrase.read(cx).focus_handle(cx), cx);
-                        } else {
-                            view.notice(
-                                "Use a Project file whose path can be displayed as text.",
-                                true,
-                            );
-                        }
-                        cx.notify();
-                    })
-                    .is_err()
-                {
-                    return;
-                }
+                let _updated = owner.update_in(cx, |view, window, cx| {
+                    if let Some(path) = selected.to_str() {
+                        view.fields
+                            .path
+                            .update(cx, |field, cx| field.set_value(path.to_owned(), window, cx));
+                        window.focus(&view.fields.passphrase.read(cx).focus_handle(cx), cx);
+                    } else {
+                        view.notice(
+                            "Use a Project file whose path can be displayed as text.",
+                            true,
+                        );
+                    }
+                    cx.notify();
+                });
             }
         })
         .detach();

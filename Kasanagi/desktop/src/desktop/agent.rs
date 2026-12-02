@@ -10,7 +10,9 @@ use std::time::Duration;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::{AppContext as _, Context, Entity, FocusHandle, Focusable as _, Window};
 
-use kasanagi::capability::{AgentOutput, adopt_agent_result, list_agent_results};
+use kasanagi::capability::{
+    AgentOutput, adopt_agent_result, list_agent_results, list_latest_agent_task_results,
+};
 use kasanagi::publication::NoteAnchor;
 
 use super::Desktop;
@@ -18,11 +20,15 @@ use super::mcp::McpStage;
 use crate::workspace::{Result, Workspace};
 
 mod pipeline;
+mod profiles;
+
+use kasanagi::project_store::CoordinatorSlot;
 
 pub(crate) use pipeline::{Approval, Task};
 use pipeline::{Finish, Pipeline, Stop};
 
 pub(crate) struct AgentPanel {
+    pub slot: CoordinatorSlot,
     pub coordinator: Entity<InputState>,
     pub secondary: Entity<InputState>,
     pub worker: Entity<InputState>,
@@ -36,13 +42,15 @@ pub(crate) enum AgentStage {
     Closed,
     Configure,
     Preparing,
-    Review(Approval),
+    Review(Box<Approval>),
     Running(RunningTask),
     Results(Results),
 }
 
 pub(crate) struct RunningTask {
     pub task: Task,
+    anchor: NoteAnchor,
+    pub progress: Vec<AgentOutput>,
     stop: Stop,
     done: AgentShutdown,
 }
@@ -63,6 +71,8 @@ pub(crate) struct Results {
 
 #[derive(Clone, Copy)]
 pub(crate) enum AgentAction {
+    SelectSetup(CoordinatorSlot),
+    SaveSetup,
     Configure,
     Review,
     Begin,
@@ -75,6 +85,7 @@ pub(crate) enum AgentAction {
 impl AgentPanel {
     pub fn new(window: &mut Window, cx: &mut Context<Desktop>) -> Self {
         Self {
+            slot: CoordinatorSlot::First,
             coordinator: cx
                 .new(|cx| InputState::new(window, cx).placeholder("/path/to/coordinator")),
             secondary: cx
@@ -103,6 +114,10 @@ impl AgentPanel {
 
     pub fn busy(&self) -> bool {
         !matches!(&self.stage, AgentStage::Closed)
+    }
+
+    pub fn running_for(&self, anchor: NoteAnchor) -> bool {
+        matches!(&self.stage, AgentStage::Running(task) if task.anchor == anchor)
     }
 
     pub fn clear(&mut self) {
@@ -143,8 +158,14 @@ impl Desktop {
                     );
                 }
                 self.agent.stage = AgentStage::Configure;
+                self.agent
+                    .instruction
+                    .update(cx, |field, cx| field.set_value("", window, cx));
+                self.select_setup(CoordinatorSlot::First, window, cx)?;
                 window.focus(&self.agent.coordinator.read(cx).focus_handle(cx), cx);
             }
+            AgentAction::SelectSetup(slot) => self.select_setup(slot, window, cx)?,
+            AgentAction::SaveSetup => self.save_setup(cx)?,
             AgentAction::Review => return self.prepare_agent(window, cx),
             AgentAction::Begin => return self.begin_agent(window, cx),
             AgentAction::Stop => {
@@ -194,14 +215,14 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let outcome = work.await;
-            let updated = owner.update_in(cx, |view, window, cx| {
+            owner.update_in(cx, |view, window, cx| {
                 view.opening = false;
                 if !matches!(view.agent.stage, AgentStage::Preparing) {
                     return;
                 }
                 match outcome {
                     Ok(preview) => {
-                        view.agent.stage = AgentStage::Review(preview);
+                        view.agent.stage = AgentStage::Review(Box::new(preview));
                         window.focus(&view.agent.focus, cx);
                     }
                     Err(error) => {
@@ -211,10 +232,7 @@ impl Desktop {
                     }
                 }
                 cx.notify();
-            });
-            if updated.is_err() {
-                return;
-            }
+            })
         })
         .detach();
         Ok(())
@@ -237,6 +255,8 @@ impl Desktop {
         let (notify, done) = mpsc::channel();
         self.agent.stage = AgentStage::Running(RunningTask {
             task,
+            anchor,
+            progress: Vec::new(),
             stop,
             done: AgentShutdown(done),
         });
@@ -246,15 +266,16 @@ impl Desktop {
             false,
         );
         window.focus(&self.selected_paragraph, cx);
+        self.watch_agent_progress(task, window, cx);
         let work = cx.background_spawn(async move {
-            let outcome = pipeline.run(preview, store);
+            let outcome = pipeline.run(*preview, store);
             match notify.send(()) {
                 Ok(()) | Err(mpsc::SendError(())) => outcome,
             }
         });
         cx.spawn_in(window, async move |owner, cx| {
             let outcome = work.await;
-            let updated = owner.update_in(cx, |view, _, cx| {
+            owner.update_in(cx, |view, _, cx| {
                 if !matches!(&view.agent.stage, AgentStage::Running(active) if active.task.id == task.id) {
                     return;
                 }
@@ -265,12 +286,49 @@ impl Desktop {
                     Err(error) => view.notice(error.to_string(), true),
                 }
                 cx.notify();
-            });
-            if updated.is_err() {
-                return;
-            }
+            })
         }).detach();
         Ok(())
+    }
+
+    fn watch_agent_progress(&self, task: Task, window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |owner, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(750))
+                    .await;
+                let updated =
+                    owner.update_in(cx, |view, _, cx| view.refresh_agent_progress(task, cx));
+                if !matches!(updated, Ok(true)) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn refresh_agent_progress(&mut self, task: Task, cx: &mut Context<Self>) -> bool {
+        if !matches!(&self.agent.stage, AgentStage::Running(active) if active.task.id == task.id) {
+            return false;
+        }
+        let Some(reports) = self.project().ok().and_then(|workspace| {
+            let mut project = workspace.store.try_lock().ok()?;
+            Some(list_latest_agent_task_results(&mut project, task.id).unwrap_or_default())
+        }) else {
+            return true;
+        };
+        let latest = task.latest(reports);
+        if let AgentStage::Running(active) = &mut self.agent.stage
+            && !active
+                .progress
+                .iter()
+                .map(|entry| entry.receipt_id)
+                .eq(latest.iter().map(|entry| entry.receipt_id))
+        {
+            active.progress = latest;
+            cx.notify();
+        }
+        true
     }
 
     fn open_agent_results(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
@@ -282,6 +340,7 @@ impl Desktop {
         let anchor = current_anchor(workspace)?;
         let mut entries = workspace.with_store(|store| Ok(list_agent_results(store)?))?;
         entries.retain(|entry| entry.sources.contains(&anchor));
+        entries.reverse();
         self.agent.stage = AgentStage::Results(Results { anchor, entries });
         window.focus(&self.agent.focus, cx);
         Ok(())

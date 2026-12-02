@@ -4,7 +4,8 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 use crate::capability::{
-    CapabilityAction, CapabilityCall, CapabilityError, CapabilitySession, ResourceSelector,
+    CapabilityAction, CapabilityCall, CapabilityError, CapabilitySession, ReportStage,
+    ResourceSelector, ResultReport,
 };
 use crate::publication::{PageId, ParagraphId, ParagraphVersion, PublicationTime, RequestKey};
 use serde::Deserialize;
@@ -36,9 +37,10 @@ pub(super) fn apply(
                     CapabilityCall::DiscussionPost { body, request }
                 }),
                 CapabilityAction::TaskDelegate => delegation(arguments),
-                CapabilityAction::ResultReturn => written(arguments, |body, request| {
-                    CapabilityCall::ResultReturn { body, request }
-                }),
+                CapabilityAction::ResultReturn => result(arguments),
+                CapabilityAction::ChildResultGet => {
+                    no_arguments(arguments).map(|()| CapabilityCall::ChildResultGet)
+                }
             };
             let Some(call) = call else {
                 return Outcome::InvalidArguments;
@@ -87,13 +89,23 @@ fn schema(action: CapabilityAction) -> Value {
             json!({"request_key":id}),
         ),
         CapabilityAction::ResultReturn => (
-            "Return a result to the destination bound to this task.",
-            json!({"body":body, "request_key":id}),
+            "Return progress or completion to this task's reviewer. When forwarding, use the approved direct child's receipt.",
+            json!({"body":body, "request_key":id,
+                "status":{"type":"string","enum":["progress","completed"],"default":"completed"},
+                "git_oid":{"type":"string","pattern":"^([0-9a-f]{40}|[0-9a-f]{64})$"},
+                "child_receipt":id}),
+        ),
+        CapabilityAction::ChildResultGet => (
+            "Read the latest authorized report from this grant's direct child.",
+            json!({}),
         ),
     };
-    let required = properties
+    let required: Vec<_> = properties
         .as_object()
-        .map_or_else(Vec::new, |fields| fields.keys().collect::<Vec<_>>());
+        .into_iter()
+        .flat_map(|fields| fields.keys().map(String::as_str))
+        .filter(|key| !matches!(*key, "status" | "git_oid" | "child_receipt"))
+        .collect();
     json!({
         "name": action.name(),
         "description": description,
@@ -179,6 +191,47 @@ fn delegation(arguments: Value) -> Option<CapabilityCall> {
     })
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResultArguments {
+    body: String,
+    request_key: String,
+    #[serde(default)]
+    status: ReportStage,
+    #[serde(default, deserialize_with = "present_string")]
+    git_oid: Option<String>,
+    #[serde(default, deserialize_with = "present_string")]
+    child_receipt: Option<String>,
+}
+
+fn present_string<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(input).map(Some)
+}
+
+fn result(arguments: Value) -> Option<CapabilityCall> {
+    let value: ResultArguments = serde_json::from_value(arguments).ok()?;
+    if value
+        .git_oid
+        .as_ref()
+        .is_some_and(|oid| !matches!(oid.len(), 40 | 64) || !is_lower_hex(oid))
+    {
+        return None;
+    }
+    let child_receipt = match value.child_receipt {
+        Some(receipt) => Some(hex(&receipt, 32)?),
+        None => None,
+    };
+    Some(CapabilityCall::ReportReturn {
+        request: request(&value.request_key)?,
+        report: ResultReport {
+            body: value.body,
+            stage: value.status,
+            git_oid: value.git_oid,
+            child_receipt,
+        },
+    })
+}
+
 fn source(page: &str, paragraph: &str, version: &str) -> Option<ResourceSelector> {
     let Ok(revision) = u64::try_from(hex(version, 16)?) else {
         return None;
@@ -195,15 +248,17 @@ fn request(value: &str) -> Option<RequestKey> {
 }
 
 fn hex(raw: &str, len: usize) -> Option<u128> {
-    if raw.len() != len
-        || !raw
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-    {
+    if raw.len() != len || !is_lower_hex(raw) {
         return None;
     }
     let Ok(value) = u128::from_str_radix(raw, 16) else {
         return None;
     };
     Some(value)
+}
+
+fn is_lower_hex(value: &str) -> bool {
+    value
+        .bytes()
+        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }

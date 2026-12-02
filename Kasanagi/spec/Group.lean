@@ -38,6 +38,12 @@ Reading the Project has no scheduled transport traffic. A page receipt records i
 and group in the same commit as the verified note. The desktop reads up to the latest 100
 such receipts when the page is reopened. -/
 
+/-! D46. The mailbox client accepts only private MLS application messages from
+the shared log. An application for another reader group advances the scan without exposing it to the
+selected page. The explicit membership exchange separately parses private MLS
+Commit messages for the selected group and verifies the authorized owner before
+merging. The format check precedes group mutation in both paths. -/
+
 namespace Kasanagi.Group
 
 structure State where

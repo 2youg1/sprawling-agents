@@ -21,7 +21,7 @@ ROOT = "/org/a11y/atspi/accessible/root"
 PASSPHRASE = "Disposable desktop acceptance passphrase"
 PARAGRAPH = "Return the umbrella to the library after closing. 雨伞归还。"
 NOTE = "Keep the selected paragraph and its reading position. 保留阅读位置。"
-ROLE_RESULT = "Worker review: Return the umbrella to the library"
+ROLE_RESULT = "Coordinator reviewed: Secondary reviewed: Worker checked the approved Git snapshot."
 
 
 def wait_for(probe, label):
@@ -103,6 +103,15 @@ class NativeWindow:
         if accepted.strip() != "(true,)":
             raise RuntimeError(f"The native control refused the action {label!r}")
 
+    def press(self, label):
+        target = self.control(label)
+        command("xdotool", "windowraise", self.window, "windowfocus", self.window)
+        if self.bus(*target, "org.a11y.atspi.Component.GrabFocus").strip() != "(true,)":
+            raise RuntimeError(f"The native control refused focus {label!r}")
+        time.sleep(0.15)
+        command("xdotool", "key", "Return")
+        time.sleep(0.2)
+
     def enter(self, label, text):
         target = self.control(label)
         command("xdotool", "windowraise", self.window, "windowfocus", self.window)
@@ -111,15 +120,13 @@ class NativeWindow:
             raise RuntimeError(f"The native control refused focus {label!r}")
         time.sleep(0.15)
         command("xdotool", "key", "ctrl+a")
-        if text.isascii():
-            command("xdotool", "type", "--clearmodifiers", "--", text)
-        else:
-            subprocess.run(
-                ["xclip", "-selection", "clipboard", "-in"], input=text, text=True,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=8,
-            )
-            time.sleep(0.15)
-            command("xdotool", "key", "ctrl+v")
+        subprocess.run(
+            ["xclip", "-selection", "clipboard", "-in"], input=text, text=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=8,
+        )
+        time.sleep(0.15)
+        command("xdotool", "key", "ctrl+v")
+        time.sleep(0.2)
 
 
 def scenario(window, directory):
@@ -152,6 +159,15 @@ def scenario(window, directory):
 
 
 def role_scenario(window, directory, worker):
+    command("xdotool", "windowsize", "--sync", window.window, "1360", "1000")
+    checkout = directory / "role-repository"
+    command("git", "init", "--quiet", "--template=", str(checkout))
+    (checkout / "library.py").write_text("def due_days():\n    return 7\n")
+    command("git", "-C", str(checkout), "add", "library.py")
+    command("git", "-C", str(checkout), "-c", "user.name=Acceptance",
+            "-c", "user.email=acceptance@example.invalid", "-c", "commit.gpgsign=false",
+            "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Seed return policy")
+    commit = command("git", "-C", str(checkout), "rev-parse", "HEAD").strip()
     window.enter("Project file path", str(directory / "roles.kasanagi"))
     window.enter("Project passphrase", PASSPHRASE)
     window.click("Create Project")
@@ -159,9 +175,10 @@ def role_scenario(window, directory, worker):
     window.click("Create plan")
     window.enter("Page title", "Library returns")
     window.click("Create page")
-    window.enter("New paragraph", PARAGRAPH)
-    window.click("Add paragraph")
-    window.click("Margin notes for paragraph 1")
+    window.click("Repository summary")
+    window.enter("Repository folder", str(checkout))
+    window.click("Review repository summary")
+    window.click("Add reviewed summary")
 
     def review(coordinator):
         window.click("Run local Agent task")
@@ -171,21 +188,27 @@ def role_scenario(window, directory, worker):
         window.enter("Agent task instruction", "Review the umbrella return instruction.")
         window.click("Review task")
         window.control("Start local task")
-        window.control(PARAGRAPH)
+        window.control(f"Approved Git commit {commit}")
 
     review(worker)
-    window.click("Cancel")
+    window.press("Cancel")
     window.control("Run local Agent task")
     review(worker)
-    window.click("Start local task")
+    window.press("Start local task")
+    window.control("Coordinator · Progress")
     window.control("The local Agent task has results to review.")
     window.click("Review Agent results")
     window.control(ROLE_RESULT)
-    wait_for(
-        lambda: any(label.startswith("Receipt ") for label, _ in window.controls()),
-        "the durable Worker receipt",
-    )
-    window.click("Use as draft")
+    window.control("Coordinator · Completed")
+    window.control("Secondary agent · Completed")
+    window.control("Worker · Completed")
+    labels = [label for label, _ in window.controls()]
+    receipts = {label.removeprefix("Receipt ") for label in labels if label.startswith("Receipt ")}
+    forwarded = {label.removeprefix("Forwarded child receipt ") for label in labels
+                 if label.startswith("Forwarded child receipt ")}
+    if len(forwarded) != 2 or not forwarded <= receipts or labels.count(f"Git commit {commit}") != 3:
+        raise RuntimeError("Completed returns omitted a child receipt or the approved Git commit")
+    window.press("Use Coordinator result as draft")
     window.control("Agent result saved as an attributed draft for your review.")
     window.control("Agent draft")
     window.click("Review readers")
@@ -193,9 +216,59 @@ def role_scenario(window, directory, worker):
     window.control("This device · Agent-assisted")
     window.control(ROLE_RESULT)
     review(Path("/usr/bin/true"))
-    window.click("Start local task")
-    window.control("The local Agent task stopped before an authorized result was returned.")
+    window.press("Start local task")
+    window.control("The Agent task stopped before an authorized result was returned.")
     window.control("Margin note draft")
+    review(worker)
+    window.press("Start local task")
+    window.control("Coordinator · Progress")
+    window.press("Stop Agent task")
+    window.control("The local Agent task has stopped.")
+    window.control("Margin note draft")
+
+
+def repository_scenario(window, directory):
+    def checkout(name):
+        path = directory / name
+        command("git", "init", "--quiet", "--template=", str(path))
+        command("git", "-C", str(path), "-c", "user.name=Acceptance",
+                "-c", "user.email=acceptance@example.invalid", "-c", "commit.gpgsign=false",
+                "-c", "core.hooksPath=/dev/null",
+                "commit", "--quiet", "--allow-empty", "-m", "Synthetic snapshot")
+        return path
+
+    approved = checkout("reviewed-repository")
+    (approved / "working-tree.txt").write_text("SYNTHETIC_UNREVIEWED_WORK_TREE")
+    other = checkout("second-repository")
+    commit = command("git", "-C", str(approved), "rev-parse", "HEAD").strip()
+    window.enter("Project file path", str(directory / "repository.kasanagi"))
+    window.enter("Project passphrase", PASSPHRASE)
+    window.click("Create Project")
+    window.enter("Plan title", "Acceptance plan")
+    window.click("Create plan")
+    window.enter("Page title", "Repository review")
+    window.click("Create page")
+
+    def preview(path):
+        window.click("Repository summary")
+        window.enter("Repository folder", str(path))
+        window.click("Review repository summary")
+
+    preview(approved)
+    window.control("Add reviewed summary")
+    names = [name for name, _ in window.controls()]
+    summary = next((name for name in names if f"Revision: {commit}" in name), None)
+    if summary is None or str(approved) in summary or "SYNTHETIC_UNREVIEWED_WORK_TREE" in summary:
+        raise RuntimeError("The repository review did not show the expected bounded summary")
+    window.click("Cancel")
+    if any(f"Revision: {commit}" in name for name, _ in window.controls()):
+        raise RuntimeError("Cancelling the review added a repository paragraph")
+    preview(approved)
+    window.click("Add reviewed summary")
+    window.control("Run local Agent task")
+    window.control("Margin notes for paragraph 1")
+    preview(other)
+    window.control("This Project is already bound to a different local checkout.")
 
 
 def run(binary, directory, drive=scenario):
@@ -216,10 +289,18 @@ exec "$2"
             env=env, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
             start_new_session=True,
         )
+        window = None
         try:
-            drive(NativeWindow(directory), directory)
+            window = NativeWindow(directory)
+            drive(window, directory)
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-            raise SystemExit(f"Native desktop acceptance failed: {error}\n{log.read_text()[-2500:]}") from error
+            names = []
+            if window is not None:
+                try:
+                    names = [label for label, _ in window.controls() if label]
+                except subprocess.SubprocessError:
+                    names = []
+            raise SystemExit(f"Native desktop acceptance failed: {error}\nAccessible text: {names[:55]}\n{log.read_text()[-2500:]}") from error
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -233,15 +314,22 @@ exec "$2"
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Exercise the real Linux Kasanagi desktop on an isolated X11 display.")
     parser.add_argument("desktop", type=Path, help="path to the built kasanagi-desktop executable")
-    parser.add_argument("--agent-role-executable", type=Path, help="run the local three-role acceptance using the native MCP probe")
+    scenario_options = parser.add_mutually_exclusive_group()
+    scenario_options.add_argument("--agent-role-executable", type=Path, help="run the local three-role acceptance using the native MCP probe")
+    scenario_options.add_argument("--repository", action="store_true", help="review a disposable Git checkout in the native desktop")
     arguments = parser.parse_args()
     if not os.environ.get("DISPLAY"):
         parser.error("start an isolated X11 display before running this check")
     role_program = arguments.agent_role_executable
-    drive = scenario if role_program is None else partial(role_scenario, worker=role_program.resolve(strict=True))
+    if role_program is not None:
+        drive = partial(role_scenario, worker=role_program.resolve(strict=True))
+    else:
+        drive = repository_scenario if arguments.repository else scenario
     with TemporaryDirectory(prefix="kasanagi-desktop-") as temporary:
         run(arguments.desktop.resolve(strict=True), Path(temporary), drive)
-    if role_program is None:
+    if arguments.repository:
+        print("Native desktop reviewed and bound an exact repository summary, opened its margin and refused a second checkout.")
+    elif role_program is None:
         print("Native desktop created, reopened and published an authorized local note.")
     else:
-        print("Native desktop delegated through three isolated Agent roles, reviewed the Worker receipt and published the adopted draft on human approval.")
+        print("Native desktop reviewed a Git snapshot, checked live progress, verified two scoped role handoffs, and published the adopted Coordinator draft on human approval.")

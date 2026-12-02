@@ -231,9 +231,11 @@ theorem tool_needs_attachment_and_live_admission (route : Route) (checked : Bool
   cases route <;> cases checked <;> simp_all [Route.allows]
 
 /- D5. Desktop Agent execution uses the Linux adapter in `Kasanagi/src/worker.rs`.
-The adapter first checks that the kernel creates the required namespaces. The
-approved native client and native MCP executable are mounted read-only alongside
-the operating system's read-only library directories. The process receives an
+The adapter first checks that the kernel creates the required namespaces. During
+review, GPUI copies the selected native client and matching native MCP executable
+into a private directory. Launch mounts those snapshots read-only alongside the
+operating system's read-only library directories. Replacing an original executable
+after the review cannot change the launched bytes. The process receives an
 empty temporary home and working directory, a fresh process and network namespace,
 the selected paragraph coordinates, and a private Unix stream endpoint as a single
 socket mount. The trusted launcher removes inherited host descriptors before the
@@ -249,3 +251,10 @@ theorem launch_requires_both_controls (isolation route : Bool)
   cases isolation <;> cases route <;> simp_all [canLaunch]
 
 end Kasanagi.Stdio
+
+/- A scoped parent discovers `child_result_get` with empty arguments. Its reply has a
+`report` field, or null before its approved child reports. `result_return` accepts
+`body` and `request_key`, with optional `status` (progress or completed, default
+completed), a full lowercase `git_oid`, and a lowercase `child_receipt`. The current
+Project capability resolves the reporting holder and recipient, confirms the child
+lineage and compares all referenced source versions before disclosing a body. -/

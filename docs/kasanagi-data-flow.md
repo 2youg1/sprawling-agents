@@ -139,6 +139,16 @@ cargo test --locked --manifest-path Kasanagi/probes/mls/Cargo.toml --features sq
 python3 Kasanagi/probes/storage/recovery.py
 ```
 
+A Linux x86_64 local release measurement used 40 alternating pairs of 512-byte and 64-KiB paragraphs. Each run created a fresh SQLCipher Project on the same VM and measured the public store operations with a single reader. The unlock measurement followed a close with a warm filesystem cache. The independent local checkpoint remained enabled. Times below are nearest-rank p50 / p95 in milliseconds. They exclude rendering, transport and contention between collaborating devices.
+
+| Operation | 512 bytes | 64 KiB |
+|---|---:|---:|
+| Create Project | 307 / 641 | 326 / 528 |
+| Unlock Project | 122 / 282 | 124 / 220 |
+| Save draft | 1.5 / 7.7 | 2.6 / 13.1 |
+| Preview | 0.09 / 0.32 | 0.29 / 0.76 |
+| Confirm and commit | 4.2 / 13.7 | 7.0 / 13.5 |
+
 The OpenMLS probe uses synthetic plaintext and independent libcrux providers. It verifies decryption for two reader groups, refusal after a reader is removed and distinct credentials in a second Project. For V05, it reconstructs a removed device’s old state from an authenticated Welcome and two signed Commits. The device can read ciphertext it legitimately obtained. Sending and requesting a new key both stop if the checkpoint is missing or if the restored group state differs from a separately verified member device’s current MLS epoch and authenticator. The probe gets the checkpoint directly from that device in process. [OpenMLS reader-group probe](../Kasanagi/probes/mls/README.md)
 
 The [SQLCipher provider probe](../Kasanagi/probes/mls/README.md) stores the standard OpenMLS memory provider’s opaque entries and a draft in one SQLCipher transaction. A rollback removes both writes. After a commit, an independently opened connection can recover the group. The test checks that a different Project key cannot open the store, that an exported backup needs its own key, and that the synthetic marker is absent from the captured database, WAL and encrypted backup. The test supplies keys in process memory. Platform custody, temporary files, OS dumps and physical power loss require separate checks.

@@ -103,36 +103,28 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let selection = pick.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    if !view.attachment.expanded {
-                        return;
-                    }
-                    match selection {
-                        Ok(Ok(Some(files))) => {
-                            if let Some(path) = files.first().and_then(|file| file.to_str()) {
-                                view.attachment.path.update(cx, |input, cx| {
-                                    input.set_value(path.to_owned(), window, cx)
-                                });
-                            } else {
-                                view.notice(
-                                    "Choose a file path that can be displayed as text.",
-                                    true,
-                                );
-                            }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                if !view.attachment.expanded {
+                    return;
+                }
+                match selection {
+                    Ok(Ok(Some(files))) => {
+                        if let Some(path) = files.first().and_then(|file| file.to_str()) {
+                            view.attachment.path.update(cx, |input, cx| {
+                                input.set_value(path.to_owned(), window, cx)
+                            });
+                        } else {
+                            view.notice("Choose a file path that can be displayed as text.", true);
                         }
-                        Ok(Ok(None)) => (),
-                        _ => view.notice(
-                            "File picker unavailable. Enter the attachment file path.",
-                            true,
-                        ),
                     }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    Ok(Ok(None)) => (),
+                    _ => view.notice(
+                        "File picker unavailable. Enter the attachment file path.",
+                        true,
+                    ),
+                }
+                cx.notify();
+            });
         })
         .detach();
     }
@@ -155,23 +147,18 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let result = work.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.opening = false;
-                    match result.and_then(|()| view.project()?.select_draft(draft)) {
-                        Ok(()) => {
-                            view.attachment.clear(window, cx);
-                            view.notice("Attachment copied into the encrypted draft.", false);
-                            window.focus(&view.fields.note.read(cx).focus_handle(cx), cx);
-                        }
-                        Err(error) => view.notice(error.to_string(), true),
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.opening = false;
+                match result.and_then(|()| view.project()?.select_draft(draft)) {
+                    Ok(()) => {
+                        view.attachment.clear(window, cx);
+                        view.notice("Attachment copied into the encrypted draft.", false);
+                        window.focus(&view.fields.note.read(cx).focus_handle(cx), cx);
                     }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    Err(error) => view.notice(error.to_string(), true),
+                }
+                cx.notify();
+            });
         })
         .detach();
         Ok(())

@@ -20,6 +20,7 @@ use crate::publication::{
 mod archive;
 mod attachment;
 mod content;
+mod coordinators;
 mod database;
 mod draft;
 mod duress;
@@ -29,9 +30,11 @@ mod legacy;
 mod local_notes;
 mod memory;
 mod passage;
+mod repository;
 mod trust;
 
 pub use archive::BackupNotes;
+pub use coordinators::{CoordinatorPrograms, CoordinatorSlot};
 pub use draft::DraftPreview;
 pub use duress::DuressOutcome;
 pub use enrollment::PendingEnrollment;
@@ -40,6 +43,7 @@ pub use memory::{
     ImportedMemory, MEMORY_PASSAGE_BYTES, MemoryOrigin, MemoryPreview, PassageImportError,
 };
 pub(crate) use passage::{MAX_ORIGINAL_PASSAGE_BYTES, read_passage};
+pub use repository::{RepositoryError, RepositoryPreview};
 pub use trust::LocalProjectTrust;
 use trust::{AuthorityAccess, Checkpoint, TrustedTransaction};
 
@@ -182,6 +186,8 @@ pub enum StoreError {
     Busy,
     #[error("the Project handle belongs to a different Project")]
     WrongProject,
+    #[error("select three absolute program paths of at most 4096 bytes each")]
+    InvalidPrograms,
     #[error("the Project record does not exist")]
     NotFound,
     #[error("the saved draft changed after review")]

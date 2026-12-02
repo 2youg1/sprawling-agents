@@ -33,7 +33,11 @@ impl Desktop {
             (Some(review), Some(_)) => self
                 .review_view(review, workspace, palette, cx)
                 .into_any_element(),
-            (None, Some(_)) if self.agent.overlay() => self.agent_view(palette, cx),
+            (None, Some(margin))
+                if self.agent.overlay() || self.agent.running_for(margin.anchor) =>
+            {
+                self.agent_view(palette, cx)
+            }
             (None, Some(_)) if self.mcp.editing() => self.mcp_view(palette, cx).into_any_element(),
             (None, Some(margin)) => self.editor_view(margin, workspace, palette, cx),
             (_, None) => div()
@@ -92,7 +96,11 @@ impl Desktop {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(div().text_xs().text_color(palette.quiet).child(author))
+                    .child(
+                        readable(("note-author", index), Role::Paragraph, author)
+                            .text_xs()
+                            .text_color(palette.quiet),
+                    )
                     .child(
                         readable(("note-body", index), Role::Paragraph, note.body.clone())
                             .line_height(px(22.0)),
@@ -108,7 +116,10 @@ impl Desktop {
                                         Action::Relay(RelayAction::Open(Some(note.request_key()))),
                                         cx,
                                     )
-                                    .ghost(),
+                                    .ghost()
+                                    .accessibility_label(
+                                        format!("Deliver published note {}", index + 1),
+                                    ),
                                 ),
                             )
                         },
@@ -149,7 +160,13 @@ impl Desktop {
                     "Draft"
                 },
             ))
-            .child(Textarea::new(&self.fields.note).aria_label("Margin note draft"))
+            .child(Textarea::new(&self.fields.note).aria_label(
+                if current.is_some_and(|draft| matches!(draft.origin, DraftOrigin::Agent)) {
+                    "Agent draft"
+                } else {
+                    "Margin note draft"
+                },
+            ))
             .when(!workspace.cache_only, |view| {
                 view.child(self.attachment_editor(
                     margin.attachment.as_ref(),
@@ -311,14 +328,17 @@ impl Desktop {
             McpStage::Reviewing(preview) => view
                 .track_focus(&self.mcp.review_focus)
                 .child(field_label("Destination"))
-                .child(div().text_sm().text_color(palette.quiet).child(preview.program.to_string_lossy().into_owned()))
+                .child(readable("reviewed-mcp-client", Role::Paragraph, preview.program.to_string_lossy().into_owned())
+                    .text_sm().text_color(palette.quiet))
                 .child(field_label("Isolated MCP executable"))
-                .child(div().text_sm().text_color(palette.quiet).child(preview.endpoint.to_string_lossy().into_owned()))
+                .child(readable("reviewed-mcp-endpoint", Role::Paragraph, preview.endpoint.to_string_lossy().into_owned())
+                    .text_sm().text_color(palette.quiet))
                 .child(field_label("Selected paragraph"))
-                .child(div().p_3().rounded_md().border_1().border_color(palette.border).bg(palette.raised)
-                    .child(preview.body.clone()))
-                .child(div().text_sm().text_color(palette.quiet)
-                    .child(format!("The client may read this paragraph and save an Agent draft here for up to {} minutes.", SESSION_SECONDS / 60)))
+                .child(readable("reviewed-mcp-passage", Role::Paragraph, preview.body.clone())
+                    .p_3().rounded_md().border_1().border_color(palette.border).bg(palette.raised))
+                .child(readable("reviewed-mcp-scope", Role::Paragraph,
+                    format!("The client may read this paragraph and save an Agent draft here for up to {} minutes.", SESSION_SECONDS / 60))
+                    .text_sm().text_color(palette.quiet))
                 .child(div().flex().gap_2().flex_wrap()
                     .child(self.action_button("cancel-local-mcp", "Cancel", Action::Mcp(McpAction::Cancel), cx))
                     .child(self.action_button("launch-local-mcp", "Approve and launch", Action::Mcp(McpAction::Launch), cx).primary())),

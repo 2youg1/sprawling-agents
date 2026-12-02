@@ -7,7 +7,7 @@ use openmls::prelude::{
     BasicCredential, Ciphersuite, CredentialWithKey, GroupId, KeyPackage, KeyPackageIn, LeafNode,
     MlsGroup, MlsGroupCreateConfig, MlsGroupJoinConfig, MlsMessageBodyIn, MlsMessageIn,
     MlsMessageOut, OpenMlsRand, PURE_CIPHERTEXT_WIRE_FORMAT_POLICY, ProcessedMessageContent,
-    ProtocolVersion, Sender, StagedWelcome, WireFormat,
+    ProtocolVersion, Sender, StagedWelcome,
     tls_codec::{Deserialize, Serialize},
 };
 use openmls_traits::{
@@ -20,7 +20,6 @@ use thiserror::Error;
 
 use crate::identity::{ProjectDeviceKey, ProjectId, ProjectPublicKey};
 use crate::project_store::{ProjectStore, StoreError};
-use crate::publication::RequestKey;
 
 pub(crate) mod attachment;
 mod checkpoint;
@@ -31,6 +30,7 @@ mod notes;
 mod storage;
 #[cfg(test)]
 mod tests;
+mod wire;
 
 pub use attachment::{AttachmentInfo, MAX_ATTACHMENT_BYTES};
 pub use checkpoint::GroupFreshness;
@@ -41,6 +41,8 @@ pub(crate) use storage::initialize;
 use storage::{
     load_group, open_provider, read_control, require_owner, save_control, save_provider,
 };
+
+pub use wire::WireEnvelope;
 
 const CIPHERSUITE_ID: u16 = 1;
 const GROUP_BYTES: usize = 16;
@@ -56,53 +58,6 @@ pub struct GroupRef {
 impl GroupRef {
     fn mls_id(self) -> GroupId {
         GroupId::from_slice(&self.id)
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct WireEnvelope {
-    group: GroupRef,
-    request: RequestKey,
-    bytes: Vec<u8>,
-}
-
-impl WireEnvelope {
-    pub fn from_ciphertext(
-        group: GroupRef,
-        request: RequestKey,
-        bytes: Vec<u8>,
-    ) -> Result<Self, GroupError> {
-        let envelope = Self {
-            group,
-            request,
-            bytes,
-        };
-        envelope.protocol()?;
-        Ok(envelope)
-    }
-
-    pub fn group(&self) -> GroupRef {
-        self.group
-    }
-
-    pub fn request(&self) -> RequestKey {
-        self.request
-    }
-
-    pub fn ciphertext(&self) -> &[u8] {
-        &self.bytes
-    }
-
-    fn protocol(&self) -> Result<openmls::prelude::ProtocolMessage, GroupError> {
-        let protocol = decode(&self.bytes)?
-            .try_into_protocol_message()
-            .map_err(|_| GroupError::InvalidWire)?;
-        if protocol.wire_format() != WireFormat::PrivateMessage
-            || protocol.group_id().as_slice() != self.group.id
-        {
-            return Err(GroupError::InvalidWire);
-        }
-        Ok(protocol)
     }
 }
 
@@ -425,9 +380,8 @@ impl ProjectStore {
         inbound: Vec<u8>,
     ) -> Result<(), GroupError> {
         self.check_group_project(route)?;
-        let envelope = WireEnvelope::from_ciphertext(route, RequestKey(0), inbound)?;
-        let digest = blake3::hash(envelope.ciphertext());
-        let protocol = envelope.protocol()?;
+        let protocol = wire::commit_protocol(route, &inbound)?;
+        let digest = blake3::hash(&inbound);
         let (tx, authority, _) = self.capability_transaction()?;
         let seen: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM group_applied_control WHERE group_id=?1 AND message=?2)",

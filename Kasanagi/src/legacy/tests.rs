@@ -133,7 +133,11 @@ fn legacy_reads_public_release() {
     let retained = one
         .list_legacy(first_page.id)
         .expect("read encrypted staged copy");
-    let first_alias = retained.first().expect("one local copy").source_label.clone();
+    let first_alias = retained
+        .first()
+        .expect("one local copy")
+        .source_label
+        .clone();
     assert!(first_alias.starts_with("Legacy peer "));
     assert_eq!(
         retained
@@ -158,6 +162,14 @@ fn legacy_reads_public_release() {
         .import_legacy(page.id, &preview, &[0], &readers)
         .expect("stage in second Project independently");
     assert_eq!((independent.inserted, independent.already_present), (1, 0));
-    let second = two.list_legacy(page.id).expect("read second Project's local copy");
-    assert_ne!(second.first().expect("one second Project copy").source_label, first_alias);
+    let second = two
+        .list_legacy(page.id)
+        .expect("read second Project's local copy");
+    assert_ne!(
+        second
+            .first()
+            .expect("one second Project copy")
+            .source_label,
+        first_alias
+    );
 }

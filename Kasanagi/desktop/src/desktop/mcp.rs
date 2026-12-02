@@ -105,30 +105,25 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let (preview, outcome) = work.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.opening = false;
-                    match outcome {
-                        Ok(session) => {
-                            view.mcp.stage = McpStage::Running(session);
-                            view.notice(
-                                "Isolated local MCP session started for the reviewed paragraph.",
-                                false,
-                            );
-                            window.focus(&view.selected_paragraph, cx);
-                        }
-                        Err(error) => {
-                            view.mcp.stage = McpStage::Reviewing(preview);
-                            view.notice(error.to_string(), true);
-                            window.focus(&view.mcp.review_focus, cx);
-                        }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.opening = false;
+                match outcome {
+                    Ok(session) => {
+                        view.mcp.stage = McpStage::Running(session);
+                        view.notice(
+                            "Isolated local MCP session started for the reviewed paragraph.",
+                            false,
+                        );
+                        window.focus(&view.selected_paragraph, cx);
                     }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    Err(error) => {
+                        view.mcp.stage = McpStage::Reviewing(preview);
+                        view.notice(error.to_string(), true);
+                        window.focus(&view.mcp.review_focus, cx);
+                    }
+                }
+                cx.notify();
+            });
         })
         .detach();
         Ok(())

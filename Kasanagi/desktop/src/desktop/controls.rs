@@ -9,6 +9,7 @@ use gpui_kit::{Context, ElementId, Focusable as _, SharedString, Window};
 
 use crate::workspace::Result;
 
+use super::relay::RelayAction;
 use super::{Action, Desktop};
 
 impl Desktop {
@@ -26,6 +27,7 @@ impl Desktop {
         self.archive.clear(window, cx);
         self.duress.clear(window, cx);
         self.legacy.clear(window, cx);
+        self.repository.clear(window, cx);
         self.review = None;
         self.workspace = None;
         self.erase_review = None;
@@ -72,7 +74,7 @@ impl Desktop {
             .workspace
             .as_ref()
             .is_some_and(|workspace| workspace.cache_only)
-            && matches!(
+            && (matches!(
                 action,
                 Action::CreatePlan
                     | Action::CreatePage
@@ -83,17 +85,19 @@ impl Desktop {
                     | Action::Agent(_)
                     | Action::Membership(_)
                     | Action::Memory(_)
-                    | Action::Relay(_)
                     | Action::Legacy(_)
+                    | Action::Repository(_)
                     | Action::Duress(_)
                     | Action::RequestErase
-            );
+            ) || matches!(action, Action::Relay(operation) if !matches!(operation, RelayAction::Open(None) | RelayAction::Close)));
         let relay_blocks =
             self.relay.visible && !matches!(action, Action::Relay(_) | Action::Close);
         let legacy_blocks =
             self.legacy.visible() && !matches!(action, Action::Legacy(_) | Action::Close);
         let memory_blocks =
             self.memory.visible() && !matches!(action, Action::Memory(_) | Action::Close);
+        let repository_blocks =
+            self.repository.visible() && !matches!(action, Action::Repository(_) | Action::Close);
         let archive_blocks =
             self.archive.visible() && !matches!(action, Action::Archive(_) | Action::Close);
         let duress_blocks =
@@ -112,6 +116,7 @@ impl Desktop {
                 || cache_blocks
                 || relay_blocks
                 || memory_blocks
+                || repository_blocks
                 || legacy_blocks
                 || archive_blocks
                 || duress_blocks

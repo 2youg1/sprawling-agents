@@ -149,28 +149,23 @@ impl Desktop {
                 Ok(Ok(None)) => return,
                 Ok(Err(_)) | Err(_) => None,
             };
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    if !view.legacy.visible() || view.opening {
-                        return;
-                    }
-                    let Some(path) = selected.as_deref().and_then(std::path::Path::to_str) else {
-                        view.notice("Enter a readable source path.", true);
-                        cx.notify();
-                        return;
-                    };
-                    let field = if directory {
-                        &view.legacy.relay
-                    } else {
-                        &view.legacy.backup
-                    };
-                    field.update(cx, |input, cx| input.set_value(path.to_owned(), window, cx));
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                if !view.legacy.visible() || view.opening {
+                    return;
+                }
+                let Some(path) = selected.as_deref().and_then(std::path::Path::to_str) else {
+                    view.notice("Enter a readable source path.", true);
                     cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    return;
+                };
+                let field = if directory {
+                    &view.legacy.relay
+                } else {
+                    &view.legacy.backup
+                };
+                field.update(cx, |input, cx| input.set_value(path.to_owned(), window, cx));
+                cx.notify();
+            });
         })
         .detach();
     }
@@ -207,29 +202,24 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let result = job.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.opening = false;
-                    match result {
-                        Ok(review) => {
-                            view.legacy.review = Some(review);
-                            view.notice(
-                                "Verified legacy stream. Select entries and local readers.",
-                                false,
-                            );
-                            window.focus(&view.audience, cx);
-                        }
-                        Err(refused) => {
-                            view.notice(refused.to_string(), true);
-                            window.focus(&view.legacy.recovery.read(cx).focus_handle(cx), cx);
-                        }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.opening = false;
+                match result {
+                    Ok(review) => {
+                        view.legacy.review = Some(review);
+                        view.notice(
+                            "Verified legacy stream. Select entries and local readers.",
+                            false,
+                        );
+                        window.focus(&view.audience, cx);
                     }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    Err(refused) => {
+                        view.notice(refused.to_string(), true);
+                        window.focus(&view.legacy.recovery.read(cx).focus_handle(cx), cx);
+                    }
+                }
+                cx.notify();
+            });
         })
         .detach();
         Ok(())
@@ -266,32 +256,27 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let (review, result) = work.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.opening = false;
-                    match result {
-                        Ok((receipt, copies)) => {
-                            view.legacy.copies = copies;
-                            view.notice(
-                                format!(
-                                    "{} local copies saved. {} already present.",
-                                    receipt.inserted, receipt.already_present
-                                ),
-                                false,
-                            );
-                        }
-                        Err(error) => {
-                            view.legacy.review = Some(review);
-                            view.notice(error.to_string(), true);
-                        }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.opening = false;
+                match result {
+                    Ok((receipt, copies)) => {
+                        view.legacy.copies = copies;
+                        view.notice(
+                            format!(
+                                "{} local copies saved. {} already present.",
+                                receipt.inserted, receipt.already_present
+                            ),
+                            false,
+                        );
                     }
-                    window.focus(&view.audience, cx);
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    Err(error) => {
+                        view.legacy.review = Some(review);
+                        view.notice(error.to_string(), true);
+                    }
+                }
+                window.focus(&view.audience, cx);
+                cx.notify();
+            });
         })
         .detach();
         Ok(())

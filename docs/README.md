@@ -62,6 +62,7 @@ Start at the project itself for features, a quick start, its stack and links to 
 | [`third-party.md`](third-party.md) | Whose work this stands on, and the licence obligations. |
 | [`SECURITY.md`](SECURITY.md) | The private route for reporting a vulnerability, and what is in scope. |
 | [`threat-model.md`](../threat-model.md) | Assets, trust boundaries, actors, controls and known gaps for the city, Mei, RefRain and Kasanagi. |
+| [`kasanagi-team-workflow.md`](kasanagi-team-workflow.md) | A Chinese walkthrough of the native review flow, the two-member coding exercise and remaining harness integration work. |
 | [`kasanagi-data-flow.md`](kasanagi-data-flow.md) | Project data flow, asset references and evidence for Kasanagi’s security boundary. |
 | [`CHANGELOG.md`](CHANGELOG.md) | What each release changed for someone who runs or builds the city. |
 

@@ -3,12 +3,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use gpui_kit::component::Theme;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::input::Input;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Window,
-    WindowAppearance, div, px, rgb,
+    Context, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Window, div, px,
 };
 
 use crate::desktop::agent::{AgentAction, AgentStage};
@@ -29,6 +29,7 @@ mod membership;
 mod memory;
 mod reading;
 mod relay;
+mod repository;
 
 #[derive(Clone, Copy)]
 struct Palette {
@@ -43,35 +44,23 @@ struct Palette {
 }
 
 impl Palette {
-    fn for_window(window: &Window) -> Self {
-        match window.appearance() {
-            WindowAppearance::Dark | WindowAppearance::VibrantDark => Self {
-                paper: rgb(0x1f241f).into(),
-                raised: rgb(0x252b25).into(),
-                margin: rgb(0x282f27).into(),
-                ink: rgb(0xf7f0df).into(),
-                quiet: rgb(0xc1c7b7).into(),
-                border: rgb(0x445042).into(),
-                emphasis: rgb(0xd6dfb7).into(),
-                warning: rgb(0xf6ad98).into(),
-            },
-            WindowAppearance::Light | WindowAppearance::VibrantLight => Self {
-                paper: rgb(0xf7f5ec).into(),
-                raised: rgb(0xfffdf7).into(),
-                margin: rgb(0xeeefe3).into(),
-                ink: rgb(0x222920).into(),
-                quiet: rgb(0x505b4c).into(),
-                border: rgb(0xc4cbb9).into(),
-                emphasis: rgb(0x3d5237).into(),
-                warning: rgb(0x88312a).into(),
-            },
+    fn from_theme(theme: &Theme) -> Self {
+        Self {
+            paper: theme.background,
+            raised: theme.popover,
+            margin: theme.muted,
+            ink: theme.foreground,
+            quiet: theme.muted_foreground,
+            border: theme.border,
+            emphasis: theme.primary,
+            warning: theme.danger,
         }
     }
 }
 
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = Palette::for_window(window);
+        let palette = Palette::from_theme(Theme::global(cx));
         let narrow = window.viewport_size().width < px(960.0);
         let content = match &self.workspace {
             Some(workspace) if self.erase_review.is_some() => {
@@ -79,6 +68,7 @@ impl Render for Desktop {
             }
             _ if self.duress.visible => self.duress_view(palette, cx).into_any_element(),
             _ if self.memory.visible() => self.memory_view(palette, cx).into_any_element(),
+            _ if self.repository.visible() => self.repository_view(palette, cx).into_any_element(),
             _ if self.archive.visible() => self.archive_view(palette, cx).into_any_element(),
             _ if self.legacy.visible() => self.legacy_view(palette, cx).into_any_element(),
             _ if self.relay.visible => self.relay_view(palette, narrow, cx).into_any_element(),

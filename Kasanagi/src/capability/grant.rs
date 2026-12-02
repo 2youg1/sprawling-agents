@@ -3,12 +3,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::collections::BTreeMap;
+
 use aws_lc_rs::rand;
 use rusqlite::{OptionalExtension, Transaction, params};
 use zeroize::Zeroizing;
 
 use super::*;
 use crate::identity::ProjectDeviceKey;
+use crate::project_store::RepositoryError;
 use crate::publication::{PageVersion, PublicationAuthority};
 
 const MAX_DEPTH: usize = 8;
@@ -36,6 +39,7 @@ CREATE TABLE IF NOT EXISTS capability_effects(
     body TEXT NOT NULL,
     UNIQUE(holder, request)
 ) STRICT;
+CREATE INDEX IF NOT EXISTS capability_effect_review ON capability_effects(action,task,holder);
 CREATE TABLE IF NOT EXISTS capability_launches(
     receipt BLOB PRIMARY KEY REFERENCES capability_effects(receipt),
     parent BLOB NOT NULL REFERENCES capabilities(digest),
@@ -111,6 +115,8 @@ pub(super) struct Scope {
     pub(super) discussion: Option<Source>,
     pub(super) child: Option<Box<Scope>>,
     pub(super) expires_at: u64,
+    #[serde(default)]
+    pub(super) git_oid: Option<String>,
 }
 
 impl Scope {
@@ -118,6 +124,7 @@ impl Scope {
         auth: &Authorization<'_, '_>,
         scope: GrantScope,
         remaining: usize,
+        snapshots: &BTreeMap<Anchor, String>,
     ) -> Result<Self, CapabilityError> {
         let authority = auth.authority;
         let issuer = auth.device.public_key();
@@ -132,6 +139,7 @@ impl Scope {
         }
         if scope.actions.contains(&CapabilityAction::DiscussionPost) != scope.discussion.is_some()
             || scope.actions.contains(&CapabilityAction::TaskDelegate) != scope.child.is_some()
+            || (scope.actions.contains(&CapabilityAction::ChildResultGet) && scope.child.is_none())
         {
             return Err(CapabilityError::InvalidScope);
         }
@@ -145,6 +153,14 @@ impl Scope {
         }
         sources.sort_by_key(|source| source.anchor);
         sources.dedup_by_key(|source| source.anchor);
+        let approved: BTreeSet<_> = sources
+            .iter()
+            .filter_map(|source| snapshots.get(&source.anchor))
+            .collect();
+        if approved.len() > 1 {
+            return Err(CapabilityError::GitNotApproved);
+        }
+        let git_oid = approved.first().map(|commit| (*commit).clone());
         let discussion = scope
             .discussion
             .map(|anchor| Source::prepare(authority, anchor))
@@ -161,7 +177,7 @@ impl Scope {
                 let next = remaining
                     .checked_sub(1)
                     .ok_or(CapabilityError::InvalidScope)?;
-                Self::prepare(auth, *child, next).map(Box::new)
+                Self::prepare(auth, *child, next, snapshots).map(Box::new)
             })
             .transpose()?;
         let prepared = Self {
@@ -173,6 +189,7 @@ impl Scope {
             discussion,
             child,
             expires_at: scope.expires_at.0,
+            git_oid,
         };
         if prepared
             .child
@@ -184,7 +201,7 @@ impl Scope {
         Ok(prepared)
     }
 
-    fn narrows(&self, child: &Self) -> bool {
+    pub(super) fn narrows(&self, child: &Self) -> bool {
         self.holder != child.holder
             && self.task == child.task
             && self.reviewer == child.reviewer
@@ -195,6 +212,7 @@ impl Scope {
                 .iter()
                 .all(|source| self.sources.contains(source))
             && (child.discussion.is_none() || child.discussion == self.discussion)
+            && (child.git_oid.is_none() || child.git_oid == self.git_oid)
             && (child.expires_at < self.expires_at
                 || child.actions != self.actions
                 || child.sources != self.sources
@@ -210,12 +228,12 @@ impl Scope {
 }
 
 #[derive(Deserialize, Serialize)]
-struct Record {
+pub(super) struct Record {
     project: Digest,
     digest: Digest,
-    parent: Option<Digest>,
+    pub(super) parent: Option<Digest>,
     policy: u64,
-    scope: Scope,
+    pub(super) scope: Scope,
 }
 
 pub(super) struct Authorization<'a, 'db> {
@@ -261,6 +279,29 @@ pub fn issue_capability(
     scope: GrantScope,
     now: PublicationTime,
 ) -> Result<CapabilityToken, CapabilityError> {
+    if scope.sources.len() > MAX_SOURCES {
+        return Err(CapabilityError::InvalidScope);
+    }
+    let mut snapshots = BTreeMap::new();
+    for source in &scope.sources {
+        if let Some(oid) = store
+            .approved_repository_commit(*source)
+            .map_err(|problem| match problem {
+                RepositoryError::Store(
+                    error @ (StoreError::AuthorityRequired
+                    | StoreError::TrustMismatch
+                    | StoreError::TrustUnavailable
+                    | StoreError::TrustErased),
+                ) => CapabilityError::Store(error),
+                RepositoryError::Unavailable
+                | RepositoryError::DifferentCheckout
+                | RepositoryError::ReviewChanged
+                | RepositoryError::Store(_) => CapabilityError::ResourceDenied,
+            })?
+        {
+            snapshots.insert(Anchor::from_note(*source), oid);
+        }
+    }
     let instance = store.capability_instance();
     let (tx, authority, device) = store.capability_transaction()?;
     let auth = Authorization {
@@ -270,7 +311,7 @@ pub fn issue_capability(
         instance,
         now,
     };
-    let scope = Scope::prepare(&auth, scope, MAX_DEPTH)?;
+    let scope = Scope::prepare(&auth, scope, MAX_DEPTH, &snapshots)?;
     let token = CapabilityToken::mint(authority.project(), instance)?;
     tx.execute_batch(SCHEMA)?;
     insert(&auth, &token, None, scope)?;
@@ -380,7 +421,10 @@ pub(super) fn authorize(
     })
 }
 
-fn read(auth: &Authorization<'_, '_>, digest: Digest) -> Result<Record, CapabilityError> {
+pub(super) fn read(
+    auth: &Authorization<'_, '_>,
+    digest: Digest,
+) -> Result<Record, CapabilityError> {
     let authority = auth.authority;
     let row = auth
         .tx

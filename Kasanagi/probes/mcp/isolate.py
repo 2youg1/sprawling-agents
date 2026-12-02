@@ -34,7 +34,7 @@ class LocalFixture(BaseHTTPRequestHandler):
         pass
 
 
-def inside(port, marker):
+def inside(port, marker, coding):
     if marker.exists():
         raise ValueError("The isolated worker can see a file outside its approved mounts")
     try:
@@ -42,6 +42,14 @@ def inside(port, marker):
             raise ValueError("The isolated worker can connect to an unapproved host listener")
     except OSError:
         pass
+    if coding:
+        subprocess.run(["/usr/bin/python3", "/tools/coding.py", "prepare"], check=True, timeout=10)
+        subprocess.run(["/tools/probe", "/tools/kusanagi", "--coding"], check=True, timeout=60)
+        subprocess.run(["/usr/bin/python3", "/tools/coding.py", "integrate"], check=True, timeout=10)
+        return
+    if Path("/tools/codex").exists():
+        subprocess.run(["/tools/probe", "/tools/kusanagi", "--codex"], check=True, timeout=50)
+        return
     if not Path("/tools/mei").exists():
         subprocess.run(["/tools/probe", "/tools/kusanagi"], check=True, timeout=20)
         return
@@ -60,7 +68,7 @@ def inside(port, marker):
         print("Mei sent only the approved paragraph to the isolated Messages fixture")
 
 
-def outside(probe, kusanagi, mei, uv):
+def outside(probe, kusanagi, mei, uv, coding, codex):
     with tempfile.TemporaryDirectory() as temporary, socket.socket() as unapproved:
         marker = Path(temporary) / "outside.txt"
         marker.write_text("host-only fixture", encoding="utf-8")
@@ -76,13 +84,22 @@ def outside(probe, kusanagi, mei, uv):
             if uv is None:
                 raise ValueError("Supply the existing uv binary with --uv when testing Mei")
             worker = ["--ro-bind", str(mei.resolve()), "/tools/mei", "--ro-bind", str(uv.resolve()), "/tools/uv"]
+        if coding:
+            script_path = script.with_name("coding.py")
+            worker += ["--ro-bind", str(script_path), "/tools/coding.py",
+                       "--dir", "/bin", "--symlink", "/usr/bin/sh", "/bin/sh"]
+        if codex is not None:
+            worker += ["--ro-bind", str(codex.resolve(strict=True)), "/tools/codex",
+                       "--ro-bind", str(script.with_name("codex.py")), "/tools/codex.py"]
         command = ["bwrap", "--unshare-user", "--unshare-net", "--unshare-pid", "--unshare-ipc",
                    "--die-with-parent", "--clearenv", *system_mounts, "--proc", "/proc", "--dev", "/dev",
                    "--tmpfs", "/tmp", "--dir", "/work", "--chdir", "/work", "--dir", "/tools",
                    "--setenv", "XDG_STATE_HOME", "/tmp/state", "--ro-bind", str(probe.resolve()), "/tools/probe",
                    "--ro-bind", str(kusanagi.resolve()), "/tools/kusanagi", "--ro-bind", str(script),
                    "/tools/isolate.py", *worker, "/usr/bin/python3", "/tools/isolate.py", "inside", port, str(marker)]
-        subprocess.run(command, check=True, timeout=30)
+        if coding:
+            command.append("--coding")
+        subprocess.run(command, check=True, timeout=90 if coding or codex is not None else 30)
         try:
             unexpected, _ = unapproved.accept()
         except BlockingIOError:
@@ -100,15 +117,22 @@ def main():
     local.add_argument("kusanagi", type=Path)
     local.add_argument("--mei", type=Path)
     local.add_argument("--uv", type=Path)
+    local.add_argument("--coding", action="store_true")
+    local.add_argument("--codex", type=Path, help="native Codex executable for the offline app-server check")
     isolated = sub.add_parser("inside")
     isolated.add_argument("port", type=int)
     isolated.add_argument("marker", type=Path)
+    isolated.add_argument("--coding", action="store_true")
     production = sub.add_parser("production")
     production.add_argument("probe", type=Path)
     production.add_argument("kusanagi", type=Path)
     args = parser.parse_args()
     if args.mode == "outside":
-        outside(args.probe, args.kusanagi, args.mei, args.uv)
+        if args.coding and args.mei is None:
+            parser.error("--coding requires --mei and --uv")
+        if args.codex is not None and not args.coding and (args.mei is not None or args.uv is not None):
+            parser.error("Use --coding to combine Codex and Mei")
+        outside(args.probe, args.kusanagi, args.mei, args.uv, args.coding, args.codex)
     elif args.mode == "production":
         with tempfile.TemporaryDirectory() as state:
             with tempfile.NamedTemporaryFile(dir=state) as host_file:
@@ -122,7 +146,7 @@ def main():
                 subprocess.run([str(args.probe.resolve()), str(args.kusanagi.resolve()), "--production-worker"],
                                env=launch_env, pass_fds=(host_file.fileno(),), check=True, timeout=30)
     else:
-        inside(args.port, args.marker)
+        inside(args.port, args.marker, args.coding)
 
 
 if __name__ == "__main__":

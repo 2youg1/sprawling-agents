@@ -13,13 +13,15 @@ Linux builds need the `pkg-config` development files for FreeType, Fontconfig, x
 
 Open an encrypted Project file, create a new Project at a new path, or join with invitation cards and an independently verified fingerprint. Trusted opening uses the device’s separate current checkpoint. Cached opening lets a person read and draft while shared actions remain held.
 
-Select a Plan and page, then open a paragraph’s margin. A note stays a draft through review or cancellation. The Publish action sends the reviewed note and fixed readers to the local authorization service. Page delivery uses an explicitly configured relay and a fresh, signed checkpoint from another verified reader. The relay settings in this window last only for the open Project session.
+Select a Plan and page, then open a paragraph’s margin. A note stays a draft through review or cancellation. The Publish action sends the reviewed note and fixed readers to the local authorization service. Page delivery uses an explicitly configured relay and a fresh, signed checkpoint from another verified reader. Configure a separate mailbox for each reader group. The relay settings stay in memory while you use that page.
+
+Use **Repository summary** on a page to choose a local Git checkout and review its summary with the current Page readers. **Add reviewed summary** binds the local Project to that checkout and opens the new paragraph’s margin. A later Agent review uses that exact paragraph and its approved commit. The isolated worker receives scoped metadata while the checkout stays on the host.
 
 The isolated local MCP session requires a matching `kusanagi` executable beside `kasanagi-desktop`. Desktop shows the approved client and selected paragraph before launch. On Linux the worker preflight checks the required bubblewrap namespaces before giving access to the private broker. The approved client receives scope-limited selector metadata and an ephemeral broker invitation in its isolated environment.
 
-Choose **Run local Agent task** on a paragraph to select a Coordinator, Secondary Agent and Worker. The review shows the exact passage, task, executables, receiving device and deadlines. The launcher keeps private snapshots of the programs it presents for review. The two parent roles can each request their approved child once. **Review Agent results** shows the holder, task, receipt and source versions. **Use as draft** preserves that attribution and source authorization for the subsequent reader review.
+Choose **Run local Agent task** on the selected paragraph and enter the task for a Coordinator, Secondary Agent and Worker. For a Git task, select the imported repository summary before entering the instruction. The review shows the exact passage, instruction, approved commit, executables, receiving device and deadlines. The launcher keeps private snapshots of the programs it presents for review. The two parent roles can each request their approved child once, then retrieve and forward its authorized report. The margin shows the latest progress while the task runs. **Review Agent results** shows the holder, task, status, source versions, Git commit and any forwarded child receipt. **Use as draft** is available for completed reports and preserves their attribution and source authorization for the subsequent reader review.
 
-Local role executables receive `KASANAGI_TASK` as JSON with `role`, `task`, `instruction` and `source`. The source contains the `page_id`, `paragraph_id` and `revision` accepted by `paragraph_get`. Each executable can start `/bin/kusanagi` with its inherited private session and use `tools/list` to discover its granted actions. The launcher accepts Linux ELF executables and grants them isolated local execution.
+Local role executables receive `KASANAGI_TASK` as JSON with `role`, `task`, `instruction`, `source` and `git_oid` (null when the passage has no approved repository snapshot). The source contains the `page_id`, `paragraph_id` and `revision` accepted by `paragraph_get`. Each executable can start `/bin/kusanagi` with its inherited private session and use `tools/list` to discover its granted actions. The launcher accepts Linux ELF executables and grants them isolated local execution.
 
 The erase confirmation identifies the local Project and stops its desktop-owned MCP session before releasing the store for erasure. Received copies and separately held archives follow their own custody and retention.
 
@@ -31,5 +33,7 @@ The acceptance script drives the real desktop over AT-SPI and X11. It uses a dis
 cargo build --locked --manifest-path Kasanagi/desktop/Cargo.toml --target-dir target/kasanagi-desktop
 xvfb-run -a python3 Kasanagi/probes/desktop/acceptance.py target/kasanagi-desktop/debug/kasanagi-desktop
 ```
+
+Pass `--repository` to exercise review, cancellation, attachment to a paragraph and refusal of a second checkout. This option uses `git` to build a disposable checkout.
 
 Build the [native MCP probe](../probes/mcp/README.md) and place the matching `kusanagi` beside the tested desktop executable. Pass `--agent-role-executable target/debug/kasanagi-mcp-probe` to the desktop acceptance command to exercise both handoffs, receipt review, adoption, human publication and a Coordinator that exits before returning a result.

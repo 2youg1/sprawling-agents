@@ -26,6 +26,8 @@ use serde_json::{Value, json};
 const TIMEOUT: TimeoutMs = TimeoutMs(5_000);
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+mod codex;
+mod coding;
 mod guest;
 mod roles;
 
@@ -41,8 +43,15 @@ fn main() -> Result<()> {
         std::env::var_os("XDG_STATE_HOME").is_some(),
         "set a disposable XDG_STATE_HOME before running this fixture",
     )?;
-    if std::env::args().nth(2).as_deref() == Some("--production-worker") {
+    let mode = std::env::args().nth(2);
+    if mode.as_deref() == Some("--production-worker") {
         return guest::verify(&path);
+    }
+    if mode.as_deref() == Some("--coding") {
+        return coding::verify(&path);
+    }
+    if mode.as_deref() == Some("--codex") {
+        return codex::verify(&path);
     }
     let trust = LocalProjectTrust::open_default()?;
     let directory = tempfile::tempdir()?;
@@ -168,6 +177,7 @@ fn main() -> Result<()> {
         names == ["paragraph_get", "result_return"],
         "child discovery widened its grant",
     )?;
+    verify_result_schema(&tools, &mut child)?;
     let selected = child.call("paragraph_get", &selector(anchor))?;
     let text = selected
         .get("body")
@@ -311,6 +321,37 @@ fn selector(source: NoteAnchor) -> Value {
         "paragraph_id": format!("{:032x}", source.paragraph.0),
         "revision": format!("{:016x}", source.paragraph_version.0),
     })
+}
+
+fn verify_result_schema(tools: &Value, child: &mut Sprawling) -> Result<()> {
+    let schema = &tools["tools"][1]["inputSchema"];
+    let fields = &schema["properties"];
+    require(
+        schema["required"] == json!(["body", "request_key"])
+            && fields["status"]["enum"] == json!(["progress", "completed"])
+            && fields["status"]["default"] == "completed"
+            && fields["git_oid"]["type"] == "string"
+            && fields["child_receipt"]["type"] == "string"
+            && schema["additionalProperties"] == false,
+        "result tool schema did not describe the supported report contract",
+    )?;
+    let mut invalid =
+        json!({"body": "Synthetic progress", "request_key": key(2), "status": "queued"});
+    require(
+        child.call("result_return", &invalid).is_err(),
+        "unsupported result status was accepted",
+    )?;
+    invalid["status"] = json!("completed");
+    invalid["git_oid"] = json!("A".repeat(40));
+    require(
+        child.call("result_return", &invalid).is_err(),
+        "noncanonical Git object ID was accepted",
+    )?;
+    invalid["git_oid"] = Value::Null;
+    require(
+        child.call("result_return", &invalid).is_err(),
+        "null Git object ID was accepted as a string",
+    )
 }
 
 fn key(id: u128) -> String {

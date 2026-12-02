@@ -103,29 +103,21 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let result = job.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.opening = false;
-                    match result {
-                        Ok(()) => {
-                            view.duress.clear(window, cx);
-                            view.notice(
-                                "Duress phrase set for this Project on this device.",
-                                false,
-                            );
-                            window.focus(&view.fields.plan.read(cx).focus_handle(cx), cx);
-                        }
-                        Err(error) => {
-                            view.notice(error.to_string(), true);
-                            window.focus(&view.duress.normal.read(cx).focus_handle(cx), cx);
-                        }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.opening = false;
+                match result {
+                    Ok(()) => {
+                        view.duress.clear(window, cx);
+                        view.notice("Duress phrase set for this Project on this device.", false);
+                        window.focus(&view.fields.plan.read(cx).focus_handle(cx), cx);
                     }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    Err(error) => {
+                        view.notice(error.to_string(), true);
+                        window.focus(&view.duress.normal.read(cx).focus_handle(cx), cx);
+                    }
+                }
+                cx.notify();
+            });
         })
         .detach();
         Ok(())

@@ -39,8 +39,10 @@ impl ProjectStore {
         self.require_current_authority()?;
         self.check_local_member()?;
         let result = database::write_new_file(path, |staged| {
-            if notes == BackupNotes::Exclude && has_notes_table(&self.conn)? {
-                return export_filtered(&self.conn, staged, passphrase);
+            if super::coordinators::has_setups(&self.conn)?
+                || (notes == BackupNotes::Exclude && has_notes_table(&self.conn)?)
+            {
+                return export_filtered(&self.conn, staged, passphrase, notes);
             }
             export_to(&self.conn, staged, passphrase, ARCHIVE_APPLICATION_ID)
         });
@@ -147,13 +149,18 @@ fn export_filtered(
     source: &Connection,
     destination: &Path,
     passphrase: &SecretString,
+    notes: BackupNotes,
 ) -> Result<(), StoreError> {
     let parent = destination.parent().ok_or(StoreError::Storage)?;
     let temporary = tempfile::NamedTempFile::new_in(parent).map_err(|_| StoreError::Storage)?;
     let temporary_secret = staging_secret()?;
     export_to(source, temporary.path(), &temporary_secret, APPLICATION_ID)?;
     let filtered = database::unlocked(temporary.path(), &temporary_secret)?;
-    filtered.execute_batch("PRAGMA secure_delete = ON; DROP TABLE local_identity_notes;")?;
+    filtered
+        .execute_batch("PRAGMA secure_delete = ON; DROP TABLE IF EXISTS local_coordinators;")?;
+    if notes == BackupNotes::Exclude {
+        filtered.execute_batch("DROP TABLE IF EXISTS local_identity_notes;")?;
+    }
     export_to(&filtered, destination, passphrase, ARCHIVE_APPLICATION_ID)
 }
 

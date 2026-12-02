@@ -15,6 +15,7 @@ use crate::desktop::legacy::LegacyAction;
 use crate::desktop::membership::MembershipAction;
 use crate::desktop::memory::MemoryAction;
 use crate::desktop::relay::RelayAction;
+use crate::desktop::repository::RepositoryAction;
 use crate::desktop::{Action, Desktop};
 use crate::workspace::Workspace;
 
@@ -259,6 +260,19 @@ impl Desktop {
                     .track_scroll(&self.reader_scroll)
             })
             .child(title(heading.to_owned()))
+            .when(workspace.cache_only && workspace.page.is_some(), |view| {
+                view.child(
+                    div().child(
+                        self.action_button(
+                            "cached-page-notes",
+                            "Received notes",
+                            Action::Relay(RelayAction::Open(None)),
+                            cx,
+                        )
+                        .ghost(),
+                    ),
+                )
+            })
             .when(!workspace.cache_only && workspace.page.is_some(), |view| {
                 view.child(
                     div()
@@ -282,6 +296,20 @@ impl Desktop {
                                 cx,
                             )
                             .ghost(),
+                        )
+                        .child(
+                            div()
+                                .id("repository-entry-focus")
+                                .track_focus(&self.repository.entry_focus)
+                                .child(
+                                    self.action_button(
+                                        "page-repository",
+                                        "Repository summary",
+                                        Action::Repository(RepositoryAction::Open),
+                                        cx,
+                                    )
+                                    .ghost(),
+                                ),
                         )
                         .child(
                             div()

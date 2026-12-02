@@ -12,7 +12,7 @@ use secrecy::SecretString;
 
 use super::*;
 use crate::project_store::{LocalProjectTrust, PageRef, PendingEnrollment};
-use crate::publication::{NoteAnchor, PublicationOutcome, PublicationTime};
+use crate::publication::{NoteAnchor, PublicationOutcome, PublicationTime, RequestKey};
 
 mod attachment;
 mod padding;
@@ -272,6 +272,10 @@ fn encrypted_managed_reader_sets_survive_reopen_and_refuse_stale_delivery()
     )?;
     let commit = GroupCard::parse(&GroupCard::commit(&second_join.commit)?)?;
     assert_eq!(commit.kind(), GroupCardKind::Commit);
+    assert!(matches!(
+        WireEnvelope::from_mailbox(all, prior_request, commit.bytes().to_vec()),
+        Err(GroupError::InvalidWire)
+    ));
     bob.accept_reader_commit(all, commit.bytes().to_vec())?;
     assert_eq!(
         carol.accept_reader_welcome(alice_key, &second_join.welcome)?,

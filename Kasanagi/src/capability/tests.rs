@@ -10,6 +10,7 @@ use crate::identity::ProjectDeviceKey;
 use crate::project_store::LocalProjectTrust;
 
 mod recovery;
+mod reports;
 
 const NOW: PublicationTime = PublicationTime(100);
 const EXPIRES: PublicationTime = PublicationTime(200);

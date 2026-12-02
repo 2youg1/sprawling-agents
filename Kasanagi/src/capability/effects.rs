@@ -17,10 +17,25 @@ const MAX_BODY_BYTES: usize = 64 * 1024;
 
 #[derive(Deserialize, Serialize)]
 pub(super) enum Destination {
-    Draft { anchor: Anchor, reviewer: [u8; 32] },
-    Discussion { source: Source },
-    Child { holder: u128 },
-    Result { reviewer: [u8; 32] },
+    Draft {
+        anchor: Anchor,
+        reviewer: [u8; 32],
+    },
+    Discussion {
+        source: Source,
+    },
+    Child {
+        holder: u128,
+    },
+    Result {
+        reviewer: [u8; 32],
+        #[serde(default)]
+        stage: ReportStage,
+        #[serde(default)]
+        git_oid: Option<String>,
+        #[serde(default)]
+        child_receipt: Option<u128>,
+    },
 }
 
 impl Destination {
@@ -35,18 +50,18 @@ impl Destination {
 }
 
 #[derive(Clone, Copy)]
-struct Submission<'a> {
-    key: RequestKey,
-    body: &'a str,
+pub(super) struct Submission<'a> {
+    pub(super) key: RequestKey,
+    pub(super) body: &'a str,
 }
 
-struct Receipt {
-    id: [u8; 16],
-    replayed: bool,
+pub(super) struct Receipt {
+    pub(super) id: [u8; 16],
+    pub(super) replayed: bool,
 }
 
 impl Receipt {
-    fn reply(self) -> CapabilityReply {
+    pub(super) fn reply(self) -> CapabilityReply {
         CapabilityReply::Receipt {
             receipt: format!("{:032x}", u128::from_be_bytes(self.id)),
             replayed: self.replayed,
@@ -114,22 +129,21 @@ pub(super) fn call(
             .reply()
         }
         CapabilityCall::TaskDelegate { request } => delegate(&auth, &grant, request)?.reply(),
-        CapabilityCall::ResultReturn { body, request } => {
-            check_readers(&grant, std::iter::once(&grant.scope.reviewer))?;
-            let destination = Destination::Result {
-                reviewer: grant.scope.reviewer,
-            };
-            write(
-                &tx,
-                &grant,
-                destination,
-                Submission {
-                    key: request,
-                    body: &body,
-                },
-            )?
-            .reply()
+        CapabilityCall::ResultReturn { body, request } => reports::record(
+            &auth,
+            &grant,
+            ResultReport {
+                body,
+                stage: ReportStage::Completed,
+                git_oid: None,
+                child_receipt: None,
+            },
+            request,
+        )?,
+        CapabilityCall::ReportReturn { report, request } => {
+            reports::record(&auth, &grant, report, request)?
         }
+        CapabilityCall::ChildResultGet => return reports::latest_child(&auth, &grant),
     };
     if !matches!(&reply, CapabilityReply::Receipt { replayed: true, .. }) {
         tx.commit()?;
@@ -270,7 +284,7 @@ fn check_readers<'reader>(
     Ok(())
 }
 
-fn write(
+pub(super) fn write(
     tx: &Transaction<'_>,
     grant: &LiveGrant,
     destination: Destination,

@@ -17,6 +17,8 @@ cargo run --locked --manifest-path Kasanagi/desktop/Cargo.toml --target-dir targ
 
 普通 stdio 客户端以空参数启动 `kusanagi`。工具由桌面签发的会话授权决定，未经授权时工具列表为空。在 Linux 上，获准的本地程序在隔离环境中通过一次性票据访问 broker。Project 数据库和签名私钥由桌面持有。[Sprawling 与 Mei 集成检验](probes/mcp/README.md)
 
+团队可以为每个代码库建一个 Project，在已核对的 Git 段落上委派 Designer 和 Worker，再从逐级回执采纳结果。[团队编码工作流与实测](../docs/kasanagi-team-workflow.md)
+
 ## 运维与验证
 
 每个 Project 的每台设备独立生成 Ed25519 密钥。SQLCipher 加密 Project 文件。持有口令可以打开本地缓存，共享操作还需要设备单独保管的当前检查点。OpenMLS 根据实际读者建立群组。成员可以配置 Sprawling 邮箱暂存密文，运维者为邮箱设置空间和保留期限。[部署和数据流](../docs/kasanagi-data-flow.md)

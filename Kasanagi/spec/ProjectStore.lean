@@ -31,7 +31,22 @@ Agent 产生的草稿记录原能力作用回执，保留来源而无需再次�
 新设备，签署绑定请求的准入凭据。重试同一已接受请求返回原凭据。其他设备拿同一
 邀请请求加入被拒绝。新设备以准入凭据建立空的加密 Project 数据库和原次设备键。
 加入本身不分发历史、页或 MLS reader group 密钥。成员身份没有签发邀请的权限。
+
+D34。仓库进度通过用户明确选择的本地独立 Git checkout 导入。目录句柄内仅读取
+HEAD、对应本地分支的 loose 或 packed ref 和操作状态标记。普通工作区内容、Git
+配置、远端及提交记录留在仓库。摘要含对象编号和 Git 操作状态，工作树是否干净不在
+此读口。加载仓库配置、启动 Git 进程及自动获取远端都会扩大此读取的权限。普通 `.git`
+目录以外的 checkout 被拒绝。路径在内存用于选入，库只持有按本地 Project 随机盐绑定
+的指纹。`preview_repository` 给出原样摘要、目标页和现有读者。`import_repository`
+核对同一打开会话、读者版本及同一仓库状态，原子绑定一个本地 checkout 并新增本地
+段落。新设备可自行选本地 clone。后续披露按既有页段授权和发表。仓库目录不会作为
+能力资源或挂载交付给 Agent。`cargo test --locked -p kasanagi --lib repository`
+核对读取、确认、失败和字段边界。
 -/
+
+/-! D54. Two per-device Coordinator setups remember executable locations inside the
+encrypted Project. Saving paths issues no grant and starts no program. Both backup
+modes exclude executable settings. Each run stages the reviewed executable bytes anew. -/
 
 namespace Kasanagi.ProjectStore
 
@@ -172,6 +187,8 @@ D32。保护操作以独立检查点为准。单一 OS 文件锁串行化同设�
 
 D33。导出选择当前单一 Project，并用独立输入的口令生成 SQLCipher 个人归档。
 笔记按已核对设备项目密钥保存，默认标记为本地库专有。显式启用时才写入归档。
+GPUI 在现有读者列表打开选定设备的备注，保存只写本地备注，空白保存清除备注。
+编辑结束清掉控件缓存并返回当前读者列表，成员核对和待保存的页读者集合仍由各自操作管理。
 省略备注时，经由随机临时密钥保护的暂存库过滤，再向最终口令保护的归档复制活数据。
 归档格式标记区分个人归档和活动库。恢复核对标记及模式，将归档写入不同的新路径和
 新库口令下，现有路径保留。恢复返回本地缓存和草稿权限。持有原设备且匹配独立的
@@ -183,5 +200,14 @@ D33。导出选择当前单一 Project，并用独立输入的口令生成 SQLCi
 Kasanagi.spec.ProjectStore` 检查模型。操作系统的长期凭据保管、物理断电、异机恢复
 时获得当前授权的通道、实际模型或中继的出口属于各自集成的验收。
 -/
+
+def mayImportRepository (selected reviewCurrent sameBinding : Bool) : Bool :=
+  selected && reviewCurrent && sameBinding
+
+theorem expired_repository_review_holds (selected sameBinding : Bool) :
+    mayImportRepository selected false sameBinding = false := by simp [mayImportRepository]
+
+theorem another_repository_keeps_existing_binding (reviewCurrent : Bool) :
+    mayImportRepository true reviewCurrent false = false := by simp [mayImportRepository]
 
 end Kasanagi.ProjectStore

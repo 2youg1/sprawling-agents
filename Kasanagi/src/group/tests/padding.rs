@@ -54,6 +54,10 @@ fn private_note_padding_preserves_delivery_and_bounds() -> Result<(), Box<dyn Er
     let [first_wire, second_wire, _] = relay.0.as_slice() else {
         return Err("three relay deliveries were expected".into());
     };
+    assert!(matches!(
+        bob.accept_reader_commit(route, first_wire.ciphertext().to_vec()),
+        Err(GroupError::InvalidWire)
+    ));
     let mut proof = current(&mut alice, &mut bob, route)?;
     assert!(
         alice
@@ -92,5 +96,45 @@ fn private_note_padding_preserves_delivery_and_bounds() -> Result<(), Box<dyn Er
         Err(GroupError::InvalidWire)
     ));
     assert_eq!(relay.0.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn mailbox_advances_over_a_different_valid_private_reader_group() -> Result<(), Box<dyn Error>> {
+    let directory = tempfile::tempdir()?;
+    let passphrase = SecretString::from("two reader group fixture passphrase");
+    let mut author = ProjectStore::create(&directory.path().join("author.db"), &passphrase)?;
+    let mut reader = enroll(
+        &mut author,
+        &directory.path().join("reader.db"),
+        &passphrase,
+    )?;
+    let author_key = author.device();
+    let reader_key = reader.device();
+    let plan = author.create_plan("Two reader groups")?;
+    let mut mailbox = Relay::default();
+    for title in ["Earlier other group", "Current group"] {
+        let mut owner = author.create_reader_group()?;
+        let group = owner.group();
+        let welcome = author.add_group_reader(
+            &mut owner,
+            reader_key,
+            &reader.create_reader_key_package()?,
+        )?;
+        reader.accept_reader_welcome(author_key, &welcome.welcome)?;
+        let page = author.create_page(
+            plan.id,
+            title,
+            [author_key, reader_key].into_iter().collect(),
+        )?;
+        author.attach_page_group(page.id, group)?;
+        let anchor = author.add_paragraph(page.id, title)?.anchor;
+        let request = publish_at(&mut author, anchor, title)?;
+        send(&mut author, &mut reader, (group, request), &mut mailbox)?;
+    }
+    let [foreign, eligible] = mailbox.0.as_slice() else {
+        return Err("expected one message from each independent reader group".into());
+    };
+    crate::relay_client::assert_mailbox_scan(foreign, eligible);
     Ok(())
 }

@@ -184,7 +184,7 @@ impl ProjectStore {
         let route = envelope.group();
         let request = envelope.request();
         self.check_group_project(route)?;
-        let protocol = envelope.protocol()?;
+        let protocol = envelope.application()?;
         let (tx, authority, device) = self.capability_transaction()?;
         check_witness(authority, freshness)?;
         let provider = open_provider(&tx)?;

@@ -17,14 +17,31 @@ request key and one private MLS message. Reusing a request for different bytes c
 A fetch (2) carries an eight-byte exclusive cursor. A successful fetch returns status
 zero, a strictly greater cursor, a request key and a bounded ciphertext. Status 3 ends the
 current listing. Invalid frames, transport failure, denial and unknown results are errors.
-The endpoint commits a received cursor only after local processing. Retries use the saved
-ciphertext and request key. A relay acknowledgement records ciphertext custody.
+The endpoint commits a received cursor only after local processing of an eligible note.
+Retries use the saved ciphertext and request key. A relay acknowledgement records
+ciphertext custody.
+
+D43. A receive action may advance over up to eight bounded, syntactically valid MLS
+private application messages addressed to other reader groups. They are neither
+decrypted nor recorded as received notes. Invalid encoding, framing, cursor and record
+kind always fail. Cursor progress is local to the selected reader group, HTTPS origin,
+mailbox capability and certificate trust selection. The fresh checkpoint remains a
+precondition for any eligible note to enter the Project store.
 
 The TLS peer uses the platform's trust roots or a configured certificate digest. The local
 application can read a cached page and write a draft while an endpoint is unavailable.
 -/
 
 namespace Kasanagi.Relay
+
+def resume (sameMailbox sameGroup : Bool) (cursor : Nat) : Nat :=
+  if sameMailbox && sameGroup then cursor else 0
+
+theorem different_mailbox_restarts (sameGroup : Bool) (cursor : Nat) :
+    resume false sameGroup cursor = 0 := rfl
+
+theorem different_group_restarts (sameMailbox : Bool) (cursor : Nat) :
+    resume sameMailbox false cursor = 0 := by simp [resume]
 
 def advance (after received : Nat) : Option Nat :=
   if after < received then some received else none

@@ -11,7 +11,8 @@ use super::database::{id, random_id, version};
 use super::{Page, PageRef, Paragraph, Plan, PlanId, ProjectStore, StoreError};
 use crate::identity::ProjectPublicKey;
 use crate::publication::{
-    NoteAnchor, PageId, PageVersion, ParagraphId, ParagraphVersion, PublicationError,
+    NoteAnchor, PageId, PageVersion, ParagraphId, ParagraphVersion, PublicationAuthority,
+    PublicationError,
 };
 
 impl ProjectStore {
@@ -212,41 +213,53 @@ impl ProjectStore {
         body: &str,
     ) -> Result<Paragraph, StoreError> {
         self.change(|db, authority, _| {
-            let readers = authority.page_readers(page.id)?.clone();
-            let mut paragraphs = current_paragraph_versions(db, page.id)?;
-            let _previous = paragraphs.insert(paragraph, revision);
-            let page_version = authority.replace_page(page.id, readers, paragraphs)?;
-            db.execute(
-                "INSERT INTO paragraphs VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    page.id.0.to_be_bytes(),
-                    paragraph.0.to_be_bytes(),
-                    revision.0.to_be_bytes(),
-                    body
-                ],
-            )?;
-            db.execute(
-                "UPDATE pages SET version = ?1 WHERE id = ?2",
-                params![
-                    page_version.as_stored().to_be_bytes(),
-                    page.id.0.to_be_bytes()
-                ],
-            )?;
-            Ok(Paragraph {
-                anchor: NoteAnchor {
-                    project: page.project,
-                    page: page.id,
-                    page_version,
-                    paragraph,
-                    paragraph_version: revision,
-                },
-                body: body.into(),
-            })
+            record_paragraph(db, authority, (page, paragraph, revision), body)
         })
     }
 }
 
-fn current_page_version(db: &Connection, page: PageId) -> Result<PageVersion, StoreError> {
+pub(super) fn record_paragraph(
+    db: &Connection,
+    authority: &mut PublicationAuthority,
+    (page, paragraph, revision): (PageRef, ParagraphId, ParagraphVersion),
+    body: &str,
+) -> Result<Paragraph, StoreError> {
+    let readers = authority.page_readers(page.id)?.clone();
+    let mut paragraphs = current_paragraph_versions(db, page.id)?;
+    let _previous = paragraphs.insert(paragraph, revision);
+    let page_version = authority.replace_page(page.id, readers, paragraphs)?;
+    db.execute(
+        "INSERT INTO paragraphs VALUES (?1, ?2, ?3, ?4)",
+        params![
+            page.id.0.to_be_bytes(),
+            paragraph.0.to_be_bytes(),
+            revision.0.to_be_bytes(),
+            body
+        ],
+    )?;
+    db.execute(
+        "UPDATE pages SET version = ?1 WHERE id = ?2",
+        params![
+            page_version.as_stored().to_be_bytes(),
+            page.id.0.to_be_bytes()
+        ],
+    )?;
+    Ok(Paragraph {
+        anchor: NoteAnchor {
+            project: page.project,
+            page: page.id,
+            page_version,
+            paragraph,
+            paragraph_version: revision,
+        },
+        body: body.into(),
+    })
+}
+
+pub(super) fn current_page_version(
+    db: &Connection,
+    page: PageId,
+) -> Result<PageVersion, StoreError> {
     let value = db.query_row(
         "SELECT version FROM pages WHERE id = ?1",
         [page.0.to_be_bytes()],

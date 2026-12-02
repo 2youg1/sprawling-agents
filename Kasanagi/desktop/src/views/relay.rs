@@ -23,6 +23,10 @@ impl Desktop {
         narrow: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let cached = self
+            .workspace
+            .as_ref()
+            .is_some_and(|workspace| workspace.cache_only);
         div()
             .id("page-delivery")
             .flex_1()
@@ -56,7 +60,11 @@ impl Desktop {
                                 .items_center()
                                 .justify_between()
                                 .gap_3()
-                                .child(title("Page delivery"))
+                                .child(title(if cached {
+                                    "Received notes"
+                                } else {
+                                    "Page delivery"
+                                }))
                                 .child(self.relay_button(
                                     "close-delivery",
                                     "Done",
@@ -72,36 +80,44 @@ impl Desktop {
                                     .gap_2()
                                     .child(field_label("Published note to send"))
                                     .child(
-                                        div()
-                                            .p_3()
-                                            .bg(palette.margin)
-                                            .rounded_md()
-                                            .child(note.clone()),
+                                        readable(
+                                            "relay-selected-note",
+                                            Role::Paragraph,
+                                            note.clone(),
+                                        )
+                                        .p_3()
+                                        .bg(palette.margin)
+                                        .rounded_md(),
                                     ),
                             )
                         })
-                        .child(
-                            div()
-                                .flex()
-                                .items_start()
-                                .gap_6()
-                                .when(narrow, |view| view.flex_col())
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .w_full()
-                                        .flex_1()
-                                        .child(self.relay_exchange(state, palette, cx)),
-                                )
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .w_full()
-                                        .flex_1()
-                                        .child(self.relay_destination(state, palette, cx)),
-                                ),
-                        )
-                        .child(self.download_view(state, palette, cx))
+                        .when(!cached, |view| {
+                            view.child(
+                                div()
+                                    .flex()
+                                    .items_start()
+                                    .gap_6()
+                                    .when(narrow, |view| view.flex_col())
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .w_full()
+                                            .flex_1()
+                                            .child(self.relay_exchange(state, palette, cx)),
+                                    )
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .w_full()
+                                            .flex_1()
+                                            .child(self.relay_destination(state, palette, cx)),
+                                    ),
+                            )
+                            .child(self.download_view(state, palette, cx))
+                        })
+                        .when(cached && state.received.is_empty(), |view| {
+                            view.child(div().child("No received notes are cached for this page."))
+                        })
                         .when(!state.received.is_empty(), |view| {
                             view.child(
                                 div()
@@ -177,7 +193,8 @@ impl Desktop {
                                                         view.child(attachment_summary(
                                                             file, palette,
                                                         ))
-                                                        .child(
+                                                        .when(!cached, |view| {
+                                                            view.child(
                                                             div().child(
                                                                 self.action_button(
                                                                     (
@@ -196,6 +213,7 @@ impl Desktop {
                                                                 .disabled(state.pending.is_some()),
                                                             ),
                                                         )
+                                                        })
                                                     },
                                                 )
                                         },
@@ -321,7 +339,13 @@ impl Desktop {
             .pt_4()
             .border_t_1()
             .border_color(palette.border)
-            .child(section_title("Relay for this Project session"))
+            .child(section_title("Relay for this page"))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(palette.quiet)
+                    .child("Use a separate mailbox for this reader group."),
+            )
             .child(field_label("HTTPS relay origin"))
             .child(
                 Input::new(&self.relay.origin)

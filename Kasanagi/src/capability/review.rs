@@ -17,30 +17,41 @@ pub struct AgentOutput {
     pub task: TaskId,
     pub sources: Vec<NoteAnchor>,
     pub body: String,
+    pub stage: ReportStage,
+    pub git_oid: Option<String>,
+    pub child_receipt: Option<String>,
 }
 
 pub fn list_agent_discussion(
     store: &mut ProjectStore,
     anchor: NoteAnchor,
 ) -> Result<Vec<AgentOutput>, CapabilityError> {
-    review(store, Some(anchor), None)
+    review(store, Some(anchor), None, false)
 }
 
 pub fn list_agent_results(store: &mut ProjectStore) -> Result<Vec<AgentOutput>, CapabilityError> {
-    review(store, None, None)
+    review(store, None, None, false)
 }
 
 pub fn list_agent_task_results(
     store: &mut ProjectStore,
     task: TaskId,
 ) -> Result<Vec<AgentOutput>, CapabilityError> {
-    review(store, None, Some(task))
+    review(store, None, Some(task), false)
+}
+
+pub fn list_latest_agent_task_results(
+    store: &mut ProjectStore,
+    task: TaskId,
+) -> Result<Vec<AgentOutput>, CapabilityError> {
+    review(store, None, Some(task), true)
 }
 
 fn review(
     store: &mut ProjectStore,
     discussion: Option<NoteAnchor>,
     task: Option<TaskId>,
+    latest: bool,
 ) -> Result<Vec<AgentOutput>, CapabilityError> {
     let (tx, authority, device) = store.capability_transaction()?;
     let reviewer = device.public_key();
@@ -58,7 +69,7 @@ fn review(
     } else {
         CapabilityAction::ResultReturn
     };
-    let effects = metadata(&tx, action, task)?;
+    let effects = metadata(&tx, action, task, latest)?;
     if effects.is_empty() {
         return Ok(Vec::new());
     }
@@ -66,19 +77,26 @@ fn review(
     let mut values = Vec::new();
     for effect in effects {
         let target: Destination = serde_json::from_slice(&effect.destination)?;
-        let approved = match target {
-            Destination::Discussion { source } => {
-                discussion == Some(source.anchor.to_note(authority.project()))
-                    && source.readers.contains(reviewer.as_bytes())
+        let (stage, git_oid, child_receipt) = match target {
+            Destination::Discussion { source }
+                if discussion == Some(source.anchor.to_note(authority.project()))
+                    && source.readers.contains(reviewer.as_bytes()) =>
+            {
+                (ReportStage::Completed, None, None)
             }
-            Destination::Result { reviewer: target } => {
-                discussion.is_none() && &target == reviewer.as_bytes()
+            Destination::Result {
+                reviewer: target,
+                stage,
+                git_oid,
+                child_receipt,
+            } if discussion.is_none() && &target == reviewer.as_bytes() => {
+                (stage, git_oid, child_receipt)
             }
-            Destination::Draft { .. } | Destination::Child { .. } => false,
+            Destination::Discussion { .. }
+            | Destination::Result { .. }
+            | Destination::Draft { .. }
+            | Destination::Child { .. } => continue,
         };
-        if !approved {
-            continue;
-        }
         let provenance: Vec<Source> = serde_json::from_slice(&effect.provenance)?;
         match check_provenance_readers(authority, &provenance, std::iter::once(&reviewer)) {
             Ok(()) => {}
@@ -97,6 +115,9 @@ fn review(
                 .map(|source| source.anchor.to_note(authority.project()))
                 .collect(),
             body,
+            stage,
+            git_oid,
+            child_receipt: child_receipt.map(|receipt| format!("{receipt:032x}")),
         });
     }
     Ok(values)
@@ -124,8 +145,22 @@ pub fn adopt_agent_result(
         [id], |row| row.get(0),
     ).optional()?.ok_or(CapabilityError::ResourceDenied)?;
     let target: Destination = serde_json::from_slice(&target)?;
-    if !matches!(target, Destination::Result { reviewer: local } if &local == reviewer.as_bytes()) {
-        return Err(CapabilityError::Unauthorized);
+    match target {
+        Destination::Result {
+            reviewer: local,
+            stage,
+            ..
+        } if &local == reviewer.as_bytes() => {
+            if stage != ReportStage::Completed {
+                return Err(CapabilityError::ActionDenied);
+            }
+        }
+        Destination::Discussion { .. }
+        | Destination::Result { .. }
+        | Destination::Draft { .. }
+        | Destination::Child { .. } => {
+            return Err(CapabilityError::Unauthorized);
+        }
     }
     check_linked_draft(&tx, authority, receipt, destination)?;
     let project = authority.project();
@@ -167,6 +202,7 @@ fn metadata(
     tx: &Transaction<'_>,
     action: CapabilityAction,
     task: Option<TaskId>,
+    latest: bool,
 ) -> Result<Vec<Metadata>, CapabilityError> {
     let exists: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='capability_effects')",
@@ -177,11 +213,14 @@ fn metadata(
         return Ok(Vec::new());
     }
     let mut query = tx.prepare(
-        "SELECT receipt,holder,task,destination,provenance FROM capability_effects WHERE action=?1 AND (?2 IS NULL OR task=?2) ORDER BY rowid",
+        "SELECT receipt,holder,task,destination,provenance FROM capability_effects
+         WHERE action=?1 AND (?2 IS NULL OR task=?2)
+           AND (?3=0 OR rowid IN (SELECT MAX(rowid) FROM capability_effects WHERE action=?1 AND task=?2 GROUP BY holder))
+         ORDER BY rowid",
     )?;
     Ok(query
         .query_map(
-            params![action.name(), task.map(|task| task.0.to_be_bytes())],
+            params![action.name(), task.map(|task| task.0.to_be_bytes()), latest],
             decode,
         )?
         .collect::<Result<_, _>>()?)

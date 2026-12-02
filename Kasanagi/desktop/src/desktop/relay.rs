@@ -16,7 +16,8 @@ use secrecy::SecretString;
 use crate::relay_session::{
     ExchangeCard, PageDelivery, RelayOperation, Transfer, TransferKind, verified_peer,
 };
-use crate::workspace::{Result, project_path, publication_time};
+use crate::workspace::{Result, project_path};
+use crate::{checkpoint_time, publication_time};
 
 use super::Desktop;
 
@@ -167,36 +168,31 @@ impl Desktop {
         let pick = cx.prompt_for_new_path(directory, Some(&file.name));
         cx.spawn_in(window, async move |owner, cx| {
             let selection = pick.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    if view.relay.download.is_none() {
-                        return;
-                    }
-                    match selection {
-                        Ok(Ok(Some(path))) => {
-                            if let Some(value) = path.to_str() {
-                                view.relay.download_path.update(cx, |field, cx| {
-                                    field.set_value(value.to_owned(), window, cx)
-                                });
-                            } else {
-                                view.notice(
-                                    "Choose a destination path that can be displayed as text.",
-                                    true,
-                                );
-                            }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                if view.relay.download.is_none() {
+                    return;
+                }
+                match selection {
+                    Ok(Ok(Some(path))) => {
+                        if let Some(value) = path.to_str() {
+                            view.relay.download_path.update(cx, |field, cx| {
+                                field.set_value(value.to_owned(), window, cx)
+                            });
+                        } else {
+                            view.notice(
+                                "Choose a destination path that can be displayed as text.",
+                                true,
+                            );
                         }
-                        Ok(Ok(None)) => (),
-                        _ => view.notice(
-                            "File picker unavailable. Enter a destination file path.",
-                            true,
-                        ),
                     }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+                    Ok(Ok(None)) => (),
+                    _ => view.notice(
+                        "File picker unavailable. Enter a destination file path.",
+                        true,
+                    ),
+                }
+                cx.notify();
+            });
         })
         .detach();
         Ok(())
@@ -239,6 +235,7 @@ impl Desktop {
                     store.cached_page_notes(page, 100)?,
                 ))
             })?;
+            self.relay.clear(window, cx);
             let mut delivery = PageDelivery::new(page, group);
             delivery.received = received;
             self.relay.state = Some(delivery);
@@ -404,25 +401,21 @@ impl Desktop {
             "Verifying the checkpoint and applying the approved operation…",
             false,
         );
-        let work = cx.background_spawn(async move { pending.perform(&response, &store) });
+        let work =
+            cx.background_spawn(async move { pending.perform(&response, &store, checkpoint_time) });
         cx.spawn_in(window, async move |owner, cx| {
             let result = work.await;
-            if owner
-                .update_in(cx, |view, window, cx| {
-                    view.opening = false;
-                    match result.and_then(|receipt| Ok(view.relay.state()?.record(receipt))) {
-                        Ok(message) => view.notice(message, false),
-                        Err(error) => view.notice(error.to_string(), true),
-                    }
-                    view.relay
-                        .card
-                        .update(cx, |field, cx| field.set_value("", window, cx));
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
+            let _updated = owner.update_in(cx, |view, window, cx| {
+                view.opening = false;
+                match result.and_then(|receipt| Ok(view.relay.state()?.record(receipt))) {
+                    Ok(message) => view.notice(message, false),
+                    Err(error) => view.notice(error.to_string(), true),
+                }
+                view.relay
+                    .card
+                    .update(cx, |field, cx| field.set_value("", window, cx));
+                cx.notify();
+            });
         })
         .detach();
         Ok(())

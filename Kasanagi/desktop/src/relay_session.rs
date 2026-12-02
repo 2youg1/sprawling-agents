@@ -9,7 +9,6 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use kasanagi::group::{
     GroupCard, GroupCardKind, GroupNote, GroupOwner, GroupRef, PendingCheckpoint,
@@ -17,7 +16,7 @@ use kasanagi::group::{
 use kasanagi::identity::ProjectPublicKey;
 use kasanagi::project_store::{PageRef, ProjectStore};
 use kasanagi::publication::{PublicationTime, RequestKey};
-use kasanagi::relay_client::MailboxClient;
+use kasanagi::relay_client::{MailboxClient, MailboxCursor, MailboxRead};
 
 use crate::workspace::Result;
 
@@ -28,7 +27,7 @@ pub(crate) struct PageDelivery {
     pub cards: Vec<ExchangeCard>,
     pub pending: Option<Transfer>,
     pub selected_note: Option<(RequestKey, String)>,
-    pub cursor: u64,
+    pub cursor: Option<MailboxCursor>,
     pub received: Vec<GroupNote>,
 }
 
@@ -48,7 +47,7 @@ pub(crate) enum TransferKind {
 pub(crate) enum RelayOperation {
     OpenGroup,
     Send(MailboxClient, RequestKey),
-    Fetch(MailboxClient, u64),
+    Fetch(MailboxClient, Option<MailboxCursor>),
     SaveAttachment(ProjectPublicKey, RequestKey, PathBuf),
 }
 
@@ -62,8 +61,9 @@ pub(crate) struct Transfer {
 pub(crate) enum TransferReceipt {
     Group(GroupOwner),
     Sent,
-    Received(u64, Option<GroupNote>),
-    Empty,
+    Received(MailboxCursor, Option<Box<GroupNote>>),
+    Empty(MailboxCursor, bool),
+    Continue(MailboxCursor),
     AttachmentSaved,
 }
 
@@ -82,7 +82,7 @@ impl PageDelivery {
             cards: Vec::new(),
             pending: None,
             selected_note: None,
-            cursor: 0,
+            cursor: None,
             received: Vec::new(),
         }
     }
@@ -117,7 +117,7 @@ impl PageDelivery {
                 self.group = Some(store.accept_reader_welcome(owner, card.bytes())?);
                 self.owner = None;
                 self.received.clear();
-                self.cursor = 0;
+                self.cursor = None;
             }
             GroupCardKind::Commit => {
                 store.accept_reader_commit(self.selected_group()?, card.bytes().to_vec())?;
@@ -134,15 +134,26 @@ impl PageDelivery {
             }
             TransferReceipt::Sent => "Encrypted note accepted by the configured relay.",
             TransferReceipt::Received(cursor, note) => {
-                self.cursor = cursor;
+                self.cursor = Some(cursor);
                 if let Some(note) = note {
-                    self.received.push(note);
+                    self.received.push(*note);
                     "Received and verified an encrypted note."
                 } else {
                     "This encrypted note was already present."
                 }
             }
-            TransferReceipt::Empty => "The configured relay has no next note.",
+            TransferReceipt::Empty(cursor, skipped_other_groups) => {
+                self.cursor = Some(cursor);
+                if skipped_other_groups {
+                    "The remaining encrypted records were for other reader groups."
+                } else {
+                    "The configured relay has no next note."
+                }
+            }
+            TransferReceipt::Continue(cursor) => {
+                self.cursor = Some(cursor);
+                "Skipped encrypted records for other reader groups. Retrieve again to continue."
+            }
             TransferReceipt::AttachmentSaved => "Verified attachment saved to the chosen file.",
         }
     }
@@ -153,6 +164,7 @@ impl Transfer {
         self,
         response: &str,
         workspace: &Arc<Mutex<ProjectStore>>,
+        clock: fn() -> PublicationTime,
     ) -> Result<TransferReceipt> {
         let mut proof = self.peer.complete(response, clock)?;
         let mut store = workspace
@@ -169,11 +181,18 @@ impl Transfer {
                 Ok(TransferReceipt::Sent)
             }
             RelayOperation::Fetch(relay, cursor) => {
-                let Some((cursor, envelope)) = relay.receive_after(self.group, cursor)? else {
-                    return Ok(TransferReceipt::Empty);
-                };
-                let verified = store.receive_page_group_note(self.page, &envelope, &mut proof)?;
-                Ok(TransferReceipt::Received(cursor, verified))
+                match relay.receive_after(self.group, cursor)? {
+                    MailboxRead::Note(cursor, envelope) => {
+                        let verified =
+                            store.receive_page_group_note(self.page, &envelope, &mut proof)?;
+                        Ok(TransferReceipt::Received(cursor, verified.map(Box::new)))
+                    }
+                    MailboxRead::Empty {
+                        cursor,
+                        skipped_other_groups,
+                    } => Ok(TransferReceipt::Empty(cursor, skipped_other_groups)),
+                    MailboxRead::Continue(cursor) => Ok(TransferReceipt::Continue(cursor)),
+                }
             }
             RelayOperation::SaveAttachment(author, request, target) => {
                 let content = store
@@ -198,12 +217,4 @@ pub(crate) fn verified_peer(store: &ProjectStore, fingerprint: &str) -> Result<P
         .into_iter()
         .find(|device| *device != store.device() && device.fingerprint() == fingerprint.trim())
         .ok_or_else(|| "Enter a different verified device fingerprint from this Project.".into())
-}
-
-fn clock() -> PublicationTime {
-    PublicationTime(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(u64::MAX, |now| now.as_secs()),
-    )
 }

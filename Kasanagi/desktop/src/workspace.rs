@@ -6,7 +6,6 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use kasanagi::group::AttachmentInfo;
 use kasanagi::identity::ProjectPublicKey;
@@ -213,8 +212,7 @@ impl Workspace {
         Ok(draft)
     }
 
-    pub fn preview(&self, draft: DraftId) -> Result<DraftPreview> {
-        let now = publication_time()?;
+    pub fn preview(&self, draft: DraftId, now: PublicationTime) -> Result<DraftPreview> {
         let expires = now
             .0
             .checked_add(REVIEW_SECONDS)
@@ -222,10 +220,14 @@ impl Workspace {
         self.with_store(|store| Ok(store.preview_draft(draft, now, PublicationTime(expires))?))
     }
 
-    pub fn publish(&mut self, preview: &DraftPreview) -> Result<()> {
+    pub fn publish(
+        &mut self,
+        preview: &DraftPreview,
+        clock: impl Fn() -> Result<PublicationTime>,
+    ) -> Result<()> {
         self.with_store(|store| {
-            let pending = store.confirm_publish(preview, publication_time()?)?;
-            store.publish(&pending, publication_time()?)?;
+            let pending = store.confirm_publish(preview, clock()?)?;
+            store.publish(&pending, clock()?)?;
             Ok(())
         })?;
         self.margin = None;
@@ -297,12 +299,6 @@ pub(crate) fn project_path(value: &str) -> Result<PathBuf> {
         return Err("Choose an absolute path to a Project file.".into());
     }
     Ok(path.to_path_buf())
-}
-
-pub(crate) fn publication_time() -> Result<PublicationTime> {
-    Ok(PublicationTime(
-        SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
-    ))
 }
 
 fn required<'a>(value: &'a str, message: &'static str) -> Result<&'a str> {

@@ -20,7 +20,8 @@ use kasanagi::publication::{NoteAnchor, PublicationTime};
 use kasanagi::worker;
 use tempfile::TempDir;
 
-use crate::workspace::{Result, Workspace, publication_time};
+use crate::publication_time;
+use crate::workspace::{Result, Workspace};
 
 pub(crate) const SESSION_SECONDS: u64 = 300;
 const PROGRAM_BYTES: u64 = 256 * 1024 * 1024;
@@ -167,6 +168,9 @@ fn launch_client(
 }
 
 pub(crate) fn copy_program(source: &Path, target: &Path) -> Result<()> {
+    if !source.is_file() {
+        return Err("Choose a regular native executable file.".into());
+    }
     let mut input = File::open(source)?;
     let metadata = input.metadata()?;
     if !metadata.is_file() || metadata.len() > PROGRAM_BYTES {
@@ -204,4 +208,24 @@ fn random_id() -> Result<u128> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|_| "System randomness is unavailable.")?;
     Ok(u128::from_le_bytes(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::{Result, copy_program};
+
+    #[test]
+    fn changing_the_original_cannot_replace_the_reviewed_executable() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        let original = fixture.path().join("chosen-client");
+        let staged = fixture.path().join("reviewed-client");
+        let reviewed = b"\x7fELF reviewed client";
+        fs::write(&original, reviewed)?;
+        copy_program(&original, &staged)?;
+        fs::write(&original, b"\x7fELF different client")?;
+        assert_eq!(fs::read(&staged)?, reviewed);
+        Ok(())
+    }
 }
