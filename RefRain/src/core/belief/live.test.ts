@@ -57,7 +57,7 @@ test("reading the working runs costs the working runs, not the city", () => {
     pursuits: [],
     runs: Array.from({ length: RUNS }, (_, index) => listed(index)),
   };
-  store.adoptCity(city);
+  store.adoptCity(Seq.make(1), city);
   const records = Array.from({ length: 2 * RECORDS }, (_, each) =>
     record(each % WORKING, each + 2, "tool_result"),
   );
@@ -80,7 +80,7 @@ test("reading the working runs costs the working runs, not the city", () => {
 test("the newest working run of a room costs the working runs, not the city", () => {
   const store = createBelief(() => 0);
   const room = Address.make("hall/mayor");
-  store.adoptCity({
+  store.adoptCity(Seq.make(1), {
     active: WORKING,
     buildings: [],
     frozen: RUNS - WORKING,
@@ -112,7 +112,7 @@ test("the runs of a room cost the room, not the city", () => {
   const store = createBelief(() => 0);
   const rooms = 100;
   const roomOf = (index: number): Address => Address.make(`hall/r${String(index % rooms)}`);
-  store.adoptCity({
+  store.adoptCity(Seq.make(1), {
     active: WORKING,
     buildings: [],
     frozen: RUNS - WORKING,
@@ -153,7 +153,7 @@ test("the runs of a room cost the room, not the city", () => {
 
 test("the cancelled count costs one run a record, not the city", () => {
   const store = createBelief(() => 0);
-  store.adoptCity({
+  store.adoptCity(Seq.make(1), {
     active: WORKING,
     buildings: [],
     frozen: RUNS - WORKING,

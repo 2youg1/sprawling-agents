@@ -33,7 +33,7 @@ test("the board reads what it draws from the run table and no token wakes it", (
       },
     ],
   };
-  store.adoptCity(city);
+  store.adoptCity(Seq.make(1), city);
   const built: unknown[] = [];
   const stop = createRoot((dispose) => {
     const belief = storeValue(store.belief);

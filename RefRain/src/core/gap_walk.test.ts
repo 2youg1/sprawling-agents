@@ -6,8 +6,10 @@
 import { expect, test } from "bun:test";
 import { Schema } from "effect";
 
+import { createBelief } from "./belief";
 import { createGapWalk } from "./gap_walk";
-import { AskId, AskOutcome, EventRecord, Seq } from "../wire";
+import { get } from "./store";
+import { Address, AskId, AskOutcome, EventRecord, Seq } from "../wire";
 import type { Query } from "../wire";
 
 function record(seq: number): EventRecord {
@@ -22,6 +24,84 @@ function record(seq: number): EventRecord {
     data: {},
   });
 }
+
+function probe(seq: number, name: string, model: string): EventRecord {
+  return { ...record(seq), kind: "endpoint_probed", data: { name, models: [model] } };
+}
+
+test("recovering old probes leaves a newer live result for the same provider", () => {
+  const store = createBelief(() => 0);
+  const request = AskId.make(1);
+  const walk = createGapWalk(
+    () => request,
+    store,
+    { invalidate: () => undefined, reconnected: () => undefined, resumed: () => undefined },
+    "en",
+  );
+  walk.welcomed("epoch", Seq.make(1));
+  walk.lagged(Seq.make(2), Seq.make(3));
+  walk.fold(probe(4, "primary", "current-model"));
+  const older = probe(2, "primary", "previous-model");
+  const other = probe(3, "secondary", "secondary-model");
+  const history = Schema.decodeUnknownSync(AskOutcome)({
+    answer: { history_range: { from: 2, to: 3, records: [older, other] } },
+  });
+
+  expect(walk.answered(request, history)).toBe(true);
+  const restored = get(store.belief);
+  expect(restored.probes.get("primary")?.result.models).toEqual(["current-model"]);
+  expect(restored.probes.get("secondary")?.result.models).toEqual(["secondary-model"]);
+  expect(walk.answered(request, history)).toBe(false);
+  store.apply(older);
+  store.apply(other);
+  expect(get(store.belief)).toBe(restored);
+
+  walk.welcomed("a different epoch", Seq.make(0));
+  expect(get(store.belief).probes.size).toBe(0);
+});
+
+test("recovering a halt in one building retains a later halt in another", () => {
+  const store = createBelief(() => 0);
+  const request = AskId.make(1);
+  const walk = createGapWalk(
+    () => request,
+    store,
+    { invalidate: () => undefined, reconnected: () => undefined, resumed: () => undefined },
+    "en",
+  );
+  walk.welcomed("epoch", Seq.make(1));
+  walk.lagged(Seq.make(2), Seq.make(2));
+  walk.fold({
+    ...record(3),
+    kind: "city_halted",
+    data: { scope: "building:hall", state: "halted" },
+  });
+  const older = {
+    ...record(2),
+    kind: "city_halted",
+    data: { scope: "building:lab", state: "halted" },
+  };
+  const history = Schema.decodeUnknownSync(AskOutcome)({
+    answer: { history_range: { from: 2, to: 2, records: [older] } },
+  });
+
+  expect(walk.answered(request, history)).toBe(true);
+  expect(get(store.belief).halted).toHaveLength(2);
+  expect(get(store.belief).halted).toContainEqual({ building: Address.make("lab") });
+  expect(get(store.belief).halted).toContainEqual({ building: Address.make("hall") });
+
+  store.adoptCity(Seq.make(10), {
+    active: 0,
+    buildings: [],
+    frozen: 0,
+    halted: [],
+    pursuits: [],
+    runs: [],
+  });
+  walk.welcomed("a different epoch", Seq.make(0));
+  walk.fold({ ...record(1), kind: "city_halted", data: { scope: "city", state: "halted" } });
+  expect(get(store.belief).halted).toEqual(["city"]);
+});
 
 test("a lagged range pending at a reconnect invalidates what its records touch", () => {
   const asked: Query[] = [];
