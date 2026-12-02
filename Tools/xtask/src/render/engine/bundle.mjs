@@ -20,7 +20,8 @@ async function serveBundle(directory, document, use) {
   await bundleFiles(directory, "", files);
   const index = files.get("/index.html");
   if (!index) throw new Error("the built client has no regular index.html; run `just build-web`");
-  const root = document === null ? index : new Blob([document], { type: "text/html; charset=utf-8" });
+  const root =
+    document === null ? index : new Blob([document], { type: "text/html; charset=utf-8" });
   files.set("/", root);
   files.set("/index.html", root);
   const server = Bun.serve({
@@ -33,7 +34,11 @@ async function serveBundle(directory, document, use) {
       const file = files.get(new URL(request.url).pathname);
       if (!file) return new Response(null, { status: 404 });
       return new Response(request.method === "HEAD" ? null : file, {
-        headers: { "Content-Type": file.type, "Content-Length": file.size, "Cache-Control": "no-store" },
+        headers: {
+          "Content-Type": file.type,
+          "Content-Length": file.size,
+          "Cache-Control": "no-store",
+        },
       });
     },
   });
