@@ -57,6 +57,7 @@ Mei starts at the root of the run's working tree. Give the room the same task wi
 | Route | Command | What arrives |
 |---|---|---|
 | Bun | `bun install --global @sprawling/mei@latest` | The npm package carries the headless `mei` core and the Calyx face as `mei` and `calyx` commands. On a TTY, `mei` opens Calyx; `mei -p`, `mei --acp`, and pipes stay headless. `bunx @sprawling/mei` runs once without a global install. |
+| [GitHub Releases](https://github.com/2youg1/sprawling-agents/releases) | Unpack the Mei archive for your platform. | The `mei` core and `calyx` are in the same directory. Run `calyx` directly for interactive use. |
 | crates.io | `cargo install sprawling-mei --locked` | The headless `mei` core only. A TTY `mei` without `-p` refuses with `E_MEI_USAGE` and points here: the Calyx face is not on this route. Use Bun or a source build for interactive use. |
 
 After a Bun global install, open a **new** terminal and run `mei` or `calyx`. The package `bin` field is enough: Bun links both names into its global bin without needing a lifecycle script. If the new shell cannot see them, run `bun pm bin --global`, then (session only):
@@ -75,7 +76,7 @@ The published packages trail this tree until the next release. Build from source
 |---|---|---|
 | Bun `@sprawling/mei` | `mei` on a TTY (npm shim opens Calyx); `calyx` also works | `mei -p …`, `mei --acp`, or a pipe |
 | Source build / release zip | `calyx` only | `mei -p …`, `mei --acp`, or a pipe |
-| crates.io `sprawling-mei` | No Calyx face; TTY `mei` without `-p` refuses with `E_MEI_USAGE` | `mei -p …` or a pipe |
+| crates.io `sprawling-mei` | Headless core only | `mei -p …`, `mei --acp`, or a pipe |
 
 Bun users only need to remember `mei`. The headless `mei` binary from source, a release zip, or crates.io never opens Calyx; run `calyx` from a build that includes `sprawling-calyx`.
 
@@ -169,8 +170,8 @@ The single Python call returns both the image and any printed text. PNG, JPEG, G
 | `/resume`, `/r` | Resume the non-empty session you just left |
 | `/resume path.jsonl`, `/r path.jsonl` | Resume a named complete log |
 | `/e`, `/effect` | Choose a Magpie reasoning level for the next run |
-| Esc | Clear a draft, or stop the current run and its process tree; never quits Calyx |
-| `/quit`, `/q` | Close this Calyx and its process tree; other sessions are independent |
+| Esc | Clear a draft or interrupt the current run. Calyx stays open. |
+| `/quit`, `/q` | Close the current Calyx session. |
 
 Model routing stays in Magpie; there is no separate `/model` command.
 
