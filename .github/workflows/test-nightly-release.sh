@@ -68,7 +68,7 @@ def permissions(block):
 
 
 caller = permissions(job('.github/workflows/nightly-release.yml', 'archive'))
-expected = {'contents': 'write', 'id-token': 'write', 'attestations': 'write'}
+expected = {'contents': 'write', 'id-token': 'write', 'attestations': 'write', 'actions': 'read'}
 if caller != expected:
     raise AssertionError(f'nightly call ceiling is {caller}, expected {expected}')
 for name in ('verify', 'advisories', 'archive'):
@@ -76,6 +76,9 @@ for name in ('verify', 'advisories', 'archive'):
     grants = permissions(block)
     if grants != {'contents': 'read'}:
         raise AssertionError(f'release {name} can inherit publication grants: {grants}')
+acceptance = permissions(job('.github/workflows/release.yml', 'kasanagi-release-acceptance'))
+if acceptance != {'contents': 'read', 'actions': 'read'}:
+    raise AssertionError(f'Kasanagi acceptance can inherit publication grants: {acceptance}')
 print('nightly reusable-call permissions passed')
 PY
 
