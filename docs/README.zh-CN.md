@@ -11,3 +11,7 @@
 <a name="代码签名政策"></a>
 
 原首页的特色、快速开始、项目地图和签名说明，请见上方的中文首页。
+
+[Kasanagi 数据流与安全边界](kasanagi-data-flow.md)（英文）
+
+[Kasanagi 发版准备与验收](maintain/kasanagi-release.md)（英文）

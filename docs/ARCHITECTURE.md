@@ -183,6 +183,7 @@ counting its rows is how you learn how many there are, which is why no
 number appears in this sentence.
 
 ```depmap
+kasanagi:
 mei:
 calyx: console_ffi, kernel, accounting, wire, child
 kernel:
@@ -203,6 +204,8 @@ desktop: kernel, agent_protocols, desktop_ffi, child
 desktop_ffi: child
 console_ffi:
 ```
+
+Kasanagi owns its Project signing keys and publication authority. Its stdio MCP process starts without a Project grant. The GPUI desktop keeps the unlocked SQLCipher Project store and authorizes a scoped local broker. Reader devices use OpenMLS groups and the opt-in mailbox on the existing remote door. Neither entry needs to link the city's crates.
 
 The `mei` row is empty on purpose. Mei is a headless harness under the top-level `Mei/` directory, not a city component. Interactive terminal residence belongs to top-level `Calyx/` (production, not Archetype): City and Mei console backends live there and start `mei` across a process boundary. Mei has no crate dependency on Calyx or any city crate. The default magpie address is an outbound client destination only; neither Mei nor that adapter listens on `2501` or `3425`.
 
@@ -1353,6 +1356,7 @@ flowchart TD
     documents --> kernel
     gateway --> child
     gateway --> kernel
+    kasanagi
     kernel
     mei
     remote_access --> kernel

@@ -60,7 +60,7 @@ flowchart TD
     project -->|Tasks as needed| workers["Workers / Implementers · e.g. Mei or other subagents"]
 ```
 
-Suppose the team agrees to ship the English and Chinese guides together. The Coordinators carry that decision out of the discussion. An Orchestrator such as Sprawling works directly in the project files to record what must ship and how to check it. When a link check is needed, it calls a Worker such as Mei for that task. This repository already ships the local city and the Mei worker. The shared team conversation depends on the planned [Kasanagi integration](Kasanagi/README.md).
+Suppose the team agrees to ship the English and Chinese guides together. The Coordinators carry that decision out of the discussion. An Orchestrator such as Sprawling works directly in the project files to record what must ship and how to check it. When a link check is needed, it calls a Worker such as Mei for that task. This repository already ships the local city and the Mei worker. The [Kasanagi desktop](Kasanagi/README.md) supports versioned passages, restricted margin notes and locally authorized Agent tasks.
 
 <a name="projects"></a>
 
@@ -72,7 +72,7 @@ Suppose the team agrees to ship the English and Chinese guides together. The Coo
 | [RefRain](RefRain/README.md) | Write Markdown, read PDFs, and take over an agent session or inspect Git changes in the same browser workspace. |
 | [Calyx](Calyx/README.md) | Stay in the terminal: read long output with the input still in reach. |
 | [Mei](Mei/README.md) | Use one persistent Python tool, bring your own tooling, or run Mei as an ACP worker. |
-| [Kasanagi](Kasanagi/README.md) | Planned cross-machine collaboration, not yet shipped in this repository. |
+| [Kasanagi](Kasanagi/README.md) | GPUI team workspace, reader-scoped encrypted notes and locally authorized stdio MCP tools. |
 | [Tools](Tools/README.md) | Check, replay, measure and package the projects without shipping the development tools. |
 
 ## Documentation
