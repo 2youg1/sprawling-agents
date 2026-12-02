@@ -13,6 +13,7 @@ use kasanagi::publication::RequestKey;
 use kasanagi::relay_client::MailboxClient;
 use secrecy::SecretString;
 
+use crate::relay_diagnostic::TransferContext;
 use crate::relay_session::{
     ExchangeCard, PageDelivery, RelayOperation, Transfer, TransferKind, verified_peer,
 };
@@ -439,19 +440,24 @@ impl Desktop {
         }
         let workspace = self.workspace.as_ref().ok_or("Open a Project first.")?;
         let store = Arc::clone(&workspace.store);
-        let pending = self
-            .relay
-            .state()?
+        let state = self.relay.state()?;
+        let pending = state
             .pending
             .take()
             .ok_or("Prepare a current checkpoint first.")?;
+        state.cards.clear();
+        let context = TransferContext::for_operation(&pending.operation);
         self.opening = true;
         self.notice(
             "Verifying the checkpoint and applying the approved operation…",
             false,
         );
-        let work =
-            cx.background_spawn(async move { pending.perform(&response, &store, checkpoint_time) });
+        let work = cx.background_spawn(async move {
+            let result: Result<_> = pending
+                .perform(&response, &store, checkpoint_time)
+                .map_err(|cause| context.fail(cause).into());
+            result
+        });
         cx.spawn_in(window, async move |owner, cx| {
             let result = work.await;
             let _updated = owner.update_in(cx, |view, window, cx| {

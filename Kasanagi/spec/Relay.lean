@@ -35,6 +35,10 @@ the cursor. An eligible current record is authenticated and committed before adv
 
 The TLS peer uses the platform's trust roots or a configured certificate digest. The local
 application can read a cached page and write a draft while an endpoint is unavailable.
+Starting a desktop transfer consumes its pending checkpoint exchange even if the operation
+fails. The desktop reports the failed action and a fresh exchange needed for retry in a
+coded TOML diagnostic. Network diagnostics identify only the validated HTTPS origin.
+Mailbox credentials, certificate digests and checkpoint card contents stay out of diagnostics.
 -/
 
 namespace Kasanagi.Relay

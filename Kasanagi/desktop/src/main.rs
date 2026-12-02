@@ -13,6 +13,7 @@ use crate::desktop::Desktop;
 
 mod desktop;
 mod mcp_session;
+mod relay_diagnostic;
 mod relay_session;
 mod storage_diagnostic;
 mod views;

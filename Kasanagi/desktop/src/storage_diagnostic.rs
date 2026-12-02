@@ -185,16 +185,16 @@ impl Display for StorageDiagnostic {
     fn fmt(&self, out: &mut Formatter<'_>) -> fmt::Result {
         let (code, value, rule, resolution) = self.details();
         writeln!(out, "```toml")?;
-        field(out, "code", code)?;
-        field(out, "action", self.action.label())?;
-        field(out, "subject", self.action.subject())?;
-        field(out, "path", &self.path.to_string_lossy())?;
+        toml_field(out, "code", code)?;
+        toml_field(out, "action", self.action.label())?;
+        toml_field(out, "subject", self.action.subject())?;
+        toml_field(out, "path", &self.path.to_string_lossy())?;
         if let StorageAction::Restore { backup } = &self.action {
-            field(out, "backup_path", &backup.to_string_lossy())?;
+            toml_field(out, "backup_path", &backup.to_string_lossy())?;
         }
-        field(out, "value", value)?;
-        field(out, "rule", rule)?;
-        field(out, "resolution", &resolution)?;
+        toml_field(out, "value", value)?;
+        toml_field(out, "rule", rule)?;
+        toml_field(out, "resolution", &resolution)?;
         out.write_str("```")
     }
 }
@@ -205,7 +205,7 @@ impl Error for StorageDiagnostic {
     }
 }
 
-fn field(out: &mut Formatter<'_>, name: &str, value: &str) -> fmt::Result {
+pub(crate) fn toml_field(out: &mut Formatter<'_>, name: &str, value: &str) -> fmt::Result {
     write!(out, "{name} = \"")?;
     for character in value.chars() {
         match character {

@@ -33,6 +33,8 @@ pub enum RelayError {
     Denied,
     #[error("the request key already identifies different ciphertext on the relay")]
     Conflict,
+    #[error("the configured mailbox is full")]
+    MailboxFull,
     #[error("the relay returned an invalid or oversized mailbox frame")]
     BadFrame,
 }
@@ -117,6 +119,10 @@ impl MailboxClient {
         }))
     }
 
+    pub fn diagnostic_origin(&self) -> String {
+        self.endpoint.origin().ascii_serialization()
+    }
+
     fn start(&self, group: GroupRef, cursor: Option<MailboxCursor>) -> MailboxCursor {
         cursor
             .filter(|cursor| cursor.scope == self.scope && cursor.group == group)
@@ -158,16 +164,30 @@ impl MailboxClient {
 
 impl MailboxClient {
     pub fn submit(&mut self, envelope: &WireEnvelope) -> Result<(), GroupError> {
+        self.submit_checked(envelope).map_err(|error| match error {
+            RelayError::Conflict => GroupError::RequestConflict,
+            RelayError::Origin
+            | RelayError::Capability
+            | RelayError::Certificate
+            | RelayError::Unavailable
+            | RelayError::Denied
+            | RelayError::MailboxFull
+            | RelayError::BadFrame => GroupError::RelayUnavailable,
+        })
+    }
+
+    pub fn submit_checked(&self, envelope: &WireEnvelope) -> Result<(), RelayError> {
         let request = [
             &[1_u8][..],
             &envelope.request().0.to_be_bytes(),
             envelope.ciphertext(),
         ]
         .concat();
-        match run_exchange(self.session(&request)).as_deref() {
-            Ok([0]) => Ok(()),
-            Ok([1]) => Err(GroupError::RequestConflict),
-            _ => Err(GroupError::RelayUnavailable),
+        match run_exchange(self.session(&request))?.as_slice() {
+            [0] => Ok(()),
+            [1] => Err(RelayError::Conflict),
+            [2] => Err(RelayError::MailboxFull),
+            _ => Err(RelayError::BadFrame),
         }
     }
 }
@@ -401,6 +421,7 @@ mod tests {
         let valid = MailboxClient::new("https://localhost:4433", &capability, None);
         assert!(valid.is_ok_and(|client| {
             client.endpoint.as_str() == "https://localhost:4433/kasanagi/mailbox/v1"
+                && client.diagnostic_origin() == "https://localhost:4433"
         }));
     }
 }
