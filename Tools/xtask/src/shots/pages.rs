@@ -37,13 +37,6 @@ impl Lighting {
             Lighting::Light => "light",
         }
     }
-
-    pub(super) fn scheme(self) -> u8 {
-        match self {
-            Lighting::Dark => 0,
-            Lighting::Light => 1,
-        }
-    }
 }
 
 pub(super) struct Shot {

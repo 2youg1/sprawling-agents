@@ -5,20 +5,19 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use browser::survey::probe::SETTLE_MS;
+use serde::Serialize;
+use serde_json::json;
 
 use super::case::{Attempt, LOGS, Took, released, removed, twice};
 use super::pages::{Frame, Shot};
 use crate::render::engine::launch::{self, AfterExit, Launch, Stderr, Tree};
-use crate::render::engine::{preloads, url_of};
+use crate::render::engine::{devtools, preloads};
 use crate::render::probe::PENDING;
 use crate::report::XtaskError;
 use crate::walk;
-
-const COPY: &str = "sprawling-shots.html";
 
 const SINK: &str = "sprawling-shots";
 
@@ -31,11 +30,39 @@ const POLL_MS: u32 = 100;
 
 const TREE_PATIENCE: Duration = Duration::from_secs(2);
 
-#[derive(Clone, Copy)]
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub(super) enum Source<'a> {
-    Bundle(&'a Path),
+    Bundle {
+        directory: &'a Path,
+        document: String,
+    },
+    Origin {
+        origin: &'a str,
+    },
+}
 
-    Origin(&'a str),
+impl<'a> Source<'a> {
+    pub(super) fn bundle(directory: &'a Path) -> Result<Self, XtaskError> {
+        let body = walk::read_text(&directory.join("index.html"))?;
+        let chunks = walk::files_with_ext(&directory.join("assets"), &["js"])?;
+        let names = chunks
+            .iter()
+            .filter_map(|chunk| chunk.file_name().and_then(|name| name.to_str()));
+        let document = instrument(&body, &preloads(&body, names));
+        Ok(Self::Bundle {
+            directory,
+            document,
+        })
+    }
+}
+
+struct Exposure<'a> {
+    frame: Frame,
+    route: &'a str,
+    fold: usize,
+    theme: &'static str,
+    picture: Option<&'a Path>,
 }
 
 pub(super) struct Camera<'a> {
@@ -63,20 +90,6 @@ impl<'a> Camera<'a> {
             path: logs.display().to_string(),
             source,
         })?;
-        if let Source::Bundle(bundle) = source {
-            let body = walk::read_text(&bundle.join("index.html"))?;
-            let chunks = walk::files_with_ext(&bundle.join("assets"), &["js"])?;
-            let names = chunks
-                .iter()
-                .filter_map(|chunk| chunk.file_name().and_then(|name| name.to_str()));
-            let copy = bundle.join(COPY);
-            std::fs::write(&copy, instrument(&body, &preloads(&body, names))).map_err(
-                |source| XtaskError::Io {
-                    path: copy.display().to_string(),
-                    source,
-                },
-            )?;
-        }
         Ok(Camera {
             browser,
             profiles,
@@ -87,22 +100,12 @@ impl<'a> Camera<'a> {
         })
     }
 
-    pub(super) fn close(self) -> Result<Vec<String>, XtaskError> {
+    pub(super) fn close(self) -> Vec<String> {
         let mut strays = self.strays.into_inner();
         if let Err(err) = released(&self.profiles) {
             strays.push(format!("the profiles were left behind: {err}"));
         }
-        match self.source {
-            Source::Bundle(bundle) => {
-                let copy = bundle.join(COPY);
-                std::fs::remove_file(&copy).map_err(|source| XtaskError::Io {
-                    path: copy.display().to_string(),
-                    source,
-                })?;
-                Ok(strays)
-            }
-            Source::Origin(_) => Ok(strays),
-        }
+        strays
     }
 
     pub(super) fn folds(
@@ -110,36 +113,38 @@ impl<'a> Camera<'a> {
         route: &str,
         frame: Frame,
     ) -> Result<(Vec<Vec<String>>, Took), XtaskError> {
-        if let Source::Origin(_) = self.source {
+        if let Source::Origin { .. } = self.source {
             return Ok((vec![Vec::new()], Took::First));
         }
         let case = format!("{}-{}-folds", route.replace('/', "-"), frame.width);
-        let (dumped, took) = twice(&case, |attempt| {
-            self.launch(&case, attempt, &|profile| {
-                let mut command = self.engine(frame, 0, profile);
-                command.arg("--dump-dom").arg(self.url(route, 0));
-                command
-            })
-        })?;
-        Ok((folds_in(&String::from_utf8_lossy(&dumped)), took))
+        let exposure = Exposure {
+            frame,
+            route,
+            fold: 0,
+            theme: "dark",
+            picture: None,
+        };
+        let (reading, took) = twice(&case, |attempt| self.launch(&case, attempt, &exposure))?;
+        Ok((folds_in(&reading), took))
     }
 
     pub(super) fn shoot(&self, shot: &Shot, picture: &Path) -> Result<Took, XtaskError> {
         let file = shot.file();
         let case = file.trim_end_matches(".png");
+        let exposure = Exposure {
+            frame: shot.frame,
+            route: &shot.route,
+            fold: shot.fold,
+            theme: shot.lighting.name(),
+            picture: Some(picture),
+        };
         twice(case, |attempt| {
-            self.launch(case, attempt, &|profile| {
-                let mut command = self.engine(shot.frame, shot.lighting.scheme(), profile);
-                command
-                    .arg(format!("--screenshot={}", picture.display()))
-                    .arg(self.url(&shot.route, shot.fold));
-                command
-            })?;
+            self.launch(case, attempt, &exposure)?;
             if std::fs::metadata(picture).is_ok_and(|meta| meta.len() > 0) {
                 Ok(())
             } else {
                 Err(XtaskError::Cmd {
-                    cmd: format!("{} --screenshot {file}", self.browser.display()),
+                    cmd: format!("cargo xtask shots, case {file}"),
                     msg: "the engine exited without writing the picture".to_owned(),
                 })
             }
@@ -151,21 +156,38 @@ impl<'a> Camera<'a> {
         &self,
         case: &str,
         attempt: Attempt,
-        prepare: &dyn Fn(&Path) -> Command,
-    ) -> Result<Vec<u8>, XtaskError> {
+        exposure: &Exposure<'_>,
+    ) -> Result<String, XtaskError> {
         let launches = self.launches.get().saturating_add(1);
         self.launches.set(launches);
         let profile = self.profiles.join(launches.to_string());
         let log = self.logs.join(format!("{case}{}", attempt.log_suffix()));
-        let ran = launch::run(
-            prepare(&profile),
-            &Launch {
-                cmd: &format!("{} ({case})", self.browser.display()),
-                stderr: Stderr::KeptIn(&log),
-                patience: CASE_PATIENCE,
-                after_exit: AfterExit::AwaitTree(TREE_PATIENCE),
-            },
-        );
+        let command = format!("{} ({case})", self.browser.display());
+        let input = json!({
+            "browser": self.browser,
+            "profile": profile,
+            "diagnostics": "inherit",
+            "source": self.source,
+            "route": exposure.route,
+            "fold": exposure.fold,
+            "width": exposure.frame.width,
+            "height": exposure.frame.height,
+            "theme": exposure.theme,
+            "budget": BUDGET_MS,
+            "sink": SINK,
+            "picture": exposure.picture,
+        });
+        let ran = devtools::command(devtools::Job::Shot, &profile, &input).and_then(|runner| {
+            launch::run(
+                runner,
+                &Launch {
+                    cmd: &command,
+                    stderr: Stderr::KeptIn(&log),
+                    patience: CASE_PATIENCE,
+                    after_exit: AfterExit::AwaitTree(TREE_PATIENCE),
+                },
+            )
+        });
         let mut strays = self.strays.borrow_mut();
         if let Ok(launch::Ran {
             tree: Tree::Stray(why),
@@ -174,38 +196,11 @@ impl<'a> Camera<'a> {
         {
             strays.push(format!("{case}: {why}"));
         }
+        let received = ran.and_then(|_| devtools::receipt(&profile, &command));
         if let Err(err) = released(&profile) {
             strays.push(format!("{case}: {err}"));
         }
-        ran.map(|ran| ran.stdout)
-    }
-
-    #[expect(clippy::disallowed_methods, reason = "developer tool (child D4)")]
-    fn engine(&self, frame: Frame, scheme: u8, profile: &Path) -> Command {
-        let mut command = Command::new(self.browser);
-        command
-            .arg("--headless=new")
-            .arg("--disable-gpu")
-            .arg("--no-sandbox")
-            .arg("--no-first-run")
-            .arg("--no-default-browser-check")
-            .arg("--hide-scrollbars")
-            .arg("--use-mock-keychain")
-            .arg("--allow-file-access-from-files")
-            .arg(format!("--user-data-dir={}", profile.display()))
-            .arg(format!("--blink-settings=preferredColorScheme={scheme}"))
-            .arg(format!("--window-size={},{}", frame.width, frame.height))
-            .arg(format!("--virtual-time-budget={BUDGET_MS}"));
-        command
-    }
-
-    fn url(&self, route: &str, fold: usize) -> String {
-        match self.source {
-            Source::Bundle(bundle) => {
-                format!("{}?fold={fold}#/{route}", url_of(&bundle.join(COPY)))
-            }
-            Source::Origin(origin) => format!("{}/#/{route}", origin.trim_end_matches('/')),
-        }
+        received
     }
 }
 
@@ -265,7 +260,7 @@ fn script() -> String {
       loads += 1;
       var image = new Image();
       image.onload = image.onerror = load;
-      image.src = './{COPY}?hold=' + loads;
+      image.src = '/?hold=' + loads;
     }}
     function settle() {{
       if (waited + {twice} >= {BUDGET_MS}) {{ return; }}
@@ -296,15 +291,8 @@ fn script() -> String {
     )
 }
 
-fn folds_in(dom: &str) -> Vec<Vec<String>> {
-    let written = dom
-        .find(&format!("id=\"{SINK}\""))
-        .and_then(|at| dom.get(at..))
-        .and_then(|rest| rest.split_once('>'))
-        .and_then(|(_, rest)| rest.split_once("</pre>"))
-        .map(|(text, _)| unescape(text))
-        .unwrap_or_default();
-    let mut lines = written.lines();
+fn folds_in(reading: &str) -> Vec<Vec<String>> {
+    let mut lines = reading.lines();
     let measured = lines.next().and_then(|first| {
         let (height, visible) = first.split_once(' ')?;
         Some((
@@ -328,17 +316,11 @@ fn folds_in(dom: &str) -> Vec<Vec<String>> {
     folds
 }
 
-fn unescape(text: &str) -> String {
-    text.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&nbsp;", "\u{a0}")
-        .replace("&amp;", "&")
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "test code")]
 mod tests {
     use super::*;
+    use crate::shots::pages::Lighting;
 
     const FRAME_LATE: &str = r#"<!doctype html>
 <html><head></head><body>
@@ -396,24 +378,40 @@ setTimeout(function () {
         let Some(browser) = crate::render::engine::browser() else {
             return;
         };
-        let dir = std::env::temp_dir().join(format!("xtask-shots-hold-{}", std::process::id()));
-        let bundle = dir.join("bundle");
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = dir.path().join("bundle");
         std::fs::create_dir_all(bundle.join("assets")).unwrap();
         std::fs::write(bundle.join("index.html"), page).unwrap();
-        let camera = Camera::open(&browser, &dir.join("work"), Source::Bundle(&bundle)).unwrap();
-        let read = camera.folds(
-            "fixture",
-            Frame {
-                width: 800,
-                height: 600,
-            },
-        );
-        camera.close().unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
-        let (folds, _) = read.unwrap();
+        let camera = Camera::open(
+            &browser,
+            &dir.path().join("work"),
+            Source::bundle(&bundle).unwrap(),
+        )
+        .unwrap();
+        let frame = Frame {
+            width: 800,
+            height: 600,
+        };
+        let (folds, _) = camera.folds("fixture", frame).unwrap();
         assert!(
             folds.iter().flatten().any(|state| state == wanted),
             "{wanted} is not in {folds:?}"
         );
+        let picture = dir.path().join("fixture.png");
+        let shot = Shot {
+            route: "fixture".to_owned(),
+            fold: 0,
+            folds: folds.len(),
+            frame,
+            lighting: Lighting::Dark,
+            states: Vec::new(),
+        };
+        camera.shoot(&shot, &picture).unwrap();
+        let _strays = camera.close();
+        let png = std::fs::read(&picture).unwrap();
+        assert_eq!(png.get(..8), Some(b"\x89PNG\r\n\x1a\n".as_slice()));
+        assert_eq!(png.get(16..20), Some(800u32.to_be_bytes().as_slice()));
+        assert_eq!(png.get(20..24), Some(600u32.to_be_bytes().as_slice()));
+        assert_eq!(std::fs::read_dir(&bundle).unwrap().count(), 2);
     }
 }

@@ -26,8 +26,8 @@ pub(crate) fn run(root: &Path, args: &[String]) -> Result<String, XtaskError> {
     let origin = origin_in(args)?;
     let bundle = crate::bundle::dist(root)?;
     let source = match origin.as_deref() {
-        Some(origin) => Source::Origin(origin),
-        None if bundle.join("index.html").is_file() => Source::Bundle(&bundle),
+        Some(origin) => Source::Origin { origin },
+        None if bundle.join("index.html").is_file() => Source::bundle(&bundle)?,
         None => {
             return Err(XtaskError::Doc {
                 file: walk::rel(root, &bundle.join("index.html")),
@@ -60,7 +60,7 @@ pub(crate) fn run(root: &Path, args: &[String]) -> Result<String, XtaskError> {
     })?;
     let camera = Camera::open(&browser, &out, source)?;
     let taken = take(&camera, &routes, &out);
-    let strays = camera.close()?;
+    let strays = camera.close();
     let (shots, retried) = taken?;
     let index = out.join("index.md");
     std::fs::write(&index, pages::index(&shots)).map_err(|source| XtaskError::Io {

@@ -167,9 +167,8 @@ fn unusable(pass: &Pass, measured: &Measured, at: &str) -> Option<Violation> {
             at,
             "the page draws itself in the conditions the pass asked for",
             difference,
-            "the lighting is the `data-theme` attribute `theme.css` selects on, and the forced \
-             mode is the engine's own switch: a pass that cannot set one measures a page it did \
-             not ask for",
+            "check that the engine applies the requested media conditions and that the client \
+             applies the system lighting to the root before the measurement",
         )
     })
 }
