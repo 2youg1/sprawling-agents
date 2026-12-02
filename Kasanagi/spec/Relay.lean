@@ -1,0 +1,37 @@
+-- This Source Code Form is subject to the terms of the Mozilla Public
+-- License, v. 2.0. If a copy of the MPL was not distributed with this
+-- file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-- Copyright (c) 2026 2youg1 and the sprawling contributors
+
+/-! # Project ciphertext mailbox
+
+D41. Opening a local Project has no transport side effect. An explicit delivery or receive
+opens the configured HTTPS origin's WebTransport route `/kasanagi/mailbox/v1`. A Project
+mailbox capability authenticates inside TLS. It is supplied separately from the origin.
+The server sees connection times, client addresses, volume and its mailbox activity.
+Only an independently current endpoint may stage and dispatch a signed publication.
+
+D42. Each stream uses the city's data framing (kind 0, four-byte network-order length).
+After a 32-byte secret and one-byte acceptance, a submit (1) carries the 16-byte local
+request key and one private MLS message. Reusing a request for different bytes conflicts.
+A fetch (2) carries an eight-byte exclusive cursor. A successful fetch returns status
+zero, a strictly greater cursor, a request key and a bounded ciphertext. Status 3 ends the
+current listing. Invalid frames, transport failure, denial and unknown results are errors.
+The endpoint commits a received cursor only after local processing. Retries use the saved
+ciphertext and request key. A relay acknowledgement records ciphertext custody.
+
+The TLS peer uses the platform's trust roots or a configured certificate digest. The local
+application can read a cached page and write a draft while an endpoint is unavailable.
+-/
+
+namespace Kasanagi.Relay
+
+def advance (after received : Nat) : Option Nat :=
+  if after < received then some received else none
+
+theorem next_cursor_is_later {after received next : Nat}
+    (h : advance after received = some next) : after < next := by
+  unfold advance at h
+  split at h <;> simp_all
+
+end Kasanagi.Relay

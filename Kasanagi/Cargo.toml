@@ -1,0 +1,38 @@
+[package]
+name = "kasanagi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+description = "Project-scoped identity, publication authorization and the Kasanagi stdio MCP endpoint"
+publish = ["crates-io"]
+include = ["Cargo.toml", "Cargo.lock", "README.md", "README.zh-CN.md", "src/**", "Spec.lean", "spec/**"]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "kusanagi"
+path = "src/main.rs"
+
+[dependencies]
+tokio.workspace = true
+url.workspace = true
+wtransport = { version = "=0.7.2", default-features = false, features = ["aws-lc-rs"] }
+aws-lc-rs.workspace = true
+blake3.workspace = true
+secrecy.workspace = true
+zeroize.workspace = true
+tempfile.workspace = true
+openmls = { version = "=0.10.0-rc.1", default-features = false }
+openmls_libcrux_crypto = { version = "=0.5.0-rc.1", default-features = false }
+openmls_traits = "=0.7.0-rc.1"
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }
+serde.workspace = true
+thiserror.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[lints]
+workspace = true
