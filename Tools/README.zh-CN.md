@@ -16,6 +16,15 @@ just --list
 
 只想知道一处改动该做哪些检查，从[验证指南](../docs/maintain/verification.md)开始。
 
+## 检查、重放与打包
+
+| 任务 | 命令或指南 |
+|---|---|
+| 检查一次改动 | 在仓库根目录用 `just verify-sources --base <base>` 选择受影响的源码检查。完整源码检查用 `just verify-sources --full --scope-base <base>`。[验证分级](../docs/maintain/verification.md) |
+| 重放场景 | 使用测试指定的 `citysim` 场景或夹具。测吞吐时显式选择 `TP1` 的负载，检查记录的输出。[场景和负载命令](citysim/README.md) |
+| 验证基准报告 | 构建 `sprawling-benchstat`，运行 `benchstat verify docs/benchmarks/<round>`。[数据目录与命令](benchstat/README.md) |
+| 制作候选发布包 | `just package` 构建并打包 Sprawling。`just dist-mei` 构建 Mei 和 Calyx 的二进制。[发布工作流](../.github/workflows/release.yml)从带日期的发布标签构建并发布通过验证的制品。[Kasanagi 候选包与注册表检查](../docs/maintain/kasanagi-release.md) |
+
 ## 技术栈和目录
 
 | 入口 | 用途 |
