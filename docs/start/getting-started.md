@@ -5,7 +5,7 @@ Sprawling opens RefRain, a workspace for local files and persistent agent projec
 | I want to… | Start here |
 |---|---|
 | Open a Markdown or PDF file | [Install Sprawling](#1-install), [start a city](#2-raise-a-city-and-open-it), then [register a folder in RefRain](#start-with-a-local-folder). You can read and save documents before setting up a model. |
-| Give a project its first agent task | [Start a city](#2-raise-a-city-and-open-it), [connect a provider or an ACP agent](#3-connect-a-provider), and [give the Mayor a small task](#4-talk-to-the-mayor). |
+| Give a project its first agent task | [Install Sprawling](#1-install), [start a city](#2-raise-a-city-and-open-it), [connect a provider or an ACP agent](#3-connect-a-provider), and [give the Mayor a small task](#4-talk-to-the-mayor). |
 | Run a single Python worker or work in a terminal | [Mei's quick start](../../Mei/README.md#quick-start) runs a headless check. [Calyx](../../Calyx/README.md#operate-the-two-console-faces) explains the two interactive consoles. |
 | Open a shared planning document and review a teammate's note | [Install and deploy Kasanagi](../operate/kasanagi.md). The Project desktop owns reader groups and note publication. |
 
@@ -385,7 +385,7 @@ For work against real files, give a project room one bounded task. In a disposab
 
 The Mayor reads every building's `Roadmap.md`, `Memo.md` and `Handoff.md` first, and City Hall's own. It writes the city's plan into `<city>/hall/Roadmap.md` through its `plan` tool, one row per line of work, and hands each building its part through the same tool. When no existing building should hold the work, it asks you to raise one or to adopt a folder you point it at — how the city grows is your decision — and it never asks for two buildings for one project. Once you set a building's part as its standing goal, the city keeps that building working until the part is done. The Mayor records what it decided in `<city>/hall/Memo.md` before it reports back.
 
-**You can also go around the Mayor.** `/raise lab` raises a building named `lab` from the `minimal` template (`/raise vault confidential` raises a confidential one); open one of its rooms from the command palette or with `/room <address>`, and your message goes straight there. `/raise` with no words opens the raise page: choose the template there, inspect and change the `RULES.toml` it is about to write, and either raise a new building, adopt a folder already in the city without overwriting its files, or name an absolute path on this machine and have that folder copied in.
+**You can also go around the Mayor.** In RefRain, `/raise lab` raises a building named `lab` from the `minimal` template (`/raise vault confidential` raises a confidential one); open one of its rooms from the command palette or with `/room <address>`, and your message goes straight there. `/raise` with no words opens the raise page: choose the template there, inspect and change the `RULES.toml` it is about to write, and either raise a new building, adopt a folder already in the city without overwriting its files, or name an absolute path on this machine and have that folder copied in.
 
 **take this conversation to…** in the same palette branches the current conversation into another room that can take it, with the reason shown beside a room that cannot — moving the context does not mean copying and pasting it.
 
