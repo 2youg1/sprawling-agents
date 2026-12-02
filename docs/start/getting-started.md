@@ -1,20 +1,21 @@
 # Getting started
 
-This guide takes you from nothing installed to a city that really does work for you, and explains every idea you meet on the way.
+Sprawling opens RefRain, a workspace for local files and persistent agent projects. Pick an outcome for your first visit.
 
-It is written for two kinds of reader: someone who already uses a terminal agent such as Claude Code or Codex CLI, and someone who has only used a chat window and never handed a folder to a model. Both routes lead to the same place; what differs is the intuition each reader has to build first.
-
-The guide has three parts. To get running quickly, jump to Part 2; to understand how the city works first, start at Part 1.
-
-| Part | Content |
+| I want to… | Start here |
 |---|---|
-| Part 1 Concepts | What a city, a building, a room, a resident, a run and the Ledger are, and why they are divided this way |
-| Part 2 The first hour | From installing and connecting a model, through the first task, to reading a reviewed merge |
-| Part 3 Living with a city | Commands and keys, rules, MCP, scripts, remote access, backups and updating |
+| Open a Markdown or PDF file | [Install Sprawling](#1-install), [start a city](#2-raise-a-city-and-open-it), then [register a folder in RefRain](#start-with-a-local-folder). You can read and save documents before setting up a model. |
+| Give a project its first agent task | [Start a city](#2-raise-a-city-and-open-it), [connect a provider or an ACP agent](#3-connect-a-provider), and [give the Mayor a small task](#4-talk-to-the-mayor). |
+| Run a single Python worker or work in a terminal | [Mei's quick start](../../Mei/README.md#quick-start) runs a headless check. [Calyx](../../Calyx/README.md#operate-the-two-console-faces) explains the two interactive consoles. |
+| Open a shared planning document and review a teammate's note | [Install and deploy Kasanagi](../operate/kasanagi.md). The Project desktop owns reader groups and note publication. |
 
-For the meaning of a single word, [`glossary.md`](../glossary.md) is the reference; for daily operation and recovery, [`operating.md`](../operate/operating.md); for the design, [`ARCHITECTURE.md`](../ARCHITECTURE.md). 中文版: [`getting-started.zh-CN.md`](getting-started.zh-CN.md). Button and page names below are the interface's English; the Chinese edition of this guide carries the same names in its own language, and the two documents line up one to one.
+**Where work lands.** RefRain can open an ordinary local folder and write your edits back there. A Sprawling building is a project with rooms, rules and recorded runs. If you register a Git checkout, the city reads from a chosen commit and publishes reviewed work to a branch when you ask. Kasanagi is a separate desktop entry point for reviewing passages, choosing readers and authorizing local Agent handoffs.
+
+To understand the terms before opening the application, read [The ideas](#concepts). After your first session, [Living with a city](#daily-use) covers continuing work, rules and upgrades. [Operating](../operate/operating.md) walks through daily work and recovery. [简体中文](getting-started.zh-CN.md)
 
 ---
+
+<a name="concepts"></a>
 
 # Part 1 — The ideas
 
@@ -172,13 +173,13 @@ The largest difference is that nothing here is one conversation. The Mayor plans
 
 ## Before you start
 
-You need a desktop browser and a model you can call: a compatible provider, or a local model server.
+For the file workspace, have a desktop browser and a folder with a Markdown or PDF file. For agent work, also have a compatible API endpoint, a local model server, or a signed-in ACP agent.
 
 The standalone release binary needs no JavaScript runtime and no database. The npm channel needs Node.js, and the Bun channel uses Bun. Compiling from crates.io also needs the compiler the published package requires and the platform's native build tools.
 
 ## 1 Install
 
-This guide describes sprawling <!-- xtask:begin workspace_version -->0.18.3<!-- xtask:end -->. The three version components name maturity, the whole-repository release and an individual package release, in that order. Data formats, configuration, the wire and the interface may still change between versions; keep a restorable backup before updating. Each command below installs the version its channel offers now, which may differ from the source version described here.
+This guide describes sprawling <!-- xtask:begin workspace_version -->0.19.0<!-- xtask:end -->. The three version components name maturity, the whole-repository release and an individual package release, in that order. Data formats, configuration, the wire and the interface may still change between versions; keep a restorable backup before updating. Each command below installs the version its channel offers now, which may differ from the source version described here.
 
 Choose one channel:
 
@@ -189,8 +190,6 @@ Choose one channel:
 | crates.io | `cargo install sprawling --locked` | the Rust release the published package supports, the platform's native build tools, and Zig 0.17.0 on PATH (it builds the console's renderer, and the desktop leaf on Windows; any other version is refused). Compiles locally, and the package already contains the built browser client |
 | cargo-binstall | `cargo binstall sprawling` | [cargo-binstall](https://github.com/cargo-bins/cargo-binstall); downloads the release archive from the published crate's metadata |
 | Manual archive | choose your platform in the [release list](https://github.com/2youg1/sprawling-agents/releases) | Windows x86-64, macOS on Apple silicon or Linux x86-64; unpack the archive and run its binary |
-
-On Linux, the Cargo build of release 0.18.2 fails because the published `sprawling-calyx` package omits Zig files needed by the terminal shell. For this version, use a prebuilt package above or [build from a source checkout](../../Sprawling/README.md#run-and-check-a-local-build).
 
 If you want neither Node.js nor Rust, the shell installers need neither. macOS/Linux:
 
@@ -330,6 +329,14 @@ Running `sprawling` opens the CLI. On first launch, press Enter to use the sugge
 
 **Whether this computer can run it.** `sprawling doctor` checks in two tiers: the first is what a city uses, such as the browser engine the browser tool needs; the second is what changing this code takes, the list `just prereqs` reads. Every row it lists carries its install command, and `--install` asks before it installs each one. On Windows, run `just` from Git Bash: the `bash` another terminal finds first may be `C:\Windows\System32\bash.exe`, which starts WSL rather than a shell. A contributor can check the whole route from archive to first dispatch without a new machine, as [the final release measurements](../maintain/performance.md#final-release-measurements-through-actions) describe.
 
+### Start with a local folder
+
+1. In RefRain, open **File** mode and choose **Add workspace**. Enter the absolute path of a folder on the computer running Sprawling. For a first edit, choose a disposable folder with a copy of a Markdown file.
+2. Open the Markdown file, add one line, then wait for autosave. Open the same file from your file manager to confirm the edit reached the expected folder. If RefRain says a draft is held only in the tab, keep the tab open until you save or copy the text.
+3. Open a PDF in the same folder. Try a page preview, zoom or night mode. You can return to this workspace later to read from the remembered position.
+
+Use **new / import workspace** from the city or a building when you want to copy a folder into a project for residents to work on. Use Git registration when the project starts from a particular repository commit. [Operating files and sessions](../operate/operating.md#work-with-documents-and-sessions)
+
 ## 3 Connect a provider
 
 A city with no model to call opens on **welcome**, whose first card, **connect a provider**, leads to **settings** → **accounts and providers**.
@@ -372,7 +379,9 @@ The row under the box says how the message runs, and a click changes each contro
 
 The level you choose in the control is stored as the city's `[model] effort`, the same value the settings page edits, so every browser paired with the city sees it. Changing model or provider does not change it: the level is a preference of its own, used whenever the model in force offers it, and it takes effect again on the way back to a model that does. Only `/effort <level>` names a level for one message; a model that does not offer that level refuses the message before dispatch.
 
-Write the idea in one sentence — *rewrite the ledger reader so a cold read of a million events stays under a second, and write down the numbers you measured* — and press Enter on **the Mayor**.
+For a first task, open **the Mayor** and send: *Make a plan to check the local links in our English and Chinese guides. List the input files, the report we should receive, and how we can verify one result. Leave the files alone for now.* Read the proposed tasks and their checks before setting a standing goal.
+
+For work against real files, give a project room one bounded task. In a disposable project containing a Markdown guide, ask it to report one broken relative link with its source file, line and target. Open that line yourself. This lets you check which files the room can see before asking it to edit them. See [Mei's runnable example](../../Mei/README.md#quick-start) for a test folder and expected output.
 
 The Mayor reads every building's `Roadmap.md`, `Memo.md` and `Handoff.md` first, and City Hall's own. It writes the city's plan into `<city>/hall/Roadmap.md` through its `plan` tool, one row per line of work, and hands each building its part through the same tool. When no existing building should hold the work, it asks you to raise one or to adopt a folder you point it at — how the city grows is your decision — and it never asks for two buildings for one project. Once you set a building's part as its standing goal, the city keeps that building working until the part is done. The Mayor records what it decided in `<city>/hall/Memo.md` before it reports back.
 
@@ -408,6 +417,8 @@ Identical questions become one card, and **allow** or **deny** answers the whole
 
 ## 7 Read the diff, and the merge that landed
 
+On the first pass, inspect the run's changes before you publish anything. An existing Git project keeps your original checkout and the city's reviewed work separate. [Publish a reviewed project branch](../operate/operating.md#review-and-publish-a-git-project).
+
 Work that is meant to land goes through a pull request inside the city, and the resident who wrote the work cannot verify it: a request that nobody else verified has no method that merges it. Read, in order:
 
 1. **The run's changes lens.** One row per file that moved, and the patch of a file when you open its row. A line the credential scan matched is reported by its line number and reason, never echoed.
@@ -439,6 +450,8 @@ This verifies the chain, closes the tool calls whose outcome was lost, and repor
 
 ---
 
+<a name="daily-use"></a>
+
 # Part 3 — Living with a city
 
 ## Commands and the keyboard
@@ -467,6 +480,8 @@ The page itself binds only three keys: Ctrl+/ for the palette, Ctrl+\ to change 
 Every other action — the pages, settings, the mailbox, **waiting on you**, the inspector, finding a file, stopping the run in front of you, the key list, forking, answering a decide card — has no key until you give it one in **settings** → **keybindings**; until then its button, the palette or its slash command reaches it. A key you bind that holds no modifier does nothing while the focus is in a text box.
 
 ## Sessions
+
+In RefRain, open the session picker from the address control. Before sending to a historical session, confirm that its room and conversation are the ones in view. To try a new approach from a past turn, choose **branch from here** on that turn. The next message starts the branch. [Operating files and sessions](../operate/operating.md#work-with-documents-and-sessions)
 
 A room keeps its session until you start a new one. So a second message to the same room continues with the same model and the same effort.
 
