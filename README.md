@@ -43,7 +43,7 @@ This source tree is at <!-- xtask:begin workspace_version -->0.18.3<!-- xtask:en
    sprawling up ./cities/first
    ```
 
-3. In the browser, connect a model provider, select a model for `main`, and give the Mayor a first task.
+3. Choose what to open in RefRain. To read or write, skip model setup, choose **Add workspace**, and open a Markdown or PDF file from that folder. To work with agents, connect a model provider, select a model for `main`, and give the Mayor a task.
 
 The terminal starts as the quiet host. Press Esc to enter the CLI, then type `/web` to reopen the page and return to the quiet host, or `/quit` to stop the city. For standalone installers and prebuilt archives, see the [installation and release verification guide](docs/start/getting-started.md#1-install).
 
@@ -68,11 +68,11 @@ Suppose the team agrees to ship the English and Chinese guides together. The Coo
 
 | Project | What you can do |
 |---|---|
-| [Sprawling](Sprawling/README.md) | Run a team of agents, then trace a Git commit back to the run and its review. |
+| [Sprawling](Sprawling/README.md) | Give rooms work in parallel, inspect how residents coordinate, and replay the city's history. |
 | [RefRain](RefRain/README.md) | Write Markdown, read PDFs, and take over an agent session or inspect Git changes in the same browser workspace. |
-| [Calyx](Calyx/README.md) | Stay in the terminal: read long output with the input still in reach. |
+| [Calyx](Calyx/README.md) | Give a room a task from the terminal, interrupt its run, or open the same city in RefRain. |
 | [Mei](Mei/README.md) | Use one persistent Python tool, bring your own tooling, or run Mei as an ACP worker. |
-| [Kasanagi](Kasanagi/README.md) | GPUI team workspace, reader-scoped encrypted notes and locally authorized stdio MCP tools. |
+| [Kasanagi](Kasanagi/README.md) | Discuss a project, share encrypted notes with selected readers, and review tasks returned by an authorized agent. |
 | [Tools](Tools/README.md) | Check, replay, measure and package the projects without shipping the development tools. |
 
 ## Documentation

@@ -23,6 +23,7 @@ just --list
 | [xtask](xtask/Spec.lean) | Rust 实现的门禁、构建与发布命令，通过 Cargo 启动。 |
 | [citysim](citysim/Spec.lean) | 确定性城市场景与基准。 |
 | [benchstat](benchstat/README.md) | Rust 基准数据分析器，校验并导出报告使用的数据。 |
+| [fuzz](fuzz/README.md) | 地址、locator、Ledger 尾部、wire 帧、配置与 MCP 输出解析器的 cargo-fuzz 目标。源码验证图检查目标文件，nightly 工作流构建并运行这个独立工作区。 |
 | [fixtures](fixtures/) | 测试使用的固定输入与预期结果。 |
 
 `just` 汇总常用命令；Rust 和 Lean 的检查分工见[测试方法](../docs/maintain/testing.md)。发布边界、夹具归属与更细的源码入口见[英文说明](README.md)。

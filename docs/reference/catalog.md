@@ -112,7 +112,7 @@ The sentence is 62 bytes long, so it fits under the 64-byte cut whole. In City H
 
 ```text
 - archive: Write down what this building should not have to be told twice,
-- delegate: Hand one piece of work to another agent in this building, one le
+- delegate: Give a task to the agent selected by the destination room
 - edit: Performs exact string replacements in a file you have read in th
 - exec: Executes a command, or a Python script
 - goal: Claim the ground you are about to work on, so two residents do n
@@ -145,9 +145,9 @@ What each of these tools may do is decided in its own desk; `Sprawling/collab/Sp
 
 ### `delegate`
 
-**Hand one piece of work to another agent in this building, one level down.**
+**Give a task to the agent selected by the destination room.**
 
-[`Sprawling/collab/src/delegate_tool.rs`](../../Sprawling/collab/src/delegate_tool.rs). It names the room the work happens in, the task and what counts as done, and the child starts at once. The spawn gate holds it to one level: a delegated child cannot delegate again. The room must be inside the caller's building. The child reports back with a handback when it ends. Dormant, every building except City Hall.
+Name a room in the caller's building, a task and what counts as done. The child starts in that room and hands its result back when it finishes. The room's configuration selects its harness for native and ACP residents alike. The optional `kind` labels the child in `status`. A delegated child cannot delegate again. The tool is dormant and available in every building except City Hall. [Tool definition](../../Sprawling/collab/src/delegate_tool.rs)
 
 ### `workshop`
 

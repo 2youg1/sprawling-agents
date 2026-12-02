@@ -90,7 +90,7 @@ The terminal and client show bytes in base-1024 units, durations in ns, µs or m
 
 Sample carries no source tag, so a saved Linux stream does not identify which fallback was used, and a macOS stream does not relabel the field as virtual size. Record the platform and counter source beside the result; do not rank these values as if the counters were interchangeable.
 
-Process-tree gauge readings use a different adapter: [Tree](../../Sprawling/app/src/monitor/tree.rs) sums sysinfo's `virtual_memory()` into `private_bytes` and `memory()` into `working_set_bytes`. In particular, a tree's `private_bytes` is not the Linux smaps value used by the city monitor. Name the subject and adapter when reporting memory. Windows command runs can additionally report platform-recorded direct-child peaks after exit; they do not cover the entire descendant tree.
+Process-tree gauge readings count each process once. The adapter sums sysinfo's `virtual_memory()` into `private_bytes` and `memory()` into `working_set_bytes`. The Linux city monitor reads private memory from smaps. Name the subject and adapter when reporting memory. Windows command runs can also report exact direct-child peaks from the platform after exit. [Process-tree adapter](../../Sprawling/app/src/monitor/tree.rs)
 
 An emitted city memory stream contains interval maxima. Percentiles over those lines are percentiles of interval maxima, not of every memory beat. The current feed does not expose the intervening values, so it cannot establish the raw-beat p50, p99 or exact time above p50. [The memory measurement plan](../../Sprawling/app/spec/Serving/Memory.lean) also calls for a one-hour slope and allocator comparisons; these are measurement requirements, not statistics the page already computes.
 
@@ -198,7 +198,15 @@ cargo run --release -p citysim --bin bench_startup --locked -- first-byte
 
 [The registered bench fixture](../../Tools/citysim/src/bin/bench/scenarios.rs) owns the load sizes and pinned digest. Its digest check refuses changed fixture bytes before measurement. Record the emitted fixture identity and each row's sample count; different scenarios use different repetition counts, and repeated gauge invocations are not those internal samples. [Startup actions](../../Tools/citysim/src/bin/bench_startup/actions.rs) own the startup repetition count. [Bench specifications](../../Tools/citysim/spec/Bench.lean) and [startup specifications](../../Tools/citysim/spec/BenchStartup.lean) explain the excluded work. Local forwarding excludes network transport; run-history timing excludes socket/framing; stocked-worktree placement excludes preparing the stock before the clock starts.
 
-The throughput workload and narrowing inputs are documented in `[throughput].measured_by` in the register and [Throughput.lean](../../Tools/citysim/spec/Throughput.lean). Record every selected arm and provider-latency input. Synthetic provider latency is not a live model benchmark. `just bench` selects the nextest `bench` profile so the throughput instrument can finish its provider-wait matrix; that profile has a dedicated timeout override in `.config/nextest.toml`. CPU placement's planned multi-arm comparison and the one-hour resident-memory evaluation remain unmeasured as described in ARCHITECTURE; no benefit follows merely from their existence in the design.
+The throughput instrument defaults to 1, 4, 16 and 64 rooms and all three model-latency arms. Select 128 or 256 rooms explicitly. The comma-separated selectors reject empty or unknown entries before any workload starts. To run just the throughput instrument with fixed 50 ms synthetic model responses, use the following command. The `bench` profile has a dedicated timeout in `.config/nextest.toml`. [TP1 specification](../../Tools/citysim/spec/Throughput.lean)
+
+```sh
+SPRAWLING_TP1_RUNS=128,256 SPRAWLING_TP1_LATENCY=fixed50 \
+  cargo nextest run --locked -p sprawling-accounting --profile bench \
+  --run-ignored only -E 'test(instrument_throughput)' --no-capture
+```
+
+Record the selected arms and inspect the number of frozen runs for each. The same fixture checks that all four tools in each room returned successfully and reads the bytes of both edits from the Git commits named in the ledger. The provider is local and scripted. CPU placement's planned multi-arm comparison and the one-hour resident-memory evaluation remain unmeasured as described in ARCHITECTURE.
 
 ## Publish a reproducible result
 

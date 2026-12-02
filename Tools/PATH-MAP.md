@@ -30,4 +30,4 @@ Mechanical migration only. Package, lib, and online protocol names are unchanged
 | `crates/development-tools.md` | `Tools/development-tools.md` | docs |
 
 
-The mechanical mover used for this split is [`f2-migrate.py`](./f2-migrate.py).
+Architecture records the current roots and retired paths. The `residue` gate checks the active layout. [Root and legacy path table](../architecture.toml) · [Machine gates](../docs/gates.md)

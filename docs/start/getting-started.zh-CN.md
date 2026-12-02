@@ -320,7 +320,7 @@ CLI 显示你正在对话的那个房间：你说的话、每个 run 用的模�
 
 `/quit` 有序地关闭城市，在 CLI 或这台电脑打开的页面里都可以输入。还有 run 在跑时，它只问一次：Enter 等它们做完，`n` 立刻停下，Esc 让城市继续服务。立刻停下最多等四秒，让 run 走到安全点；四秒后城市不写交接就关闭，下次启动时冻结它留下的 run。
 
-Ctrl+C 和 Ctrl+V 归终端：Ctrl+C 复制选中的文字，城市收到 Ctrl+C 时什么也不做，每个会话只提示一次「关闭城市用 /quit」。Esc 依次是关掉菜单、清空输入行、打断你正在对话的房间里的 run。行尾写 `\` 再按 Enter 就换到新的一行；终端分得清 Shift+Enter 时也可以用它。macOS 和 Linux 上，粘贴的内容整段进入输入行，换行也保留；Windows 上，粘贴的每一行到达时就发送。关掉终端窗口时，run 会在下一个安全点停下，城市在几秒内关闭。
+Ctrl+C 和 Ctrl+V 归终端：Ctrl+C 复制选中的文字，城市收到 Ctrl+C 时什么也不做，每个会话只提示一次「关闭城市用 /quit」。Esc 先关菜单，再清空未提交的输入。输入行为空时，它执行当前房间的 `/stop`。如果列出多个 run，粘贴你想停止的那一项对应的命令。行尾写 `\` 再按 Enter 就换到新的一行；终端分得清 Shift+Enter 时也可以用它。macOS 和 Linux 上，粘贴的内容整段进入输入行，换行也保留；Windows 上，粘贴的每一行到达时就发送。关掉终端窗口时，run 会在下一个安全点停下，城市在几秒内关闭。
 
 **选择工作区。** 本指南使用 `./cities/first`。省略文件夹参数时，`sprawling up` 打开 `~/.sprawling/config.toml` 的 `city` 行指定的绝对路径，默认工作区是 `~/sprawling/city`。账本、项目和各 run 的工作树位于 `~/.sprawling/w/`。用 `sprawling export <工作区> <包目录>` 可以备份这座私有城市。
 
@@ -491,7 +491,7 @@ egress = ["api.github.com"]    # 这里的活可以访问的域名
 browser = true                 # 浏览器工具
 ```
 
-`sprawling check ./cities/first` 读城市里的每个 TOML 文件，把每个错误打印成 `path:line:column`。
+`sprawling check ./cities/first` 检查城里的配置、楼规、日程与 watch。每条错误都带文件路径，TOML 能定位的错误还带行号和列号。
 
 **保密楼**（`/raise vault confidential`）用于不能外流的数据：在那里，run 在任何一次远程 provider 调用之前就被停下，不起任何 MCP server，往别的楼写会被拒绝。配本地模型用。
 
