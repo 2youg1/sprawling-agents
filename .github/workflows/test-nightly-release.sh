@@ -99,9 +99,10 @@ print('ordinary and accepted Kasanagi crates publication are separate')
 PY
 
 python - <<'PY'
-import importlib.util, json, os, pathlib, subprocess, tempfile
+import importlib.util, json, os, pathlib, subprocess, sys, tempfile
 from unittest.mock import patch
 
+sys.dont_write_bytecode = True
 script = pathlib.Path('Kasanagi/release/acceptance.py').resolve()
 with tempfile.TemporaryDirectory() as temp:
     output = pathlib.Path(temp, 'output')
