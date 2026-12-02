@@ -38,7 +38,7 @@ PY
 # can skip its publication jobs. The call needs their grants as a ceiling,
 # while every job that can actually build or advise stays read-only.
 python - <<'PY'
-import pathlib, re
+import os, pathlib, re, subprocess, tempfile
 
 
 def job(path, name):
@@ -95,6 +95,19 @@ assert "    if: needs.kasanagi-release-acceptance.outputs.authorized == 'true'\n
 assert "    if: github.repository == '2youg1/sprawling-agents' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !inputs.channel && !inputs.build-only\n" in acceptance_job
 assert 'cargo publish --locked --no-verify --registry crates-io -p kasanagi ' in kasanagi_crates
 assert len(re.findall(r'(?m)^ +cargo publish ', pathlib.Path(release).read_text(encoding='utf-8'))) == 2
+legacy = job(release, 'kasanagi-legacy-candidate')
+assert '    runs-on: ubuntu-24.04\n' in legacy
+assert 'kasanagi-legacy-candidate' in job(release, 'kasanagi-npm-platforms').splitlines()[0]
+scope = legacy.split('      - name: determine whether legacy acceptance is required\n', 1)[1]
+scope = scope.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
+with tempfile.TemporaryDirectory() as temp:
+    path = pathlib.Path(temp)
+    for version, required in [('0.19.0', 'false'), ('0.19.1', 'true'), ('0.20.0', 'true')]:
+        (path / 'Cargo.toml').write_text(f'[workspace.package]\nversion = "{version}"\n', encoding='utf-8')
+        output = path / 'output'
+        output.write_text('', encoding='utf-8')
+        subprocess.run(['sh', '-c', scope], cwd=temp, env=dict(os.environ, GITHUB_OUTPUT=str(output)), check=True)
+        assert output.read_text(encoding='utf-8') == f'required={required}\n'
 print('ordinary and accepted Kasanagi crates publication are separate')
 PY
 

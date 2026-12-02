@@ -915,15 +915,6 @@ jobs:
       - name: validate candidate storage recovery across abrupt exit
         if: matrix.platform == 'linux-x64'
         run: python Kasanagi/probes/storage/recovery.py
-      - name: exercise the pinned old npm release and the read-only Project import
-        if: matrix.platform == 'linux-x64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          export LEGACY_FIXTURE="${RUNNER_TEMP}/kasanagi-a9"
-          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE"
-          cargo test --locked -p kasanagi legacy_reads_public_release -- --ignored
-          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE" --verify-unchanged
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: kasanagi-npm-${{ matrix.platform }}
@@ -941,6 +932,38 @@ jobs:
           name: kasanagi-crate
           path: target/kasanagi-crate/package/kasanagi-*.crate
           if-no-files-found: error
+
+  kasanagi-legacy-candidate:
+    if: ${{ !inputs.channel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: determine whether legacy acceptance is required
+        id: scope
+        run: |
+          python3 -c 'import os, tomllib; version = tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"]; open(os.environ["GITHUB_OUTPUT"], "a").write("required=" + str(version != "0.19.0").lower() + "\n")'
+      - uses: ./.github/actions/toolchain
+        if: steps.scope.outputs.required == 'true'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.scope.outputs.required == 'true'
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.scope.outputs.required == 'true'
+        with:
+          python-version: "3.12"
+      - name: exercise the pinned old npm release and the read-only Project import
+        if: steps.scope.outputs.required == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LEGACY_FIXTURE="${RUNNER_TEMP}/kasanagi-a9"
+          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE"
+          cargo test --locked -p kasanagi legacy_reads_public_release -- --ignored
+          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE" --verify-unchanged
 
   kasanagi-release-acceptance:
     if: github.repository == '2youg1/sprawling-agents' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !inputs.channel && !inputs.build-only
@@ -962,7 +985,7 @@ jobs:
         run: python Kasanagi/release/acceptance.py
 
   kasanagi-npm-platforms:
-    needs: [publish, kasanagi-candidate, kasanagi-desktop-candidate, kasanagi-release-acceptance]
+    needs: [publish, kasanagi-candidate, kasanagi-legacy-candidate, kasanagi-desktop-candidate, kasanagi-release-acceptance]
     if: needs.kasanagi-release-acceptance.outputs.authorized == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
