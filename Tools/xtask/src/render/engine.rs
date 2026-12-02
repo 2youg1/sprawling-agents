@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-pub(super) mod devtools;
+pub(crate) mod devtools;
 pub(crate) mod launch;
 
 use std::path::{Path, PathBuf};
@@ -145,20 +145,6 @@ pub(crate) fn preloads<'a>(body: &str, chunks: impl IntoIterator<Item = &'a str>
             )
         })
         .collect()
-}
-
-pub(crate) fn url_of(path: &Path) -> String {
-    let absolute = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let text = absolute.display().to_string();
-    let cleaned = text
-        .strip_prefix(r"\\?\")
-        .unwrap_or(&text)
-        .replace('\\', "/");
-    if cleaned.starts_with('/') {
-        format!("file://{cleaned}")
-    } else {
-        format!("file:///{cleaned}")
-    }
 }
 
 #[cfg(test)]

@@ -10,9 +10,9 @@ use documents::Offer;
 use kernel::event::record::ProposalWithdrawn;
 use kernel::layout::CityLayout;
 use kernel::{
-    Address, AxCode, AxError, B3Hash, CostTier, Effect, EventDraft, EventKind, Ledger, Payload,
-    RenderIntent, RunId, Temporal, Tool, ToolCall, ToolDef, ToolMeta, ToolName, ToolOutcome,
-    Writes,
+    Address, AxCode, AxError, B3Hash, CostTier, Effect, EventDraft, EventKind, EventRef, Ledger,
+    Payload, RenderIntent, RunId, Temporal, Tool, ToolCall, ToolDef, ToolMeta, ToolName,
+    ToolOutcome, Writes,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -27,9 +27,20 @@ const ACTION: &str = "proposal";
 const ACTIONS: &str = "offer with `path`, `old` and `new`; withdraw with `proposal`, the id an \
                        offer answered with";
 
+#[derive(Clone)]
 pub(in crate::worker) struct Proposing {
     relay: Relay,
     clock: Arc<dyn crate::Clock + Send + Sync>,
+}
+
+impl Ledger for Proposing {
+    fn append(&mut self, draft: EventDraft) -> Result<EventRef, AxError> {
+        if draft.kind == EventKind::ProposalWithdrawn {
+            self.relay.withdraw_proposal(draft)
+        } else {
+            self.relay.append(draft)
+        }
+    }
 }
 
 impl crate::worker::RunWorker {
@@ -86,7 +97,7 @@ impl Laying {
         site: &Site,
         room: &Address,
         bound: &runtime::ReadBound,
-    ) -> Result<ProposalTool<Relay>, AxError> {
+    ) -> Result<ProposalTool<Proposing>, AxError> {
         ProposalTool::new(
             runtime::BoundReader::new(
                 &self.city_root,
@@ -99,7 +110,7 @@ impl Laying {
                 room: room.clone(),
                 clock: Arc::clone(&self.proposing.clock),
             },
-            self.proposing.relay.clone(),
+            self.proposing.clone(),
         )
     }
 }

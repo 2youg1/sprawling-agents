@@ -57,6 +57,46 @@ fn a_building_page_says_the_plan_cannot_be_read_rather_than_that_it_is_malformed
 }
 
 #[test]
+fn a_building_page_reports_a_misplaced_setting_and_restores_the_repaired_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let lab = Address::parse("lab").unwrap();
+    city::create_building(root, &lab, city::BuildingTemplate::Minimal).unwrap();
+    let config = city::config_path(root, &lab, city::Layer::Building).unwrap();
+    let sandbox = "[sandbox]\nshell = true\n";
+    let page = || {
+        let plan = crate::plan_view::PlanView::default().of(root, &lab);
+        read_building(root, &lab, plan).unwrap()
+    };
+
+    std::fs::write(&config, sandbox).unwrap();
+    let before = page();
+    assert!(before.docs.iter().any(|doc| doc.name == city::RULES_FILE));
+    assert!(before.sandbox.as_ref().is_some_and(|limits| limits.shell));
+
+    std::fs::write(
+        &config,
+        format!("{sandbox}\n[skills]\nshelves = [\"~/.claude/skills\"]\n"),
+    )
+    .unwrap();
+    let refused = page();
+    let path = config.display().to_string();
+    assert!(
+        refused
+            .problems
+            .iter()
+            .any(|problem| problem.contains(path.as_str()) && problem.contains("[skills] shelves")),
+        "{:?}",
+        refused.problems
+    );
+    assert_eq!(refused.docs, before.docs);
+    assert_eq!(refused.sandbox, None);
+
+    std::fs::write(config, sandbox).unwrap();
+    assert_eq!(page(), before);
+}
+
+#[test]
 fn a_city_where_the_building_is_gone_hears_nothing_and_says_so() {
     let dir = tempfile::tempdir().unwrap();
     crate::worker::fixture::init_city(dir.path()).unwrap();

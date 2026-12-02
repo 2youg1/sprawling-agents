@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! Resident-to-Resident protocols: Inbox, Workshop, fan-in, PR flow,
-//! arbitration, triage.
-
 mod arbiter;
 mod archive_tool;
 mod citation;
@@ -42,6 +39,6 @@ pub use reply_wait::WaitTurn;
 pub use signal_desk::{Post, RoomMail, SignalDesk, SignalEffect};
 pub use signal_tool::SignalTool;
 pub use steer::{Letter, LetterKind, Steer};
-pub use triage::{Arrival, Landing, Reflex, Rule, Triage};
+pub use triage::{Arrival, Landing, Reflex, Routed, Rule, Triage};
 pub use workshop::{LaidOut, NodeContract, NodeId, Underway, Workshop};
 pub use workshop_tool::{WorkshopDesk, WorkshopTool};

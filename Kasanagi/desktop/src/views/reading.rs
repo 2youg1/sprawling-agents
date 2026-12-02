@@ -7,7 +7,7 @@ use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::input::{Input, Textarea};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Role, div, px};
+use gpui_kit::{Context, Role, ScrollAnchor, ScrollHandle, Window, div, px};
 
 use crate::desktop::archive::ArchiveAction;
 use crate::desktop::duress::DuressAction;
@@ -20,6 +20,71 @@ use crate::desktop::{Action, Desktop};
 use crate::workspace::Workspace;
 
 use super::{Palette, field_label, readable, section_title, title};
+
+#[derive(Clone, Copy)]
+pub(crate) enum ReadingFocus {
+    PlanTitle,
+    PageTitle,
+    NewParagraph,
+    Paragraph,
+    Draft,
+    Audience,
+}
+
+pub(crate) struct ReadingScroll {
+    pub(crate) handle: ScrollHandle,
+    plan_title: ScrollAnchor,
+    page_title: ScrollAnchor,
+    new_paragraph: ScrollAnchor,
+    paragraph: ScrollAnchor,
+    draft: ScrollAnchor,
+    audience: ScrollAnchor,
+}
+
+impl Default for ReadingScroll {
+    fn default() -> Self {
+        let handle = ScrollHandle::new();
+        let anchor = || ScrollAnchor::for_handle(handle.clone());
+        Self {
+            plan_title: anchor(),
+            page_title: anchor(),
+            new_paragraph: anchor(),
+            paragraph: anchor(),
+            draft: anchor(),
+            audience: anchor(),
+            handle,
+        }
+    }
+}
+
+impl ReadingScroll {
+    pub(crate) fn stacked(window: &Window) -> bool {
+        window.viewport_size().width < px(960.0)
+    }
+
+    pub(crate) fn anchor(&self, target: ReadingFocus) -> ScrollAnchor {
+        let anchor = match target {
+            ReadingFocus::PlanTitle => &self.plan_title,
+            ReadingFocus::PageTitle => &self.page_title,
+            ReadingFocus::NewParagraph => &self.new_paragraph,
+            ReadingFocus::Paragraph => &self.paragraph,
+            ReadingFocus::Draft => &self.draft,
+            ReadingFocus::Audience => &self.audience,
+        };
+        anchor.clone()
+    }
+
+    pub(crate) fn reveal(&self, target: ReadingFocus, window: &Window) {
+        if !Self::stacked(window) {
+            return;
+        }
+        let anchor = self.anchor(target);
+        window.on_next_frame(move |window, cx| {
+            anchor.scroll_to(window, cx);
+            window.on_next_frame(|window, _| window.refresh());
+        });
+    }
+}
 
 impl Desktop {
     pub(super) fn plan_outline(
@@ -82,10 +147,15 @@ impl Desktop {
             .child(section_title("Plans"))
             .children(plans)
             .child(
-                Input::new(&self.fields.plan)
-                    .id("plan-title")
-                    .aria_label("Plan title")
-                    .disabled(self.review.is_some() || self.mcp.editing()),
+                div()
+                    .id("plan-title-reveal")
+                    .anchor_scroll(Some(self.reading_scroll.anchor(ReadingFocus::PlanTitle)))
+                    .child(
+                        Input::new(&self.fields.plan)
+                            .id("plan-title")
+                            .aria_label("Plan title")
+                            .disabled(self.review.is_some() || self.mcp.editing()),
+                    ),
             )
             .child(self.action_button("create-plan", "Create plan", Action::CreatePlan, cx))
             .when(workspace.plan.is_some(), |view| {
@@ -101,10 +171,17 @@ impl Desktop {
                         .child(section_title("Pages"))
                         .children(pages)
                         .child(
-                            Input::new(&self.fields.page)
-                                .id("page-title")
-                                .aria_label("Page title")
-                                .disabled(self.review.is_some() || self.mcp.editing()),
+                            div()
+                                .id("page-title-reveal")
+                                .anchor_scroll(Some(
+                                    self.reading_scroll.anchor(ReadingFocus::PageTitle),
+                                ))
+                                .child(
+                                    Input::new(&self.fields.page)
+                                        .id("page-title")
+                                        .aria_label("Page title")
+                                        .disabled(self.review.is_some() || self.mcp.editing()),
+                                ),
                         )
                         .child(self.action_button(
                             "create-page",
@@ -225,6 +302,9 @@ impl Desktop {
                     })
                     .when(selected, |prose| {
                         prose
+                            .anchor_scroll(Some(
+                                self.reading_scroll.anchor(ReadingFocus::Paragraph),
+                            ))
                             .track_focus(&self.selected_paragraph)
                             .bg(palette.raised)
                     })
@@ -356,9 +436,16 @@ impl Desktop {
                         .gap_2()
                         .child(field_label("New paragraph"))
                         .child(
-                            Textarea::new(&self.fields.paragraph)
-                                .aria_label("New paragraph")
-                                .disabled(self.review.is_some() || self.mcp.editing()),
+                            div()
+                                .id("new-paragraph-reveal")
+                                .anchor_scroll(Some(
+                                    self.reading_scroll.anchor(ReadingFocus::NewParagraph),
+                                ))
+                                .child(
+                                    Textarea::new(&self.fields.paragraph)
+                                        .aria_label("New paragraph")
+                                        .disabled(self.review.is_some() || self.mcp.editing()),
+                                ),
                         )
                         .child(div().flex().justify_end().child(self.action_button(
                             "add-paragraph",

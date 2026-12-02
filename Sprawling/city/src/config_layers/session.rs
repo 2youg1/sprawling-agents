@@ -8,7 +8,7 @@ use std::path::Path;
 use kernel::{Address, AxError, B3Hash, Effort, FrozenGeneration};
 
 use super::write::{Change, change};
-use super::{ConfigLayer, Layer, path};
+use super::{ConfigLayer, Layer, LayerFile};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionShape {
@@ -34,12 +34,7 @@ impl SessionShape {
 }
 
 pub fn own_layer(city_root: &Path, addr: &Address) -> Result<ConfigLayer, AxError> {
-    let rung = if crate::building::Building::of(addr)?.addr() == addr {
-        Layer::Building
-    } else {
-        Layer::Resident
-    };
-    super::ladder::stated(&path(city_root, addr, Layer::Resident)?, rung)
+    LayerFile::at(city_root, addr, Layer::Resident)?.read()
 }
 
 pub fn write_session(

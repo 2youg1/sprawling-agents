@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use kernel::AxError;
 
 use super::holding::Views;
+use super::prepared::Prepared;
 
 pub struct Published {
     current: Mutex<Arc<Views>>,
@@ -32,13 +33,18 @@ impl Published {
     }
 }
 
+impl Views {
+    pub fn prepare_at(&self, query: &wire::Query) -> (kernel::Seq, Prepared) {
+        (self.next_unfolded(), self.prepare(query))
+    }
+}
+
 pub fn answer_outside_the_lock(
     views: &Published,
     query: &wire::Query,
 ) -> (kernel::Seq, Result<wire::Answer, AxError>) {
     let snapshot = views.snapshot();
-    let as_of = snapshot.next_unfolded();
-    let prepared = snapshot.prepare(query);
+    let (as_of, prepared) = snapshot.prepare_at(query);
     drop(snapshot);
     (as_of, prepared.answer())
 }

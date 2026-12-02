@@ -8,7 +8,7 @@
 
 规定 `Sprawling/app/src/serving.rs` 与 `Sprawling/app/src/serving/`：serve 时的服务面，门、进程日志与视图的折叠线程（`bin::serving`）；核心线程的档位在 `spec/Serving/Standing.lean`，输出环在 `spec/Serving/OutputRing.lean`。本文件是 `Sprawling/app/Spec.lean` 的一个分部；下面每一节保留它的标签 §8-n，别处引作 `Sprawling/app/Spec.lean §8-n`，决定引作 `sprawling D<n>`。
 
-这一分部只有文字：它是说明文档，不是形式规格，这里没有一句是被证明的；它写下的接口形状与取舍由 Rust 的类型与 `bin::serving::folding::tests`、`bin::serving::folding::tests::instruments`、`bin::serving::tests` 守住。
+视图重用模型证明同时持有的代数上界与归还后的决策；Rust 的并发测试驱动真实发布、唤醒和退出。其余接口由 `bin::serving::folding::tests`、`bin::serving::folding::tests::instruments`、`bin::serving::tests` 守住。
 -/
 
 /-!
@@ -49,7 +49,7 @@ impl RunWorker {
 }
 ```
 
-**记账线程只做记账。** 记账线程是所有 lane 共用的一条线程（§8-42-4）：它每多做一件与落账无关的事，每条 lane 的下一次 append 就多等一段。会话切片（`Sprawling/storage/Spec.lean` §8-24）是给人翻看的投影，原先在记账线程上写：每一波落盘之后逐条 `absorb`，缺文件时整份重建并 `sync_data`，进程里第一次缺文件时 `first_seen` 还要把全部段读一遍。服务中的城在写者起好之后把切片交给视图线程：写者线程在接上观察者之前调 `hand_off_session_slices`，把拿到的 `storage::Sessions` 经 `keep_slices` 送进视图线程的通道；视图线程此后每批折完、广播完，再按账本序逐条 `absorb`。切片写不成照旧写一行 stderr、跳过，与它在记账线程上时一样。于是一次 append 在记账线程上的代价只剩这一波本身：组帧、写、`sync_data`、观察者的一次 `send`。**被否：另起一条线程只写切片。** 视图线程已经按账本序收到每一条已提交记录，另起一条就是第二条通道、第二份次序；切片在视图线程上比账本晚一个批次，这是投影可以有的落后。**被否：切片留在记账线程上，只把 `first_seen` 换成读索引。** 缺文件时整份重建的那次读写与 `sync_data` 仍在记账线程上。
+**记账线程只做记账。** 记账线程由所有 lane 共用（§8-42-4）。写者接上观察者前调用 `hand_off_session_slices`，经 `keep_slices` 把 `storage::Sessions` 交给视图线程。视图线程折叠并广播后，按接收顺序把已提交记录交给 `absorb_batch`，在交接消息处切分批次，逐条报告切片失败（`Sprawling/storage/Spec.lean` §8-24）。这样切片的历史读取和同步都留在视图线程，切片可以比账本晚一个视图批次。另起一条线程会增加一次传递并需另行维持提交次序。单换 `first_seen` 的索引仍会把整份重建的读写与同步留给记账线程。
 
 **积压有读数。** `Backlog` 是一个原子计数：观察者在 `send` 之前加一，视图线程广播完一批之后减去这批已提交记录的条数，所以任何时刻读到的是「写者已写下、页面还看不到」的条数。读法是 `bin::serving::folding::Backlog::records`，读者有两个：下一段的界，与把它填进 `Sample.view_backlog` 的采样线程（§8-96）；本节不改线格式。加减饱和：两条线程的加减在一次读里可以错开。
 
@@ -59,3 +59,35 @@ impl RunWorker {
 
 **本节接口的当前状态。** `resume`、`fork`、`adopt` 与一次性命令没有视图线程，切片仍在它们的写者线程上写（`Sprawling/storage/Spec.lean` §3 第 6 条）。记账线程上其余的长任务——派活时起名字、读计划——各在自己的节里（§8-42-4、§8-86）。
 -/
+
+namespace Sprawling.Serving.ViewReuse
+
+structure Slots where
+  retiredBorrowed : Bool
+  olderBorrowed : Bool
+
+inductive Reuse where
+  | returnRetired
+  | copyIntoReserve
+  | waitForReturn
+  deriving DecidableEq
+
+def decideReuse (slots : Slots) : Reuse :=
+  if !slots.retiredBorrowed then .returnRetired
+  else if !slots.olderBorrowed then .copyIntoReserve
+  else .waitForReturn
+
+def residentAfter (slots : Slots) : Nat :=
+  let olderAfter := slots.olderBorrowed || decideReuse slots == .copyIntoReserve
+  2 + (if olderAfter then 1 else 0)
+
+theorem publicationHoldsAtMostThreeViews (slots : Slots) : residentAfter slots ≤ 3 := by
+  cases slots with
+  | mk retired older => cases retired <;> cases older <;> decide
+
+theorem eitherReleasePermitsTheNextBatch :
+    decideReuse ⟨true, true⟩ = .waitForReturn ∧
+    decideReuse ⟨false, true⟩ = .returnRetired ∧
+    decideReuse ⟨true, false⟩ = .copyIntoReserve := by decide
+
+end Sprawling.Serving.ViewReuse

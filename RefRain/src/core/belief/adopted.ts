@@ -23,7 +23,11 @@ function going(summary: RunSummary, held: RunBelief | undefined): Doing {
 }
 
 export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBelief {
-  if (held !== undefined && held.lastSeq >= summary.last_seq) {
+  if (
+    held !== undefined &&
+    (held.lastSeq > summary.last_seq ||
+      (held.lastSeq === summary.last_seq && held.sequenceFrom !== undefined))
+  ) {
     const at = held.started ?? summary.started ?? null;
     const pr = held.pr ?? summary.pr ?? null;
     return {
@@ -38,6 +42,10 @@ export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBe
     };
   }
 
+  const clearText =
+    summary.frozen ||
+    summary.last_kind === "model_returned" ||
+    (summary.last_kind === "model_called" && held?.sequenceFrom !== undefined);
   return {
     run: summary.run,
     addr: summary.addr ?? held?.addr ?? null,
@@ -46,12 +54,13 @@ export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBe
     goal: summary.goal ?? held?.goal ?? null,
     sessionBegan: summary.session_began ?? held?.sessionBegan ?? undefined,
     lastSeq: summary.last_seq,
+    sequenceFrom: "snapshot",
     doing: summary.frozen ? frozen(summary, held) : going(summary, held),
     model: held?.model ?? null,
     pr: summary.pr ?? held?.pr ?? null,
     ask: summary.ask ?? null,
     local: false,
-    saying: held?.saying ?? "",
-    thinking: held?.thinking ?? "",
+    saying: clearText ? "" : (held?.saying ?? ""),
+    thinking: clearText ? "" : (held?.thinking ?? ""),
   };
 }

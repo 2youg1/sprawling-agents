@@ -23,9 +23,6 @@ fn entry(name: &str, source: std::path::PathBuf) -> Entry {
     }
 }
 
-/// The two names that already exist must not move; a build for a
-/// target other than this machine's default earns its triple in the
-/// name, so a second Linux artifact cannot collide with the first.
 #[test]
 fn a_host_archive_keeps_its_name_and_a_target_archive_carries_its_triple() {
     let host = ReleaseTarget::Host.label();
@@ -35,8 +32,6 @@ fn a_host_archive_keeps_its_name_and_a_target_archive_carries_its_triple() {
     assert_eq!(musl.label(), "x86_64-unknown-linux-musl");
 }
 
-/// A `--target` build lands under `<target>/<triple>/release`, and
-/// the packager must look there rather than at the host's directory.
 #[test]
 fn a_target_build_is_looked_for_under_its_own_triple() {
     let target = std::env::temp_dir().join("sprawling-triple");
@@ -52,8 +47,6 @@ fn a_target_build_is_looked_for_under_its_own_triple() {
     );
 }
 
-/// A redirected target directory is where the release build landed;
-/// `just mem` and `just package` go blind when it is ignored.
 #[test]
 fn the_target_dir_is_the_one_cargo_target_dir_names() {
     let root = std::env::temp_dir().join("sprawling-root");
@@ -76,25 +69,30 @@ fn the_target_dir_is_the_one_cargo_target_dir_names() {
     );
 }
 
-/// What the archive calls the executable follows the target it was
-/// built for, never the machine that assembled it - and a target
-/// this release publishes no archive for is refused rather than
-/// guessed at.
 #[test]
 fn the_executable_name_follows_the_target_rather_than_the_host() {
-    let musl = ReleaseTarget::Triple("x86_64-unknown-linux-musl".to_owned());
-    assert_eq!(musl.binary_name().unwrap(), "sprawling");
-    let host = ReleaseTarget::Host;
-    assert!(
-        host.binary_name().unwrap().starts_with("sprawling"),
-        "this machine builds an archive the platform table does not claim"
-    );
+    for row in platform::PLATFORMS
+        .iter()
+        .filter(|row| !row.cargo_target.is_empty())
+    {
+        let target = ReleaseTarget::from_arg(Some(row.cargo_target));
+        assert_eq!(target.binary_name().unwrap(), row.binary, "{}", row.suffix);
+    }
+
+    let host_suffix = format!("-{}-{}.zip", std::env::consts::OS, std::env::consts::ARCH);
+    let host_name = ReleaseTarget::from_arg(None).binary_name();
+    match platform::PLATFORMS
+        .iter()
+        .find(|row| row.suffix == host_suffix)
+    {
+        Some(row) => assert_eq!(host_name.unwrap(), row.binary, "{host_suffix}"),
+        None => assert!(host_name.is_err(), "{host_suffix}"),
+    }
+
     let unpublished = ReleaseTarget::Triple("x86_64-pc-windows-gnu".to_owned());
     assert!(unpublished.binary_name().is_err());
 }
 
-/// The archive nests under one directory: unpacking it into a folder
-/// full of other things must not scatter six files across it.
 #[test]
 fn every_entry_sits_under_one_directory() {
     let dir = std::env::temp_dir().join("sprawling-package-test");
@@ -117,8 +115,6 @@ fn every_entry_sits_under_one_directory() {
     );
 }
 
-/// Two runs over one tree produce one archive: a release that differs
-/// from its own rebuild cannot be checked against its source.
 #[test]
 fn two_runs_over_the_same_files_produce_the_same_bytes() {
     let dir = std::env::temp_dir().join("sprawling-package-repro");

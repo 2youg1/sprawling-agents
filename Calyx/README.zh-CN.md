@@ -8,6 +8,10 @@
 - **键盘就能操作。** 城市控制台输入斜杠命令的前缀后按 Tab 补全。Mei 中用 `/e` 选择下一轮的思考强度，Esc 能停下当前运行，不退出 Calyx。
 - **界面归界面，执行归执行。** Zig 接管输入、编辑和绘制，渲染器接收场景、返回一帧；窄 Rust 接口连接城市。Mei 仍是单独的无头进程，脚本或 ACP 不必打开界面。
 
+## 在城市终端工作
+
+在运行中城市的安静宿主终端按 Esc 进入 CLI。输入 `/dispatch` 加任务内容，交给当前房间。Esc 会先关闭补全菜单，再清除未提交的输入。输入行为空时，Esc 执行 `/stop`。切回房间后，`/stop` 能找到仍在运行的任务。需要选择时，粘贴目标任务对应的取消命令。输入 `/web` 在 RefRain 打开同一座城市，或用 `/quit` 关闭城市。
+
 ## 快速上手
 
 先打开 [Magpie](https://usemagpie.ai) 并配好模型路由。已有 Bun 时，先安装 Mei：
@@ -22,7 +26,7 @@ bun install --global @sprawling/mei@latest
 calyx
 ```
 
-请在一次性工作区试用：[Mei 生成的 Python 以当前账户权限运行](../Mei/README.zh-CN.md)。用发布包或源码构建时，也直接运行 `calyx`；crates.io 的 Mei 只装无头核心。若已有 Sprawling 城市，在主机终端按 Esc，再输入 `/w` 并按 Tab，就能试试命令补全；选 `/web` 可回到同一座城的 RefRain。
+请在一次性工作区试用：[Mei 生成的 Python 以当前账户权限运行](../Mei/README.zh-CN.md)。用发布包或源码构建时，也直接运行 `calyx`；crates.io 的 Mei 只装无头核心。
 
 <a name="布局"></a>
 

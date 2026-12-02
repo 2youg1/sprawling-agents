@@ -126,9 +126,18 @@ impl Worktrees {
                 .graph_descendant_of(trunk, tip)
                 .map_err(git_err("judge a lease branch"))?;
         if reached && !branch.is_head() {
-            branch.delete().map_err(git_err("delete a lease branch"))?;
+            self.delete_branch(&mut branch, git_err("delete a lease branch"))?;
         }
         Ok(())
+    }
+
+    pub(super) fn delete_branch(
+        &self,
+        branch: &mut git2::Branch<'_>,
+        failure: impl FnOnce(git2::Error) -> StorageError,
+    ) -> Result<(), StorageError> {
+        let _registry = self.registry()?;
+        branch.delete().map_err(failure)
     }
 
     pub(super) fn forget(&self, id: &str) -> Result<(), StorageError> {
@@ -227,6 +236,7 @@ fn resolved(path: &Path) -> PathBuf {
 #[allow(clippy::unwrap_used, reason = "test code")]
 mod tests {
     use std::path::Path;
+    use std::sync::Barrier;
 
     use kernel::TimeMs;
 
@@ -289,6 +299,76 @@ mod tests {
     fn trunk(city_root: &Path) -> String {
         let repo = git2::Repository::open(city_root).unwrap();
         repo.head().unwrap().shorthand().unwrap().to_owned()
+    }
+
+    #[test]
+    fn parallel_retirement_reclaims_each_runs_checkout() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        drop(city(root));
+        let start = Barrier::new(6);
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (1..=6)
+                .map(|room| {
+                    let start = &start;
+                    scope.spawn(move || {
+                        let trees = Worktrees::open(root);
+                        start.wait();
+                        let trees = trees.unwrap();
+                        let name = name(&format!("run-{room}"));
+                        for _ in 0..24 {
+                            let lease = trees.claim(&name, &[]).unwrap();
+                            trees.retire(lease).unwrap();
+                        }
+                    })
+                })
+                .collect();
+            for worker in workers {
+                worker.join().unwrap();
+            }
+        });
+
+        assert_eq!(
+            left(root),
+            Left {
+                registered: vec![],
+                dirs: vec![],
+                branches: vec![trunk(root)],
+                checkpoints: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn sweeping_keeps_a_branch_checked_out_in_another_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let trees = city(dir.path());
+        let orphan = trees.home.join("run-1");
+        std::fs::create_dir_all(&orphan).unwrap();
+        let trunk = trees.repo.head().unwrap().peel_to_commit().unwrap();
+        let branch = trees.repo.branch("run-1", &trunk, false).unwrap();
+        let theirs = elsewhere.path().join("person");
+        let mut options = git2::WorktreeAddOptions::new();
+        options.reference(Some(branch.get()));
+        trees
+            .repo
+            .worktree("person", &theirs, Some(&options))
+            .unwrap();
+        let person = git2::Repository::open(&theirs).unwrap();
+
+        let err = Worktrees::sweep_abandoned(dir.path(), &[]).unwrap_err();
+
+        assert!(matches!(
+            err,
+            StorageError::Worktree {
+                op: "delete a lease branch",
+                ..
+            }
+        ));
+        assert_eq!(person.head().unwrap().name().unwrap(), "refs/heads/run-1");
+        assert!(!orphan.exists());
+        assert_eq!(left(dir.path()).registered, vec!["person".to_owned()]);
     }
 
     #[test]

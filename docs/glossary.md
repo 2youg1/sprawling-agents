@@ -35,7 +35,7 @@ Two more relations are worth stating because they are easy to invert. A **Gate**
 | **Build Floor** / **Workshop** | A floor given to one piece of collaborative work, and the node graph that routes work across it. |
 | **Utilities** | The shared services of a city, in the reserved subtree: nothing a resident writes to. |
 | **Resident** | A standing identity with an `URBANITE.md` and a dossier, surviving across runs. |
-| **Ephemeral** | A derived worker discarded after use, with no standing identity. |
+| **Ephemeral** | The identity of a room without an `URBANITE.md`. Its session and Ledger history stay at the room's address. In `delegate`, `ephemeral` is the default status label for one task. The destination room determines which agent runs it. |
 | **Neighbourhood** | The addresses one run can reach, and who stands at each: this building's rooms in full, the city's other buildings by name only. An empty room is listed as a place, because hiding it would read as "this address does not exist". Never called a directory — that word already names a place on disk. |
 | **Run** | One piece of work with a start and an end. **A resident is an identity; an active run is the cost** — the two numbers differ by two orders of magnitude. |
 | **Fork** | Branching a conversation: a new session whose first run opens with the conversation another run had up to a line of it. The lineage is recorded (`run_forked`) by the run that inherits; the page's verb is `/fork`, which sends the same `open_session` as `/new` with an origin added. The page's words call the act a branch (分支), because a person must see that the conversation it starts from stays as it is; the verb keeps its spelling. |

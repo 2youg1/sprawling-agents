@@ -160,10 +160,11 @@ workspace on every platform needs the pinned Zig
 (`Calyx/ffi/Spec.lean` D1).
 
 Calyx's shell is Zig by a ruling of the person (`Calyx/Spec.lean` D7):
-input, lifecycle, editor, menu, screen orchestration, Mei and city
+terminal input, editing, menus, screen orchestration, Mei and city
 faces, and process bootstrap live under `Calyx/shell` and
-`Calyx/build.zig`. Rust keeps only the narrow city/wire/kernel host that
-feeds events and runs shell-requested city actions; legacy `unsafe` stays inside
+`Calyx/build.zig`. The Rust city host owns startup, handoff and shutdown,
+sends the current face to Zig and runs the city actions the shell requests.
+Legacy `unsafe` stays inside
 the leaf packages until its file is touched and migrated; no changed Rust file
 may retain or add it. Calyx Zig at a C ABI uses caller-owned buffers and
 explicit lengths; allocating helpers take an `Allocator`. A residue rule
@@ -618,7 +619,7 @@ documents such as `Memo.md` in `city::spine_files`, `worktrees/` in
    │  ├─ CONFIG.toml           building layer: local definitions when needed, references, positions and pins
    │  ├─ CATALOG.toml           the selection this room's current session froze, when it has run
    │  ├─ skills/               this building's skill index; package bytes stay in the city CAS
-   │  └─ sessions/             the Ledger's projection of what ran here, disposable
+   │  └─ sessions/             room histories projected from the Ledger, with a reserved subtree for colliding paths
    ├─ Roadmap.md               the plan tree, and the denominator of every progress reading
    ├─ Memo.md                  decisions and corrections
    ├─ Handoff.md               what the next session needs
@@ -1612,11 +1613,12 @@ process died is frozen by the next `resume`: cancelled, with
 ```mermaid
 flowchart TD
     ws[socket message] --> dec[decodeFrame]
-    dec -->|"welcome or refusal"| now[folded at once]
+    dec -->|"welcome, refusal or decode failure"| boundary[drain pending frames first]
+    endLine[line closed or manual retry] --> boundary
     dec -->|"anything else"| q[queue]
     q -->|"next animation frame, or a timer while the tab is hidden"| batch[one batch, one store update]
     batch --> link[link: advance]
-    now --> link
+    boundary -->|apply the boundary event| link
     link -->|"deliver"| walk[gap walk: fold]
     walk --> snap[Snapshot]
     link -->|"deliver"| inv[asking: invalidate]
@@ -1625,7 +1627,7 @@ flowchart TD
     link -->|"saying"| say[the text of one run, in place]
 ```
 
-`RefRain/src/core/socket.ts` (`drain`, `deliver`, `lagged`),
+`RefRain/src/core/socket.ts` (`drain`, `afterFrames`),
 `RefRain/src/core/frames.ts`, `RefRain/src/core/link.ts` (`advance`),
 `RefRain/src/core/gap_walk.ts`, `RefRain/src/core/belief.ts`,
 `RefRain/src/core/asking.ts` (`invalidate`).

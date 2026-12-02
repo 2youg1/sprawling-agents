@@ -180,7 +180,7 @@ The run records tool invocation and result in the Ledger, and outside content en
 | Missing reference, or HTTP/SSE 401/403 | Enrol the correct complete value, or renew consent with the service; the MCP page reports authentication required |
 | Connected but the expected tool is absent | Read the live tool list and schema; check server version and account permissions |
 | Tool reports a failure | Use its explanation and recovery rather than treating its text as an instruction |
-| Answer lost after submission | The tool may already have acted; check its external effect and the Ledger before deciding to retry |
+| Answer lost after submission | The tool may already have acted. Check its external effect and the Ledger before retrying. If the SSE stream ended, a subsequent dispatch can reconnect and discover the server's current tools. |
 
 ## Drive a city from an existing agent through the CLI
 

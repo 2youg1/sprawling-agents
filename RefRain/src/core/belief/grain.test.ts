@@ -35,7 +35,7 @@ test("a delta publishes only its run and field and preserves the whole belief", 
     pursuits: [],
     runs: [listed(own), listed(other)],
   };
-  store.adoptCity(city);
+  store.adoptCity(Seq.make(1), city);
   const { runs } = get(store.belief);
   const writer = runs[own];
   const distant = runs[other];

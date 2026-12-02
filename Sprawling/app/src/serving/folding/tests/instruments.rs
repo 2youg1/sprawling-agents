@@ -21,10 +21,10 @@ use std::time::{Duration, Instant};
 use kernel::{Address, EventDraft, EventKind, EventRecord, Payload, RunId, TimeMs};
 
 use crate::assembly::init_city;
-use crate::serving::folding::{Broadcast, Copies, spawn_folding};
+use crate::serving::folding::{Broadcast, Copies, ViewPublication, spawn_folding};
 use crate::serving::standing::monotonic_now;
 use accounting::person::CorePriority;
-use accounting::views::{Published, Views, answer_outside_the_lock};
+use accounting::views::Views;
 
 const BURST: u64 = 2_000;
 
@@ -37,7 +37,7 @@ fn instrument_view_backlog() {
     let records = burst_over(dir.path());
     let unfolded = Views::new(dir.path());
     let spare = unfolded.twin().unwrap();
-    let views = Arc::new(Published::new(unfolded));
+    let views = Arc::new(ViewPublication::new(unfolded));
     let (to_clients, mut heard) = tokio::sync::broadcast::channel(records.len() + 64);
     let broadcast = Broadcast {
         to_clients,
@@ -57,7 +57,7 @@ fn instrument_view_backlog() {
             let mut folded_at = BTreeMap::new();
             let mut seen = 0u64;
             while reading.load(Ordering::Relaxed) {
-                let (as_of, answered) = answer_outside_the_lock(&views, &wire::Query::CityView);
+                let (as_of, answered) = views.answer(&wire::Query::CityView);
                 let at = Instant::now();
                 std::hint::black_box(answered.unwrap());
                 folded_at.extend((seen..as_of.value()).map(|seq| (seq, at)));

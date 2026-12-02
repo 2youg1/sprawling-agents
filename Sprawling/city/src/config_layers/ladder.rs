@@ -40,6 +40,60 @@ impl Layer {
     }
 }
 
+pub(crate) struct LayerFile {
+    path: PathBuf,
+    layer: Layer,
+}
+
+impl LayerFile {
+    pub(crate) fn city(city_root: &Path) -> Self {
+        Self {
+            path: CityLayout::new(city_root).city_config(),
+            layer: Layer::City,
+        }
+    }
+
+    pub(crate) fn at(city_root: &Path, addr: &Address, requested: Layer) -> Result<Self, AxError> {
+        let layer = if requested == Layer::Resident && Building::of(addr)?.addr() == addr {
+            Layer::Building
+        } else {
+            requested
+        };
+        Ok(Self {
+            path: requested.file(city_root, addr)?,
+            layer,
+        })
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(crate) fn parse(&self, text: &str) -> Result<ConfigLayer, AxError> {
+        let config = ConfigLayer::parse(text)?;
+        if let Some(table) = config
+            .confined()
+            .find(|table| !table.reached_from(self.layer))
+        {
+            return Err(too_near(table));
+        }
+        Ok(config)
+    }
+
+    pub(crate) fn read(&self) -> Result<ConfigLayer, AxError> {
+        match std::fs::read_to_string(&self.path) {
+            Ok(text) => self.parse(&text).map_err(|err| in_file(&self.path, &err)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(ConfigLayer::default()),
+            Err(err) => Err(AxError::failure(
+                AxCode::StorageFatal,
+                READ_A_LAYER,
+                format!("{}: {err}", self.path.display()),
+            )
+            .with_recovery("fix the file's permissions; a configuration that exists is read")),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Ladder {
     rungs: Vec<(Layer, ConfigLayer)>,
@@ -47,15 +101,12 @@ pub(crate) struct Ladder {
 
 impl Ladder {
     pub(crate) fn read(city_root: &Path, addr: &Address) -> Result<Ladder, AxError> {
-        let mut rungs: Vec<(Layer, ConfigLayer)> = Vec::with_capacity(Layer::ALL.len());
-        let mut read: Vec<PathBuf> = Vec::with_capacity(Layer::ALL.len());
+        let mut rungs = Vec::with_capacity(Layer::ALL.len());
         for rung in Layer::ALL {
-            let file = rung.file(city_root, addr)?;
-            if read.contains(&file) {
-                continue;
+            let file = LayerFile::at(city_root, addr, rung)?;
+            if file.layer == rung {
+                rungs.push((rung, file.read()?));
             }
-            rungs.push((rung, stated(&file, rung)?));
-            read.push(file);
         }
         Ok(Ladder { rungs })
     }
@@ -83,29 +134,6 @@ impl Ladder {
             }
         }
         across
-    }
-}
-
-pub(crate) fn stated(file: &Path, rung: Layer) -> Result<ConfigLayer, AxError> {
-    let stated = match std::fs::read_to_string(file) {
-        Ok(text) => ConfigLayer::parse(&text).map_err(|err| in_file(file, &err))?,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => ConfigLayer::default(),
-        Err(err) => {
-            return Err(AxError::failure(
-                AxCode::StorageFatal,
-                READ_A_LAYER,
-                format!("{}: {err}", file.display()),
-            )
-            .with_recovery("fix the file's permissions; a configuration that exists is read"));
-        }
-    };
-    match stated
-        .confined()
-        .into_iter()
-        .find(|table| !table.reached_from(rung))
-    {
-        Some(table) => Err(too_near(file, table)),
-        None => Ok(stated),
     }
 }
 

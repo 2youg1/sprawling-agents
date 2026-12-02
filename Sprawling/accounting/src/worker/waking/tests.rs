@@ -215,6 +215,47 @@ addr = \"lab/room1\"
 }
 
 #[test]
+fn watch_rows_that_land_in_the_same_room_keep_their_own_permission() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let report = crate::worker::fixture::init_city(root).unwrap();
+    std::fs::create_dir_all(root.join("lab/room1")).unwrap();
+    let (base_url, _provider) = fake_openai(&["m-local"], vec![completion("Noted", None); 6]);
+    let mut worker = worker_with_provider(root, &base_url, "m-local").unwrap();
+    let allowed = "[[source]]\nname = \"github\"\nmatches = \"pull request\"\naddr = \"lab/room1\"\nstarts_work = true\n";
+    let notice = "[[source]]\nname = \"mail\"\nmatches = \"invoice\"\naddr = \"lab/room1\"\n";
+    let mut expected_starts = runs_started(&report.ledger_dir).len();
+    for table in [format!("{allowed}{notice}"), format!("{notice}{allowed}")] {
+        std::fs::write(city::watch_path(root), &table).unwrap();
+        for (source, subject, may_start) in [
+            ("mail", "Invoice for the kiln", false),
+            ("mail", "There is no matching rule", false),
+            ("github", "Pull Request on the kiln", true),
+        ] {
+            let marker = format!("{table}{subject}");
+            worker
+                .handle(wire::Command::Wake {
+                    source: source.to_owned(),
+                    subject: subject.to_owned(),
+                    body: "A read-only test arrival".to_owned(),
+                    idem: kernel::IdemKey::derive(
+                        &RunId::CITY,
+                        kernel::Seq::FIRST,
+                        marker.as_bytes(),
+                    ),
+                })
+                .unwrap();
+            expected_starts += usize::from(may_start);
+            assert_eq!(
+                runs_started(&report.ledger_dir).len(),
+                expected_starts,
+                "{source}: {subject}\n{table}"
+            );
+        }
+    }
+}
+
+#[test]
 fn an_arrival_that_starts_work_is_refused_exec() {
     let dir = tempfile::tempdir().unwrap();
     crate::worker::fixture::init_city(dir.path()).unwrap();

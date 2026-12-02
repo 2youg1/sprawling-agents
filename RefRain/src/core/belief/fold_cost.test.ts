@@ -44,7 +44,7 @@ describe("fold cost", () => {
   test("one delta folds in constant time however many runs the city holds", () => {
     const [small, large] = [BASELINE_RUNS, RUNS].map((size) => {
       const store = createBelief(() => 0);
-      store.adoptCity(adoptedCity(size));
+      store.adoptCity(Seq.make(size + 1), adoptedCity(size));
       const target = runId(size / 2);
       const start = performance.now();
       for (let each = 0; each < DELTAS; each += 1) {
@@ -64,7 +64,7 @@ describe("fold cost", () => {
       const stop = store.belief.subscribe((belief) => {
         read += Object.keys(belief.runs).length;
       });
-      store.adoptCity(adoptedCity(size));
+      store.adoptCity(Seq.make(size + 1), adoptedCity(size));
       const target = runId(size / 2);
       const start = performance.now();
       for (let frame = 0; frame < FRAMES; frame += 1) {

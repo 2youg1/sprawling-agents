@@ -189,6 +189,8 @@ pub(crate) struct Violation {
 这张表是「树里有什么」的第二个权威，git 是第一个；它继续做一张表而不去读 `.gitignore`，是因为五个名字值五个 token 而一个解析器值一个解析器。
 **这就是它的重新定价参数：哪天这张表需要一行不是构建目录的名字，就去读忽略文件，不要再添一行。**
 
+源码验证图另按 D65 排除仓库根下的 `Calyx/zig-out/`；直接调用的扫描门仍使用本节的规则。
+
 **另一份检出不是这棵树。** `git worktree add` 放在树里的检出根上有一个 `.git`，遍历器遇到根以下任何一个自带 `.git` 条目的目录就整个不进去；名为 `.git` 的条目不论是目录还是文件都不收——worktree 与子模块的 `.git` 是一个写着绝对路径的指针文件，它不是入库对象，`release` 读它就会报一台机器的路径。这条规则按结构判，不按名字判，所以它不是那张表里的一行：检出放在哪个目录下都一样被跳过，而一个非检出的隐藏目录照常被扫。被击败的替代是把某个工具的检出目录名加进表里——它只认一个工具，下一个把检出放在别处的工具又会让 `release` 把别人的检出当成仓库本体。
 -/
 
@@ -380,7 +382,9 @@ D19（人的定规）：彩色令牌照旧只落在主轴与它的补色上，�
 
 下面这些是 `render` 的读法。
 
-**本地文件与正式入口共用 Chromium DevTools。** `render` 通过回环 DevTools 加载构建产物。浏览器策略禁止本地文件导航时，`--served-entry` 以私有文件取得一次性本机入口，给临时城市配对。两种入口交回同样的命名、几何和色彩记录并由同一组规则判读。复用产品的 BiDi 传输会把产品依赖引入门禁机具，两者使用独立传输。
+**构建产物与正式入口共用 Chromium DevTools。** 缺省由 `render::engine::bundle.mjs` 在 `127.0.0.1` 的系统所选端口提供 HTTP，只交付所选构建目录内的普通文件，不跟随符号链接；请求从启动时枚举的 URL 表取文件。工具结束或失败时关闭监听。`--served-entry` 另以私有文件取得一次性本机入口，给临时城市配对。两种入口交回同样的命名、几何和色彩记录并由同一组规则判读。`render::engine::chromium.mjs` 负责 Chromium 的 DevTools 连接及进程，产品的 BiDi 不参与。
+
+D67 **工具以回环 HTTP 读取构建产物。** 发布客户端通过 HTTP 加载模块、样式和字体；文件协议的准入与这组 DOM 规则无关。检查不需要启动城市或接入外部网络，正式入口仍可用来验证配对。截图也使用这份静态服务与同一 DevTools 传输；浏览器命令行的自动导出可能在导航后既不吐 DOM 也不退出，DevTools 可以直接等虚拟预算到期再读取，保留两次读取的同一时点（§8-44）。被否：调整浏览器策略以打开文件，或扩大等待时间来补偿未返回的命令行导出。
 
 **引擎按三级取，每一级都是一条已有的权威，不新立第二份名单**：
 
@@ -392,7 +396,7 @@ D19（人的定规）：彩色令牌照旧只落在主轴与它的补色上，�
 
 **判不了的理由各自点名**：没有构建产物（`Sprawling/app/web-dist/`）、没有引擎、画廊什么都没画——三种各报一条违规，各说各的。一道找不到东西就悄悄变绿的门，是这里要避的失效。
 
-**探针等懒加载的视图落地才量。** 客户端把单独成块、按需取来的视图（例如 `#/gallery`）在块落地之前标一个 `data-pending` 属性，块到了这个标记随占位一起消失。以 `file://` 取来的块不占住引擎的虚拟时间，所以只在 `SETTLE_MS` 那一刻量一次，量到的是一页没有首标题的半成品。所以门给自己那份插了探针的副本在 `<head>` 里为 bundle `assets/` 下每个页面自己没点名的脚本块加一行 `<link rel="modulepreload">`（`engine::preloads`）：预取属于文档加载，而文档加载占住虚拟时间，块于是在探针量之前就已取到，之后的 `import()` 直接拿到它；交付的页面不带这几行，仍然按需取。探针在 `SETTLE_MS` 之后每 `POLL_MS` 问一次，直到页上没有 `PENDING`；到 `BUDGET_MS` 前两次轮询还在等，就把「还在等」写进 `FAILED`，门报「页面没有在量之前稳下来」，不去判那半页。不用 ARIA 的 `aria-busy`，理由是画廊把骨架屏和加载中的按钮当夹具来画，它们在页面开着的整段时间里都读作忙碌，拿它当信号探针永远等不到。
+**D66 探针等视图真正画成才量。** 两个入口都等惰性视图的 `data-pending` 离开与目标视图出现，维持现有的 DOM 就绪窗口。加载中的标本故意画出 `aria-busy`，只把 `data-pending` 当等待信号。引擎在打开页面前提供这一遍的系统打光，客户端经自己的外观入口应用。浏览器等绘制帧与字体就绪，等仍在运行且有结束时间的动画兑现或取消，再等绘制帧并复查。连续动效与暂停的标本可以留在画面；在等待预算内无法稳定就明确拒绝。动效结束只决定何时量，几何、可及名与色彩由同一份探针原样判读。被否：增加固定延时，因为加载大画廊时墙钟走了、浏览器仍未绘制，检查会把检视面进场的 32 像素位移当成越界；等所有动效也会被持续的脉动标本卡住。真实 Chromium 夹具同时含延后绘制、有限进场、无限动效和稳定后仍然越界的按钮。夹具从 HTTP 读到构建目录内的模块和标记文件，并验证旁边的普通文件及指向它的符号链接不进入 URL 表。
 
 **部件花名册**（`render/parts.rs` 的 `ROSTER`，`RefRain/spec/Views/Parts.lean` §7-10 指定的那个机器读者）。画廊的每个夹具是 `<section aria-label={label}>`（`gallery/case.tsx`），名字以部件名加中点开头（`segmented · two cells`）。名字以花名册里某个部件名加 ` ·` 开头的区域里，画出来的页必须有该部件契约要求的角色，各自至少几次、是否必须有名字，每行注明读的是 Parts.lean 哪一节：`segmented` 一个有名的 `radiogroup` 加至少两个有名的 `radio`（§7-4）；`tabs` 一个有名的 `tablist`、至少两个有名的 `tab`、一个 `tabpanel`（§7-4）；`popover` 有名的 `dialog`、`listbox` 与 `option`（§7-5）；`progress` 一个有名的 `progressbar`、`skeleton` 一个有名的 `status`、`notice` 一个有名的 `status` 或 `alert`（§7-1）；`table` 至少一个有名的 `<th>`（§7-6）。角色读的是探针记下的 `role` 属性，原生元素按标签认。状态以 `empty` 这个词开头的夹具（`table · empty`）画的是空状态部件、不画该部件本身，不判。花名册不收四个部件，各因画出来的页上读不到它的契约：`row`（`Row` 没有自己的角色，`RowList` 欠的是键不是角色，画出来的页分不出丢了接线包的行）；`dialog`（只画触发键的夹具里，关着的 `<dialog>` 不在画出来的页上）；`tip`（提示在悬停或聚焦之前是 `display: none`，探针只记引擎画出来的元素）；`combobox`（`combobox` 角色在打开的弹层的过滤框上，载入时画开的弹层在别的夹具取走焦点时就关上，只剩一个普通按钮的触发键）。没有夹具的部件不报：花名册写的是契约，第一个 `tabs ·` 夹具落地时不改这张表就被判。**它挡的缺陷是外观忘了展开接线包**：外观自己画一个 `<button>` 而不展开座位给的那一包，页面照样画得出、对得齐、过得了其余每一条性质，读屏遇到的却是一排无名按钮。替换测试靠这一条咬人。
 
@@ -415,7 +419,7 @@ D37 **替换测试使用解析后的绝对路径。** `vite.swap.config.ts` 把�
 
 **探针因此多量两件事**，随每个元素一起写下：它内部第一个有面积的元素的中心 x（没有则 `-1`），以及它的文字上是否有下划线。下划线按 CSS 的传播规则上溯——装饰会落到每一个在流内的后代身上，后代自己写 `text-decoration: none` 并不能把它取消——上溯在第一个不接收传播的盒子处停止：原子行内盒（`inline-block`／`inline-*`）、浮动、脱离文档流者。`Kbd` 的外层是 `inline-flex`，这正是今天键面不被链接的下划线波及的原因。
 
-**已知的限，写在明处：只有 hover 才画的那条线，量不到。** `--dump-dom` 交出的是没有人碰的那一页，`a:hover` 的规则在那页上不生效。这是漏报而非误报：本条判的是页面静止时的键面。
+**已知的限，写在明处：只有 hover 才画的那条线，量不到。** DevTools 读的是没有人碰的那一页，`a:hover` 的规则在那页上不生效。这是漏报而非误报：本条判的是页面静止时的键面。
 
 **可及名多认一处：包住控件的 `<label>`。** 模型表的勾选框把词写在 `<label>` 里而不写 `aria-label`，而屏幕阅读器正是从那里取名字；探针原先只读元素自身的文本，会把这种控件报成无名。改后先读 `aria-label`／`aria-labelledby`／`title`／`alt`／自身文本，再读包住它的 `<label>` 与 `label[for]`。
 
@@ -482,13 +486,13 @@ D38 **测试函数的总数不是一个事实，文档不引它。** 每加一�
 
 **五次按 `PASSES` 顺序运行。** 当前页交回判读结果后再设置下一例的 CSS 视口与媒体条件。浏览器进程与模块缓存可复用，文档及其错误记录每例重新建立。
 
-D46 **以真实浏览器就绪为准，上限为 300 秒。** 连接 Chromium 后，探针等待当前文档的目标路由、CSS 视口、已挂载的视图及其加载标记消失，再在签收的文档中读取。页面异常和真实墙钟超时使门禁失败。每次运行创建独立 profile 并回收。被否：`--dump-dom --virtual-time-budget`，虚拟预算能在浏览器交付懒加载或动画帧前走完，Windows 上的发货版和 swap 都曾因此拒绝正常候选。提高虚拟预算仍不保证浏览器得到帧。验收：`a_view_rendered_after_browser_frames_is_measured` 经过同一 Chromium 文件入口等待 60 帧，检查加载标记替换后的标题进入判读。
+D46 **以真实浏览器就绪为准，上限为 300 秒。** 连接 Chromium 后，探针等待当前文档的目标路由、CSS 视口、已挂载的视图及其加载标记消失，再在签收的文档中读取。页面异常和真实墙钟超时使门禁失败。每次运行创建独立 profile 并回收。被否：`--dump-dom --virtual-time-budget`，虚拟预算能在浏览器交付懒加载或动画帧前走完，Windows 上的发货版和 swap 都曾因此拒绝正常候选。提高虚拟预算仍不保证浏览器得到帧。验收：`a_late_view_is_measured_at_rest_and_still_refuses_real_overflow` 经过同一 Chromium 回环 HTTP 入口等待延后的标题与按系统偏好落下的打光，有限入场结束后读到正确标题位置，并拒绝仍在容器外的按钮。
 
 **`--width <px>` 把一次运行收窄到一个宽度**，供改样式表时的短循环用；给出的不是那三个宽度之一即红，拒词列出那三个。**这个开关由 `pass.rs` 自己读进程参数，不由 `main.rs` 的分发器解析**：开关的名字、它接受的宽度、第四个宽度换来的拒绝，三件都是本门的事实，分发器解析它就是给这三件事第二个家。
 
 **强制色用引擎自己的媒体条件。** 两种入口都通过 `Emulation.setEmulatedMedia` 设置，每次从 DOM 读取 `matchMedia('(forced-colors: active)')` 核对。
 
-**亮色用根元素上的 `data-theme`，也不是夹具。** 探针在量之前把 `document.documentElement.dataset.theme` 写成这一次要的那个值。**画廊里放一个 `data-theme="light"` 的 Case 做不到这件事**：亮色的十一级色阶声明在 `RefRain/src/theme.css` 的 `:root[data-theme="light"]` 上，而页面内部的任何一个元素都匹配不上 `:root`，那样的夹具只会画出一个与暗色逐像素相同的盒子，并让一道绿灯替一张没人看过的页面背书。写在根元素上还顺带让暗色那三次也确定：客户端在挂载时把浏览器里存的那份外观选择应用上去，一次不说明自己要哪种亮度的运行，量的是跑这道门的机器碰巧偏好的那一页。
+**亮色沿用客户端的系统偏好入口。** 引擎在打开或重载文档前设置 `prefers-color-scheme`。独立 profile 和临时验收城市使用默认的系统打光。RefRain 从媒体条件读出打光，自己的外观入口将它应用到根元素上的 `data-theme`。探针读回页面实际算出的 `color-scheme`。直接写根属性会和晚到的外观更新竞争，内部夹具也选不中 `:root[data-theme="light"]`。
 
 **这一次量的是不是这一次要的，由页面自己回答。** 探针返回引擎是否报告 `forced-colors: active`，以及根元素算出的 `color-scheme`。在读取布局与颜色性质之前核对条件，条件不符即失败。强制色只核对强制状态，亮度由系统控制。
 
@@ -507,7 +511,7 @@ D46 **以真实浏览器就绪为准，上限为 300 秒。** 连接 Chromium �
 | `Tools/xtask/src/render/room.rs` | 字有没有地方站、弹层有没有地方开（§8-38）：`no_text_is_crushed`、`every_popover_shows_an_option` |
 | `Tools/xtask/src/render/room/tests.rs` | 两条各自的正反例 |
 
-**关门判据**：`cargo run -q -p xtask -- render` 五次开页全绿；**把探针写的那个属性名从 `data-theme` 改成别的而不动样式表**，亮色那一次必须红在「页面画的不是这一次要的条件」上（拒词：`the pass asked for the light page and the page drew itself dark`）；**把 `--force-high-contrast` 换成任何不开强制色的开关**，强制色那一次同样必须红（拒词：`the pass asked for forced colours and the engine drew the colours it authored`）。**改 `PASSES` 里那一行的 `Lighting` 不是这条控制**：它同时改掉了请求与期待，两边仍然一致，故照旧为绿。
+**关门判据**：`cargo run -q -p xtask -- render` 五次开页全绿；只把引擎提供的亮度与当前遍请求相反，或让测量对象实际画出相反亮度，必须红在「页面画的不是这一次要的条件」上。强制色的引擎设置失效时，强制色那一次同样必须红（拒词：`the pass asked for forced colours and the engine drew the colours it authored`）。修改 `PASSES` 里期望的 `Lighting` 会一并修改请求和核对条件，不能作为反例。
 
 **本节属门禁机具，与产品代码分开提交。**
 -/
@@ -865,7 +869,9 @@ fn run(root: &Path, args: &[String]) -> Result<String, XtaskError>;
 
 **标题同判**：本仓库只允许 squash 合并（仓库设置 `squash_merge_commit_title = COMMIT_OR_PR_TITLE`），GitHub 对有两个及以上提交的拉取请求以请求标题为落地提交的主题。标题因此是 main 会收到的那条主题的来源，而它不住在任何一段历史里，`--range` 够不着它；判它的时机只能是合并之前——之后 main 上的范围检查只剩报告的分，历史已经落地。故 CI 在拉取请求事件上把标题随范围一并传入；标题在打开之后仍可改、改了必须重判，而这是编辑事件唯一要判的东西，于是它不走整个矩阵：`ci.yml` 管打开、同步与重开，`title-judge.yml` 只判标题、管编辑。合并人仍可在合并那一刻改写 squash 信息，推送上的范围检查是它最后的绊线。
 
-**不是门**：门判树，不判历史（§3 的 guard 一条与 `guard.rs` 的模块文档记着原因：读历史会让每次门运行依赖调用者传的范围）。故这是一条子命令 `cargo xtask commits --range <base>..<tip> [--title <标题>]`，由 `just commits <range> [title]` 调用；判定范围的计算只有一处（`.github/actions/commit-messages/action.yml`，`ci.yml` 与 `title-judge.yml` 共用）：拉取请求判 `base..head` 与该请求的标题，推送判 `before..after`，手工派发从离开 main 处算起。
+**历史入口**：`cargo xtask commits --range <base>..<tip> [--title <标题>]` 需要调用者提供历史范围。`ci.yml` 与 `title-judge.yml` 共用 `.github/actions/commit-messages/action.yml` 解释 GitHub 事件：拉取请求判 `base..head` 与请求标题，推送判 `before..after`，手工派发从离开 main 处算起。
+
+D64 **本地分支检查每次判提交消息。** `just check-branch` 用 `just commits` 判从 merge base 到 HEAD 的提交，空范围通过；失败纳入本次结论。改写消息可以保留源码树和 merge base，故先判消息，再读取这两个值对应的源码检查记录。被否：把消息随源码结论复用，同树改写会交出前一次消息的结论；按提交缓存源码检查会让同树重复运行这些检查。
 
 **接口**：`pub(crate) enum Target<'a>` 是 `Range(&'a str)` 或 `RangeAndTitle { range, title }`——标题从不单判，没有一个调用点只有标题。`pub(crate) fn check(root: &Path, target: Target<'_>) -> Result<Vec<Violation>, XtaskError>` 对范围跑 `git log --no-merges --format=%H%x1f%B%x1e <range>`，逐条交给纯函数 `fn findings(message: &str) -> Vec<String>`，每条违规的 `location` 是提交的短哈希；标题交给纯函数 `fn title_findings(title: &str) -> Vec<String>`，违规的 `location` 是 `pull request title`。失败：git 起不来或返回非零时为 `XtaskError::Cmd`，缺 `--range` 时 main 打印用法并以 2 退出。
 
@@ -1140,7 +1146,7 @@ pub(super) struct Shot { /* route, fold, folds, frame, lighting, states */ }
 pub(super) fn routes_in(route_ts: &str) -> Vec<String>;   // BARE 的键，去掉空键，按表序
 pub(super) fn missing(dir: &Path, shots: &[Shot]) -> Vec<String>;   // 没写出或写空的文件
 pub(super) fn index(shots: &[Shot]) -> String;
-// xtask::shots::camera —— 形状 4 适配器：开引擎、量页、拍一张；每次开页一个资料目录、一个 stderr 文件
+// xtask::shots::camera 与 camera.mjs —— 形状 4 适配器：通过 DevTools 量页、拍一张；每次开页一个资料目录、一个 stderr 文件
 pub(super) const CASE_PATIENCE: Duration;   // 45 s：一例的上限
 // xtask::shots::case —— 形状 1 判定：一例的两次尝试、点名这一例的失败、每次尝试删掉自己的资料目录
 pub(super) fn twice<T>(case: &str, attempt: impl FnMut(Attempt) -> Result<T, XtaskError>) -> Result<(T, Took), XtaskError>;
@@ -1153,10 +1159,10 @@ pub(crate) enum Tree { Released, Stray(String) }
 pub(crate) fn run(command: Command, launch: &Launch) -> Result<Ran, XtaskError>;
 ```
 
-- **一页是一条路由在一个窗口里画出的样子，一页里的状态按屏往下拍。** 内容在 `<main>` 里滚动，所以先用 `--dump-dom` 开一次，量 `<main>` 的滚动高度与可见高度，得出要几屏（`fold`）；再每屏、每种光照开一次，用 `--screenshot` 拍下 `<main>` 滚到那一屏时的窗口。量的那一次同时记下每个顶层 `section[aria-label]` 的位置，索引里每张图后面列出落在这一屏里的状态名。文件名 `<route>-<fold 两位>-<宽>-<光照>.png`。一页最多拍 `MOST_FOLDS` = 512 屏，主区比这更高的页被当成不停长高的页，第 512 屏之后不拍；索引上这一页的每一行写「第 n 屏，共 n 屏」，n 是被截断后的屏数；运行的输出不单独点名被截断的页。在当前的包上，唯一受这个上限影响的页是 `#/gallery`：量得它在 1440×900 是 372 屏、在 1920×1080 是 251 屏，见 D26。
-- **滚到一屏之后，等那一屏画完两帧，并把读数写到预算用完为止。** 插进页面的脚本把 `<main>` 滚到这一屏后，先等一轮 IntersectionObserver，再等两帧 `requestAnimationFrame`，这时页面已定；量到的高度与各状态的位置不是写一次就算，脚本从那以后每 `POLL_MS` = 100 ms 重写一次，直到离 `BUDGET_MS` 不足两轮，所以引擎在预算用完那一刻拿到的（`--dump-dom` 与 `--screenshot` 都在那一刻产生）是同一时刻的页面。等的时候它一直让一次加载在途：把页面自己的副本 `sprawling-shots.html?hold=<n>` 当图片取，一次落地就取下一次；没有加载在途时，引擎的虚拟时钟从一个计时器直接跳到下一个，中间不出帧；有加载在途时时钟停住、帧照常来，每次加载落地时钟走 10 ms，这一串加载于是既是取帧的手段，也是这一例的计时。帧到了之后加载就停，正常一页只取十几次，重写读到的仍是同一份；一页永远不出帧时加载一直取到预算用完，这一例付满整个预算（约 6.6 s 虚拟时间、约 660 次加载），而不是在一个固定的次数上放弃、留下一份没人看过的页面。决定见 D25。
+- **一页是一条路由在一个窗口里画出的样子，一页里的状态按屏往下拍。** 内容在 `<main>` 里滚动，所以先用 DevTools 开一次，读取 DOM 并量 `<main>` 的滚动高度与可见高度，得出要几屏（`fold`）；再每屏、每种光照开一次，用 DevTools 拍下 `<main>` 滚到那一屏时的窗口。量的那一次同时记下每个顶层 `section[aria-label]` 的位置，索引里每张图后面列出落在这一屏里的状态名。文件名 `<route>-<fold 两位>-<宽>-<光照>.png`。一页最多拍 `MOST_FOLDS` = 512 屏，主区比这更高的页被当成不停长高的页，第 512 屏之后不拍；索引上这一页的每一行写「第 n 屏，共 n 屏」，n 是被截断后的屏数；运行的输出不单独点名被截断的页。在当前的包上，唯一受这个上限影响的页是 `#/gallery`：量得它在 1440×900 是 372 屏、在 1920×1080 是 251 屏，见 D26。
+- **滚到一屏之后，等那一屏画完两帧，并把读数写到预算用完为止。** 插进页面的脚本把 `<main>` 滚到这一屏后，先等一轮 IntersectionObserver，再等两帧 `requestAnimationFrame`，这时页面已定；量到的高度与各状态的位置不是写一次就算，脚本从那以后每 `POLL_MS` = 100 ms 重写一次，直到离 `BUDGET_MS` 不足两轮，所以引擎报告 `Emulation.virtualTimeBudgetExpired` 时虚拟时钟停下，DOM 与 PNG 各在这同一时点读取，预算 `BUDGET_MS` = 8,000 ms。等的时候它一直让一次加载在途：把仪表页面以 `/?hold=<n>` 当图片取，一次落地就取下一次；没有加载在途时，引擎的虚拟时钟从一个计时器直接跳到下一个，中间不出帧；有加载在途时时钟停住、帧照常来，每次加载落地时钟走 10 ms，这一串加载于是既是取帧的手段，也是这一例的计时。帧到了之后加载就停，正常一页只取十几次，重写读到的仍是同一份；一页永远不出帧时加载一直取到预算用完，这一例付满整个预算（约 6.6 s 虚拟时间、约 660 次加载），而不是在一个固定的次数上放弃、留下一份没人看过的页面。决定见 D25。
 - **光照经引擎的配色偏好给，不改页面。** 每次开页用一个新的引擎资料目录，页面里的光照设置因此是缺省的 `system`，按 `prefers-color-scheme` 画；引擎开关 `--blink-settings=preferredColorScheme=0` 是暗、`=1` 是亮。这台机器自己的明暗设置于是不影响结果：不带这个开关时，无头引擎跟着操作系统走。
-- **两种来源**：缺省开 `just build-web` 产出的包，与 `render` 一样给包旁边写一份插了脚本的副本（`sprawling-shots.html`，带 `render::engine::preloads` 给出的预取行），跑完删掉；给了 `--origin` 时，路由页开 `<origin>/#/<route>`，那是一座正在服务的城，页面上是真数据，页面不能插脚本，所以每页只拍一屏。
+- **两种来源**：缺省开 `just build-web` 产出的包，与 `render` 共享回环 HTTP 服务，截图的根文档在内存中加上仪表脚本与 `render::engine::preloads` 的预取行，构建目录只读；给了 `--origin` 时，路由页开 `<origin>/#/<route>`，那是一座正在服务的城，页面上是真数据，页面不能插脚本，所以每页只拍一屏。
 - **拍完核对**：每张计划中的图都要在、都不为空，否则整次运行以 `XtaskError::Cmd` 失败并列出缺的文件名——引擎有时退出了却没写图，一份缺图的索引读起来像是那一页什么都没有。
 - **每次开页互不相扰。** 资料目录取标准库的 `std::env::temp_dir()` 下 `sprawling-shots-<pid>/<序号>`，拍完删掉，运行结束时连上一级一起删；引擎的 stderr 写进 `target/shots/engine/<图名>.log`（量屏那一次是 `<route>-<宽>-folds.log`），随图一起上传，卡住的一例因此留下引擎自己说的话。等引擎退出之后，再等它的进程树放开 stdout 管道（`AfterExit::AwaitTree`，上限 `TREE_PATIENCE` = 2 s，与 `render` 排空管道的时长相同；在 Windows 的 Edge 上一次开页常要付满这个上限，一次运行约六百次开页），下一次开页才开始：浏览器先退出、辅助进程后走，是 `render::engine::launch` 已知的行为。过了上限还有辅助进程握着管道，这次开页仍算成功（图已写出），结果是 `Tree::Stray`：macOS 与 Linux 杀掉它的进程组；Windows 上 `taskkill /T` 要领头进程还活着才找得到这棵树，所以留着它。它占着的是自己那份资料目录，下一次开页碰不到它；删不掉的资料目录同样记下，运行结束时每一条都列在输出里，不让整次运行失败。被击败的备选：把 `Stray` 当失败重拍——在 Windows 的 Edge 上实测，辅助进程过 10 s 仍握着管道是常态而非例外，同一例两次都会这样失败，整次运行就停在第一个这样的例上。
 - **一例超时就杀整棵树，重拍一次，点名这一例。** 一例（量一次屏或拍一张图）超过 `CASE_PATIENCE` 就杀掉引擎的进程树——Windows 用 `taskkill /T /F /PID <pid>`，macOS 与 Linux 把引擎放进自己的进程组（`CommandExt::process_group(0)`）再 `kill -KILL -- -<pid>`——然后同一例重来一次，重拍的 stderr 写进 `<图名>.retry.log`。第二次也失败时整次运行以 `XtaskError::Cmd` 失败，`cmd` 点名这一例，`msg` 给出两次各自的原因；重拍成功的例在输出里逐个列出。
@@ -1168,7 +1174,7 @@ pub(crate) fn run(command: Command, launch: &Launch) -> Result<Ran, XtaskError>;
 
 D10 **截图矩阵是给人看的产物，不是门。** `cargo xtask shots`（§8-44）不进 `gates::GATES`，不断言任何性质，也不比较两张图：它产出每一页在两个宽度、两种光照下的 PNG 与一份索引，给改画面的人与验收的人逐张看。理由与 `render` 断性质、不断图片（本规格的「`render`」一节）是同一条：截图对比会被字体 hinting 弄红，也放过没人拍过的错版面，所以机器判性质，人判图片，两件事各有一个工具。页面清单不另写一份：路由取 `RefRain/src/core/route.ts` 里 `BARE` 那张表的键，一个页面里的状态取画出来的页面上每个带 `aria-label` 的顶层 `section`（`#/gallery` 的每个夹具就是这样画的），所以前端改了外壳或加了夹具，这个工具不用跟着改。浏览器只经 `render::engine::browser` 找，与 `render` 门在同样的地方找同样的牌子。被击败的备选：①把截图当 `render` 的第六次开页——门就要为一件不判的事多开一次引擎，门名册上也多一个不会变红的步骤；②在 xtask 里写一张页面清单——前端加一条路由而这里没加，那一页就悄悄没有图。
 
-D25 **截图等滚动之后的两帧，等的时候用一次在途的加载停住虚拟时钟，并把读数一直重写到预算用完。** CodeMirror 编辑器只在进入视口之后的帧里量自己（IntersectionObserver 的回调要求量，下一帧的 `requestAnimationFrame` 才量），而 `--virtual-time-budget` 下的引擎在没有加载在途时从一个计时器跳到下一个、中间不出帧，所以滚到一屏之后预算可能先用完，行号栏留着估计的行高——画廊里 RefRain 的几屏就是这样拍坏的。脚本因此滚完之后等一轮 IntersectionObserver 和两帧，并在等的时候让一次加载一直在途，把时钟停住、让帧进来。帧到了之后页面就定，但这一例还没结束：引擎的两个输出都在预算用完那一刻产生，所以读数跟着重写到那一刻，引擎拿到的是它自己能给的最后一次读数，读数与图片因此看的是同一个页面。被击败的备选：①用 `setTimeout` 等——计时器正是虚拟时钟跳过去的东西，等多久都不出帧；②加大 `render::engine::BUDGET_MS`——两个工具开页的方式要一致，而且更大的预算只是让时钟跳得更远，并不多给一帧；③在客户端给 CodeMirror 一个同步量的钩子——为了截图改产品代码，且每一种只在视口里量的部件都要一个钩子；④在一个固定的加载次数上放弃——那个次数是一次测量的命名（hosted runner 上，量屏那一例在 100 次加载里没等到帧，读数里一个滚动之后才出现的状态都没有），把它写进脚本等于把一次测量的偶然当上限，帧来晚一点这一例就悄悄留下一份没人看过的页面。重议的参数：引擎改用由调用方发帧的模式（BeginFrame 控制），或页面有办法告诉 `--screenshot` 何时拍。**这一条的性质分两处查，因为只有一处在这台机器上成立**：计时器那一半由 `shots::camera::tests::the_reading_carries_a_state_written_late_in_the_budget` 在 `just check` 里查，帧那一半由 `shots::camera::tests::a_frame_after_the_scroll_writes_a_state_the_reading_carries` 在 `just shots-frames` 里查——前者不靠帧，每台机器上都成立；后者要一个画得出帧的引擎，而 hosted runner 上没有，留在 `just check` 里就是每天一次的假红。
+D25 **截图等滚动之后的两帧，等的时候用一次在途的加载停住虚拟时钟，并把读数一直重写到预算用完。** CodeMirror 编辑器只在进入视口之后的帧里量自己（IntersectionObserver 的回调要求量，下一帧的 `requestAnimationFrame` 才量），而 `--virtual-time-budget` 下的引擎在没有加载在途时从一个计时器跳到下一个、中间不出帧，所以滚到一屏之后预算可能先用完，行号栏留着估计的行高——画廊里 RefRain 的几屏就是这样拍坏的。脚本因此滚完之后等一轮 IntersectionObserver 和两帧，并在等的时候让一次加载一直在途，把时钟停住、让帧进来。帧到了之后页面就定，但这一例还没结束：引擎的两个输出都在预算用完那一刻产生，所以读数跟着重写到那一刻，引擎拿到的是它自己能给的最后一次读数，读数与图片因此看的是同一个页面。被击败的备选：①用 `setTimeout` 等——计时器正是虚拟时钟跳过去的东西，等多久都不出帧；②加大 `render::engine::BUDGET_MS`——两个工具开页的方式要一致，而且更大的预算只是让时钟跳得更远，并不多给一帧；③在客户端给 CodeMirror 一个同步量的钩子——为了截图改产品代码，且每一种只在视口里量的部件都要一个钩子；④在一个固定的加载次数上放弃——那个次数是一次测量的命名（hosted runner 上，量屏那一例在 100 次加载里没等到帧，读数里一个滚动之后才出现的状态都没有），把它写进脚本等于把一次测量的偶然当上限，帧来晚一点这一例就悄悄留下一份没人看过的页面。重议的参数：引擎改用由调用方发帧的模式（BeginFrame 控制），或页面能在预算耗尽前发出同等的可复验就绪信号。**这一条的性质分两处查，因为只有一处在这台机器上成立**：计时器那一半由 `shots::camera::tests::the_reading_carries_a_state_written_late_in_the_budget` 在 `just check` 里查，帧那一半由 `shots::camera::tests::a_frame_after_the_scroll_writes_a_state_the_reading_carries` 在 `just shots-frames` 里查——前者不靠帧，每台机器上都成立；后者要一个画得出帧的引擎，而 hosted runner 上没有，留在 `just check` 里就是每天一次的假红。
 
 D26 **上限从 200 提到 512：量出来的画廊高度定下限，余量定这个数。** 当前的包上 `#/gallery` 在 1440×900 是 372 屏、在 1920×1080 是 251 屏（`<main>` 的 scrollHeight 除 clientHeight），200 屏的上限让这个页的 172 屏与 51 屏从未拍过，RefRain 源码、文本、替换草稿几个夹具正在其中；没被拍过的屏没有人判过，而这一页正是夹具最多、最该看的一页。512 不是照 372 抄：画廊每加一个夹具就长高一次，只比今天高一点的上限下一次加夹具就得再动；512 屏仍让一个真的不停长高的页结束。被击败的备选：①不设上限——一个不停长高的页会让整次运行跑不完；②按路由给上限——第二个家，路由表里没有页的高度；③按运行时间设上限——时间随机器和负载变，屏数是页面自己的性质。重议参数：画廊量到 512 屏，或某个页真的不停长高。
 -/
@@ -1391,14 +1397,20 @@ D42 **nightly 保留最新一份，加上稳定版尚未包含的那一份。** 
 **重开参数**：curated release 的频率高到「最多滞后一次 nightly 发布」不可接受，或 nightly 通道需要保留可回退的上一份——那时改的是保留几份，不是这条判据。
 -/
 
+/-! D65 `cd Calyx && zig build` 的安装树 `Calyx/zig-out/` 不属于源码验证图的输入。
+`Calyx/build.zig` 同时安装可执行文件和归档到该根，源码捕获与 Git 基线都按这个仓库相对目录排除其内容。
+这个根的普通目录是构建产物，文件或别名仍经过源码捕获校验。其他位置的 `zig-out` 仍是源码候选，直接运行的扫描门沿用其遍历规则。
+用通用目录名排除会遗漏同名源码，把安装产物加进快照则使源码门对开发者刚构建出的可执行文件报结果。
+-/
+
 /-! ### 8-55 内容寻址验证图：源码门的生产切片
 
 **验证结果只绑定实际读取的完整输入闭包（D47）。** `Tools/xtask/src/ci.rs` 与其分部持有验证节点、输入散列、依赖闭包、结果存储与并行执行；`ci/view.rs`
 在每用户私有临时目录持有本轮输入副本，`ci/baseline.rs` 只比较固定 Git tree 的对象与该副本；形式模型住
 `Tools/xtask/spec/Ci.lean`。`ci.yml` 的 `gates-sources` 调用 `cargo xtask ci run`，不再把一组互相独立的
 步骤写成固定的串行列表。默认、branch 与 CI 使用同一图；`gates-sources changed` 保留以
-`--files-from` 或显式路径调用 gates roster 的公开兼容入口，不复用内容结果。commit-message 的历史／标题输入仍在
-`.github/actions/commit-messages` 中，每次运行，不进内容缓存。
+`--files-from` 或显式路径调用 gates roster 的公开兼容入口，不复用内容结果。GitHub 与本地分支的历史检查均在图外
+每次运行（§8-35），与源码图的内容结果分别取结论。
 
 **接口**：`cargo xtask ci <plan|run> [--full | --base <rev>] [--scope-base <rev>] [--store <dir>]`。
 缺省选择完整图；`--base` 明确选择 affected 图并为文件门提供同一基线，`--scope-base` 只限定文件门，不改变节点选择。
@@ -1426,6 +1438,12 @@ capture 每文件只读取一次，同一 buffer 写入独立普通文件并计�
 该自测在已有 API 与 jq 替身旁固定 Git describe/count 的夹具答案，不从副本外读取标签或历史。
 清理失败明确报告，不能把运行后丢弃副本当成检查成功的一部分默默忽略。可复用纯门独占其只读输入视图；
 每个不可复用动作从该捕获视图取得独立的可写副本，外部命令与 Cargo 不能改写纯门读取的目录。
+
+D68 **格式检查的私有副本有独立 Git 根。** 执行 `fmt-check` 前只在其动作副本内初始化无模板的空 Git 目录，
+清除 Git 报出的仓库定位环境变量，不复制原检出的元数据。Bun 依然读取副本自己的忽略规则；临时目录位于一个
+外层 Git 检出的忽略路径时，外层规则不能让副本的文件免于检查。初始化失败使动作判为无法执行。被否：直接
+传文件名或 `.` 给 Bun，格式器仍会读到同一外层规则；在原工作树执行格式器则离开了捕获的输入。真实
+`fmt-check` 夹具在外层忽略目录中拒绝坏格式、接受修正，又保留副本自身的忽略文件。
 
 **复用边界**：只读 `green` 且键完全相等的结果；`refused`、`broken`、损坏记录、缺失文件与不可达存储
 都回到真实执行。缓存写失败不改变已经得到的绿色结论，缓存读失败也不会把未执行读成绿色。非 hermetic
@@ -1556,7 +1574,7 @@ CI 与 justfile 调用面；ARCHITECTURE.md §3（`depmap`、`directions` 围栏
 
 /-! ## 16 测试与约束
 
-单测：`length` 的文件面在 500 行通过、501 行拒绝；`comments` 对精确 MPL 头通过，对任意其他注释拒绝，覆盖行尾注释、空文件、JSX 注释表达式与 markup URL、嵌套块注释、raw string、生命期、template 插值、regex、Zig 多行字符串、Python 三引号、f-string 替换表达式、格式说明符与 raw 前缀、docstring 与 CSS 字符串。TSX 属性的表达式经过 TypeScript 词法，字符串中的花括号与注释状文本保持内容。`unsafe` 在字符串、注释与 `unsafe_code` lint 名上不报，在普通块、unsafe extern 与宏 token 树内必报；真实违规夹具触红，文件作用域只交出目标文件。文件作用域空清单无违规，非相对路径与不支持局部判定的门各自拒绝。`spec/Comments.lean` 对同一零条件证明空输入、合法输入与两种拒绝都可实现。`members` 读本仓（kernel 在 `Sprawling/kernel`，desktop 与它的叶子都是成员，xtask 是 Tool，仓库根不是一个包）；包目录落在检出之外以 `member-outside-checkout` 拒读；一棵包名、lib 名、目录三种拼法各不相同的夹具检出（`root::fixture::relocated`：`sprawling-k`，lib `k`，住 `tools/k`）上，depmap 按 lib 名判边、`spec` 把骨架写进 `tools/k`、specalign 读到 `tools/` 下的模块行、proof 读到 `tools/k` 的 harness、`root::judged` 从 `Tools/xtask` 找到检出根，五条各一个测试；`architecture.toml` 条目解析（正例／状态非法／同一文件两个条目）；索引文件判定；三种拼法的测试模块无条目不报、旁边的生产文件照报（D40）；lexicon 命中与 `lexicon-ok:` 豁免；`wording-ok:` 豁免跨过格式化器折出的行、块关掉之后不再豁免、同行的豁免仍生效；shim 表被折成多行时每个条目仍读成一行；depmap 块解析；header 比对（CRLF）；隔离区前缀判定（`local/` 命中、`localx/` 不命中）；`guard::wall` 五例（叶子的表少一条 lint、放宽一条 lint、多一条 lint、一个别的成员写了自己的表、叶子不在成员里）加一条自清理断言（记下的差异消失即须划掉）；docnum 区段解析（整行形与行内形各保持自己的形状、陈旧区段的拒词带 `--write`、未知事实不写盘、三种坏标记各报一例）；`crate_table` 在 relocated 夹具上画出整张表（`sprawling-j` 的模块名写 `bin::`，于是读 `[family.bin]`；duty 里的竖线被转义；没有边的写 `nothing`），夹具缺 `[family.k]` 时以点名它的 `Doc` 拒读（§8-40）。不写「本仓自身通过」一类的单测：门在 `just check` 里对本仓跑一遍，同一断言再跑一遍只多花时间，不多判一件事。约束：直接执行门不读网络、不写盘；CI 编排的临时副本与结果适配器另由 §8-55 约束（§7）；输出顺序确定。
+单测：`length` 的文件面在 500 行通过、501 行拒绝；`comments` 对精确 MPL 头通过，对任意其他注释拒绝，覆盖行尾注释、空文件、JSX 注释表达式与 markup URL、嵌套块注释、raw string、生命期、template 插值、regex、Zig 多行字符串、Python 三引号、f-string 替换表达式、格式说明符与 raw 前缀、docstring 与 CSS 字符串。TSX 属性的表达式经过 TypeScript 词法，字符串中的花括号与注释状文本保持内容。`unsafe` 在字符串、注释与 `unsafe_code` lint 名上不报，在普通块、unsafe extern 与宏 token 树内必报；真实违规夹具触红，文件作用域只交出目标文件。文件作用域空清单无违规，非相对路径与不支持局部判定的门各自拒绝。`spec/Comments.lean` 对同一零条件证明空输入、合法输入与两种拒绝都可实现。`members` 读本仓（kernel 在 `Sprawling/kernel`，desktop 与它的叶子都是成员，xtask 是 Tool，仓库根不是一个包）；包目录落在检出之外以 `member-outside-checkout` 拒读；一棵包名、lib 名、目录三种拼法各不相同的夹具检出（`root::fixture::relocated`：`sprawling-k`，lib `k`，住 `tools/k`）上，depmap 按 lib 名判边、`spec` 把骨架写进 `tools/k`、specalign 读到 `tools/` 下的模块行、proof 读到 `tools/k` 的 harness、`root::judged` 从 `Tools/xtask` 找到检出根，五条各一个测试；`architecture.toml` 条目解析（正例／状态非法／同一文件两个条目）；索引文件判定；三种拼法的测试模块无条目不报、旁边的生产文件照报（D40）；lexicon 命中与 `lexicon-ok:` 豁免；`wording-ok:` 豁免跨过格式化器折出的行、块关掉之后不再豁免、同行的豁免仍生效；shim 表被折成多行时每个条目仍读成一行；depmap 块解析；header 比对（CRLF）；隔离区前缀判定（`local/` 命中、`localx/` 不命中）；`guard::wall` 五例（叶子的表少一条 lint、放宽一条 lint、多一条 lint、一个别的成员写了自己的表、叶子不在成员里）加一条自清理断言（记下的差异消失即须划掉）；docnum 区段解析（整行形与行内形各保持自己的形状、陈旧区段的拒词带 `--write`、未知事实不写盘、三种坏标记各报一例）；`crate_table` 在 relocated 夹具上画出整张表（`sprawling-j` 的模块名写 `bin::`，于是读 `[family.bin]`；duty 里的竖线被转义；没有边的写 `nothing`），夹具缺 `[family.k]` 时以点名它的 `Doc` 拒读（§8-40）。不写「本仓自身通过」一类的单测：门在 `just check` 里对本仓跑一遍，同一断言再跑一遍只多花时间，不多判一件事。约束：直接执行门不接外部网络、不改受判树；`render` 使用临时浏览器资料与本机回环 HTTP／DevTools。CI 编排的临时副本与结果适配器另由 §8-55 约束（§7）；输出顺序确定。
 
 **证明的性质**（`lake build Spec`，经 `just models`；不依赖 `sorry`、`admit`、`axiom`）：
 

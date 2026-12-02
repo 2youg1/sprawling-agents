@@ -69,7 +69,7 @@ import Sprawling.city.spec.Wizard
 | `governed` | 治理这座城的三份文件 | `spec/Governed.lean` |
 | `document` | 一份文档整个换上去，或者旧的留着 | `spec/Document.lean` |
 | `handoff_form` | 交接表单的四节怎么读 | `spec/SpineFiles.lean` |
-| `check` | 一座城的每份 TOML，错处落到行列 | `spec/Check.lean` |
+| `check` | 治理 TOML 的运行时判定、错处路径与可用的行列 | `spec/Check.lean` |
 | `history` | 这个目录有没有城的历史 | `spec/History.lean` |
 -/
 
@@ -79,8 +79,8 @@ import Sprawling.city.spec.Wizard
 
 分部里的定理是模型对性质的证明：
 
-- `spec/ConfigLayers/Ladder.lean`：设置页答的值就是 run 被治理的值（`the_setting_page_and_the_run_read_one_value`）；最近说话的那一级胜并说出它是哪一级（`the_nearest_rung_that_speaks_wins`）；地址就是楼时读两级、房间读三级（`an_address_that_is_its_building_reads_two_rungs`、`a_room_reads_three_rungs`）；写得比够得到的那一级更近的表即拒、够得到的照读、城那一级够得到每一张（`a_table_written_too_near_is_refused`、`a_rung_reads_the_tables_it_reaches`、`the_city_states_its_own_tables`）；梯子只给拒词加上文件（`the_ladder_keeps_the_parsers_recovery`，D8 (a)）；会话记录压过梯子上的 harness（`a_session_that_opened_on_a_model_keeps_it`、`without_a_record_the_nearest_harness_runs`，D6）。
-- `spec/ConfigLayers.lean`：写面交出的文本读者一定收下，被拒的写不动文件，读得懂的配置写多少次都读得懂（`a_change_lands_only_what_the_reader_accepts`、`a_refused_change_leaves_the_file`、`the_layer_on_disk_stays_readable`）；`[search]` 的 `Custom` 只接它选的那一家、选的不在列表里时不回落、在列表里时一定接得到（`a_custom_choice_reaches_only_its_selection`、`a_custom_choice_never_falls_back`、`a_listed_selection_is_reached`，D25）。
+- `spec/ConfigLayers/Ladder.lean`：设置页答的值就是 run 被治理的值（`the_setting_page_and_the_run_read_one_value`）；最近说话的那一级胜并说出它是哪一级（`the_nearest_rung_that_speaks_wins`）；楼根会话与楼用同一个文件位置，梯子在楼根读两级、在房间读三级（`a_building_session_targets_the_building_file`、`an_address_that_is_its_building_reads_two_rungs`、`a_room_reads_three_rungs`，D36）；够不到的表即拒、够得到的照读、城那一级够得到每一张（`a_table_written_too_near_is_refused`、`a_rung_reads_the_tables_it_reaches`、`the_city_states_its_own_tables`）；读取为拒词补上路径并保留恢复语（`reading_keeps_the_parsers_recovery`，D8 (a)）；会话记录压过梯子上的 harness（`a_session_that_opened_on_a_model_keeps_it`、`without_a_record_the_nearest_harness_runs`，D6）。
+- `spec/ConfigLayers.lean`：成功写入的文本能从同一 `LayerFile` 读回，拒绝保留原文，包括整份候选仍含该层够不到的表；经过任意多次写，能读回的配置始终能读回（`a_change_lands_only_what_the_reader_accepts`、`a_refused_change_leaves_the_file`、`a_change_that_writes_too_near_leaves_the_file`、`the_layer_on_disk_stays_readable`）；`[search]` 的 `Custom` 只接它选的那一家、选的不在列表里时不回落、在列表里时一定接得到（`a_custom_choice_reaches_only_its_selection`、`a_custom_choice_never_falls_back`、`a_listed_selection_is_reached`，D25）。
 - `spec/Building.lean`：一个地址被它的楼管着，楼的楼是它自己（`a_building_holds_every_address_it_governs`、`a_building_is_its_own_building`）；保留子树不属于任何楼（`the_reserved_subtree_belongs_to_no_building`）；建起的楼恰是它自己的楼，房间与二次出生各拒（`a_created_building_governs_itself`、`a_room_is_not_a_building`、`a_second_birth_is_refused`）；移走的楼在一切写域之外（`a_removed_building_is_out_of_every_write_domain`）。
 - `spec/Policy.lean`：不说 `confidential` 或 `write` 即拒（`a_rules_file_that_does_not_say_confidential_is_refused`）；机密楼没有出路（`a_confidential_building_has_no_way_out`）；机密楼的写域止于本楼，没写前缀就是整栋楼（`a_confidential_domain_stays_in_its_building`、`no_prefix_means_the_building_alone`）；楼规与桌面白名单在一切写域之外（`the_rules_are_out_of_every_write_domain`）；留着的规则就是现读的规则（`kept_rules_answer_what_a_read_would`，D3）。
 - `spec/Document.lean`：不在的文档读作空（`a_missing_document_reads_as_no_bytes`）；文件动过即拒且不动（`a_moved_document_is_refused_and_left`）；同一版出发的两次保存只落先到的（`two_saves_from_one_version_land_once`）；锁里的 `n` 次加一恰好加了 `n`，锁外有反例（`increments_under_the_lock_add_up`、`without_the_lock_an_update_is_lost`，D17）。
@@ -122,8 +122,8 @@ Identity（两态）｜Resident｜Ephemeral｜Dossier｜URBANITE.md。**不引�
 
 Lean 里的名字与 Rust 的对应：
 
-- `City.ConfigLayers.Ladder.Layer`／`Layer.ALL`／`read`／`tagged`／`resolve`／`file` ↔ `config_layers::ladder` 的 `Layer`、`Layer::ALL`、`Ladder::read`、`Ladder::tagged`、`Ladder::resolve`、`Layer::file`；`statedAt` ↔ `ladder::stated` 加上它调的 `in_file`；`Confined`／`Confined.nearest`／`reaches` ↔ `refuse::Confined` 与它的 `nearest`、`reached_from`（`Layer.depth` 是 Rust `Layer` 由远及近派生的 `Ord`），`statedAt` 的 `confined` ↔ `ConfigLayer::confined`、`tooNear` ↔ `refuse::too_near`；`settledHarness` ↔ `settled_harness`；`LayeredValue` ↔ `kernel::LayeredValue`。
-- `City.ConfigLayers.change`／`land` ↔ `config_layers::write::change_at` 与它之后盘上的那份文件。
+- `City.ConfigLayers.Ladder` 的 `Layer`／`Layer.ALL`／`read`／`tagged`／`resolve` ↔ Rust 的 `Layer`、`Layer::ALL`、`Ladder::read`、`Ladder::tagged`、`Ladder::resolve`。`LayerFile` 的 `city`、`at`、`parse`、`read` 与 Rust 同名；`parse` 参数 `contents`、`confined`、`tooNear` 分别是 `ConfigLayer::parse`、`ConfigLayer::confined`、`refuse::too_near`。`Confined`／`Confined.nearest`／`reaches` ↔ `refuse::Confined` 的类型和 `nearest`、`reached_from`，`Layer.depth` 对应 `Layer` 派生的 `Ord`。`settledHarness` ↔ `settled_harness`，`LayeredValue` ↔ `kernel::LayeredValue`。
+- `City.ConfigLayers.change`／`land` ↔ `config_layers::write::change_at` 与它之后盘上的那份文件。候选判定与替换同样适用于 `migrate_mcp`。
 - `City.ConfigLayers.Search.Configuration`／`supplier` ↔ `SearchConfiguration`（kernel 的 `config::search`）与 `config_layers::search::search_supplier`。
 - `City.Building.of`／`holds`／`create`／`head` ↔ `Building::of`、`Building::holds`、`building::create`，`head` 是 `of` 取首段的那一步；`removed` ↔ `building::removal` 的落点。
 - `City.Policy.evaluate`／`writeDomain`／`load` ↔ `policy::evaluate`、`BuildingRules::write_domain`、`RulesCache::load`；`Written`、`Granted`、`DomainReach`、`BuildingRules` 与 Rust 同名。
@@ -294,19 +294,21 @@ resident 段是模型每回合都读到的四段之一。`URBANITE.md` 建议 30
 | D33 | 页面能写的提示文档是 city 的一张名单，整份动作也在 city | `Sprawling/city/spec/SpineFiles.lean` |
 | D34 | `[catalog]` 只写在城与楼两级，两级的表各自冻结 | `Sprawling/city/spec/ConfigLayers.lean` |
 | D35 | 主机导入跳过名为 `.git` 的真实目录，同名的文件与链接不跳过 | `Sprawling/city/spec/Building.lean` |
+| D36 | 每份配置的实际路径和层级共用一个值 | `Sprawling/city/spec/ConfigLayers.lean` |
+| D117 | 楼配置的一帧从同一版本构造一个候选 | `Sprawling/city/spec/ConfigLayers.lean` |
 -/
 
 /-! D8 定规：拒词的恢复语归写拒词的那一处
 
-**(a) 梯子只加文件，不改恢复语。**
+**(a) 文件读取补路径，写入判拒保留具体的恢复语。**
 
-**决定**：`ladder::stated` 包一个解析拒词时只在 subject 前加上文件路径；码、action、nearby 与恢复语照 `ConfigLayer::parse` 交出的原样保留。
+**决定**：`LayerFile::read` 给解析拒词补一次实际文件路径，码、action、nearby 与恢复语由 `LayerFile::parse` 给出。检查由 `Finding::path` 提供路径；拒绝候选的写面带目标路径、写错误的码与 action，以及解析拒词的恢复语（§8-4b）。
 
-**理由**：派活、设置页与 `sprawling check` 都经梯子读配置，而恢复语是写拒词的那一处按场合写的：一层同时写了 `[model] name` 与 `[resident] harness` 时，`two_residents` 说「`/new` 忘掉会话写下的模型，或删掉 harness 那一行」，这正是人要做的那一步。梯子把它换成通用的「改掉消息点名的值，或删掉那个键」，派活路径上的人就读不到 `/new` 这条出口，而 `sprawling check` 与写路径读到的却是完整的拒词：同一份文件的同一个错，两条路给出两句话。
+**理由**：派活、设置页与 `sprawling check` 对同一份配置使用同一个解析器。`two_residents` 在 `[model] name` 与 `[resident] harness` 并存时给出 `/new` 或移除 harness 这两种修复。保留解析器给出的恢复语，调用方就能指出这两条具体的出口。
 
-**被否**：梯子自己按错误种类挑恢复语——那是恢复语的第二个家，拒词加一种它就要跟一种。
+**被否**：每个入口自己按错误种类挑恢复语。每新增一种拒词，各入口都得跟着补。
 
-**重开参数**：梯子开始读 `ConfigLayer::parse` 以外的来源（例如人层 `~/.sprawling/config.toml`），而那个来源的拒词不带恢复语时。
+**重开参数**：加入没有自带恢复语的配置来源时，须决定在哪一层为它构造恢复语。
 
 **(b) harness 的墙钟上限是楼规的一键，缺省 60 分钟。**
 
@@ -364,10 +366,11 @@ Ephemeral 段文本（私有常量，改它即改一个 Ephemeral 读到的第�
 
 邻里名册六条：扫到的名册**不含我自己**且有人的与空的各自落在对的臂上｜`## Bring them` 在场时取它、缺席时退回第一段正文且跳过标题与引文｜同一座城扫两次字节相同（`read_dir` 序不得泄漏到答案里）｜`scope=city` 只交出楼名、不交出任何住户｜`.sprawling` 与 archive 目录都不是房间｜**模板仍然带着 `## Bring them` 这一节**（对 `Sprawling/city/templates/URBANITE.md` 的 `include_str!` 断言；模板改名而代码不改，就是一份永远退回正文的名册）。
 
-形式化的义务由证明清偿：`lake build Sprawling.city.Spec`（`just models` 在 `just check` 里构建全部规格），不留 `sorry`、`admit` 与 `axiom`，`cargo xtask gates spec` 检查这一点。模型与生产实现的对应由这些 Rust 测试检查，它们是行为比对，不是精化证明：
+`lake build Spec` 构建规格（`just check` 经 `just models` 调它），`cargo xtask gates spec` 检查未完成的证明。模型与生产实现由这些 Rust 测试作行为比对：
 
 - 梯子：`config_layers::tests`（下层盖上层、不认的键即拒、写回往返）、`config_layers::ladder::tests`（解析拒词在梯子上带着文件、恢复语照旧）、`config_layers::resident::tests`（同一层两种居民即拒，会话记录压过梯子，`/new` 之后最近的 harness 生效）、`config_layers::remote::tests` 与 `config_layers::shelves` 的测试（城独占的表在楼层即拒）。
 - 写配置：`config_layers::write::tests`（写面写出的字节读得回，读者不收的写不落）、`config_layers::session::tests`。
+- 检查配置：`check::tests::a_config_is_checked_read_and_written_at_the_layer_that_owns_it` 验证同一设置在房间层由检查、读取与候选写入共同拒绝，在楼根会话按楼层通过。
 - 楼：`building::tests`（新建、收编、四种拒）与 `building::removal` 的测试。
 - 楼规：`policy::tests`（confidential 四条、缺键即拒、写域）、`policy::cache::tests`（戳不变不读盘、长度变了重读）。
 - 文档：`document::tests` 的 `two_writers_of_one_document_do_not_overwrite_each_other`、`a_revision_reads_the_bytes_on_disk_and_holds_the_lock_while_it_decides`。

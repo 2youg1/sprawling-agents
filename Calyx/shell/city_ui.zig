@@ -8,12 +8,13 @@ const leaf = @import("leaf");
 const write = leaf.write;
 const host_mod = @import("host.zig");
 const editor_mod = @import("editor.zig");
+const language = @import("language.zig");
 const menu_mod = @import("menu.zig");
 const screen_mod = @import("screen.zig");
 const termio = @import("termio.zig");
 const lifecycle = @import("lifecycle.zig");
 
-const held_back_cap: usize = 512;
+const History = @import("quiet_history.zig").History;
 const face_look_ms: i32 = 100;
 const pairing_feedback_ms = 4000;
 const Pairing = union(enum) { idle, pending: u32, visible: [32]u8, failed };
@@ -42,16 +43,6 @@ export fn calyx_city_ui_run(config: *const host_mod.CityConfig, host: *const hos
     return run(std.heap.c_allocator, config, host, .tty);
 }
 
-const LiveMeta = struct {
-    room: []u8 = "",
-    offer: []u8 = "",
-    waiting: []u8 = "",
-    waiting_more: usize = 0,
-    working_since: ?u32 = null,
-    calling_name: []u8 = "",
-    calling_subject: []u8 = "",
-};
-
 const Ui = struct {
     gpa: std.mem.Allocator,
     host: *const host_mod.Host,
@@ -65,9 +56,9 @@ const Ui = struct {
     pairing_request: u32 = 0,
     pairing_feedback: ?struct { text: []u8, expires: u64 } = null,
     keyboard_flags: u16 = 0,
-    live: LiveMeta = .{},
-    held_back: std.ArrayList(write.Entry) = .empty,
-    held_arena: std.heap.ArenaAllocator,
+    live: host_mod.LiveMeta = .{},
+    live_bytes: []u8 = &.{},
+    history: History,
     frame_arena: std.heap.ArenaAllocator,
     asking: ?u64 = null,
     hinted: bool = false,
@@ -90,18 +81,15 @@ const Ui = struct {
         self.pairing_feedback = null;
         self.keyboard_flags = 0;
         self.live = .{};
-        self.held_back = .empty;
-        self.held_arena = .init(gpa);
+        self.live_bytes = &.{};
+        self.history = .{ .allocator = gpa };
         self.frame_arena = .init(gpa);
         self.asking = null;
         self.hinted = false;
         self.lost = false;
         self.dry = false;
         self.poll_buf = &.{};
-        errdefer {
-            self.held_arena.deinit();
-            self.frame_arena.deinit();
-        }
+        errdefer self.frame_arena.deinit();
         self.poll_buf = try gpa.alloc(u8, 64 * 1024);
     }
 
@@ -111,25 +99,18 @@ const Ui = struct {
         self.clearMenu();
         if (self.transient) |t| self.gpa.free(t);
         self.clearPairingFeedback();
-        self.freeLive();
-        self.held_back.deinit(self.gpa);
-        self.held_arena.deinit();
+        self.gpa.free(self.live_bytes);
+        self.history.clear();
         self.frame_arena.deinit();
         if (self.poll_buf.len > 0) self.gpa.free(self.poll_buf);
         self.* = undefined;
     }
 
-    fn freeLive(self: *Ui) void {
-        if (self.live.room.len > 0) self.gpa.free(self.live.room);
-        if (self.live.offer.len > 0) self.gpa.free(self.live.offer);
-        if (self.live.waiting.len > 0) self.gpa.free(self.live.waiting);
-        if (self.live.calling_name.len > 0) self.gpa.free(self.live.calling_name);
-        if (self.live.calling_subject.len > 0) self.gpa.free(self.live.calling_subject);
-        self.live = .{};
-    }
-
     fn loop(self: *Ui, mode: RunMode) i32 {
         self.dry = mode == .dry;
+        defer {
+            if (!self.dry) _ = self.screen.giveBack();
+        }
         if (!self.dry) {
             if (self.screen.take("sprawling · closing this window stops it", .steady_bar) == .lost) {
                 self.host.tell(self.host.ctx, @backingInt(host_mod.LifecycleEvent.terminal_lost), 0);
@@ -156,15 +137,15 @@ const Ui = struct {
         var input_burst: usize = 0;
 
         while (true) {
-            if (self.lost) return self.giveBack(1);
-            if (self.shown == .gone) return self.giveBack(0);
+            if (self.lost) return 1;
+            if (self.shown == .gone) return 0;
 
             if (self.dry or input_burst == 64 or (stdin_filled == 0 and !termio.waitReadable(0))) {
                 self.drainHost();
                 self.expirePairingFeedback();
                 input_burst = 0;
             }
-            if (self.dry) return self.giveBack(0);
+            if (self.dry) return 0;
             if (self.lost or self.shown == .gone) continue;
             if (stdin_filled == 0 and !termio.waitReadable(face_look_ms)) continue;
             input_burst += 1;
@@ -175,7 +156,7 @@ const Ui = struct {
                 continue;
             } orelse continue;
 
-            if (self.handleEvent(event)) |_| return self.giveBack(0);
+            if (self.handleEvent(event)) |_| return 0;
         }
     }
 
@@ -186,6 +167,14 @@ const Ui = struct {
             const kind_u = self.host.poll(self.host.ctx, self.poll_buf.ptr, self.poll_buf.len, &written);
             const kind: host_mod.HostEventKind = std.enums.fromInt(host_mod.HostEventKind, kind_u) orelse .empty;
             if (kind == .empty) return;
+            if (written > self.poll_buf.len) {
+                self.poll_buf = self.gpa.realloc(self.poll_buf, written) catch {
+                    self.host.tell(self.host.ctx, @backingInt(host_mod.LifecycleEvent.terminal_lost), 0);
+                    self.lost = true;
+                    return;
+                };
+                continue;
+            }
             const payload = self.poll_buf[0..written];
             switch (kind) {
                 .empty => return,
@@ -220,7 +209,7 @@ const Ui = struct {
             } },
             .gone => .{ .gone = if (face.handoff == 1) .skipped else .written },
         };
-        if (!facesEqual(next, self.shown)) self.turnTo(next);
+        if (!std.meta.eql(next, self.shown)) self.turnTo(next);
     }
 
     fn onNotice(self: *Ui, payload: []const u8) void {
@@ -304,35 +293,15 @@ const Ui = struct {
     }
 
     fn onLiveMeta(self: *Ui, payload: []const u8) void {
-        if (payload.len < @sizeOf(host_mod.LiveMetaHeader)) return;
-        var header: host_mod.LiveMetaHeader = undefined;
-        @memcpy(std.mem.asBytes(&header), payload[0..@sizeOf(host_mod.LiveMetaHeader)]);
-        var at: usize = @sizeOf(host_mod.LiveMetaHeader);
-        const room = takeStr(payload, &at, header.room_len) orelse return;
-        const offer = takeStr(payload, &at, header.offer_len) orelse return;
-        const waiting = takeStr(payload, &at, header.waiting_len) orelse return;
-        var calling_name: []const u8 = "";
-        var calling_subject: []const u8 = "";
-        if (header.calling_count > 0) {
-            if (at + 4 > payload.len) return;
-            const nlen = std.mem.readInt(u32, payload[at..][0..4], .little);
-            at += 4;
-            calling_name = takeStr(payload, &at, nlen) orelse return;
-            if (at + 4 > payload.len) return;
-            const slen = std.mem.readInt(u32, payload[at..][0..4], .little);
-            at += 4;
-            calling_subject = takeStr(payload, &at, slen) orelse return;
-        }
-        self.freeLive();
-        self.live = .{
-            .room = self.gpa.dupe(u8, room) catch "",
-            .offer = self.gpa.dupe(u8, offer) catch "",
-            .waiting = self.gpa.dupe(u8, waiting) catch "",
-            .waiting_more = header.waiting_more,
-            .working_since = if (header.working_since == std.math.maxInt(u64)) null else @intCast(header.working_since),
-            .calling_name = self.gpa.dupe(u8, calling_name) catch "",
-            .calling_subject = self.gpa.dupe(u8, calling_subject) catch "",
+        if (std.mem.eql(u8, payload, self.live_bytes)) return;
+        const owned = self.gpa.dupe(u8, payload) catch return;
+        const live = host_mod.LiveMeta.read(owned) catch {
+            self.gpa.free(owned);
+            return;
         };
+        self.gpa.free(self.live_bytes);
+        self.live_bytes = owned;
+        self.live = live;
         if (self.shown == .cli or self.shown == .stopping) self.redraw(&.{});
     }
 
@@ -352,11 +321,11 @@ const Ui = struct {
                     self.gpa.free(t);
                     self.transient = null;
                 }
-                if (!self.dry) _ = self.screen.leaveQuiet();
-                const held = self.held_back.items;
-                self.redraw(held);
-                self.held_back.clearRetainingCapacity();
-                _ = self.held_arena.reset(.retain_capacity);
+                if (!self.dry) self.drawn(self.screen.leaveQuiet());
+                if (self.lost) return;
+                var entries: [History.capacity]write.Entry = undefined;
+                self.redraw(self.history.ordered(&entries));
+                self.history.clear();
             },
             .stopping => |s| {
                 if (s.sinks == .cut) {
@@ -543,7 +512,8 @@ const Ui = struct {
             self.redraw(&.{});
             return;
         }
-        self.host.tell(self.host.ctx, @backingInt(host_mod.LifecycleEvent.web), 0);
+        const stop = language.Slash.stop.spelling();
+        self.host.carry_line(self.host.ctx, stop.ptr, stop.len);
     }
 
     fn complete(self: *Ui) void {
@@ -605,15 +575,7 @@ const Ui = struct {
 
     fn print(self: *Ui, entries: []const write.Entry) void {
         if (self.screen.isQuiet()) {
-            for (entries) |entry| {
-                const owned = dupEntry(self.held_arena.allocator(), entry) catch continue;
-                self.held_back.append(self.gpa, owned) catch continue;
-            }
-            const over = self.held_back.items.len -| held_back_cap;
-            var i: usize = 0;
-            while (i < over and self.held_back.items.len > 0) : (i += 1) {
-                _ = self.held_back.orderedRemove(0);
-            }
+            for (entries) |entry| self.history.append(entry) catch continue;
             return;
         }
         self.redraw(entries);
@@ -678,71 +640,13 @@ const Ui = struct {
             self.host.tell(self.host.ctx, @backingInt(host_mod.LifecycleEvent.terminal_lost), 0);
         }
     }
-
-    fn giveBack(self: *Ui, code: i32) i32 {
-        if (!self.dry) _ = self.screen.giveBack();
-        return code;
-    }
 };
-
-fn facesEqual(a: lifecycle.Face, b: lifecycle.Face) bool {
-    return switch (a) {
-        .opening => b == .opening,
-        .cli => b == .cli,
-        .quiet_host => b == .quiet_host,
-        .headless => b == .headless,
-        .stopping => |as| switch (b) {
-            .stopping => |bs| as.mode == bs.mode and as.sinks == bs.sinks,
-            else => false,
-        },
-        .gone => |ah| switch (b) {
-            .gone => |bh| ah == bh,
-            else => false,
-        },
-    };
-}
-
-fn takeStr(payload: []const u8, at: *usize, len: u32) ?[]const u8 {
-    const n: usize = len;
-    if (at.* + n > payload.len) return null;
-    const slice = payload[at.* .. at.* + n];
-    at.* += n;
-    return slice;
-}
 
 fn stripUrl(url: []const u8) []const u8 {
     var s = url;
     if (std.mem.startsWith(u8, s, "http://")) s = s["http://".len..];
     if (std.mem.startsWith(u8, s, "https://")) s = s["https://".len..];
     return std.mem.trimEnd(u8, s, "/");
-}
-
-fn dupEntry(arena: std.mem.Allocator, entry: write.Entry) !write.Entry {
-    return switch (entry) {
-        .note => |s| .{ .note = try arena.dupe(u8, s) },
-        .reply => |s| .{ .reply = try arena.dupe(u8, s) },
-        .banner => |b| .{ .banner = .{
-            .city = try arena.dupe(u8, b.city),
-            .address = try arena.dupe(u8, b.address),
-            .url = try arena.dupe(u8, b.url),
-        } },
-        .you => |y| .{ .you = .{ .at = y.at, .said = try arena.dupe(u8, y.said) } },
-        .head => |h| blk: {
-            const facts = try arena.alloc([]const u8, h.facts.len);
-            for (h.facts, 0..) |f, i| facts[i] = try arena.dupe(u8, f);
-            break :blk .{ .head = .{ .at = h.at, .resident = try arena.dupe(u8, h.resident), .facts = facts } };
-        },
-        .reasoning => |n| .{ .reasoning = n },
-        .tool => |t| .{ .tool = .{
-            .at = t.at,
-            .name = try arena.dupe(u8, t.name),
-            .subject = try arena.dupe(u8, t.subject),
-            .took_us = t.took_us,
-            .outcome = t.outcome,
-        } },
-        .ended => |e| .{ .ended = e },
-        .resolved => |r| .{ .resolved = .{ .at = r.at, .verdict = r.verdict, .what = try arena.dupe(u8, r.what) } },
-    };
 }
 
 fn editing(key: termio.Key) ?editor_mod.Edit {
@@ -850,12 +754,13 @@ const StubHost = struct {
             written.* = 0;
             return @backingInt(host_mod.HostEventKind.empty);
         }
+        const event = self.events.items[0];
+        if (event.bytes.len > capacity) {
+            written.* = event.bytes.len;
+            return @backingInt(event.kind);
+        }
         const ev = self.events.orderedRemove(0);
         defer self.gpa.free(ev.bytes);
-        if (ev.bytes.len > capacity) {
-            written.* = 0;
-            return @backingInt(host_mod.HostEventKind.empty);
-        }
         @memcpy(into[0..ev.bytes.len], ev.bytes);
         written.* = ev.bytes.len;
         return @backingInt(ev.kind);
@@ -966,6 +871,44 @@ test "cli enter forwards the line to the host" {
     ui.enter();
     try std.testing.expectEqual(@as(usize, 1), stub.lines.items.len);
     try std.testing.expectEqualStrings("/serving", stub.lines.items[0]);
+}
+
+test "cli escape dismisses the menu then the draft then requests the room stop" {
+    const gpa = std.testing.allocator;
+    var stub: StubHost = .{ .gpa = gpa };
+    defer stub.deinit();
+    const url = "http://127.0.0.1:1/";
+    const city = "c";
+    const config = host_mod.CityConfig{
+        .url_ptr = url.ptr,
+        .url_len = url.len,
+        .city_ptr = city.ptr,
+        .city_len = city.len,
+        .token_ptr = null,
+        .token_len = 0,
+        .surface = 0,
+    };
+    var host = stub.asHost();
+    var ui: Ui = undefined;
+    try ui.init(gpa, &config, &host);
+    defer ui.deinit();
+    ui.dry = true;
+    ui.shown = .cli;
+    try ui.editor.set("/w");
+    ui.onKey(.{ .code = .tab });
+    try std.testing.expect(ui.menu != null);
+
+    ui.onKey(.{ .code = .esc });
+    try std.testing.expect(ui.menu == null);
+    try std.testing.expect(!ui.editor.isEmpty());
+    ui.onKey(.{ .code = .esc });
+    try std.testing.expect(ui.editor.isEmpty());
+    try std.testing.expectEqual(@as(usize, 0), stub.lines.items.len);
+
+    ui.onKey(.{ .code = .esc });
+    try std.testing.expectEqual(@as(usize, 1), stub.lines.items.len);
+    try std.testing.expectEqualStrings("/stop", stub.lines.items[0]);
+    try std.testing.expectEqual(@as(usize, 0), stub.tells.items.len);
 }
 
 test "host asking event arms quit confirm and enter drains" {

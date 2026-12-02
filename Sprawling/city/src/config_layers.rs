@@ -43,6 +43,7 @@ pub use catalog_session::{
 };
 pub use city_layer::{CitySetting, stated_city_config, write_city_setting};
 pub use ladder::Layer;
+pub(crate) use ladder::LayerFile;
 pub use remote::{RemoteRoute, remote_route};
 pub use resident::settled_harness;
 pub use search::{city_search, default_search_supplier};
@@ -52,6 +53,7 @@ pub use session::{SessionShape, freeze_naming, own_layer, write_session};
 pub use settled::{settled_effort, settled_second};
 pub(crate) use shelves::SHELVES_KEY;
 pub use shelves::{check_skill_shelves, city_shelves, stated_skill_shelves};
+pub use write::{BuildingConfig, write_building_config};
 pub use write::{migrate_mcp, migrate_mcp_reference, migrate_skill_pin};
 pub use write::{write_mcp, write_sandbox, write_second_threshold};
 pub use write::{write_mcp_references, write_skill_pins};
@@ -259,7 +261,7 @@ impl ConfigLayer {
         self.agents.as_deref()
     }
 
-    fn confined(&self) -> Vec<Confined> {
+    fn confined(&self) -> impl Iterator<Item = Confined> {
         [
             self.shelves.as_ref().map(|_| Confined::Shelves),
             self.mcp
@@ -274,7 +276,6 @@ impl ConfigLayer {
         ]
         .into_iter()
         .flatten()
-        .collect()
     }
 }
 
@@ -288,6 +289,10 @@ pub fn check_mcp_references(
     let mut layer = mcp.building.take().unwrap_or_default();
     layer.references = Some(references.to_vec());
     mcp.building = Some(layer);
+    check_mcp_layers(mcp)
+}
+
+fn check_mcp_layers(mcp: kernel::LayeredValue<McpLayer>) -> Result<(), AxError> {
     kernel::config::freeze(&StatedConfig {
         mcp,
         ..StatedConfig::default()

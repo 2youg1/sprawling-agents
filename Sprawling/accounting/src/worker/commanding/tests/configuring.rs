@@ -5,16 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, reason = "test code")]
 
-//! The city's own layer written from the settings page through
-//! `ConfigureCity`, and read back through `Query::Config`
-//! (`Sprawling/wire/spec/Command/Step.lean` §8-61).
-
 use kernel::config::{SearchConfiguration, SearchSupplier};
 use kernel::{Address, IdemKey, RunId, Seq};
 
 use crate::worker::*;
 
-/// A unified building save judges its references before changing the catalog beside them.
 #[test]
 fn a_refused_connector_reference_leaves_the_whole_building_selection_untouched() {
     let dir = tempfile::tempdir().unwrap();
@@ -60,7 +55,164 @@ fn a_refused_connector_reference_leaves_the_whole_building_selection_untouched()
     assert_eq!(std::fs::read(&file).unwrap(), before);
 }
 
-/// A city whose own file is still what the city was opened with.
+#[test]
+fn a_refused_mcp_definition_cannot_write_the_sandbox_from_the_same_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut worker = opened(root);
+    let lab = Address::parse("lab").unwrap();
+    city::create_building(root, &lab, city::BuildingTemplate::Minimal).unwrap();
+    let file = city::config_path(root, &lab, city::Layer::Building).unwrap();
+    let original = b"# The existing building configuration\n[clock]\nstamp = \"hour\"\n";
+    std::fs::write(&file, original).unwrap();
+    let rules_file = city::rules_path(root, &lab);
+    let original_rules = std::fs::read(&rules_file).unwrap();
+    let limits = kernel::SandboxLimits {
+        shell: true,
+        ..kernel::SandboxLimits::default()
+    };
+    let command = |url: &str, mcp_references, key: &[u8]| {
+        wire::Command::ConfigureBuilding(wire::BuildingSettings {
+            addr: lab.clone(),
+            sandbox: Some(limits.clone()),
+            mcp: Some(vec![kernel::McpServer {
+                label: kernel::ServerLabel::parse("docs").unwrap(),
+                transport: kernel::McpTransport::Http {
+                    url: url.to_owned(),
+                    headers: Vec::new(),
+                },
+            }]),
+            desktop: None,
+            context_second_threshold: None,
+            catalog: None,
+            mcp_references,
+            skill_pins: None,
+            reading_room: Some(vec!["review".to_owned()]),
+            idem: IdemKey::derive(&RunId::CITY, Seq::FIRST, key),
+        })
+    };
+
+    let position = worker.ledger.position();
+    let refused = worker
+        .handle(command("not-a-url", None, b"refused"))
+        .unwrap_err();
+    assert_eq!(refused.code(), &kernel::AxCode::ConfigInvalid);
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert_eq!(std::fs::read(&rules_file).unwrap(), original_rules);
+    assert_eq!(worker.ledger.position(), position);
+
+    let reference = kernel::McpReference::legacy(kernel::ServerLabel::parse("docs").unwrap());
+    worker
+        .handle(command(
+            "https://docs.example/mcp",
+            Some(vec![reference.clone()]),
+            b"fixed",
+        ))
+        .unwrap();
+    let config = city::own_layer(root, &lab).unwrap();
+    assert_eq!(config.sandbox(), Some(&limits));
+    assert_eq!(
+        config.clock_stamp(),
+        Some(kernel::ClockStampGranularity::Hour)
+    );
+    assert_eq!(config.mcp().unwrap().definitions.as_ref().unwrap().len(), 1);
+    assert_eq!(
+        config.mcp().unwrap().references.as_deref(),
+        Some(&[reference][..])
+    );
+    let rules = city::load(root, &lab).unwrap();
+    assert_eq!(rules.reading_room(), ["review"]);
+    assert!(worker.ledger.position() > position);
+}
+
+#[test]
+fn removing_a_definition_preserves_its_reference_until_a_valid_selection_is_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut worker = opened(root);
+    let lab = Address::parse("lab").unwrap();
+    city::create_building(root, &lab, city::BuildingTemplate::Minimal).unwrap();
+    let file = city::config_path(root, &lab, city::Layer::Building).unwrap();
+    let original = b"[[mcp]]\nlabel = \"docs\"\nurl = \"https://docs.example/mcp\"\n\n[[mcp_ref]]\nlabel = \"docs\"\n";
+    std::fs::write(&file, original).unwrap();
+    let selected = city::load_config(root, &lab).unwrap();
+    let command = |mcp_references, key: &[u8]| {
+        wire::Command::ConfigureBuilding(wire::BuildingSettings {
+            addr: lab.clone(),
+            sandbox: None,
+            mcp: Some(Vec::new()),
+            desktop: None,
+            context_second_threshold: None,
+            catalog: None,
+            mcp_references,
+            skill_pins: None,
+            reading_room: None,
+            idem: IdemKey::derive(&RunId::CITY, Seq::FIRST, key),
+        })
+    };
+
+    let position = worker.ledger.position();
+    let refused = worker.handle(command(None, b"dangling")).unwrap_err();
+    assert_eq!(refused.code(), &kernel::AxCode::ConfigInvalid);
+    assert_eq!(refused.action(), "write a configuration layer");
+    assert!(refused.subject().starts_with(&file.display().to_string()));
+    assert!(refused.subject().contains("docs"));
+    assert!(refused.recovery().contains("remove its reference"));
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert_eq!(worker.ledger.position(), position);
+
+    worker.handle(command(Some(Vec::new()), b"clear")).unwrap();
+    assert!(
+        city::load_config(root, &lab)
+            .unwrap()
+            .mcp_references
+            .is_empty()
+    );
+
+    std::fs::write(&file, original).unwrap();
+    city::write_mcp(root, &lab, city::Layer::City, &selected.mcp).unwrap();
+    worker.handle(command(None, b"inherit")).unwrap();
+    let inherited = city::load_config(root, &lab).unwrap();
+    assert_eq!(inherited.mcp_references, selected.mcp_references);
+    assert_eq!(inherited.mcp, selected.mcp);
+}
+
+#[test]
+fn an_unrelated_building_edit_can_leave_a_hand_written_reference_for_later_repair() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut worker = opened(root);
+    let lab = Address::parse("lab").unwrap();
+    city::create_building(root, &lab, city::BuildingTemplate::Minimal).unwrap();
+    let file = city::config_path(root, &lab, city::Layer::Building).unwrap();
+    std::fs::write(&file, b"[[mcp_ref]]\nlabel = \"absent\"\n").unwrap();
+    let limits = kernel::SandboxLimits {
+        shell: true,
+        ..kernel::SandboxLimits::default()
+    };
+    worker
+        .handle(wire::Command::ConfigureBuilding(wire::BuildingSettings {
+            addr: lab.clone(),
+            sandbox: Some(limits.clone()),
+            mcp: None,
+            desktop: None,
+            context_second_threshold: None,
+            catalog: None,
+            mcp_references: None,
+            skill_pins: None,
+            reading_room: None,
+            idem: IdemKey::derive(&RunId::CITY, Seq::FIRST, b"unrelated-sandbox"),
+        }))
+        .unwrap();
+    let layer = city::own_layer(root, &lab).unwrap();
+    assert_eq!(layer.sandbox(), Some(&limits));
+    let reference = kernel::McpReference::legacy(kernel::ServerLabel::parse("absent").unwrap());
+    assert_eq!(
+        layer.mcp().unwrap().references.as_deref(),
+        Some(&[reference][..])
+    );
+}
+
 fn opened(root: &std::path::Path) -> RunWorker {
     crate::worker::fixture::init_city(root).unwrap();
     RunWorker::new(
@@ -71,8 +223,6 @@ fn opened(root: &std::path::Path) -> RunWorker {
     .unwrap()
 }
 
-/// One supplier the page lists, keyed by a vault reference, and the
-/// supplier `selected` names, which need not be it.
 fn custom(selected: &str) -> SearchConfiguration {
     SearchConfiguration::Custom {
         selected: kernel::ServerLabel::parse(selected).unwrap(),
@@ -103,9 +253,6 @@ fn configure(search: SearchConfiguration, tag: &[u8]) -> wire::Command {
     })
 }
 
-/// The page's `[search]` lands in the city's own file, governs a room
-/// that states nothing, and comes back as the value the page edits; the
-/// key nobody filed reads as not looked up, since no vault was lent.
 #[test]
 fn a_city_search_setting_lands_in_the_city_layer_and_reads_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -142,9 +289,6 @@ fn a_city_search_setting_lands_in_the_city_layer_and_reads_back() {
     );
 }
 
-/// The skills page mounts a whole directory another harness already
-/// keeps, then reads both the configured path and the skills back through
-/// the same query that draws the shelf.
 #[test]
 fn a_local_skill_library_is_mounted_and_read_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -195,8 +339,6 @@ fn a_local_skill_library_is_mounted_and_read_back() {
     );
 }
 
-/// A relative shelf is refused before another setting in the same frame
-/// lands; the city's working directory is not a recovery the page can see.
 #[test]
 fn a_refused_skill_shelf_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -219,14 +361,11 @@ fn a_refused_skill_shelf_writes_nothing() {
     assert_eq!(std::fs::read(&file).ok(), before);
 }
 
-/// A `[search]` the city refuses refuses the whole frame before a byte
-/// is written: the keep-warm pick beside it does not land either.
 #[test]
 fn a_refused_search_setting_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let mut worker = opened(dir.path());
     let file = kernel::layout::CityLayout::new(dir.path()).city_config();
-    // A city fresh from its genesis may have no file of its own yet.
     let before = std::fs::read(&file).ok();
 
     let refused = worker
@@ -239,8 +378,6 @@ fn a_refused_search_setting_writes_nothing() {
     );
 }
 
-/// A `[catalog]` the city refuses refuses the whole frame as well, even
-/// when the `[search]` beside it is one the city takes: neither lands.
 #[test]
 fn a_refused_catalog_writes_nothing_beside_an_accepted_search() {
     let dir = tempfile::tempdir().unwrap();

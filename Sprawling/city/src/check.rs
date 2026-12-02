@@ -5,11 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
-use kernel::layout::CityLayout;
 use kernel::{Address, AxCode, AxError};
 use serde::de::DeserializeOwned;
 
-use crate::config_layers::{ConfigFile, ConfigLayer, Layer};
+use crate::config_layers::{ConfigFile, Layer, LayerFile};
 use crate::format::FormatFile;
 use crate::policy::{RulesShape, evaluate, rules_path};
 use crate::schedule::{Schedule, ScheduleFile, schedule_path};
@@ -34,67 +33,87 @@ pub struct Report {
     pub findings: Vec<Finding>,
 }
 
-pub(crate) enum Kind {
-    Config,
-    Rules(Address),
-    Schedule,
-    Watch,
+pub(crate) enum CityFile {
+    Config(LayerFile),
+    Rules { path: PathBuf, addr: Address },
+    Schedule(PathBuf),
+    Watch(PathBuf),
 }
 
 pub fn check(city_root: &Path) -> Result<Report, AxError> {
     let mut report = Report::default();
-    for (path, kind) in files(city_root)? {
-        let Some(text) = read(&path)? else { continue };
+    for file in files(city_root)? {
+        let Some(text) = read(file.path())? else {
+            continue;
+        };
         report.read = report.read.saturating_add(1);
-        if let Err(error) = kind.parse(&text) {
-            let at = kind.locate(&text);
-            report.findings.push(Finding { path, at, error });
+        if let Err(error) = file.parse(&text) {
+            report.findings.push(Finding {
+                path: file.path().to_owned(),
+                at: file.locate(&text),
+                error,
+            });
         }
     }
     Ok(report)
 }
 
-pub(crate) fn files(city_root: &Path) -> Result<Vec<(PathBuf, Kind)>, AxError> {
-    let mut files = vec![(CityLayout::new(city_root).city_config(), Kind::Config)];
+pub(crate) fn files(city_root: &Path) -> Result<Vec<CityFile>, AxError> {
+    let mut files = vec![CityFile::Config(LayerFile::city(city_root))];
     for building in crate::building::all(city_root)? {
-        files.push((Layer::Building.file(city_root, &building)?, Kind::Config));
-        files.push((
-            rules_path(city_root, &building),
-            Kind::Rules(building.clone()),
-        ));
+        files.push(CityFile::Config(LayerFile::at(
+            city_root,
+            &building,
+            Layer::Building,
+        )?));
+        files.push(CityFile::Rules {
+            path: rules_path(city_root, &building),
+            addr: building.clone(),
+        });
         for room in crate::room::all(city_root, &building)? {
-            files.push((Layer::Resident.file(city_root, &room)?, Kind::Config));
+            files.push(CityFile::Config(LayerFile::at(
+                city_root,
+                &room,
+                Layer::Resident,
+            )?));
         }
     }
-    files.push((schedule_path(city_root), Kind::Schedule));
-    files.push((watch_path(city_root), Kind::Watch));
+    files.push(CityFile::Schedule(schedule_path(city_root)));
+    files.push(CityFile::Watch(watch_path(city_root)));
     Ok(files)
 }
 
-impl Kind {
-    pub(crate) fn versioned(&self) -> Option<FormatFile> {
+impl CityFile {
+    fn path(&self) -> &Path {
         match self {
-            Kind::Config => Some(FormatFile::LayerConfig),
-            Kind::Rules(_) => Some(FormatFile::Rules),
-            Kind::Schedule | Kind::Watch => None,
+            Self::Config(file) => file.path(),
+            Self::Rules { path, .. } | Self::Schedule(path) | Self::Watch(path) => path,
+        }
+    }
+
+    pub(crate) fn versioned(&self) -> Option<(&Path, FormatFile)> {
+        match self {
+            Self::Config(file) => Some((file.path(), FormatFile::LayerConfig)),
+            Self::Rules { path, .. } => Some((path, FormatFile::Rules)),
+            Self::Schedule(_) | Self::Watch(_) => None,
         }
     }
 
     fn parse(&self, text: &str) -> Result<(), AxError> {
         match self {
-            Kind::Config => ConfigLayer::parse(text).map(drop),
-            Kind::Rules(addr) => evaluate(addr, text).map(drop),
-            Kind::Schedule => Schedule::parse(text).map(drop),
-            Kind::Watch => Watch::parse(text).map(drop),
+            Self::Config(file) => file.parse(text).map(drop),
+            Self::Rules { addr, .. } => evaluate(addr, text).map(drop),
+            Self::Schedule(_) => Schedule::parse(text).map(drop),
+            Self::Watch(_) => Watch::parse(text).map(drop),
         }
     }
 
     fn locate(&self, text: &str) -> Option<Position> {
         match self {
-            Kind::Config => span_of::<ConfigFile>(text),
-            Kind::Rules(_) => span_of::<RulesShape>(text),
-            Kind::Schedule => span_of::<ScheduleFile>(text),
-            Kind::Watch => span_of::<WatchFile>(text),
+            Self::Config(_) => span_of::<ConfigFile>(text),
+            Self::Rules { .. } => span_of::<RulesShape>(text),
+            Self::Schedule(_) => span_of::<ScheduleFile>(text),
+            Self::Watch(_) => span_of::<WatchFile>(text),
         }
     }
 }

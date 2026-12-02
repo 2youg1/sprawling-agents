@@ -121,7 +121,7 @@ pub(super) const CHECK: Row = Row {
     aliases: &[],
     positionals: &[("city", Required)],
     flags: &[],
-    says: "read every TOML file a city holds; print each error as path:line:column",
+    says: "check the city's governing TOML and print error paths with available line and column",
     effect: Effect::ReadsOnly,
     after_dashes: AfterDashes::Refused,
 };

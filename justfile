@@ -86,23 +86,28 @@ check-all *phases:
 # after another failed. Clippy lints the whole workspace on all features,
 # the set `check` compiles, because a `-p` selection unifies features
 # differently and recompiles shared dependencies for every selection.
-# A green result is recorded against the tree, and a clean worktree on a
-# recorded tree returns at once, so one tree is never checked twice.
+# A clean worktree can reuse the checks recorded against its tree and
+# merge base. Commit messages are checked each time because a reword
+# can preserve both values.
 check-branch base="main":
     #!/usr/bin/env bash
     set -uo pipefail
     tree=$(git rev-parse 'HEAD^{tree}') && mb=$(git merge-base '{{base}}' HEAD) || exit 2
     mark="${CARGO_TARGET_DIR:-target}/check-branch/$tree-$mb.ok"
     clean=$([ -z "$(git status --porcelain)" ] && echo yes)
-    if [ -n "$clean" ] && [ -f "$mark" ]; then echo "check-branch: tree $tree vs $mb is already green"; exit 0; fi
+    rc=0
+    step() { echo "== $1"; shift; "$@" || { rc=1; echo "== red: $*"; }; }
+    step commits just commits "$mb..HEAD"
+    if [ -n "$clean" ] && [ -f "$mark" ]; then
+        [ "$rc" = 0 ] && echo "check-branch: tree $tree vs $mb is already green"
+        exit "$rc"
+    fi
     mapfile -d '' -t changed < <(git diff --name-only -z "$mb" HEAD) || exit 2
     touched() { printf '%s\0' "${changed[@]}" | grep -qz "^$1/"; }
     # Which package holds a path is cargo metadata's answer (Tools/xtask/Spec.lean
     # §8-39); the paths go through stdin, since a rename branch
     # lists more of them than one command line holds.
     packages=$(printf '%s\0' "${changed[@]}" | tr '\0' '\n' | cargo xtask members --owning | tr -d '\r') || exit 2
-    rc=0
-    step() { echo "== $1"; shift; "$@" || { rc=1; echo "== red: $*"; }; }
     step sources just verify-sources --full --scope-base "$mb"
     touched RefRain && step build-web just build-web
     if [ -n "$packages" ]; then

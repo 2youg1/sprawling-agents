@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -11,7 +12,11 @@ use kernel::{AxCode, AxError, EventRecord};
 
 use super::standing::{CoreThread, monotonic_now};
 use accounting::person::CorePriority;
-use accounting::views::{Published, Views};
+use accounting::views::Views;
+
+mod publication;
+pub(crate) use publication::ViewPublication;
+use publication::{Reserve, Spare};
 
 pub(crate) struct Folding {
     pub(crate) observer: Box<dyn FnMut(&EventRecord) + Send>,
@@ -57,11 +62,11 @@ enum Fold {
     Committed(EventRecord),
     Examined(wire::DoctorAnswer),
     Lent(Arc<Mutex<gateway::Custodian>>),
-    Slices(storage::Sessions),
+    Slices(Option<storage::Sessions>),
 }
 
 pub(crate) struct Copies {
-    pub(crate) published: Arc<Published>,
+    pub(crate) published: Arc<ViewPublication>,
     pub(crate) spare: Views,
 }
 
@@ -125,7 +130,7 @@ pub(crate) fn spawn_folding(
             }
         }),
         keep_slices: Box::new(move |slices: storage::Sessions| {
-            if handed.send(Fold::Slices(slices)).is_err() {
+            if handed.send(Fold::Slices(Some(slices))).is_err() {
                 eprintln!(
                     "the view fold has ended; the session slices are not written until the server restarts"
                 );
@@ -145,33 +150,96 @@ fn fold_until_closed(
     let mut core = CoreThread::raise("sprawling-views", setting, monotonic_now());
     let mut cadence = Cadence::default();
     let mut slices: Option<storage::Sessions> = None;
-    let Copies {
-        published,
-        mut spare,
-    } = copies;
+    let Copies { published, spare } = copies;
+    let mut previous = Previous::Ready(Arc::new(spare));
+    let mut reserve = Reserve::default();
     while let Ok(first) = arriving.recv() {
         let woke = monotonic_now();
-        let batch: Vec<Fold> = std::iter::once(first).chain(arriving.try_iter()).collect();
+        let mut spare = previous.spare(&mut reserve, &published);
+        let mut batch: Vec<Fold> = std::iter::once(first).chain(arriving.try_iter()).collect();
         let fold_started = clock();
-        let verdict = fold_batch(&mut spare, &batch);
+        let verdict = fold_batch(Arc::make_mut(&mut spare), &batch);
         let fold_cost = clock().saturating_duration_since(fold_started);
-        let retired = published.replace(Arc::new(spare));
+        let retired = published.publish(spare);
         for fold in &batch {
             if let Fold::Committed(record) = fold {
                 send_committed(broadcast, record);
             }
         }
-        spare = reclaim(retired);
-        fold_batch(&mut spare, &batch);
         cadence.folded(fold_cost, last_committed(&batch), verdict);
-        backlog.broadcast(file_slices(&mut slices, batch));
+        backlog.broadcast(file_slices(&mut slices, &mut batch));
         if let Some(record) = cadence.due(backlog.records()) {
-            cut_views_snapshot(&spare, &record, clock, &mut cadence);
+            cut_views_snapshot(&published.snapshot(), &record, clock, &mut cadence);
         }
+        previous = Previous::after_publication(retired, batch);
         core.record_turn_lowering_when_busy(woke, monotonic_now());
     }
     if let Some(record) = cadence.uncut() {
-        cut_views_snapshot(&spare, &record, clock, &mut cadence);
+        cut_views_snapshot(&published.snapshot(), &record, clock, &mut cadence);
+    }
+}
+
+enum Previous {
+    Ready(Arc<Views>),
+    Borrowed {
+        retired: Arc<Views>,
+        replay: Option<Vec<Fold>>,
+    },
+}
+
+impl Previous {
+    fn after_publication(mut retired: Arc<Views>, batch: Vec<Fold>) -> Self {
+        if let Some(view) = Arc::get_mut(&mut retired) {
+            fold_batch(view, &batch);
+            return Self::Ready(retired);
+        }
+        let replay = replay_fits(&batch).then_some(batch);
+        Self::Borrowed { retired, replay }
+    }
+
+    fn spare(self, reserve: &mut Reserve, published: &ViewPublication) -> Arc<Views> {
+        match self {
+            Self::Ready(view) => view,
+            Self::Borrowed { retired, replay } => {
+                match (reserve.reclaim(published, retired), replay) {
+                    (Spare::Returned(mut view), Some(batch)) => {
+                        fold_batch(Arc::make_mut(&mut view), &batch);
+                        view
+                    }
+                    (past, _) => {
+                        drop(past);
+                        published.copy_current()
+                    }
+                }
+            }
+        }
+    }
+}
+
+const REPLAY_BUDGET: usize = 256 * 1024;
+
+fn replay_fits(batch: &[Fold]) -> bool {
+    let mut remaining = ReplayBudget(REPLAY_BUDGET);
+    batch.iter().all(|fold| match fold {
+        Fold::Committed(record) => serde_json::to_writer(&mut remaining, record).is_ok(),
+        Fold::Examined(record) => serde_json::to_writer(&mut remaining, record).is_ok(),
+        Fold::Lent(_) | Fold::Slices(_) => true,
+    })
+}
+
+struct ReplayBudget(usize);
+
+impl io::Write for ReplayBudget {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_sub(bytes.len())
+            .ok_or(io::ErrorKind::FileTooLarge)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
@@ -255,21 +323,35 @@ fn last_committed(batch: &[Fold]) -> Option<&EventRecord> {
     })
 }
 
-fn file_slices(slices: &mut Option<storage::Sessions>, batch: Vec<Fold>) -> u64 {
+fn file_slices(slices: &mut Option<storage::Sessions>, batch: &mut [Fold]) -> u64 {
     let mut committed: u64 = 0;
+    let mut records = Vec::new();
     for fold in batch {
         match fold {
             Fold::Committed(record) => {
                 committed = committed.saturating_add(1);
-                if let Some(Err(refused)) = slices.as_mut().map(|kept| kept.absorb(&record)) {
-                    eprintln!("a session slice was refused and skipped: {refused}");
+                if slices.is_some() {
+                    records.push(&*record);
                 }
             }
-            Fold::Slices(handed) => *slices = Some(handed),
+            Fold::Slices(handed) => {
+                file_slice_batch(slices.as_mut(), &records);
+                records.clear();
+                *slices = handed.take();
+            }
             Fold::Examined(_) | Fold::Lent(_) => {}
         }
     }
+    file_slice_batch(slices.as_mut(), &records);
     committed
+}
+
+fn file_slice_batch(slices: Option<&mut storage::Sessions>, records: &[&EventRecord]) {
+    if let Some(slices) = slices {
+        slices.absorb_batch(records.iter().copied(), |refused| {
+            eprintln!("a session slice was refused and skipped: {refused}");
+        });
+    }
 }
 
 fn send_committed(broadcast: &Broadcast, record: &EventRecord) {
@@ -304,18 +386,6 @@ fn fold_batch(views: &mut Views, batch: &[Fold]) -> Folded {
             }
             Fold::Slices(_) => verdict,
         })
-}
-
-fn reclaim(mut retired: Arc<Views>) -> Views {
-    loop {
-        match Arc::try_unwrap(retired) {
-            Ok(views) => return views,
-            Err(held) => {
-                retired = held;
-                std::thread::yield_now();
-            }
-        }
-    }
 }
 
 #[cfg(test)]

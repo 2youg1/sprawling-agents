@@ -15,7 +15,7 @@ just check                    # the whole check: fmt, gates, Lean specifications
 | Command | What it does |
 |---|---|
 | `just check` | the whole check; *Verification* says when it runs |
-| `just check-branch [base]` | the local equivalent of `ci.yml` tier 2 for a change that cannot reach the runners, over `<base>...HEAD`; every step runs even after another fails, and a green result is recorded against the tree |
+| `just check-branch [base]` | runs local tier 2 checks for `<base>...HEAD`, checks the branch's commit messages on every invocation, and records the remaining checks by tree and merge base on a clean checkout |
 | `just check-all [phase...]` | every phase of `just check`, each run even after another fails; logs and `phases.tsv` under `$CARGO_TARGET_DIR/check-all`; named phases run alone, including the existing fmt, gates, desktop and console phases; unknown names fail |
 | `just gates` | the machine gates, then the supply-chain read |
 | `just verify-sources [--full] [--scope-base <base>]` | the complete source graph; only length/comments/unsafe use the optional changed-file scope |
@@ -101,9 +101,11 @@ Run `PLAYWRIGHT_MODULE=<installed module> REFRAIN_OPEN_URL_FILE=<one-use URL fil
 
 The Gallery inventory and these per-action traces are separate evidence. They identify controls that still need an interaction scenario. CDP touch input measures browser behaviour under emulation. Physical reach, display refresh, font coverage and total process memory require separate device observations.
 
-### Render gate with a served client
+### Render gate and screenshots
 
-`cargo xtask render` drives headless Chromium through Bun and waits for the built Gallery to load before taking DOM measurements. For a Chromium installation that blocks navigation to local files, start a disposable city with the same embedded client or the same specified build directory. Save its native opener's one-use loopback URL to a private file, then run `SPRAWLING_BROWSER=<Chromium executable> cargo xtask render --served-entry <private file> --bundle <built directory>`. The tool pairs through the real entry and reads the same DOM probe for all five width and colour conditions. Keep the one-use URL outside the repository. Either entry fails on a page error.
+`cargo xtask render` serves the built Gallery on loopback HTTP, drives headless Chromium through Bun and measures the settled DOM. `cargo xtask shots` uses the same temporary HTTP service and reads DOM and PNG through DevTools after the existing virtual-time budget. Both work with an already built bundle offline. The screenshot command leaves the bundle untouched.
+
+To verify the real paired entry, start a disposable city with the same embedded client or build directory. Save its native opener's one-use loopback URL to a private file, then run `SPRAWLING_BROWSER=<Chromium executable> cargo xtask render --served-entry <private file> --bundle <built directory>`. The same DOM probe checks all five width and colour conditions. Keep the one-use URL private. Each entry fails on a page error.
 
 ## What CI skips, and what it will not run
 

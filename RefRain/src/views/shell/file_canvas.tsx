@@ -108,7 +108,7 @@ function FormatFile(props: FileProps) {
               name={props.file.record.path}
               bytes={props.file.bytes}
               version={props.file.record.version}
-              save={(baseline, bytes) => props.docs.save(props.file, baseline, bytes)}
+              save={(baseline, bytes) => props.docs.save(registered, baseline, bytes)}
               onSelection={(range) =>
                 props.docs.attach(props.file, range, props.file.record.version)
               }
@@ -140,6 +140,17 @@ export function FileCanvas(props: {
   readonly began?: Seq | undefined;
   readonly targets: readonly Stretch[];
 }) {
+  const pending = () => {
+    const kind = props.docs.opening().kind;
+    return kind === "reading" || kind === "relinking";
+  };
+  const failure = () => {
+    const reading = props.docs.opening();
+    if (reading.kind === "failed" || reading.kind === "relinking") return reading;
+    const error = props.docs.actionFailure();
+    return error === null ? null : { error, repair: null };
+  };
+  const repairing = () => props.docs.opening().kind === "relinking";
   return (
     <>
       <section
@@ -150,32 +161,48 @@ export function FileCanvas(props: {
         inert={!props.visible}
         aria-hidden={props.visible ? "false" : "true"}
       >
-        <Show when={props.docs.pending()}>
+        <Show when={pending()}>
           <p class="refrain-canvas-status" role="status">
             {say(props.lang, "shell_file_loading")}
           </p>
         </Show>
-        <Show when={props.docs.failed() !== null}>
-          <div class="refrain-canvas-status">
-            <WorkspaceFailure failure={props.docs.failed()} lang={props.lang} />
-          </div>
-          <Show when={props.docs.recovery() !== null}>
-            <form class="refrain-files-tools" onSubmit={(event) => props.docs.relink(event)}>
-              <label>
-                {say(props.lang, "shell_relink_path")}
-                <input
-                  value={props.docs.repair()}
-                  required
-                  onInput={(event) => {
-                    props.docs.setRepair(event.currentTarget.value);
-                  }}
-                />
-              </label>
-              <button data-control="" class="refrain-nav-button" type="submit">
-                {say(props.lang, "shell_relink")}
-              </button>
-            </form>
-          </Show>
+        <Show when={failure()}>
+          {(fault) => (
+            <>
+              <div class="refrain-canvas-status">
+                <WorkspaceFailure failure={fault().error} lang={props.lang} />
+              </div>
+              <Show when={fault().repair}>
+                {(repair) => (
+                  <form
+                    class="refrain-files-tools"
+                    aria-busy={repairing() ? "true" : undefined}
+                    onSubmit={(event) => props.docs.relink(event)}
+                  >
+                    <label>
+                      {say(props.lang, "shell_relink_path")}
+                      <input
+                        value={repair().path}
+                        required
+                        readonly={repairing()}
+                        onInput={(event) => {
+                          props.docs.setRepair(event.currentTarget.value);
+                        }}
+                      />
+                    </label>
+                    <button
+                      data-control=""
+                      class="refrain-nav-button"
+                      type="submit"
+                      disabled={repairing()}
+                    >
+                      {say(props.lang, "shell_relink")}
+                    </button>
+                  </form>
+                )}
+              </Show>
+            </>
+          )}
         </Show>
         <Show when={props.docs.changed()}>
           <div class="refrain-canvas-status" role="status">
@@ -197,7 +224,7 @@ export function FileCanvas(props: {
             </>
           )}
         </Show>
-        <Show when={props.docs.opened() === null && !props.docs.pending()}>
+        <Show when={props.docs.opened() === null && !pending()}>
           <p class="refrain-canvas-status">{say(props.lang, "shell_no_file")}</p>
         </Show>
       </section>

@@ -27,6 +27,8 @@ impl Worktrees {
     /// 备一棵树给下一次放置接管（8-35）：没有就全量检出一棵，有就带到干线。返回这次备树花了文件系统什么。
     pub fn stock(&self) -> Result<FileWork, StorageError>;
     pub fn release(&self, lease: WorktreeLease) -> Result<(), StorageError>;   // 解锁，不删树
+    /// 收回完成的租约，删除其工作树；分支已合入且未被检出时才删除分支。
+    pub fn retire(&self, lease: WorktreeLease) -> Result<(), StorageError>;
     /// 城的唯一写者（借出的 `JsonlLedger` 即凭证）打开时调用：之前的写者没还的锁全部解开。无仓库即无事可做。
     pub fn lift_abandoned_leases(city_root: &Path, writer: &JsonlLedger) -> Result<(), StorageError>;
     pub fn live(&self) -> Result<Vec<WorktreeName>, StorageError>;
@@ -258,3 +260,13 @@ The private review ref is durable even when the run checkout has been reclaimed.
 of the trunk follows that entry. On reopening a project, an absent entry discards the
 intent; a verified entry finishes the checkout and compare-and-swap from the first parent.
 The reviewed receipt and the trunk can thus be reconstructed across a process exit. -/
+
+/-! D98. Run retirement, abandoned lease cleanup, and failed historical placement all
+delete branches under the Git common directory's worktree registry lock. libgit2
+enumerates linked worktrees before deleting a branch and can mistake a registration
+that disappears during the scan for a matching HEAD. Registering, pruning and adopting
+a spare already hold the same lock. The lock is taken only around the checked branch
+deletion, so unrelated projects and ancestry checks can proceed independently. Deleting
+the reference directly would bypass Git's protection for a branch checked out elsewhere.
+The Rust acceptance cases `parallel_retirement_reclaims_each_runs_checkout` and
+`sweeping_keeps_a_branch_checked_out_in_another_tree` drive the real Git registry. -/

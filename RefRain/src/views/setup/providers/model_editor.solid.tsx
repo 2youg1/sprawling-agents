@@ -42,9 +42,10 @@ export default function ModelEditor(props: ModelEditorProps) {
   const [tableRevision, setTableRevision] = createSignal(0);
   const [expanded, setExpanded] = createSignal(untrack(() => props.open ?? false));
   let summary: HTMLElement | undefined;
+  const probed = createMemo(() => belief().probes.get(props.name)?.result ?? null);
   const hands: Hands = {
     answer: () => props.answer,
-    probed: () => belief().probed,
+    probed,
     send: (command) => u.send(command),
   };
   const endpoint = createMemo(() => summaryOf(props.answer, props.name));
@@ -56,13 +57,10 @@ export default function ModelEditor(props: ModelEditorProps) {
   });
   const look = createMemo(() => lookOf(editor, hands, lang()));
   const refreshTable = () => setTableRevision((revision) => revision + 1);
-  createEffect(
-    () => belief().probed,
-    (result) => {
-      settleProbe(editor, result);
-      refreshTable();
-    },
-  );
+  createEffect(probed, (result) => {
+    settleProbe(editor, result);
+    refreshTable();
+  });
   createEffect(
     () => props.answer,
     (answer) => {

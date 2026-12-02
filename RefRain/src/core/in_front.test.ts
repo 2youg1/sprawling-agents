@@ -36,7 +36,7 @@ test("the run in front of the person is the one the page shows, never the newest
   const yard = runId(2);
   const done = runId(3);
   const store = createBelief(() => 0);
-  store.adoptCity({
+  store.adoptCity(Seq.make(1), {
     active: 2,
     buildings: [],
     frozen: 1,

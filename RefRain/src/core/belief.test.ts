@@ -65,12 +65,87 @@ function halt(at: number, data: Record<string, unknown>): EventRecord {
 }
 
 describe("the runs a page believes in", () => {
+  test("same-position records fill snapshot details once and retain the streamed text", () => {
+    const store = createBelief(() => 0);
+    store.adoptCity(
+      Seq.make(7),
+      city([summary(ONE, 5, "model_called"), summary(TWO, 6, "tool_called")]),
+    );
+    store.say({ run: ONE, increment: { said: "spoken since the snapshot" } });
+    const call = event(ONE, 5, "model_called", { model: "actual-model" });
+    expect(store.apply(call)).toBeNull();
+    expect(
+      store.apply(event(TWO, 6, "tool_called", { name: "exec", subject: "a file" })),
+    ).toBeNull();
+    expect(get(store.belief).runs[ONE]).toMatchObject({
+      model: "actual-model",
+      saying: "spoken since the snapshot",
+    });
+    expect(get(store.belief).runs[TWO]?.doing).toEqual({
+      kind: "calling",
+      tool: "exec",
+      subject: "a file",
+    });
+
+    store.say({ run: ONE, increment: { said: " and beyond" } });
+    const visible = get(store.belief);
+    expect(store.apply(call)).toBeNull();
+    expect(get(store.belief)).toBe(visible);
+    expect(get(store.belief).runs[ONE]?.saying).toBe("spoken since the snapshot and beyond");
+
+    expect(store.apply(event(ONE, 8, "model_called", { model: "next-model" }))).toBeNull();
+    expect(get(store.belief).runs[ONE]).toMatchObject({ model: "next-model", saying: "" });
+  });
+
+  test("a run seen only through a delta still takes its first ledger position", () => {
+    const store = createBelief(() => 0);
+    store.say({ run: ONE, increment: { said: "early words" } });
+    store.say({ run: TWO, increment: { thought: "early thought" } });
+    expect(store.apply(event(ONE, 0, "model_called", { model: "first" }))).toBeNull();
+    expect(store.apply(event(TWO, 3, "model_called", { model: "second" }))).toBeNull();
+    expect(get(store.belief).runs[ONE]).toMatchObject({ model: "first", saying: "early words" });
+    expect(get(store.belief).runs[TWO]).toMatchObject({
+      model: "second",
+      thinking: "early thought",
+    });
+  });
+
+  test("a first full freeze still clears text at an already-summarized position", () => {
+    const store = createBelief(() => 0);
+    store.say({ run: ONE, increment: { said: "unsettled text" } });
+    store.adoptCity(Seq.make(9), city([{ ...summary(ONE, 8, "run_frozen"), frozen: true }]));
+    expect(get(store.belief).runs[ONE]?.saying).toBe("");
+    expect(store.apply(event(ONE, 8, "run_frozen", { completion: "failed" }))).toBeNull();
+    expect(get(store.belief).runs[ONE]).toMatchObject({
+      saying: "",
+      doing: { kind: "frozen", completion: "failed" },
+    });
+  });
+
+  test("a snapshot advances to a new model call before any of its own text arrives", () => {
+    const store = createBelief(() => 0);
+    store.apply(event(ONE, 4, "model_called", { model: "prior" }));
+    store.say({ run: ONE, increment: { said: "from the prior call" } });
+    store.say({ run: ONE, increment: { thought: "prior thought" } });
+
+    store.adoptCity(Seq.make(9), city([summary(ONE, 8, "model_called")]));
+    expect(get(store.belief).runs[ONE]).toMatchObject({ saying: "", thinking: "" });
+
+    store.say({ run: ONE, increment: { said: "from the new call" } });
+    expect(store.apply(event(ONE, 8, "model_called", { model: "new" }))).toBeNull();
+    expect(get(store.belief).runs[ONE]).toMatchObject({
+      model: "new",
+      saying: "from the new call",
+      thinking: "",
+    });
+  });
+
   test("a run the answer no longer mentions is dropped", () => {
     const store = createBelief(() => 0);
-    store.adoptCity(city([summary(ONE, 7), summary(TWO, 9)]));
+    store.adoptCity(Seq.make(10), city([summary(ONE, 7), summary(TWO, 9)]));
     expect(Object.keys(get(store.belief).runs).sort()).toEqual([ONE, TWO].sort());
 
-    store.adoptCity(city([summary(TWO, 11)]));
+    store.adoptCity(Seq.make(12), city([summary(TWO, 11)]));
     expect(Object.keys(get(store.belief).runs)).toEqual([TWO]);
     expect(get(store.belief).runs[TWO]?.lastSeq).toBe(Seq.make(11));
   });
@@ -80,11 +155,11 @@ describe("the runs a page believes in", () => {
     store.apply(started(ONE, 4));
     expect(get(store.belief).runs[ONE]?.task).toBe("write the report");
 
-    store.adoptCity(city([summary(TWO, 2)]));
+    store.adoptCity(Seq.make(3), city([summary(TWO, 2)]));
     expect(Object.keys(get(store.belief).runs).sort()).toEqual([ONE, TWO].sort());
 
-    store.adoptCity(city([summary(ONE, 4), summary(TWO, 2)]));
-    store.adoptCity(city([summary(TWO, 2)]));
+    store.adoptCity(Seq.make(5), city([summary(ONE, 4), summary(TWO, 2)]));
+    store.adoptCity(Seq.make(3), city([summary(TWO, 2)]));
     expect(Object.keys(get(store.belief).runs)).toEqual([TWO]);
   });
 
@@ -92,22 +167,25 @@ describe("the runs a page believes in", () => {
     const store = createBelief(() => 0);
     store.apply(started(ONE, 4));
 
-    store.adoptCity(city([summary(TWO, 2)]));
-    store.adoptCity(city([summary(TWO, 3)]));
+    store.adoptCity(Seq.make(3), city([summary(TWO, 2)]));
+    store.adoptCity(Seq.make(4), city([summary(TWO, 3)]));
     expect(Object.keys(get(store.belief).runs)).toEqual([TWO]);
   });
 
   test("an answer older than the stream does not roll a run back", () => {
     const store = createBelief(() => 0);
     store.apply(started(ONE, 12));
-    store.adoptCity(city([summary(ONE, 5)]));
+    store.adoptCity(Seq.make(6), city([summary(ONE, 5)]));
     expect(get(store.belief).runs[ONE]?.lastSeq).toBe(Seq.make(12));
     expect(get(store.belief).runs[ONE]?.task).toBe("write the report");
   });
 
   test("a run met only in an answer keeps the task and goal the answer carries", () => {
     const store = createBelief(() => 0);
-    store.adoptCity(city([{ ...summary(ONE, 5), task: "draft the plan", goal: "a plan in hall" }]));
+    store.adoptCity(
+      Seq.make(6),
+      city([{ ...summary(ONE, 5), task: "draft the plan", goal: "a plan in hall" }]),
+    );
     const held = get(store.belief).runs[ONE];
     expect([held?.task, held?.goal]).toEqual(["draft the plan", "a plan in hall"]);
   });
@@ -116,7 +194,7 @@ describe("the runs a page believes in", () => {
 describe("the phase a run is in", () => {
   test("an answer's last kind settles the phase it can state", () => {
     const store = createBelief(() => 0);
-    store.adoptCity(city([summary(ONE, 7, "approval_requested")]));
+    store.adoptCity(Seq.make(8), city([summary(ONE, 7, "approval_requested")]));
     expect(get(store.belief).runs[ONE]?.doing).toEqual({ kind: "waiting" });
   });
 
@@ -125,19 +203,19 @@ describe("the phase a run is in", () => {
     store.apply(event(ONE, 4, "approval_requested", {}));
     expect(get(store.belief).runs[ONE]?.doing).toEqual({ kind: "waiting" });
 
-    store.adoptCity(city([summary(ONE, 6, "steer_received")]));
+    store.adoptCity(Seq.make(7), city([summary(ONE, 6, "steer_received")]));
     expect(get(store.belief).runs[ONE]?.doing).toEqual({ kind: "waiting" });
   });
 
   test("a run this page never saw is unknown rather than thinking", () => {
     const store = createBelief(() => 0);
-    store.adoptCity(city([summary(ONE, 7, "steer_received")]));
+    store.adoptCity(Seq.make(8), city([summary(ONE, 7, "steer_received")]));
     expect(get(store.belief).runs[ONE]?.doing).toEqual({ kind: "unknown" });
   });
 
   test("a run whose last kind is a tool call is calling with no tool named", () => {
     const store = createBelief(() => 0);
-    store.adoptCity(city([summary(ONE, 7, "tool_called")]));
+    store.adoptCity(Seq.make(8), city([summary(ONE, 7, "tool_called")]));
     expect(get(store.belief).runs[ONE]?.doing).toEqual({
       kind: "calling",
       tool: null,
@@ -152,7 +230,7 @@ describe("the scopes a person shut", () => {
     store.apply(halt(10, { scope: "building:hall", state: "halted" }));
     expect(get(store.belief).halted).toEqual([{ building: Address.make("hall") }]);
 
-    store.adoptCity(city([summary(ONE, 20)]));
+    store.adoptCity(Seq.make(21), city([summary(ONE, 20)]));
     expect(get(store.belief).halted).toEqual([]);
 
     store.apply(halt(10, { scope: "building:hall", state: "halted" }));
@@ -165,8 +243,31 @@ describe("the scopes a person shut", () => {
   test("an answer older than the list does not release a scope", () => {
     const store = createBelief(() => 0);
     store.apply(halt(10, { scope: "city", state: "halted" }));
-    store.adoptCity(city([summary(ONE, 5)]));
+    store.adoptCity(Seq.make(6), city([summary(ONE, 5)]));
     expect(get(store.belief).halted).toEqual(["city"]);
+  });
+
+  test("the snapshot fence preserves an equal-position release and later halts in other scopes", () => {
+    const store = createBelief(() => 0);
+    const lab = { building: Address.make("lab") };
+    const hall = { building: Address.make("hall") };
+    const released = halt(12, { scope: "building:lab", state: "released" });
+    store.apply(released);
+    const seen = get(store.belief);
+    store.apply(released);
+    store.apply(halt(10, { scope: "building:lab", state: "halted" }));
+    expect(get(store.belief)).toBe(seen);
+
+    store.apply(halt(13, { scope: "building:hall", state: "halted" }));
+    store.adoptCity(Seq.make(12), { ...city([]), halted: [lab] });
+    expect(get(store.belief).halted).toEqual([hall]);
+
+    store.adoptCity(Seq.make(14), { ...city([]), halted: [hall] });
+    store.adoptCity(Seq.make(11), { ...city([]), halted: [lab] });
+    const latest = get(store.belief);
+    store.apply(halt(11, { scope: "building:lab", state: "halted" }));
+    expect(get(store.belief)).toBe(latest);
+    expect(latest.halted).toEqual([hall]);
   });
 });
 

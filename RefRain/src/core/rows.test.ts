@@ -47,6 +47,9 @@ describe("a row the browser would not keep", () => {
     });
     door.setItem("sprawling.tier", "zen");
     expect(unkeptIn(door)).toEqual(["sprawling.tier"]);
+    door.forgetPending("sprawling.tier");
+    expect(door.getItem("sprawling.tier")).toBe("zen");
+    expect(unkeptIn(door)).toEqual(["sprawling.tier"]);
   });
 
   test("is none of them while the store takes every write", () => {
@@ -69,7 +72,9 @@ describe("a row the browser would not keep", () => {
     expect(door.getItem("option")).toBe("old");
     door.setItem("option", "draft");
     expect(door.getItem("option")).toBe("draft");
-    expect(durable.getItem("option")).toBe("old");
+    expect(door.storedItem("option")).toBe("old");
+    durable.setItem("option", "from another tab");
+    expect(door.storedItem("option")).toBe("from another tab");
     expect(unkeptIn(door)).toEqual(["option"]);
     blocked = false;
     door.setItem("option", "draft");
@@ -97,5 +102,32 @@ describe("a row the browser would not keep", () => {
     door.removeItem("option");
     expect(durable.getItem("option")).toBeNull();
     expect(unkeptIn(door)).toEqual([]);
+  });
+
+  test("undo can uncover the last stored draft without replacing another tab's update", () => {
+    const durable = memory();
+    const key = "sprawling.draft.lab";
+    durable.setItem(key, "saved draft");
+    let writes = 0;
+    const door = keptRows(() => ({
+      ...durable,
+      setItem: () => {
+        writes += 1;
+        JSON.parse("");
+      },
+      removeItem: () => {
+        writes += 1;
+        JSON.parse("");
+      },
+    }));
+    door.setItem(key, "rejected edit");
+    expect([door.getItem(key), unkeptIn(door)]).toEqual(["rejected edit", [key]]);
+    durable.setItem(key, "new draft from another tab");
+    door.forgetPending(key);
+    expect([door.getItem(key), unkeptIn(door), writes]).toEqual([
+      "new draft from another tab",
+      [],
+      1,
+    ]);
   });
 });

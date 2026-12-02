@@ -196,6 +196,13 @@ def smoke_command(command, directory, version):
     env.pop("KASANAGI_SESSION", None)
     for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME"):
         env[key] = str(directory)
+    guide = subprocess.run([*command, "--help"], input="", cwd=directory, env=env,
+                           capture_output=True, timeout=30, text=True)
+    directions = ("kusanagi --help", "Create Project", "Open Project", "empty argument list",
+                  "tools/list returns no tools")
+    if (guide.returncode != 0 or guide.stderr
+            or any(direction not in guide.stdout for direction in directions)):
+        raise ValueError(f"The installed executable did not explain its entry points: {guide}")
     request = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
             "protocolVersion": "2025-06-18", "capabilities": {},
@@ -241,11 +248,13 @@ def smoke_command(command, directory, version):
             or frames[0]["error"]["data"]["maxFrameBytes"] != limit):
         raise ValueError(f"The installed MCP server did not close after an oversized frame: {frames}")
 
-    legacy = subprocess.run([*command, "send"], input="", cwd=directory, env=env,
-                            capture_output=True, timeout=30, text=True)
-    if legacy.returncode != 1 or legacy.stdout or legacy.stderr:
-        raise ValueError(f"The installed MCP server did not silently reject the old CLI: {legacy}")
-    print(f"{command[0]}: MCP negotiation, empty tools, refusal, EOF, frame limit and legacy invocation passed",
+    for arguments in (["send"], ["--help", "send"]):
+        legacy = subprocess.run([*command, *arguments], input="", cwd=directory, env=env,
+                                capture_output=True, timeout=30, text=True)
+        if legacy.returncode != 1 or legacy.stdout or legacy.stderr:
+            raise ValueError(f"The installed MCP server did not silently reject these arguments: {legacy}")
+    print(f"{command[0]}: help, MCP negotiation, empty tools, refusal, EOF, frame limit "
+          "and argument rejection passed",
           flush=True)
 
 

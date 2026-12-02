@@ -50,7 +50,7 @@ impl Worktrees {
             Ok(lease) => Ok(lease),
             Err(refusal) => {
                 let mut branch = branch;
-                branch.delete().map_err(|err| StorageError::Worktree {
+                self.delete_branch(&mut branch, |err| StorageError::Worktree {
                     op: "remove the branch of a tree that did not open",
                     detail: format!("{}: {err}; the tree failed with: {refusal}", name.as_str()),
                 })?;

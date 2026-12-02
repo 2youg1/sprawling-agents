@@ -112,8 +112,8 @@ export default function AttachForm(props: AttachFormProps) {
     answer()?.endpoints.some((endpoint) => endpoint.name === id() && endpoint.has_credential) ===
     true;
   const probed = createMemo(() => {
-    const received = belief().probed;
     const current = lastProbe();
+    const received = belief().probes.get(id())?.result ?? null;
     return current !== undefined &&
       current.id === id() &&
       current.baseUrl === draft().baseUrl &&
@@ -271,7 +271,7 @@ export default function AttachForm(props: AttachFormProps) {
         id: endpoint.id,
         baseUrl: captured.baseUrl,
         wireApi: captured.wireApi,
-        before: belief().probed,
+        before: belief().probes.get(endpoint.id)?.result ?? null,
       });
       setLooking(true);
       return;

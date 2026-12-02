@@ -132,18 +132,17 @@ fn climb_city<'a>(
     backups: &Path,
 ) -> Result<Vec<Forwarding>, AxError> {
     Ok(crate::check::files(city_root)?
-        .into_iter()
-        .filter_map(|(path, kind)| kind.versioned().map(|file| (path, file)))
-        .map(|(path, file)| {
-            let outcome = climb(&path, file, &ladder_for(file), backups);
-            Forwarding { path, outcome }
-        })
-        .filter(|forwarding| {
-            !matches!(
-                forwarding.outcome,
-                Ok(Forwarded::Absent | Forwarded::Current)
-            )
-        })
+        .iter()
+        .filter_map(crate::check::CityFile::versioned)
+        .filter_map(
+            |(path, file)| match climb(path, file, &ladder_for(file), backups) {
+                Ok(Forwarded::Absent | Forwarded::Current) => None,
+                outcome => Some(Forwarding {
+                    path: path.to_owned(),
+                    outcome,
+                }),
+            },
+        )
         .collect())
 }
 

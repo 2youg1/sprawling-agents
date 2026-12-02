@@ -49,6 +49,12 @@ theorem publication_returns_to_original_paragraph (anchor : Nat) :
 theorem editing_cannot_display_a_publication (anchor : Nat) :
     apply (.composing anchor) .published = none := rfl
 
+/- D2. 窄窗顺序排列计划、正文与边注时，打开段落边注要让拿到焦点的草稿输入进入视口；
+开始审阅显示审阅开头，取消显示原草稿，发表后显示原段落。切换计划、页面与 Project 后，
+同样显示已经取得焦点的输入。把焦点只交给逻辑控件会让用户在看不见的地方输入。窄窗沿
+同一个滚动容器定位实际排版的后代；宽窗的正文与边注各自滚动，继续保留正文阅读位置。
+原生 AT-SPI 验收查看窄窗中的控件坐标、焦点、实际保存与重开后的草稿。 -/
+
 theorem selection_cannot_change_a_pending_review (before after : Nat) :
     apply (.reviewing before) (.selected after) = none := rfl
 
@@ -81,6 +87,11 @@ maintainer responds through the trusted membership panel. The requesting device
 shows the verified maintainer and every current member fingerprint for explicit
 confirmation. The roster updates the local Project member registry. Page reader
 selection and reader group enrollment remain separate interactions. -/
+
+/- D3. 保存一页的读者只提交 ProjectStore 的读者事务。成功后回到原段落与原草稿，保留
+编辑正文和所选草稿的身份，下次发表审阅从库中重新读取当前读者。选择读者时已保存正文，
+读者事务不修订段落或草稿。屏幕阅读器能在同一审阅区读取待发表的正文与每位固定读者的指纹。
+被否：把保存读者当成重新打开页面，段落打开会选第一份草稿，同一段有多份草稿时会把此刻在编辑的另一份换掉。 -/
 
 /-! A9 starts from a selected Project page. The person chooses an old archive and
 relay copy in the desktop, verifies the backup and preserved stream, selects the

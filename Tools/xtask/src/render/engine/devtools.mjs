@@ -3,73 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-
-const POLL = 100;
-const STARTUP = 25_000;
 const VIEW = 60_000;
-
-function clean(message) {
-  return String(message).replace(/#open=[A-Za-z0-9_-]+/g, "#open=<redacted>");
-}
-
-async function until(read, budget, problem) {
-  const deadline = performance.now() + budget;
-  while (performance.now() < deadline) {
-    const result = await read();
-    if (result) return result;
-    await Bun.sleep(POLL);
-  }
-  throw new Error(problem);
-}
-
-function connect(endpoint) {
-  const address = new URL(endpoint);
-  if (address.protocol !== "ws:" || address.hostname !== "127.0.0.1")
-    throw new Error("Chromium did not advertise a loopback DevTools endpoint");
-  const socket = new WebSocket(address);
-  const outstanding = new Map();
-  let serial = 0;
-  const opened = new Promise((resolve, reject) => {
-    socket.addEventListener("open", resolve, { once: true });
-    socket.addEventListener("error", () => reject(new Error("cannot connect to Chromium")), {
-      once: true,
-    });
-  });
-  socket.addEventListener("message", (event) => {
-    const frame = JSON.parse(event.data);
-    const reply = outstanding.get(frame.id);
-    if (!reply) return;
-    outstanding.delete(frame.id);
-    if (frame.error) reply.reject(new Error(frame.error.message));
-    else reply.resolve(frame.result);
-  });
-  socket.addEventListener("close", () => {
-    for (const reply of outstanding.values())
-      reply.reject(new Error("Chromium closed its DevTools connection"));
-    outstanding.clear();
-  });
-  function send(method, params = {}) {
-    return new Promise((resolve, reject) => {
-      const id = ++serial;
-      outstanding.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params }));
-    });
-  }
-  async function read(expression) {
-    const frame = await send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    if (frame.exceptionDetails)
-      throw new Error(frame.exceptionDetails.exception?.description ?? frame.exceptionDetails.text);
-    return frame.result.value;
-  }
-  return { opened, send, read, close: () => socket.close() };
-}
 
 async function admissionOf(entry) {
   if (entry === null) return null;
@@ -81,11 +15,6 @@ async function admissionOf(entry) {
   )
     throw new Error("the render entry must be the one-use URL of a disposable loopback city");
   return admission;
-}
-
-async function navigate(page, target) {
-  const reached = await page.send("Page.navigate", { url: target.href });
-  if (reached.errorText) throw new Error(reached.errorText);
 }
 
 async function pair(page, admission, defer) {
@@ -163,77 +92,52 @@ async function readPass(page, pass, input, target, previous) {
       window.addEventListener('unhandledrejection', check);
       check();
     });
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    let awaiting = 'the first browser frame';
+    async function atRest() {
+      await frame();
+      awaiting = 'document fonts';
+      await document.fonts.ready;
+      for (;;) {
+        awaiting = 'browser frames after layout';
+        await frame();
+        await frame();
+        const problem = window.__renderProblems[0];
+        if (problem) throw new Error(problem);
+        const moving = document.getAnimations().filter(animation =>
+          animation.playState === 'running' &&
+          Number.isFinite(animation.effect?.getComputedTiming().endTime));
+        if (moving.length === 0) return;
+        awaiting = moving.length + ' finite animations including ' + moving.slice(0, 4)
+          .map(animation => (animation.animationName ?? animation.transitionProperty ?? animation.id) || 'unnamed')
+          .join(', ');
+        await Promise.allSettled(moving.map(animation => animation.finished));
+      }
+    }
+    let deadline;
+    try {
+      await Promise.race([atRest(), new Promise((_, reject) => {
+        deadline = setTimeout(() => reject(new Error(
+          'the view did not finish drawing within ${VIEW / 1000} real seconds while waiting for ' + awaiting
+        )), ${VIEW});
+      })]);
+    } finally {
+      clearTimeout(deadline);
+    }
     return (function () {${pass.probe}})();
   })()`);
 }
 
 async function run(input) {
   const admission = await admissionOf(input.entry);
-  const target = admission ? new URL(admission.origin + "/") : pathToFileURL(input.index);
+  if (admission) return renderAt(input, admission.origin, admission);
+  return serveBundle(input.bundle, null, (origin) => renderAt(input, origin, null));
+}
+
+async function renderAt(input, origin, admission) {
+  const target = new URL("/", origin);
   target.hash = "/" + input.route;
-  const environment = { ...process.env };
-  for (const [kind, key] of [
-    ["config", "XDG_CONFIG_HOME"],
-    ["data", "XDG_DATA_HOME"],
-    ["cache", "XDG_CACHE_HOME"],
-    ["runtime", "XDG_RUNTIME_DIR"],
-  ]) {
-    const dir = join(input.profile, kind);
-    await mkdir(dir, { mode: 0o700 });
-    environment[key] = dir;
-  }
-  const profile = join(input.profile, "browser");
-  const browser = Bun.spawn(
-    [
-      input.browser,
-      "--headless=new",
-      "--no-sandbox",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-background-networking",
-      "--disable-component-update",
-      "--disable-dev-shm-usage",
-      "--disable-gpu",
-      "--disable-crash-reporter",
-      "--disable-sync",
-      "--hide-scrollbars",
-      "--use-mock-keychain",
-      ...(admission ? [] : ["--allow-file-access-from-files"]),
-      "--remote-debugging-address=127.0.0.1",
-      "--remote-debugging-port=0",
-      "--user-data-dir=" + profile,
-      "about:blank",
-    ],
-    { stdout: "ignore", stderr: "ignore", env: environment },
-  );
-  let page;
-  try {
-    const port = await until(
-      async () => {
-        if (browser.exitCode !== null) throw new Error("Chromium exited before exposing a page");
-        const sent = await Bun.file(join(profile, "DevToolsActivePort"))
-          .text()
-          .catch(() => "");
-        return Number(sent.split("\n")[0]);
-      },
-      STARTUP,
-      "Chromium did not expose a DevTools port",
-    );
-    const site = await until(
-      async () => {
-        const sites = await (
-          await fetch(`http://127.0.0.1:${port}/json/list`, {
-            signal: AbortSignal.timeout(STARTUP),
-          })
-        ).json();
-        return sites.find((target) => target.type === "page");
-      },
-      STARTUP,
-      "Chromium did not expose a page",
-    );
-    page = connect(site.webSocketDebuggerUrl);
-    await page.opened;
-    await page.send("Page.enable");
+  return chromium(input, async (page) => {
     await page.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `window.__renderDocument = performance.timeOrigin;
       window.__renderProblems = [];
@@ -249,7 +153,10 @@ async function run(input) {
         mobile: false,
         deviceScaleFactor: 1,
       });
-      const features = [{ name: "forced-colors", value: pass.forced ? "active" : "none" }];
+      const features = [
+        { name: "forced-colors", value: pass.forced ? "active" : "none" },
+        { name: "prefers-color-scheme", value: pass.theme },
+      ];
       if (pass.forced) features.push({ name: "prefers-contrast", value: "more" });
       await page.send("Emulation.setEmulatedMedia", { features });
       let previous = null;
@@ -270,16 +177,7 @@ async function run(input) {
       }
     }
     return { results };
-  } finally {
-    page?.close();
-    if (browser.exitCode === null) browser.kill();
-    await browser.exited;
-  }
+  });
 }
 
-try {
-  const input = await Bun.file(process.argv.at(-1)).json();
-  console.log(JSON.stringify(await run(input)));
-} catch (error) {
-  console.log(JSON.stringify({ error: clean(error?.message ?? error) }));
-}
+await receipt(run);

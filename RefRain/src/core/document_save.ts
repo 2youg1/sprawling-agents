@@ -31,13 +31,123 @@ const Stored = Schema.Struct({
 
 export function readDraft(stored: string, length: number): Draft | null {
   const parsed = Option.getOrNull(Schema.decodeOption(Schema.fromJsonString(Stored))(stored));
-  if (parsed === null) return null;
+  return parsed !== null && fitsDraft(parsed, length) ? parsed : null;
+}
+
+function fitsDraft(draft: Draft, length: number): boolean {
   let reached = 0;
-  for (const change of parsed.changes) {
-    if (change.from < reached || change.to < change.from || change.to > length) return null;
+  for (const change of draft.changes) {
+    if (change.from < reached || change.to < change.from || change.to > length) return false;
     reached = change.to;
   }
-  return parsed;
+  return true;
+}
+
+interface WorkspaceDrafts {
+  readonly active: Draft | null;
+  readonly earlier: readonly Draft[];
+}
+
+const readWorkspaceRecord = Schema.decodeOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      format: Schema.Literal(1),
+      active: Schema.NullOr(Stored),
+      earlier: Schema.Array(Stored),
+    }),
+  ),
+);
+
+function workspaceRecord(stored: string): WorkspaceDrafts | null {
+  const record = Option.getOrNull(readWorkspaceRecord(stored));
+  if (record !== null) return record;
+  const active = readDraft(stored, Number.MAX_SAFE_INTEGER);
+  return active === null && stored !== "" ? null : { active, earlier: [] };
+}
+
+export function readWorkspaceDrafts(
+  stored: string,
+  version: string,
+  length: number,
+): WorkspaceDrafts {
+  const { active, earlier } = workspaceRecord(stored) ?? { active: null, earlier: [] };
+  if (active === null || matchesDraft(active, version, length)) return { active, earlier };
+  return { active: null, earlier: [...earlier, active] };
+}
+
+function matchesDraft(draft: Draft, version: string, length: number): boolean {
+  return draft.version === version && fitsDraft(draft, length);
+}
+
+function writeWorkspaceRecord({ active, earlier }: WorkspaceDrafts): string {
+  if (earlier.length === 0) return active === null ? "" : writeDraft(active);
+  return JSON.stringify({ format: 1, active, earlier });
+}
+
+export function distinctDrafts(drafts: readonly Draft[]): readonly Draft[] {
+  return [...new Map(drafts.map((draft) => [writeDraft(draft), draft])).values()];
+}
+
+export function preservePendingDrafts(
+  stored: string,
+  effective: string,
+  ownsActive: boolean,
+): string | null {
+  const held = workspaceRecord(stored);
+  const pending = workspaceRecord(effective);
+  if (held === null || pending === null) return null;
+  const seen = new Set(held.earlier.map(writeDraft));
+  if (held.active !== null) seen.add(writeDraft(held.active));
+  const carried =
+    ownsActive || pending.active === null ? pending.earlier : [...pending.earlier, pending.active];
+  const additions = distinctDrafts(carried).filter((draft) => !seen.has(writeDraft(draft)));
+  return additions.length === 0
+    ? stored
+    : writeWorkspaceRecord({ active: held.active, earlier: [...held.earlier, ...additions] });
+}
+
+export function replaceWorkspaceDraft(
+  stored: string,
+  observed: Draft | null,
+  next: Draft,
+): string | null {
+  const held = workspaceRecord(stored);
+  if (held === null) return null;
+  const proposed = writeDraft(next);
+  const seen = observed === null ? "" : writeDraft(observed);
+  if (proposed === seen) return stored;
+  const pending = next.changes.length === 0 ? null : next;
+  const displaced = held.active;
+  const displacedText = displaced === null ? "" : writeDraft(displaced);
+  if (displaced === null || displacedText === seen)
+    return writeWorkspaceRecord({ active: pending, earlier: held.earlier });
+  if (pending === null || displacedText === proposed) return stored;
+  const alreadyKept = held.earlier.some((draft) => writeDraft(draft) === displacedText);
+  const earlier = alreadyKept ? held.earlier : [...held.earlier, displaced];
+  return writeWorkspaceRecord({ active: pending, earlier });
+}
+
+export function discardWorkspaceDrafts(
+  stored: string,
+  version: string,
+  length: number,
+  confirmed: readonly Draft[],
+): string | null {
+  const held = workspaceRecord(stored);
+  if (held === null) return null;
+  const dropping = new Set(confirmed.map(writeDraft));
+  const removeActive =
+    held.active !== null &&
+    !matchesDraft(held.active, version, length) &&
+    dropping.has(writeDraft(held.active));
+  const earlier = held.earlier.filter((draft) => !dropping.has(writeDraft(draft)));
+  return writeWorkspaceRecord({ active: removeActive ? null : held.active, earlier });
+}
+
+export function copyEarlierDrafts(earlier: readonly Draft[]): string | undefined {
+  const [first] = earlier;
+  if (first === undefined) return undefined;
+  return earlier.length === 1 ? writeDraft(first) : JSON.stringify(earlier);
 }
 
 export interface Sent {

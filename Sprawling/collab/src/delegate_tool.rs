@@ -133,8 +133,7 @@ impl DelegateTool {
             ),
             (
                 "kind",
-                "`ephemeral` for one piece of work, `resident` for somebody who stays. \
-                 Defaults to ephemeral",
+                "Use `ephemeral` (default) for one task or `resident` for ongoing work in status.",
             ),
         ] {
             let mut spec = Map::new();
@@ -182,10 +181,9 @@ impl DelegateTool {
         );
         Ok(ToolDef {
             name: ToolName::parse("delegate")?,
-            description: "Hand one piece of work to another agent in this building, one \
-                          level down. Nobody is asked: one level is the whole rule, and \
-                          the types hold it, so the call either names the room the work \
-                          will happen in or is refused."
+            description: "Give a task to the agent selected by the destination room. \
+                          Work stays in this building, one level down. The room keeps its \
+                          session history. The call returns the room or a refusal."
                 .to_owned(),
             input_schema: Payload::new(params)?,
         })
@@ -251,7 +249,9 @@ impl Tool for DelegateTool {
                     "delegate work",
                     format!("no such delegate kind: {other}"),
                 )
-                .with_recovery("use `ephemeral` for one piece of work, or `resident`"));
+                .with_recovery(
+                    "label the work in status with `ephemeral` or `resident`, or omit `kind` for `ephemeral`",
+                ));
             }
         };
         let difficulty = match args.get("difficulty") {

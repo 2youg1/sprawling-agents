@@ -58,9 +58,19 @@ pub fn write_reading_room(
     addr: &Address,
     names: &[String],
 ) -> Result<BuildingRules, AxError> {
+    write_reading_room_with(city_root, addr, names, || Ok(()))
+}
+
+pub(crate) fn write_reading_room_with(
+    city_root: &Path,
+    addr: &Address,
+    names: &[String],
+    write_config: impl FnOnce() -> Result<(), AxError>,
+) -> Result<BuildingRules, AxError> {
     let path = rules_path(city_root, addr);
     crate::document::edit(&path, |held| {
         let (rendered, rules) = reading_room_document(&path, addr, names)?;
+        write_config()?;
         held.replace(rendered.as_bytes())?;
         Ok(rules)
     })

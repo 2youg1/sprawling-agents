@@ -35,7 +35,7 @@ import Sprawling.agent_protocols.spec.Mcp.Tools
 |---|---|
 | mcp | 请求恒是单行且不含换行；两台 server 的同名工具恒是两个工具；浮点入参拒该次调用并报出位置；confidential 楼恒不构造该工具；录制的调用重放得同一答案 |
 | mcp::reading | 恰在上限内的消息照常读，超限的整条拒且拒词报出上限与是哪台 server；拒绝之后不再从同一个 source 读；HTTP 答复的 body 受同一个上限 |
-| 传输 | 请求交出之后丢了答，效果未知、不自动再发；交出之前的失败不可重试；带会话 id 的 404 返回可重试拒词但不自动重发，下一次派活完整重握手与 listing，克隆共享失效；无 id 的 404 不重开 |
+| 传输 | 请求交出之后丢了答，效果未知、不自动再发；交出之前的失败不可重试；带会话 id 的 404 返回可重试拒词但不自动重发；HTTP 会话失效和 SSE 流失效由所有克隆共享，下一次派活完整重握手与 listing；无 id 的 HTTP 404 不重开 |
 | acp | 已配对请求变成 Dispatch 三字段；`Incoming::parse` 是入站文法的唯一入口（字段私有，本 crate 之外无第二种造法）；配对令牌恒不进入 `Incoming`；持有效令牌也够不到 reserved prefix；回给编辑器的只有 progress 三字段 |
 | harness | 没有同意就起不了进程，同意过的摘要与重算的不等即拒；停摆先变成一次 `session/cancel`，第二次什么也不发；停止原因之后不再读；读到输入结束而没有答，效果未知；`-32000` 读成 `E_AUTH_REQUIRED` 并列出登录方法；随版本附带的 registry 索引读成目录 |
 
@@ -201,15 +201,15 @@ D3 `digits_for_floats` 把对侧答案里的小数原样写成字符串。搜索
 
 stdio 与 SSE 都按换行分帧，一台不写换行的 server 会让读端在遇到换行前无限增长一块缓冲；读端与调用方之间的队列若无界，读端又会在调用方慢的时候把读到的消息全攒在内存里。MCP server 是 `CONFIG.toml` 指进来的外部方，其输出是不受信任的输入，而读它的进程同时是这座城唯一的写者：内存耗尽等于历史中断，不是一次工具调用失败。性质在 `spec/Mcp/Reading.lean`，四条决定是 D6，写在 `readFrom` 的上方。
 
-**两条按行读的传输怎么用它**：reader 读到 `Received::EndOfInput` 就停，调用方看见的是连接断开；读到拒词（超限、不是 UTF-8、流在消息中途断掉、读不出）就把它交给正在等的那次调用，然后停读（D6 (c)）。这次调用拿到的拒词带 `Retry::Unknown`（`mcp::reading::answer_unread`）：请求已经交出，server 也答了，只是这份答案本城不读，它做没做事与 §8-17 丢了答的情形一样不可知。stdio 随即回收子进程，`has_ended` 为真，持有者下一次派活重开；SSE 的 reader 停读即放下这条流，之后的调用读到流已断。SSE 的一行是一个 `data:` 帧、一个事件名或一行注释，`read_one_message` 按换行分帧，所以每一行受同一个上限。
+**两条按行读的传输怎么用它**：reader 读到 `Received::EndOfInput` 就停，调用方看见的是连接断开；读到拒词（超限、不是 UTF-8、流在消息中途断掉、读不出）就把它交给正在等的那次调用，然后停读（D6 (c)）。这次调用拿到的拒词带 `Retry::Unknown`（`mcp::reading::answer_unread`）：请求已经交出，server 也答了，只是这份答案本城不读，它做没做事与 §8-17 丢了答的情形一样不可知。stdio 回收子进程，SSE 放下这条流，两种传输由 `has_ended` 报告失效，持有者下一次派活重开。SSE 的一行是一个 `data:` 帧、一个事件名或一行注释，`read_one_message` 按换行分帧，所以每一行受同一个上限。
 
-D7 一个读端，两条连接：stdio 与 harness 的读端是同一个 `mcp::reading::Lines`：一条线程循环调 `read_one_message`，经 `sync_channel(0)` 交出，读到 `EndOfInput` 或拒词即停；调用方用 `Lines::next(wait)` 带期限地等，得到 `Heard::{Message, Ended, Silent}` 或那条拒词。期限各归调用方：stdio 等一次调用的 patience，harness 每 `HALT_TICK_MS` 回头问一次停摆。被否：两份逐字相同的循环，改其中一份（比如 D6 (c) 的停读）另一份不会跟上。SSE 不用它：它的线程先开流、把打不开的拒词当作第一条也是唯一一条交出，读到的行只留 `data:` 那些，每一行照样经 `read_one_message`。
+D7 一个读端，两条连接：stdio 与 harness 的读端是同一个 `mcp::reading::Lines`：一条线程循环调 `read_one_message`，经 `sync_channel(0)` 交出，读到 `EndOfInput` 或拒词即停；调用方用 `Lines::next(wait)` 带期限地等，得到 `Heard::{Message, Ended, Silent}` 或那条拒词。期限各归调用方：stdio 等一次调用的 patience，harness 每 `HALT_TICK_MS` 回头问一次停摆。被否：两份逐字相同的循环，改其中一份（比如 D6 (c) 的停读）另一份不会跟上。SSE 不用它：它的线程先开流，打不开的拒词写入共享终态，读到的行只留 `data:` 那些，每一行照样经 `read_one_message`。
 
 ### 8-16 常驻连接
 
 一次连接的开销是每台 server 两次有应答的请求（`initialize`、`tools/list`）加一条通知（`notifications/initialized`），由 `mcp::handshake` 的 `opening_one_connection_costs_two_round_trips_and_one_notification` 用一个计数 `Outbound` 钉住。断言的是条数而不是时间：条数在每台机器上相同。本 crate 为这三条消息花的 CPU 远小于子进程启动与两次往返，而后两者属于传输。
 
-D9 本 crate 不持连接表：`McpLink` 可 clone，寿命由持有者决定。持有者是装配层的 `accounting::worker::mcp::Residents`，它把一台 server 的连接与工具表留给后来的派活，子进程退出或 HTTP 带会话 id 的 404 使连接失效（`McpLink::has_ended`）时重开并重取工具表。派活在这一步花的时间记在 `Tools/xtask/budgets.toml` 的 `[prepare_dispatch]`。HTTP 会话失效不在传输内重发：原调用的失败仍归调用者，下一 dispatch 的恢复与工具表更新归 Residents，模型与派生回归在 `spec/Mcp/Link.lean` 与 `accounting::worker::mcp::tests`。被否：本 crate 自持一张按配置索引的连接表，那样同一台 server 的寿命有两个主人，装配层重开时本 crate 还握着旧的那条。
+D9 本 crate 不持连接表：`McpLink` 可 clone，连接表由装配层的 `accounting::worker::mcp::Residents` 持有。它把一台 server 的连接与工具表留给后来的派活，子进程退出、HTTP 带会话 id 的 404 或 SSE 流失效（D20）时据 `McpLink::has_ended` 重开并重取工具表。派活在这一步花的时间记在 `Tools/xtask/budgets.toml` 的 `[prepare_dispatch]`。连接失效后，原调用的失败归调用者，下一 dispatch 的恢复与工具表更新归 Residents，模型与派生回归在 `spec/Mcp/Link.lean` 与 `accounting::worker::mcp::tests`。被否：本 crate 自持一张按配置索引的连接表，那样同一台 server 的寿命有两个主人，装配层重开时本 crate 还握着旧的那条。
 
 ### 8-17 三种传输与 `McpLink`（形状 4 适配器；实现 `Outbound`）
 
@@ -221,7 +221,7 @@ impl McpLink {
     pub fn open(transport: &kernel::McpTransport, write_root: &Path,
                 resolve: &gateway::SecretResolver) -> Result<McpLink, AxError>;
     pub fn site(transport: &kernel::McpTransport) -> &'static str; // 出事时该打开的模块
-    pub fn has_ended(&self) -> bool; // 子进程已退出或 HTTP 会话已失效：持有者据此重开
+    pub fn has_ended(&self) -> bool; // 连接已失效：持有者据此重开
 }
 impl Outbound for McpLink { /* 逐传输转发 call／notify */ }
 // mcp::stdio::StdioServer、mcp::http::HttpServer、mcp::sse::SseServer：pub(crate)
@@ -243,7 +243,7 @@ pub fn counting_starts(answer: &str, starts: &Path) -> (String, Vec<String>); //
 
 HTTP 的答复 body 经 `read_whole_message` 受同一个上限，非 2xx 的答复不读 body：D8，写在 `spec/Mcp/Reading.lean` 的 `readWhole` 上方。
 
-D10 传输住协议旁边，不住组合根：三种传输与握手说同一个协议，差别只在字节去哪。放在装配层时，`agent_protocols` 定义了 `Outbound` 缝却看不见它的生产实现；组合根只剩「一栋楼按配置连哪几台 server」（`accounting::worker::mcp`）。被否的另一方案是把传输留在 `sprawling`、只搬 `McpLink`：那样 `McpLink` 的三个分支仍指向另一个 crate 的私有类型，搬不动。(b) HTTP 与 SSE 共用一个客户端构造（`mcp::http::client_for`）：代理规则、user agent 与构造失败的拒词只写一处。两者唯一的差别是整请求时限，作为参数 `WholeRequest` 递进去：HTTP 取 `DefaultTimeout`（一次 post 与它的回答），SSE 取 `Unbounded`，因为 SSE 的 body 就是整段对话，reqwest 的整请求时限会把流掐断。被否：SSE 自留一份构造只为多一行 `timeout(None)`，两份构造一旦有一份改了代理规则，另一份就静默地走另一条出网路径。
+D10 传输住协议旁边，因为三种传输与握手说同一个协议，差别只在字节去哪。组合根只选「一栋楼按配置连哪几台 server」（`accounting::worker::mcp`）。把传输留在 `sprawling`（被否）会令 `McpLink` 无法访问适配器。(b) HTTP 与 SSE 共用一个客户端构造（`mcp::http::client_for`），代理规则、user agent 与构造失败的拒词只写一处。HTTP 保留阻塞客户端的默认时限。SSE 用宣布消息地址的 15 秒期限作为一次阻塞读的上界，活着的流空等跨过此期限时继续读，调用的等答仍用自己的期限。这样失效或放下的流也能从空等中回收。给 SSE GET 设置整段对话的时限（被否）会把健康的长连接掐断。
 
 ### 8-18 外包 OAuth 的 broker（形状 4 适配器；三个调用，别无其它）
 
@@ -437,7 +437,7 @@ D16 MCP stdio 的 server 从 `child::command` 起（`Sprawling/child/Spec.lean`�
 | `E_CONFIG_INVALID` | HTTP 客户端构造不成；一个头或环境变量没有名字 | 能：在打开连接时拒，早于任何请求 |
 | `E_PROVIDER` | broker 的失败（§8-18）；harness 拒了请求、写不进、在作答前关了输出 | 不能：外部世界的事实 |
 
-一个拒绝是三段式的 `AxError`：动作、主体、恢复。失败之后的状态是契约的一部分：读端拒了一条消息就不再读那个 source（D6 (c)），stdio 随即回收子进程、`has_ended` 为真；HTTP 遇带会话 id 的 404 清除 id 与协商版本，并使所有克隆共享的连接失效；原调用返回拒词且不自动重发，旧工具句柄不再发请求，下一次派活由 Residents 新开连接、握手并重取工具表；构造被拒的工具从未存在；`admit` 拒绝时没有 Dispatch。请求交出之后的失败一律 `Retry::Unknown`（`spec/Mcp/Link.lean`）。
+一个拒绝是三段式的 `AxError`：动作、主体、恢复。失败之后的状态是契约的一部分：读端拒了一条消息就不再读那个 source（D6 (c)），stdio 随即回收子进程、`has_ended` 为真；HTTP 遇带会话 id 的 404 清除 id 与协商版本；SSE 的断流、读拒绝或等答超时结束原连接（D20）。所有克隆共享连接失效，原调用返回拒词，旧工具句柄拒绝发出新请求，下一次派活由 Residents 新开连接、握手并重取工具表。构造被拒的工具从未存在，`admit` 拒绝时没有 Dispatch。请求交出之后丢了答的失败一律 `Retry::Unknown`（`spec/Mcp/Link.lean`）。
 -/
 
 /-! ## 13 依赖选型
@@ -472,6 +472,8 @@ D16 MCP stdio 的 server 从 `child::command` 起（`Sprawling/child/Spec.lean`�
 证明：分部里的定理由 `just models`（`lake build Spec`）证明，无 `sorry`、`admit`、`axiom`，`spec` 门判后两条的文本形状。咬得动的演示：`AgentProtocols.Mcp.Reading.withoutCeiling_reads_past_it`、`AgentProtocols.Mcp.Reading.withoutStopping_reads_a_tail_as_a_message`、`AgentProtocols.Mcp.Tools.withUnderscoredLabels_two_servers_collide`、`AgentProtocols.Mcp.Tools.strictReading_repeats_a_misspelled_flag`、`AgentProtocols.Mcp.Link.eagerRetry_performs_twice`、`AgentProtocols.Acp.withoutReserved_reaches_the_citys_own_subtree`，各自说明拿掉哪条守卫后对应的性质不再成立。
 
 实现一致性：逐模块 `#[cfg(test)]`，`cargo nextest run -p sprawling-agent-protocols`。「单行无换行」「同名不合并」「浮点按位置拒」「confidential 构造即拒」「未配对只泄一位」「重放同答案」六条各有一条断言；「恰在上限内的消息照常解析」「超限的消息被整条拒且拒词报出上限与是哪台 server」「stdio 与 SSE 的 server 答出超限的一条时，那次调用被拒且标效果未知」「HTTP 答复的 body 恰在上限内照常读，超过即拒且标效果未知」四条（§8-15）；「`isError` 读成失败」「`_meta` 效果未知」「stdio 超时与断流、SSE 断流标效果未知」三条；harness 会话的取消次序、停止原因与未知词各有断言（`harness::session::tests`），同意的性质由 `harness::entry::tests` 里从 `spec/Harness/Consent.lean` 派生的 proptest 判（任一同意过的规格、任一改动），随版本附带的快照与一份录下的 CDN 索引由 `harness::catalog::tests` 读成目录，内置五家都在快照里且 `npx` 包都钉了确切版本。读端的交接无队列（D6 (d)）是并发的事实，由 `Lines::over` 用 `sync_channel(0)` 的构造守住，模型不表示线程。
+
+`mcp::sse::tests` 经真实 TCP、`McpLink::open` 与 `Outbound::call` 检查 D20：POST 得 202 后断流，仍返回效果未知，克隆观察到终态；等答超时与另一份 clone 的调用重叠，超时请求返回效果未知，后来的调用被拒且 server 只收到原 POST。另一用例把一条答复分在读期限前后，验证活 SSE 保留未完成的帧，放下最后一个句柄后释放 TCP。`cargo nextest run -p sprawling-accounting -E 'test(an_ended_sse_connection_reopens_on_the_same_write_root)'` 经 `Residents::tools` 和 `McpTool::invoke` 验证同一 write root 的下一次登记重新握手，读取替换后的工具表，并取得新工具的答案。
 
 模型的证明不是 Rust 实现的证明：两者之间由这些测试连着。
 

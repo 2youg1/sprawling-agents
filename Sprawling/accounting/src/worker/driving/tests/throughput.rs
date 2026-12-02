@@ -14,6 +14,7 @@
 )]
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -27,6 +28,8 @@ use lines::{chosen, wait_line};
 const RUN_COUNTS: [usize; 4] = [1, 4, 16, 64];
 
 const TOOL_CALLS: usize = 4;
+
+const NOTE: &str = "noted\n";
 
 const P999_FLOOR: usize = 1_000;
 
@@ -82,24 +85,7 @@ struct Taken {
 
 #[test]
 fn throughput_counts() {
-    let runs = 4;
-    let taken = scenario(runs, Latency::Zero, &["lab"]);
-    let count = |kind: &str| {
-        taken
-            .lines
-            .iter()
-            .filter(|line| line["kind"] == kind)
-            .count()
-    };
-    assert_eq!(
-        (
-            count("run_frozen"),
-            count("tool_called"),
-            count("tool_result")
-        ),
-        (runs, runs * TOOL_CALLS, runs * TOOL_CALLS),
-        "the scenario's counts depend on its script alone"
-    );
+    scenario(4, Latency::Zero, &["lab"]);
 }
 
 #[test]
@@ -136,13 +122,20 @@ fn concurrent_runs_from_two_projects_finish_in_their_own_trees() {
 
 #[test]
 #[ignore = "a wall-clock instrument; just bench runs it"]
-fn instrument_throughput() {
-    let idle = relay_idle();
-    for latency in chosen("SPRAWLING_TP1_LATENCY", &Latency::ALL, |arm: &Latency| {
+fn instrument_throughput() -> Result<(), String> {
+    let latencies = chosen("SPRAWLING_TP1_LATENCY", &Latency::ALL, &[], |arm| {
         arm.name().to_owned()
-    }) {
-        for runs in chosen("SPRAWLING_TP1_RUNS", &RUN_COUNTS, usize::to_string) {
-            let taken = scenario(runs, latency, &["lab"]);
+    })?;
+    let run_counts = chosen(
+        "SPRAWLING_TP1_RUNS",
+        &RUN_COUNTS,
+        &[128, 256],
+        usize::to_string,
+    )?;
+    let idle = relay_idle();
+    for latency in latencies {
+        for runs in &run_counts {
+            let taken = scenario(*runs, latency, &["lab"]);
             let head = format!("n_runs={runs} latency={}", latency.name());
             println!("{}", throughput_line(&head, &taken));
             for (wait, samples) in waits(&taken, &idle) {
@@ -150,6 +143,7 @@ fn instrument_throughput() {
             }
         }
     }
+    Ok(())
 }
 
 fn scenario(runs: usize, latency: Latency, projects: &[&str]) -> Taken {
@@ -161,8 +155,9 @@ fn scenario(runs: usize, latency: Latency, projects: &[&str]) -> Taken {
             std::thread::sleep(latency.hold(calls.fetch_add(1, Ordering::SeqCst)));
         }
     });
-    let routes: Vec<(String, Vec<String>)> =
-        (0..runs).map(|room| (task(room), script(room))).collect();
+    let routes: Vec<(String, Vec<String>)> = (0..runs)
+        .map(|room| (task(room), script(projects[room % projects.len()], room)))
+        .collect();
     let (base_url, provider) = fake_openai_paced(
         &["m-local"],
         routes
@@ -224,8 +219,10 @@ fn scenario(runs: usize, latency: Latency, projects: &[&str]) -> Taken {
     });
     attending.join().unwrap();
     drop(provider);
+    let lines: Vec<_> = lines.into_iter().skip(before).collect();
+    verify_workload(dir.path(), &lines, runs, projects);
     Taken {
-        lines: lines.into_iter().skip(before).collect(),
+        lines,
         relay,
         relay_queue,
         lane_wait,
@@ -235,18 +232,111 @@ fn scenario(runs: usize, latency: Latency, projects: &[&str]) -> Taken {
     }
 }
 
+fn verify_workload(root: &Path, lines: &[serde_json::Value], runs: usize, projects: &[&str]) {
+    for kind in ["run_started", "run_frozen", "tool_called", "tool_result"] {
+        let expected = if kind.starts_with("tool_") {
+            runs * TOOL_CALLS
+        } else {
+            runs
+        };
+        assert_eq!(
+            lines.iter().filter(|line| line["kind"] == kind).count(),
+            expected,
+            "{kind}"
+        );
+    }
+    let mut rooms = BTreeMap::new();
+    let mut records = BTreeMap::<&str, Vec<&serde_json::Value>>::new();
+    for line in lines {
+        let run = line["run"].as_str().unwrap();
+        if line["kind"] == "run_started" {
+            let address = line["addr"].as_str().unwrap();
+            assert!(
+                rooms.insert(address, run).is_none(),
+                "{address} started twice"
+            );
+        }
+        records.entry(run).or_default().push(line);
+    }
+    let repositories: Vec<_> = projects
+        .iter()
+        .map(|project| {
+            let project =
+                storage::ProjectRepository::at(root, &Address::parse(project).unwrap()).unwrap();
+            git2::Repository::open(project.root()).unwrap()
+        })
+        .collect();
+    for room in 0..runs {
+        let project_index = room % projects.len();
+        let project = projects[project_index];
+        let address = format!("{project}/r{room:02}");
+        let run = rooms.get(address.as_str()).unwrap();
+        let rows = records.get(run).unwrap();
+        let kinds = |kind| rows.iter().filter(move |row| row["kind"] == kind);
+        assert_eq!(kinds("run_frozen").count(), 1, "{address}");
+        let tool_rows: Vec<_> = rows
+            .iter()
+            .filter(|row| row["kind"] == "tool_called" || row["kind"] == "tool_result")
+            .collect();
+        assert_eq!(tool_rows.len(), TOOL_CALLS * 2, "{address}");
+        for (turn, [call, answer]) in tool_rows.as_chunks::<2>().0.iter().enumerate() {
+            let id = call_id(room, turn);
+            let tool = if turn % 2 == 0 { "status" } else { "edit" };
+            assert_eq!(call["kind"], "tool_called", "{address} {id}");
+            assert_eq!(answer["kind"], "tool_result", "{address} {id}");
+            assert_eq!(call["data"]["id"], id, "{address} {tool}");
+            assert_eq!(answer["data"]["tool_use_id"], id, "{address} {tool}");
+            assert_eq!(call["data"]["name"], tool, "{address} {id}");
+            assert_eq!(answer["data"]["name"], tool, "{address} {id}");
+            assert!(
+                answer["data"]["result"].is_object() && answer["data"].get("error").is_none(),
+                "{address} {id} {tool} failed: {}",
+                answer["data"]
+            );
+            if tool == "edit" {
+                let path = note_path(project, room, turn);
+                let checkpoint = kinds("checkpoint_committed")
+                    .find(|row| {
+                        row["data"]["files"]
+                            .as_array()
+                            .is_some_and(|files| files.iter().any(|file| *file == path))
+                    })
+                    .unwrap_or_else(|| panic!("{address} {id} has no checkpoint for {path}"));
+                let repo = &repositories[project_index];
+                let oid = git2::Oid::from_str(checkpoint["data"]["oid"].as_str().unwrap()).unwrap();
+                let tree = repo.find_commit(oid).unwrap().tree().unwrap();
+                let file = tree.get_path(Path::new(&path)).unwrap();
+                assert_eq!(
+                    repo.find_blob(file.id()).unwrap().content(),
+                    NOTE.as_bytes(),
+                    "{address} {path}@{oid}"
+                );
+            }
+        }
+    }
+}
+
+fn call_id(room: usize, turn: usize) -> String {
+    format!("tu_{room}_{turn}")
+}
+
+fn note_path(project: &str, room: usize, turn: usize) -> String {
+    format!("{project}/note-{room}-{turn}.txt")
+}
+
 fn task(room: usize) -> String {
     format!("tally kiln k{room:02}x")
 }
 
-fn script(room: usize) -> Vec<String> {
+fn script(project: &str, room: usize) -> Vec<String> {
     (0..TOOL_CALLS)
         .map(|call| {
-            let id = format!("tu_{room}_{call}");
+            let id = call_id(room, call);
             if call % 2 == 0 {
                 completion_with("looking", "status", &id, serde_json::json!({}))
             } else {
-                completion("noting", Some((&id, &format!("note-{room}-{call}.txt"))))
+                let path = note_path(project, room, call);
+                completion("noting", Some((&id, &path)))
             }
         })
         .chain([completion("tallied", None)])

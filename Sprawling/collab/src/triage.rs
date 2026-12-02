@@ -51,6 +51,11 @@ pub struct Landing {
     pub because: String,
 }
 
+pub struct Routed<'a> {
+    pub landing: Landing,
+    pub matched: Option<&'a Rule>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Triage {
     rules: Vec<Rule>,
@@ -77,6 +82,11 @@ impl Triage {
 
     #[must_use]
     pub fn decide(&self, arrival: &Arrival) -> Landing {
+        self.decide_with_rule(arrival).landing
+    }
+
+    #[must_use]
+    pub fn decide_with_rule(&self, arrival: &Arrival) -> Routed<'_> {
         let haystack = format!("{} {}", arrival.source, arrival.subject).to_lowercase();
         for rule in &self.rules {
             if !haystack.contains(&rule.matches.trim().to_lowercase()) {
@@ -96,16 +106,22 @@ impl Triage {
                     rule.matches
                 )
             };
-            return Landing {
-                addr: rule.landing.clone(),
-                reflex,
-                because,
+            return Routed {
+                landing: Landing {
+                    addr: rule.landing.clone(),
+                    reflex,
+                    because,
+                },
+                matched: Some(rule),
             };
         }
-        Landing {
-            addr: self.fallback.clone(),
-            reflex: Reflex::Notify,
-            because: "no rule matched, so the User reads it".to_owned(),
+        Routed {
+            landing: Landing {
+                addr: self.fallback.clone(),
+                reflex: Reflex::Notify,
+                because: "no rule matched, so the User reads it".to_owned(),
+            },
+            matched: None,
         }
     }
 }

@@ -106,10 +106,13 @@ describe("a run waiting for a reply", () => {
 
   test("an answer that names a wait states it, and one that no longer does ends it", () => {
     const store = createBelief(() => 0);
-    store.adoptCity(city([{ ...summary(ONE, 5, "signal_wait_started"), waiting: WAIT }]));
+    store.adoptCity(
+      Seq.make(6),
+      city([{ ...summary(ONE, 5, "signal_wait_started"), waiting: WAIT }]),
+    );
     expect(get(store.belief).runs[ONE]?.doing).toEqual(AWAITING);
 
-    store.adoptCity(city([summary(ONE, 6, "signal_wait_ended")]));
+    store.adoptCity(Seq.make(7), city([summary(ONE, 6, "signal_wait_ended")]));
     expect(get(store.belief).runs[ONE]?.doing).toEqual({ kind: "unknown" });
   });
 });

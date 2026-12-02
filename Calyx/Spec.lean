@@ -6,7 +6,7 @@
 /-! # Calyx 的规格
 
 `Calyx/` 是生产终端壳（非 Archetype）：托住 harness 给人键入与阅读的外圈。
-它同时服务 sprawling 城控制台与 Mei 无头 Face。整壳（输入、生命周期、编辑器、
+它同时服务 sprawling 城控制台与 Mei 无头 Face。整壳（输入、终端模式切换、编辑器、
 菜单、屏面编排、Mei/城交互面、进程启动缝）以 Zig 为唯一实现；帧渲染叶在
 `Calyx/ffi`。Rust 只保留城 / wire / kernel（及必要时的 child 宿主）适配，经窄
 ABI 向壳供事件、执行壳发起的城动作。WebUI（未来 `RefRain/`）是另一消费者，
@@ -17,9 +17,9 @@ ABI 向壳供事件、执行壳发起的城动作。WebUI（未来 `RefRain/`）
 
 | 单元 | 责任 | 语言 |
 |---|---|---|
-| 终端壳 | 原始模式、按键/粘贴/缩放、编辑器、斜杠菜单、生命周期、屏面编排、OSC 7501、Mei 与城交互面、`--replay` 与 `mei` 解析 | Zig（`Calyx/shell`） |
+| 终端壳 | 原始模式、按键/粘贴/缩放、编辑器、斜杠菜单、终端模式切换、屏面编排、OSC 7501、Mei 与城交互面、`--replay` 与 `mei` 解析 | Zig（`Calyx/shell`） |
 | 帧叶 | scene → 一帧字节 | Zig（`Calyx/ffi`） |
-| 城宿主 | 订阅 `wire` 记录、斜杠/房间动作、关闭与配对等须触达 accounting/kernel/wire 的调用 | Rust（窄 ABI） |
+| 城宿主 | 城进程的生命周期、`wire` 记录、斜杠/房间动作、关闭与配对等须触达 accounting/kernel/wire 的调用 | Rust（窄 ABI） |
 | Mei 核 | 无头 `mei` 进程本身 | 独立二进制；壳负责 spawn/停组 |
 | 装配 | `sprawling-calyx` 链宿主；`calyx` 二进制由 `Calyx/build.zig` 产出；`@sprawling/mei` 归档携 `mei`+`calyx` | Zig + Rust 宿主 |
 
@@ -44,6 +44,8 @@ Calyx 通过 `MEI_CAPTURE_CREATED=1` 把空目录交给 Mei。成功段保留 se
   任务进行中提交的普通文本是 Steer：写入该 run 的 `MEI_STEER_PATH` JSONL，不启新进程、不杀组；
   Mei 在下一波工具结果末尾消费它。斜杠命令在运行中仍被拒绝（Esc 才是停止）。
 - 城：`sprawling` 经宿主 ABI 进入同一套 Zig 壳；斜杠、远程钩子、生命周期与今日 Console 合同一致。
+  CLI 的 Esc 每次只执行一个动作：关菜单、清草稿，或向宿主提交 `/stop`，复用当前房间的
+  run 选择和空闲反馈。安静宿主的 Esc 请求回到 CLI，尚未确认的 `/quit` 用 Esc 取消确认。
 - 无头 `mei -p`、`mei --resume` 与管道 stdin 不依赖 Calyx 进程。
 - 每个交互 run 的 capture 目录只经子进程环境传入；成功时保留 spilled，失败或取消时删除整个未提交目录。
   删除只发生在本次 run 独占创建的目录上，既有同名目录永不删除；日志已写盘或回滚失败时一律保留文件。
@@ -53,10 +55,10 @@ Calyx 通过 `MEI_CAPTURE_CREATED=1` 把空目录交给 Mei。成功段保留 se
   追加诊断可持有静态文本，完全耗尽的分配器也不会使错误路径 panic。
 - 读行：实时 stderr、`--replay` 与会话导入共用一个可增长读行器（`Calyx/shell/mei_line.zig`）与同一上限
   32 MiB；超过上限是一次带 `E_MEI_LINE` 诊断的失败，不是静默停止，也不是被截断的行。
-- `Calyx/src` 不得再含壳实现（输入/生命周期/编辑器/菜单/屏面编排/按键/Mei 交互面）；由
+- `Calyx/src` 不得再含壳实现（输入/终端模式切换/编辑器/菜单/屏面编排/按键/Mei 交互面）；由
   Calyx 壳残留门禁与 `zig build test`（`Calyx/`）守住。
-- **兼容回归**（生产门）：Mei 交互与无头、城控制台斜杠/生命周期、帧叶 vt100 对照、生命周期 160 向量，
-  在切到 Zig 壳后仍绿；删 Rust 壳模块前先有可失败的特征化/等价检查。
+- **兼容回归**（生产门）：Mei 交互与无头、城控制台斜杠、帧叶 vt100 对照。
+  城生命周期的 Rust 宿主测试重放 160 个转移向量。Zig 壳测试由宿主态帧驱动，检查按键动作的回传与终端呈现。
 - **模糊测试**：对 argv/`--replay`、编辑器输入、termio 字节流、scene 写叶（含既有敌意字节）、
   城宿主→壳事件载荷，在 `ReleaseSafe` 下跑种子循环（或同等 fuzz）；结果仅为良类型事件/状态或拒绝，
   从不陷阱。
@@ -157,7 +159,7 @@ D21a 安静宿主按住 Ctrl+G 才显示开页码。一次新的组合键按下�
 /-! D6 `calyx` 二进制是壳的装配根；墙钟采样在进入壳时注入，库面仍可接收宿主提供的时刻。 -/
 /-! D7 整壳 Zig；Rust 只做城/线/核宿主
 
-决定：`Calyx/shell` 是终端壳的唯一实现（输入、生命周期、编辑器、菜单、屏面编排、按键映射、
+决定：`Calyx/shell` 是终端壳的唯一实现（输入、终端模式切换、编辑器、菜单、屏面编排、按键映射、
 Mei 与城交互面、启动参数与 `mei` 程序解析、Mei 子进程生命周期）。`Calyx/build.zig` 是 Calyx
 下全部 Zig 的构建权威，产出 `calyx` 可执行文件与供宿主链接的静态库。帧叶仍在 `Calyx/ffi`，
 壳在进程内直接调用叶，不再经 Rust 画帧。Rust 仅实现窄宿主：把 `wire`/accounting/kernel 的
@@ -165,8 +167,13 @@ Mei 与城交互面、启动参数与 `mei` 程序解析、Mei 子进程生命�
 包装）的未触及旧文件中，新增与变更文件由 `xtask unsafe` 判零，迁移契约见 `Calyx/ffi/Spec.lean` D13。壳侧 C ABI 使用调用方持有缓冲与显式长度；可分配逻辑取 `Allocator` 参数。Zig 钉保持
 0.17.0，除非另有 SPEC 改钉。
 
+城进程的启动、停止与交接由 `calyx::console::lifecycle::step` 决定，模型见
+`Sprawling/app/spec/Console/Lifecycle.lean`。城宿主把 `Face` 经 C ABI 投影给 Zig，
+壳按收到的面切换终端并把请求送回宿主。浏览器、信号和 worker 完成事件也进入同一个宿主状态机，
+因此将转移复制给壳会让无终端的城与交互城使用不同的规则。Zig 的 `lifecycle.zig` 只保存投影的面及载荷。
+
 机器门禁：`cargo xtask residue`（或同等 Calyx 壳残留检查）拒绝 `Calyx/src` 下壳实现路径的回归
-（编辑器、生命周期、按键、菜单、屏面编排、UI 主循环、Mei 交互面等）；允许的 Rust 路径仅宿主与
+（编辑器、终端模式切换、按键、菜单、屏面编排、UI 主循环、Mei 交互面等）；允许的 Rust 路径仅宿主与
 库根。`zig build test` 在 `Calyx/` 下覆盖壳与叶。
 
 理由：人的立场要求整棵 Calyx 为 Zig，且禁止半迁与未来拆脚手架成本。城的 tokio/`wire` 类型留在
@@ -176,6 +183,42 @@ Rust 是宿主边界，不是壳实现。
 
 代价：城记录泵与斜杠动作须经 ABI；一次迁移动作面大，但完成后无第二套壳可漂移。
 -/
+
+/-! D23 城终端在 UI 线程依序消费暂存的转写、通知和房间状态。输入、账本订阅及宿主回调共用同一终端会话。
+每轮只从通知和账本各取至多 64 项，沿账本顺序生成转写，首帧、选择变更或一批提交后的状态只取一次。
+通知信道随终端的消费端关闭。先取尽全部提交再入定长队列会挤掉已生成的转写，通知转发线程持有宿主又会使自己的发送端一直存活。
+
+房间状态按小端序紧密排列：等候数 u32、工作开始秒 u64（全一为空）、调用数 0 或 1、
+房间、模型及等候文字的三个 u32 字节数，随即是三段 UTF-8；有调用时，依序写调用名称和对象，每个字符串自身带一个 u32 字节数前缀。
+壳只在整帧可读时换入新状态。直接解释成按平台对齐的结构体会把 u64 对齐填充读成数据。
+poll 的长度超过接收区时表示完整事件需要的空间，事件仍居队首；壳扩容后取同一事件。
+安静宿主保留最近 512 条转写，按进入次序回放。每条独立拥有正文，淘汰和回放后释放；共用一块长期 arena 会保留已淘汰的全部旧正文。
+-/
+
+/-! D24 城 CLI 的 `/stop` 取消屏上正跟踪的 run，前提是已发布的视图证实它已开始、
+未冻结、地址是当前房间。先用 `RunView` 查前台 run；无前台 run 或仍需确认时从 `CityView.runs` 读取同样条件的候选。
+无前台 run 且有唯一候选就发送已有的 `Cancel`。零个保留空闲提示。前台 run 已结束但还有别的候选，
+或无前台 run 而候选不止一个时，逐个给出带 run ID 的 `/wire cancel` 命令，等人选择。
+城市视图拒答时报告无法确认；不能把读失败解释为空闲。无参 Esc 走同一入口。
+只靠转写记忆会漏掉仍在运行的房间；用另一条运行接替刚冻结的前台目标会中止操作者没有选中的活。
+`a_reselected_room_stops_its_only_published_run` 经正常 CLI 与 `CommandDesk` 验证选择；
+历史城市的 PTY 复验验证 `cancel_received` 与 `run_frozen` 到达同一 run。
+-/
+
+namespace Calyx.RoomStop
+
+def inRoom (here : String) (started : List (Nat × String × Bool)) : List Nat :=
+  started.filterMap fun (id, addr, active) => if addr = here ∧ active = true then some id else none
+
+theorem anotherRoomCannotEnter (here there : String) (id : Nat) (rest : List (Nat × String × Bool))
+    (different : there ≠ here) : inRoom here ((id, there, true) :: rest) = inRoom here rest := by
+  simp [inRoom, different]
+
+theorem frozenCannotEnter (here : String) (id : Nat) (rest : List (Nat × String × Bool)) :
+    inRoom here ((id, here, false) :: rest) = inRoom here rest := by
+  simp [inRoom]
+
+end Calyx.RoomStop
 
 /-! D8 console 场景条目的本地时刻经 `console_ffi::zone` 读，chrono 已出树
 

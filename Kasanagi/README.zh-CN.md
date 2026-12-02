@@ -15,7 +15,7 @@ cargo run --locked --manifest-path Kasanagi/desktop/Cargo.toml --target-dir targ
 
 选择新的 Project 文件路径并设置口令。创建 Plan，打开议题页，选中段落即可写草稿。预览列出版本和读者；取消可返回编辑，确认发表后边注记入本地 Project。两台设备协作时，通过邀请流程加入，并用已有的可信渠道核对指纹。配置读者群组与中继后，即可向另一台设备投递。桌面运行需要图形环境。[桌面构建和使用说明](desktop/README.md)
 
-普通 stdio 客户端以空参数启动 `kusanagi`。工具由桌面签发的会话授权决定，未经授权时工具列表为空。在 Linux 上，获准的本地程序在隔离环境中通过一次性票据访问 broker。Project 数据库和签名私钥由桌面持有。[Sprawling 与 Mei 集成检验](probes/mcp/README.md)
+运行 `kusanagi --help` 可查看桌面和 MCP 的上手说明。将 stdio 客户端配置为不带参数启动 `kusanagi`。工具由桌面签发的会话授权决定，未经授权时工具列表为空。在 Linux 上，获准的本地程序在隔离环境中通过一次性票据访问 broker。Project 数据库和签名私钥由桌面持有。[Sprawling 与 Mei 集成检验](probes/mcp/README.md)
 
 团队可以为每个代码库建一个 Project，在已核对的 Git 段落上委派 Designer 和 Worker，再从逐级回执采纳结果。[团队编码工作流与实测](../docs/kasanagi-team-workflow.md)
 

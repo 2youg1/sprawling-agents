@@ -181,12 +181,18 @@ impl RunWorker {
         let Drained {
             written,
             goals,
+            withdrawals,
             answers,
         } = self
             .flight
             .gate
             .serve(patience, &mut self.ledger, &mut self.flight.homes);
         self.show_relayed(written);
+        for withdrawal in withdrawals {
+            let outcome = self.file_proposal_withdrawal(withdrawal.draft);
+            drop(withdrawal.back.send(outcome));
+            self.flight.gate.health().answered(1);
+        }
         for ask in goals {
             self.answer_goal(ask);
         }

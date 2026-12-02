@@ -12,23 +12,25 @@ const SKIP_DIRS: [&str; 5] = ["target", "node_modules", ".lake", ".zig-cache", "
 
 const GIT: &str = ".git";
 
+const CALYX_INSTALL_ROOT: &str = "Calyx/zig-out";
+
 pub(crate) fn files(root: &Path) -> Result<Vec<PathBuf>, XtaskError> {
-    source_files(root, Aliases::Follow)
+    source_files(root, Scan::Live)
 }
 
 pub(crate) fn files_without_aliases(root: &Path) -> Result<Vec<PathBuf>, XtaskError> {
-    source_files(root, Aliases::Refuse)
+    source_files(root, Scan::Capture)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Aliases {
-    Follow,
-    Refuse,
+enum Scan {
+    Live,
+    Capture,
 }
 
-fn source_files(root: &Path, aliases: Aliases) -> Result<Vec<PathBuf>, XtaskError> {
+fn source_files(root: &Path, scan: Scan) -> Result<Vec<PathBuf>, XtaskError> {
     let mut out = Vec::new();
-    collect(root, root, &mut out, aliases)?;
+    collect(root, root, &mut out, scan)?;
     out.sort_by_key(|p| rel(root, p));
     Ok(out)
 }
@@ -72,7 +74,11 @@ pub(crate) fn in_isolation_zone(rel: &str) -> bool {
 }
 
 pub(crate) fn excluded_source_path(path: &str) -> bool {
-    if in_isolation_zone(path) {
+    if in_isolation_zone(path)
+        || path
+            .strip_prefix(CALYX_INSTALL_ROOT)
+            .is_some_and(|rest| rest.starts_with('/'))
+    {
         return true;
     }
     let mut parts = path.split('/').peekable();
@@ -103,12 +109,7 @@ pub(crate) fn client_files(root: &Path, keep: &[&str]) -> Result<Vec<PathBuf>, X
     )
 }
 
-fn collect(
-    root: &Path,
-    dir: &Path,
-    out: &mut Vec<PathBuf>,
-    aliases: Aliases,
-) -> Result<(), XtaskError> {
+fn collect(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, scan: Scan) -> Result<(), XtaskError> {
     let entries = std::fs::read_dir(dir).map_err(|source| XtaskError::Io {
         path: dir.to_string_lossy().into_owned(),
         source,
@@ -120,13 +121,14 @@ fn collect(
         })?;
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name == GIT || in_isolation_zone(&rel(root, &path)) {
+        let relative = rel(root, &path);
+        if name == GIT || in_isolation_zone(&relative) {
             continue;
         }
         if path.is_dir() && SKIP_DIRS.contains(&name.as_str()) {
             continue;
         }
-        if aliases == Aliases::Refuse {
+        if scan == Scan::Capture {
             let metadata = std::fs::symlink_metadata(&path).map_err(|source| XtaskError::Io {
                 path: path.display().to_string(),
                 source,
@@ -137,11 +139,14 @@ fn collect(
                     msg: "capture source input (source-alias): replace the link, reparse point or special item with ordinary source files before running verification".to_owned(),
                 });
             }
+            if metadata.is_dir() && relative == CALYX_INSTALL_ROOT {
+                continue;
+            }
         }
         if !path.is_dir() {
             out.push(path);
         } else if !is_checkout(&path)? {
-            collect(root, &path, out, aliases)?;
+            collect(root, &path, out, scan)?;
         }
     }
     Ok(())

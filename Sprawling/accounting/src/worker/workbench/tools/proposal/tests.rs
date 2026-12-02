@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! What a run's `proposal` calls write to the history, and what they
-//! leave alone (`Sprawling/accounting/spec/Worker/Workbench/Tools.lean` §8-30).
-
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -19,7 +16,6 @@ use serde_json::{Value, json};
 
 use super::{Filing, ProposalTool};
 
-/// The lines every tool of a test wrote, in the order they wrote them.
 #[derive(Clone, Default)]
 struct Written(Arc<Mutex<Vec<EventDraft>>>);
 
@@ -41,8 +37,6 @@ impl Written {
     }
 }
 
-/// A clock that always reads the same moment, so a line is compared
-/// whole.
 struct Stopped;
 
 const MOMENT: u64 = 7;
@@ -69,8 +63,6 @@ fn who(n: u8) -> String {
     format!("potter@lab.{n}")
 }
 
-/// The tool a run numbered `n` is given, over a city at `city` whose
-/// every building is open to it.
 fn tool(city: &Path, n: u8, written: &Written) -> ProposalTool<Written> {
     let open: runtime::ReadBound = Arc::new(|_: &Address| kernel::ReadVerdict::Open);
     ProposalTool::new(
@@ -102,7 +94,89 @@ fn withdrawing(id: B3Hash) -> ToolCall {
     call(&json!({ "action": "withdraw", "proposal": id.to_string() }))
 }
 
-/// The line run `n` files for `kind`.
+#[test]
+fn a_users_decision_closes_the_card_before_the_resident_can_withdraw_it() {
+    use crate::worker::relay::Patience;
+    use std::time::Duration;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let report = crate::worker::fixture::init_city(root).unwrap();
+    let doc = "hall/draft.md";
+    let path = lay(root, doc, NOTES.as_bytes());
+    let mut worker = crate::worker::RunWorker::new(
+        root,
+        runtime::diagnostics::Diagnostics::off(),
+        crate::worker::fixture::hands(),
+    )
+    .unwrap();
+    let proposal = ProposalTool::new(
+        runtime::BoundReader::new(
+            root,
+            Arc::new(|_: &Address| kernel::ReadVerdict::Open),
+            &root.join("cas"),
+        ),
+        Filing {
+            run: run(1),
+            who: who(1),
+            room: Address::parse(ROOM).unwrap(),
+            clock: Arc::clone(&worker.clock),
+        },
+        worker.proposing(),
+    )
+    .unwrap();
+
+    std::thread::scope(|scope| {
+        let offered = scope.spawn(|| proposal.invoke(&offering(doc, OLD, NEW)));
+        worker
+            .serve_flight(Patience::For(Duration::from_secs(5)))
+            .unwrap();
+        let offered = offered.join().unwrap().unwrap();
+        let id: B3Hash =
+            serde_json::from_value(offered.result.as_map()["proposal"].clone()).unwrap();
+        let decision = |tag: &[u8]| {
+            wire::Command::DecideProposals(wire::ProposalDecisions {
+                doc: Address::parse(doc).unwrap(),
+                decisions: vec![wire::ProposalDecision {
+                    proposal: id,
+                    verdicts: (0..2)
+                        .map(|slice| SliceVerdict {
+                            slice,
+                            verdict: Verdict::Accept,
+                        })
+                        .collect(),
+                }],
+                idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, tag),
+            })
+        };
+        worker.handle(decision(b"accept")).unwrap();
+        let withdrawing_tool = &proposal;
+        let withdrawn = scope.spawn(move || withdrawing_tool.invoke(&withdrawing(id)));
+        worker
+            .serve_flight(Patience::For(Duration::from_secs(5)))
+            .unwrap();
+        let refused = withdrawn.join().unwrap().unwrap_err();
+        assert_eq!(refused.code(), &kernel::AxCode::InvalidArgs);
+        assert!(refused.subject().contains("was decided already"));
+        assert!(
+            worker
+                .handle(decision(b"retry"))
+                .unwrap_err()
+                .subject()
+                .contains("was decided already")
+        );
+    });
+
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap(),
+        NOTES.replace(OLD, NEW)
+    );
+    let ledger = runtime::replay::verify_ledger_dir(&report.ledger_dir).unwrap();
+    assert!(!ledger.raw_lines().iter().any(|line| {
+        kernel::EventRecord::parse_line(line).unwrap().kind() == EventKind::ProposalWithdrawn
+    }));
+}
+
 fn line(n: u8, kind: EventKind, data: Payload) -> EventDraft {
     EventDraft {
         run: run(n),
@@ -115,7 +189,6 @@ fn line(n: u8, kind: EventKind, data: Payload) -> EventDraft {
     }
 }
 
-/// Writes `bytes` at `doc` under `city`.
 fn lay(city: &Path, doc: &str, bytes: &[u8]) -> std::path::PathBuf {
     let path = doc
         .split('/')
@@ -125,7 +198,6 @@ fn lay(city: &Path, doc: &str, bytes: &[u8]) -> std::path::PathBuf {
     path
 }
 
-/// The notes as the first run offers to change them.
 fn notes_offered() -> ProposalOffered {
     ProposalOffered {
         doc: Address::parse("lab/notes.md").unwrap(),
@@ -207,8 +279,6 @@ fn a_run_withdraws_only_an_open_card_it_offered() {
     );
 }
 
-/// The interval a quote names is the interval the decision cuts, in a
-/// version whose characters are two bytes or four.
 #[test]
 fn a_quote_on_a_utf16_document_names_the_stretch_that_lands() {
     let utf16 =

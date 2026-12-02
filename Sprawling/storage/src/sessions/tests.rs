@@ -30,7 +30,6 @@ fn slice_of(root: &Path, room: &str) -> PathBuf {
     session_slice(&CityLayout::new(root), &Address::parse(room).unwrap())
 }
 
-/// Every file under the sessions of `webapp`, by relative path.
 fn slices(root: &Path) -> BTreeMap<String, Vec<u8>> {
     let sessions = slice_of(root, "webapp/room")
         .parent()
@@ -59,8 +58,6 @@ fn slices(root: &Path) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
-/// Two rooms' records and one the city wrote for itself, all through
-/// the running Ledger, so the live projection is what is under test.
 fn two_rooms_and_one_city_record(ledger_dir: &Path) {
     let (mut ledger, _) = JsonlLedger::open(ledger_dir, TimeMs::new(0)).unwrap();
     ledger
@@ -78,9 +75,6 @@ fn two_rooms_and_one_city_record(ledger_dir: &Path) {
         .unwrap();
 }
 
-/// The sentence this module exists to keep: deleting the whole
-/// `sessions/` directory has no consequence, and replaying the
-/// Ledger lays the same bytes back down.
 #[test]
 fn deleting_the_sessions_directory_and_replaying_the_ledger_restores_the_bytes() {
     let tmp = tempfile::tempdir().unwrap();
@@ -110,8 +104,6 @@ fn deleting_the_sessions_directory_and_replaying_the_ledger_restores_the_bytes()
     );
 }
 
-/// A file this build did not write is not migrated: it is laid down
-/// again from the Ledger, in full.
 #[test]
 fn a_slice_of_another_shape_is_laid_down_again() {
     let tmp = tempfile::tempdir().unwrap();
@@ -140,7 +132,7 @@ fn a_slice_of_another_shape_is_laid_down_again() {
     let path = slice_of(tmp.path(), "webapp/api-rewrite");
     let text = std::fs::read_to_string(&path).unwrap();
     let body: Vec<&str> = text.lines().skip(1).collect();
-    std::fs::write(&path, format!("older-format 0\n{}\n", body.join("\n"))).unwrap();
+    std::fs::write(&path, format!("slices v0 0\n{}\n", body.join("\n"))).unwrap();
 
     let mut rebuilt = Sessions::for_ledger(&ledger_dir).unwrap();
     let line = crate::read_raw_lines_at(&ledger_dir)
@@ -162,8 +154,6 @@ fn a_slice_of_another_shape_is_laid_down_again() {
     );
 }
 
-/// A slice left behind by a stopped process catches up from the
-/// Ledger before the running one adds to it.
 #[test]
 fn a_slice_that_missed_the_tail_catches_up_before_it_is_appended_to() {
     let tmp = tempfile::tempdir().unwrap();
@@ -186,9 +176,11 @@ fn a_slice_that_missed_the_tail_catches_up_before_it_is_appended_to() {
     let path = slice_of(tmp.path(), "webapp/api-rewrite");
     let text = std::fs::read_to_string(&path).unwrap();
     let lines: Vec<&str> = text.lines().collect();
-    // The last line never reached the file: the shape of a power cut
-    // between the Ledger's barrier and the projection's append.
-    std::fs::write(&path, format!("{}\n", lines[..lines.len() - 1].join("\n"))).unwrap();
+    std::fs::write(
+        &path,
+        format!("{}\n{{", lines[..lines.len() - 1].join("\n")),
+    )
+    .unwrap();
 
     let (mut reopened, _) = JsonlLedger::open(&ledger_dir, TimeMs::new(0)).unwrap();
     reopened
@@ -205,8 +197,6 @@ fn a_slice_that_missed_the_tail_catches_up_before_it_is_appended_to() {
     );
 }
 
-/// A projection that cannot be written is reported, and the history
-/// still takes the record.
 #[test]
 fn a_refused_projection_never_fails_the_ledger() {
     let tmp = tempfile::tempdir().unwrap();
@@ -231,9 +221,6 @@ fn a_refused_projection_never_fails_the_ledger() {
     assert!(blocked.is_file(), "the blocked path is left as it was");
 }
 
-/// The city's own record is filed nowhere. Its address names the city
-/// rather than a building inside it, and a sessions directory named
-/// after the city would stand inside the city root forever.
 #[test]
 fn the_city_s_own_record_gets_no_slice() {
     let tmp = tempfile::tempdir().unwrap();
@@ -270,13 +257,10 @@ fn a_session_slice_lives_under_the_sessions_of_its_first_segment() {
     let sessions = root.join("webapp").join(RESERVED_PREFIX).join(SESSIONS_DIR);
     for (room, file) in [
         ("webapp/api-rewrite", sessions.join("api-rewrite.jsonl")),
-        // A room one level below a room keeps its own path: the nesting
-        // of the address is the nesting of the files.
         (
             "webapp/backend/db-migration",
             sessions.join("backend").join("db-migration.jsonl"),
         ),
-        // A run that named no session works at the building's address.
         ("webapp", sessions.join("webapp.jsonl")),
     ] {
         assert_eq!(slice_of(root, room), file, "{room}");
@@ -299,6 +283,7 @@ fn a_session_slice_is_out_of_every_write_domain() {
 fn a_checkpoint_can_tell_a_session_slice_from_a_promise() {
     for spelled in [
         "lab/.sprawling/sessions/room1.jsonl",
+        "lab/.sprawling/sessions/.sprawling/digest.jsonl",
         "lab/room1/.sprawling/sessions/room1.jsonl",
         "lab/.SPRAWLING/sessions/x",
     ] {
@@ -322,10 +307,6 @@ fn a_checkpoint_can_tell_a_session_slice_from_a_promise() {
     }
 }
 
-/// A room the Ledger has never carried before is filed from the one
-/// record that names it: once the process knows which addresses the
-/// Ledger holds, a new room reads no segment, so its first slice is
-/// laid down even when the segments are gone.
 #[test]
 fn a_new_room_is_filed_without_reading_the_ledger() {
     let tmp = tempfile::tempdir().unwrap();
@@ -361,9 +342,6 @@ fn a_new_room_is_filed_without_reading_the_ledger() {
     assert_eq!(slice, expected);
 }
 
-/// A served city hands its slices to the thread that files them, so the
-/// writer that appends a record files nothing, and the slices it handed
-/// off file that record once they are shown it (`Sprawling/storage/spec/Sessions.lean` §8-24).
 #[test]
 fn a_ledger_that_handed_off_its_slices_files_nothing_itself() {
     let tmp = tempfile::tempdir().unwrap();
@@ -394,4 +372,125 @@ fn a_ledger_that_handed_off_its_slices_files_nothing_itself() {
         ),
         (true, 0, vec!["api-rewrite.jsonl".to_owned()])
     );
+}
+
+#[test]
+fn building_and_room_addresses_keep_separate_slices_through_reopen_and_replay() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let ledger_dir = city(root);
+    let addresses = [
+        "webapp",
+        "webapp/webapp",
+        "webapp/notes",
+        "webapp/notes.JSONL/appendix",
+        "webapp/notes.jsonl/appendix",
+    ];
+    for kind in [EventKind::RunStarted, EventKind::RunFrozen] {
+        let (mut ledger, _) = JsonlLedger::open(&ledger_dir, TimeMs::new(0)).unwrap();
+        ledger
+            .append_all(addresses.map(|address| draft(Some(address), kind)).into())
+            .unwrap();
+    }
+    let filed = slices(root);
+    assert_eq!(filed.len(), addresses.len());
+    let lines = crate::read_raw_lines_at(&ledger_dir).unwrap();
+    for address in addresses {
+        let addr = Address::parse(address).unwrap();
+        let expected: Vec<_> = lines
+            .iter()
+            .filter(|line| EventRecord::parse_line(line).unwrap().addr() == Some(&addr))
+            .map(Vec::as_slice)
+            .collect();
+        assert_eq!(expected.len(), 2);
+        assert!(
+            filed.values().any(|slice| {
+                let (rows, _) = complete_lines(slice);
+                rows.get(1..) == Some(expected.as_slice())
+            }),
+            "{address}"
+        );
+    }
+
+    std::fs::remove_dir_all(slice_of(root, "webapp/room").parent().unwrap()).unwrap();
+    let mut replayed = Sessions::for_ledger(&ledger_dir).unwrap();
+    for line in lines {
+        replayed
+            .absorb(&EventRecord::parse_line(&line).unwrap())
+            .unwrap();
+    }
+    assert_eq!(slices(root), filed);
+}
+
+#[test]
+fn older_slots_keep_their_owners_and_files_with_unknown_owners_are_left_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let ledger_dir = city(root);
+    let (mut ledger, _) = JsonlLedger::open(&ledger_dir, TimeMs::new(0)).unwrap();
+    assert!(ledger.hand_off_session_slices().is_some());
+    let old = ["webapp", "webapp/notes.jsonl/appendix"];
+    ledger
+        .append_all(
+            old.map(|addr| draft(Some(addr), EventKind::RunStarted))
+                .into(),
+        )
+        .unwrap();
+    let lines = ledger.read_raw_lines().unwrap();
+    drop(ledger);
+
+    for (addr, line) in old.into_iter().zip(lines) {
+        let path = slice_of(root, addr);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let record = EventRecord::parse_line(&line).unwrap();
+        let mut body = format!("{SLICE_MAGIC} {}\n", record.seq().value()).into_bytes();
+        body.extend(line);
+        body.push(b'\n');
+        std::fs::write(path, body).unwrap();
+    }
+    let other = b"personal notes with no projection header\n";
+    let blocked = "webapp/personal";
+    let blocked_addr = Address::parse(blocked).unwrap();
+    std::fs::write(slice_of(root, blocked), other).unwrap();
+    let held = protected_slice(&CityLayout::new(root), &blocked_addr);
+    std::fs::create_dir_all(held.parent().unwrap()).unwrap();
+    std::fs::write(&held, other).unwrap();
+
+    let (mut ledger, _) = JsonlLedger::open(&ledger_dir, TimeMs::new(0)).unwrap();
+    let mut projections = ledger.hand_off_session_slices().unwrap();
+    let arrivals = ["webapp/webapp", "webapp/notes", blocked, old[0], old[1]];
+    ledger
+        .append_all(
+            arrivals
+                .map(|addr| draft(Some(addr), EventKind::RunFrozen))
+                .into(),
+        )
+        .unwrap();
+    let records: Vec<_> = ledger
+        .read_raw_lines()
+        .unwrap()
+        .into_iter()
+        .skip(old.len())
+        .map(|line| EventRecord::parse_line(&line).unwrap())
+        .collect();
+    let mut refused = Vec::new();
+    projections.absorb_batch(&records, |error| refused.push(error));
+    assert!(matches!(refused.as_slice(), [StorageError::Io { path, .. }] if path == &held));
+
+    assert_eq!(std::fs::read(slice_of(root, blocked)).unwrap(), other);
+    assert_eq!(std::fs::read(held).unwrap(), other);
+    for addr in old {
+        let bytes = std::fs::read(slice_of(root, addr)).unwrap();
+        let (rows, _) = complete_lines(&bytes);
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().skip(1).all(|line| {
+            EventRecord::parse_line(line)
+                .unwrap()
+                .addr()
+                .unwrap()
+                .as_str()
+                == addr
+        }));
+    }
+    assert_eq!(slices(root).len(), 6);
 }

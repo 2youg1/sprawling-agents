@@ -18,7 +18,7 @@ pub(crate) fn read_building(
     }
     let crate::plan_view::PlanReading {
         progress,
-        problems,
+        mut problems,
         rows: plan,
         blocked,
         ready: _,
@@ -63,11 +63,15 @@ pub(crate) fn read_building(
         })
         .collect();
 
-    let own = city::config_path(city_root, addr, city::Layer::Building)
-        .ok()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|text| city::ConfigLayer::parse(&text).ok())
-        .unwrap_or_default();
+    let own = match city::Building::of(addr)
+        .and_then(|building| city::own_layer(city_root, building.addr()))
+    {
+        Ok(config) => config,
+        Err(error) => {
+            problems.push(format!("{error}. {}", error.recovery()));
+            city::ConfigLayer::default()
+        }
+    };
     Some(wire::BuildingAnswer {
         addr: addr.clone(),
         progress,

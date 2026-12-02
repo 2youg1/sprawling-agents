@@ -3,7 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use super::change::refuse_file;
 use super::*;
+use crate::config_layers::path;
 use kernel::{AxCode, McpTransport, ServerLabel};
 
 fn room() -> Address {
@@ -26,7 +28,7 @@ fn the_second_rung_is_written_into_the_layers_own_file() {
     let threshold = SecondThreshold::parse(72).unwrap();
     write_second_threshold(dir.path(), &room(), Layer::Building, threshold).unwrap();
     let file = path(dir.path(), &room(), Layer::Building).unwrap();
-    let document = read_document(&file).unwrap();
+    let document: toml::Table = toml::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(
         document["context"]["second_threshold"].as_integer(),
         Some(72),
@@ -41,7 +43,8 @@ fn both_ends_of_the_domain_are_written() {
         let threshold = SecondThreshold::parse(percent).unwrap();
         write_second_threshold(dir.path(), &room(), Layer::Building, threshold).unwrap();
         let file = path(dir.path(), &room(), Layer::Building).unwrap();
-        let document = read_document(&file).unwrap();
+        let document: toml::Table =
+            toml::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(
             document["context"]["second_threshold"].as_integer(),
             Some(landed)
@@ -114,16 +117,14 @@ fn a_write_the_reader_would_refuse_is_not_written() {
     let original = "[resident]\nharness = \"pi\"\n";
     std::fs::write(&file, original).unwrap();
 
+    let refused = super::super::refuse::two_residents("m-local", "pi");
     assert_eq!(
         super::super::write_session(
             dir.path(),
             &lab,
             &crate::SessionShape::new("m-local", None, None),
         ),
-        Err(refuse_file(
-            &file,
-            super::super::refuse::two_residents("m-local", "pi").subject()
-        ))
+        Err(refuse_file(&file, refused.subject()).rewrite_recovery(refused.recovery()))
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
 }
@@ -270,4 +271,41 @@ fn an_mcp_url_keeps_harmless_parameters_and_refuses_credentials() {
         assert_eq!(read.code(), &AxCode::ConfigInvalid, "{url}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), kept, "{url}");
     }
+}
+
+#[test]
+fn migration_checks_the_layer_only_when_it_has_a_replacement_to_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let lab = Address::parse("lab").unwrap();
+    let file = path(root, &lab, Layer::Building).unwrap();
+    let servers = hosted(Vec::new());
+    let definition = handwritten(&servers[0]);
+    let misplaced = format!("{definition}\n[skills]\nshelves = [\"~/.claude/skills\"]\n");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, &misplaced).unwrap();
+
+    assert_eq!(migrate_mcp(root, &lab), Ok(false));
+    assert_eq!(std::fs::read(&file).unwrap(), misplaced.as_bytes());
+
+    write_mcp(root, &lab, Layer::City, &servers).unwrap();
+    let refused = migrate_mcp(root, &lab).unwrap_err();
+    assert_eq!(refused.code(), &AxCode::ConfigInvalid);
+    assert!(refused.subject().contains("[skills] shelves"));
+    assert_eq!(std::fs::read(&file).unwrap(), misplaced.as_bytes());
+
+    std::fs::write(&file, definition).unwrap();
+    assert_eq!(migrate_mcp(root, &lab), Ok(true));
+    let migrated = std::fs::read(&file).unwrap();
+    assert_eq!(migrate_mcp(root, &lab), Ok(false));
+    assert_eq!(std::fs::read(&file).unwrap(), migrated);
+
+    let layer = crate::own_layer(root, &lab).unwrap();
+    let mcp = layer.mcp().unwrap();
+    assert_eq!(mcp.definitions, None);
+    assert_eq!(
+        mcp.references,
+        Some(vec![McpReference::legacy(servers[0].label.clone())])
+    );
+    assert_eq!(crate::load_config(root, &lab).unwrap().mcp, servers);
 }

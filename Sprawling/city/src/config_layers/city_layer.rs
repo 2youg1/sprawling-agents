@@ -6,14 +6,13 @@
 use std::path::Path;
 
 use kernel::config::ExposureTable;
-use kernel::layout::CityLayout;
 use kernel::{AxError, Effort, KeepWarm};
 
+use super::LayerFile;
 use super::write::{Change, change_at};
 
 pub fn stated_city_config(city_root: &Path) -> Result<super::ConfigLayer, AxError> {
-    let path = kernel::layout::CityLayout::new(city_root).city_config();
-    super::ladder::stated(&path, super::Layer::City)
+    LayerFile::city(city_root).read()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +35,7 @@ pub fn write_city_setting(city_root: &Path, setting: CitySetting<'_>) -> Result<
         }
         CitySetting::SkillShelves(shelves) => Change::SkillShelves(shelves),
     };
-    change_at(&CityLayout::new(city_root).city_config(), change)
+    change_at(&LayerFile::city(city_root), change)
 }
 
 #[cfg(test)]

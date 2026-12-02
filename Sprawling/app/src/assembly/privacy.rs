@@ -5,13 +5,13 @@
 
 use std::sync::Arc;
 
-use accounting::views::{Published, answer_outside_the_lock};
 use accounting::worker::CommandDesk;
 use kernel::AxError;
 
 use crate::outside::asking::{Commands, Front};
 use crate::privacy::service::Service;
 use crate::privacy::system::System;
+use crate::serving::folding::ViewPublication;
 
 pub(super) type Page = Result<Arc<Service<System>>, AxError>;
 
@@ -19,9 +19,9 @@ pub(super) fn page() -> Page {
     Service::of_this_machine().map(Arc::new)
 }
 
-pub(super) fn answering(views: Arc<Published>, page: Page) -> crate::console::Answering {
+pub(super) fn answering(views: Arc<ViewPublication>, page: Page) -> crate::console::Answering {
     Arc::new(move |query: wire::Query| {
-        let (as_of, from_views) = answer_outside_the_lock(&views, &query);
+        let (as_of, from_views) = views.answer(&query);
         if matches!(query, wire::Query::Privacy) {
             let answer = page
                 .as_ref()

@@ -66,13 +66,38 @@ pub const FaceBytes = extern struct {
     handoff: u32,
 };
 
-pub const LiveMetaHeader = extern struct {
-    waiting_more: u32,
-    working_since: u64,
-    calling_count: u32,
-    room_len: u32,
-    offer_len: u32,
-    waiting_len: u32,
+pub const LiveMeta = struct {
+    room: []const u8 = "",
+    offer: []const u8 = "",
+    waiting: []const u8 = "",
+    waiting_more: usize = 0,
+    working_since: ?u32 = null,
+    calling_name: []const u8 = "",
+    calling_subject: []const u8 = "",
+
+    pub fn read(bytes: []const u8) !LiveMeta {
+        var r = std.Io.Reader.fixed(bytes);
+        const waiting_more = try r.takeInt(u32, .little);
+        const since = try r.takeInt(u64, .little);
+        const calling = try r.takeInt(u32, .little);
+        if (calling > 1) return error.Malformed;
+        const room_len = try r.takeInt(u32, .little);
+        const offer_len = try r.takeInt(u32, .little);
+        const waiting_len = try r.takeInt(u32, .little);
+        var state = LiveMeta{
+            .room = try r.take(room_len),
+            .offer = try r.take(offer_len),
+            .waiting = try r.take(waiting_len),
+            .waiting_more = waiting_more,
+            .working_since = if (since == std.math.maxInt(u64)) null else std.math.cast(u32, since) orelse return error.Malformed,
+        };
+        if (calling == 1) {
+            state.calling_name = try r.take(try r.takeInt(u32, .little));
+            state.calling_subject = try r.take(try r.takeInt(u32, .little));
+        }
+        if (r.bufferedLen() != 0) return error.Malformed;
+        return state;
+    }
 };
 
 pub const CityConfig = extern struct {
@@ -240,4 +265,20 @@ test "seeded host entry fuzz never traps" {
         defer arena_state.deinit();
         _ = readEntries(arena_state.allocator(), buf[0..n]) catch {};
     }
+}
+
+test "live status reads the byte layout of a Rust room update and refuses partial data" {
+    const prefix = "\x02\x00\x00\x00" ++ "\x74\x0e\x00\x00\x00\x00\x00\x00" ++ "\x01\x00\x00\x00" ++
+        "\x09\x00\x00\x00" ++ "\x05\x00\x00\x00" ++ "\x04\x00\x00\x00";
+    const payload = prefix ++ "hall/roommodelwait" ++ "\x04\x00\x00\x00read\x05\x00\x00\x00notes";
+    const live = try LiveMeta.read(payload);
+    try std.testing.expectEqualStrings("hall/room", live.room);
+    try std.testing.expectEqualStrings("model", live.offer);
+    try std.testing.expectEqualStrings("wait", live.waiting);
+    try std.testing.expectEqual(2, live.waiting_more);
+    try std.testing.expectEqual(@as(?u32, 3700), live.working_since);
+    try std.testing.expectEqualStrings("read", live.calling_name);
+    try std.testing.expectEqualStrings("notes", live.calling_subject);
+    for (0..payload.len) |end| try std.testing.expectError(error.EndOfStream, LiveMeta.read(payload[0..end]));
+    try std.testing.expectError(error.Malformed, LiveMeta.read(payload ++ "x"));
 }

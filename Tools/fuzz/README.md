@@ -21,9 +21,7 @@ This directory is a Cargo workspace of its own — the empty `[workspace]` table
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-The comment at the top of each file under [`fuzz_targets/`](fuzz_targets/) states the property that file checks; this table is a reading of those comments, and they are what a change is made against.
-
-A new target is one file there whose top comment states its property, plus one `[[bin]]` entry shaped like the others. `cargo xtask docnum` recounts the directory, so the number the architecture document quotes follows the file rather than a second list kept in a document.
+The assertions in each file under [`fuzz_targets/`](fuzz_targets/) define what the target checks. Add a source file and a `[[bin]]` entry for a new target. The `comments` gate allows the exact leading MPL notice in a changed target file. `cargo xtask docnum` counts the target files for the architecture document. [Machine gates](../../docs/gates.md)
 
 ## When a target finds something
 
@@ -39,11 +37,11 @@ An input the parser rejects is the ordinary outcome: every target returns early 
 
 ## Who uses it
 
-Nothing does, and no gate runs it: `just check` never builds or touches this directory. `.github/workflows/nightly.yml` runs every target for sixty seconds each night, with `--target x86_64-unknown-linux-gnu`; `just fuzz <target>` runs one target until it is stopped or finds a crash.
+The source graph in `just check` reads the target source files. The nightly workflow compiles the standalone workspace and runs each target for sixty seconds on `x86_64-unknown-linux-gnu`. `just fuzz <target>` runs one target locally until it is stopped or finds a crash. [Nightly workflow](../../.github/workflows/nightly.yml)
 
 ## Its SPEC
 
-There is none. Each property lives beside the target that checks it, in the comment at the top of its file, because a target has one property and its file is where a change to that property is made. What a parser must hold is specified in the SPEC of the crate that owns it, never here.
+Each parser's contract lives in the SPEC of the crate that owns the parser.
 
 ## Checking it
 

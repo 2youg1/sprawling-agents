@@ -225,6 +225,8 @@ MemLedger 的 append 是 from_draft→canonical_line→chain_hash 推进；无�
 | D24 | 这一段的等待从账本与仪表外侧读，生产代码不加测量点 | `Tools/citysim/spec/Throughput.lean` §8-14 |
 | D25 | TP3 的协作场景经 `attend` 驱动一座真城，模型按 run 收到的任务认角色 | 本文件 §16 |
 | D27 | 真实 CPython-WASI guest 是唯一的 Python 性能夹具，缺前置条件时整族无读数 | `Tools/citysim/spec/Bench.lean` §8-6-1 |
+| D28 | 吞吐读数要求成功的工具结果和实际提交中的字节 | `Tools/citysim/spec/Throughput.lean` §8-14 |
+| D29 | 吞吐台整组校验显式档，默认规模维持原预算 | `Tools/citysim/spec/Throughput.lean` §8-14 |
 -/
 
 /-! ## 13 依赖选型

@@ -7,7 +7,7 @@ use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::input::{Input, Textarea};
 use gpui_kit::component::{Disableable as _, Selectable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Role, div, px};
+use gpui_kit::{AnyElement, Context, FontWeight, Role, div, px};
 
 use kasanagi::project_store::{DraftOrigin, DraftPreview};
 
@@ -19,7 +19,7 @@ use crate::mcp_session::SESSION_SECONDS;
 use crate::workspace::{Margin, REVIEW_SECONDS, Workspace};
 
 use super::attachment::attachment_summary;
-use super::{Palette, field_label, readable, section_title};
+use super::{Palette, ReadingFocus, field_label, readable, section_title};
 
 impl Desktop {
     pub(super) fn margin_view(
@@ -160,13 +160,18 @@ impl Desktop {
                     "Draft"
                 },
             ))
-            .child(Textarea::new(&self.fields.note).aria_label(
-                if current.is_some_and(|draft| matches!(draft.origin, DraftOrigin::Agent)) {
-                    "Agent draft"
-                } else {
-                    "Margin note draft"
-                },
-            ))
+            .child(
+                div()
+                    .id("draft-reveal")
+                    .anchor_scroll(Some(self.reading_scroll.anchor(ReadingFocus::Draft)))
+                    .child(Textarea::new(&self.fields.note).aria_label(
+                        if current.is_some_and(|draft| matches!(draft.origin, DraftOrigin::Agent)) {
+                            "Agent draft"
+                        } else {
+                            "Margin note draft"
+                        },
+                    )),
+            )
             .when(!workspace.cache_only, |view| {
                 view.child(self.attachment_editor(
                     margin.attachment.as_ref(),
@@ -247,22 +252,30 @@ impl Desktop {
     ) -> impl IntoElement {
         div()
             .id("audience-review")
+            .anchor_scroll(Some(self.reading_scroll.anchor(ReadingFocus::Audience)))
             .track_focus(&self.audience)
             .flex()
             .flex_col()
             .gap_3()
             .child(section_title("Review readers"))
             .child(
-                div()
-                    .p_3()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(palette.border)
-                    .bg(palette.raised)
-                    .line_height(px(22.0))
-                    .child(review.draft().body.clone()),
+                readable(
+                    "reviewed-note",
+                    Role::Paragraph,
+                    review.draft().body.clone(),
+                )
+                .p_3()
+                .rounded_md()
+                .border_1()
+                .border_color(palette.border)
+                .bg(palette.raised)
+                .line_height(px(22.0)),
             )
-            .child(field_label("Fixed audience"))
+            .child(
+                readable("fixed-audience", Role::Heading, "Fixed audience")
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM),
+            )
             .when_some(review.original_passage(), |view, passage| {
                 view.child(
                     div()
@@ -283,14 +296,14 @@ impl Desktop {
             .when_some(review.attachment(), |view, attachment| {
                 view.child(attachment_summary(attachment, palette))
             })
-            .children(review.readers().iter().map(|reader| {
+            .children(review.readers().iter().enumerate().map(|(index, reader)| {
                 let device = reader.fingerprint();
                 let label = if *reader == workspace.device {
                     format!("This device · {device}")
                 } else {
                     device
                 };
-                div().text_sm().child(label)
+                readable(("review-reader", index), Role::Paragraph, label).text_sm()
             }))
             .child(
                 div()

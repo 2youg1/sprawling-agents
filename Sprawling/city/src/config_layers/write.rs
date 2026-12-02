@@ -3,34 +3,95 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
-use kernel::config::SecondThreshold;
-use kernel::{Address, AxError, B3Hash, McpDefinition, McpReference, McpServer, SandboxLimits};
+use kernel::config::{ExposureTable, SecondThreshold};
+use kernel::{
+    Address, AxError, B3Hash, LayeredValue, McpDefinition, McpReference, McpServer, SandboxLimits,
+};
 
-use super::{ConfigLayer, Layer, path};
+use super::{ConfigLayer, Layer, LayerFile, stated_city_config};
 use crate::document;
 
 mod change;
 pub(super) use change::{Change, change, change_at};
-use change::{read_document, reference_rows, refuse_file, rows};
+use change::{
+    change_checked, parse_document, read_text, reference_rows, refused_content, replace_document,
+    rows,
+};
+
+#[derive(Default)]
+pub struct BuildingConfig<'a> {
+    pub catalog: Option<&'a ExposureTable>,
+    pub sandbox: Option<&'a SandboxLimits>,
+    pub mcp: Option<&'a [McpServer]>,
+    pub mcp_references: Option<&'a [McpReference]>,
+    pub skill_pins: Option<&'a BTreeMap<String, B3Hash>>,
+    pub second_threshold: Option<SecondThreshold>,
+    pub reading_room: Option<&'a [String]>,
+}
+
+pub fn write_building_config(
+    city_root: &Path,
+    building: &crate::Building,
+    patch: BuildingConfig<'_>,
+) -> Result<(), AxError> {
+    let BuildingConfig {
+        catalog,
+        sandbox,
+        mcp,
+        mcp_references,
+        skill_pins,
+        second_threshold,
+        reading_room,
+    } = patch;
+    let addr = building.addr();
+    let file = LayerFile::at(city_root, addr, Layer::Building)?;
+    if let Some(table) = catalog {
+        super::catalog::check(table)?;
+    }
+    if let Some(servers) = mcp {
+        super::mcp::validate(servers)?;
+    }
+    let changes = [
+        catalog.map(Change::Catalog),
+        sandbox.map(Change::Sandbox),
+        mcp.map(Change::Mcp),
+        mcp_references.map(Change::McpReferences),
+        skill_pins.map(Change::SkillPins),
+        second_threshold.map(Change::SecondThreshold),
+    ];
+    let write = || {
+        change_checked(&file, changes.into_iter().flatten(), |config| {
+            if mcp.is_some() || mcp_references.is_some() {
+                super::check_mcp_layers(LayeredValue {
+                    city: stated_city_config(city_root)?.mcp().cloned(),
+                    building: config.mcp().cloned(),
+                    resident: None,
+                })
+                .map_err(|err| refused_content(file.path(), &err))?;
+            }
+            Ok(())
+        })
+    };
+    match reading_room {
+        Some(names) => {
+            crate::policy::write_reading_room_with(city_root, addr, names, write).map(drop)
+        }
+        None => write(),
+    }
+}
 
 pub fn migrate_mcp(city_root: &Path, building: &Address) -> Result<bool, AxError> {
-    let file = path(city_root, building, Layer::Building)?;
-    if !file.exists() {
-        return Ok(false);
-    }
-    let city = super::ladder::stated(
-        &kernel::layout::CityLayout::new(city_root).city_config(),
-        Layer::City,
-    )?;
-    let mut migrated = false;
-    document::edit(&file, |held| {
-        let mut document = read_document(&file)?;
-        let original = toml::to_string_pretty(&document)
-            .map_err(|err| refuse_file(&file, &err.to_string()))?;
+    let file = LayerFile::at(city_root, building, Layer::Building)?;
+    document::edit(file.path(), |held| {
+        let Some(original) = read_text(file.path())? else {
+            return Ok(false);
+        };
+        let city = stated_city_config(city_root)?;
         let layer =
-            ConfigLayer::parse(&original).map_err(|err| refuse_file(&file, err.subject()))?;
+            ConfigLayer::parse(&original).map_err(|err| refused_content(file.path(), &err))?;
         let mut references = layer
             .mcp()
             .and_then(|mcp| mcp.references.clone())
@@ -64,9 +125,9 @@ pub fn migrate_mcp(city_root: &Path, building: &Address) -> Result<bool, AxError
             }
         }
         if !changed {
-            return Ok(());
+            return Ok(false);
         }
-        migrated = true;
+        let mut document = parse_document(file.path(), &original)?;
         references.sort_by(|left, right| left.label.as_str().cmp(right.label.as_str()));
         references.dedup_by(|left, right| left.label == right.label);
         document.insert(
@@ -90,12 +151,9 @@ pub fn migrate_mcp(city_root: &Path, building: &Address) -> Result<bool, AxError
             }
             document.insert("mcp".to_owned(), toml::Value::Array(rows));
         }
-        let rendered = toml::to_string_pretty(&document)
-            .map_err(|err| refuse_file(&file, &err.to_string()))?;
-        ConfigLayer::parse(&rendered).map_err(|err| refuse_file(&file, err.subject()))?;
-        held.replace(rendered.as_bytes())
-    })?;
-    Ok(migrated)
+        replace_document(&file, held, &document, |_| Ok(()))?;
+        Ok(true)
+    })
 }
 
 pub fn write_sandbox(

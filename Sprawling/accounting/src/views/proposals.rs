@@ -55,18 +55,14 @@ impl Proposals {
 
     fn close(&mut self, id: B3Hash, how: Handled) {
         self.open.remove(&id);
-        self.handled.insert(id, how);
+        self.handled.entry(id).or_insert(how);
     }
 
     pub(crate) fn open_on(&self, doc: &Address, id: &B3Hash) -> Result<&Offer, AxError> {
         let why = match self.open.get(id) {
             Some(open) if open.offer.doc() == doc => return Ok(&open.offer),
             Some(open) => format!("is a card on {}", open.offer.doc()),
-            None => match self.handled.get(id) {
-                Some(Handled::Decided) => "was decided already".to_owned(),
-                Some(Handled::Withdrawn) => "was withdrawn by its run".to_owned(),
-                None => "was never offered".to_owned(),
-            },
+            None => self.closed_because(id).to_owned(),
         };
         Err(AxError::failure(
             AxCode::InvalidArgs,
@@ -74,6 +70,30 @@ impl Proposals {
             format!("proposal {id} {why}"),
         )
         .with_recovery("ask again which cards are open on this document"))
+    }
+
+    pub(crate) fn check_withdrawal(&self, run: RunId, id: &B3Hash) -> Result<(), AxError> {
+        let why = match self.open.get(id) {
+            Some(open) if open.offer.run() == run => return Ok(()),
+            Some(_) => "was offered by another run",
+            None => self.closed_because(id),
+        };
+        Err(AxError::failure(
+            AxCode::InvalidArgs,
+            "withdraw a proposal",
+            format!("proposal {id} {why}"),
+        )
+        .with_recovery(
+            "withdraw an open card from this run, or offer a new change for the User to decide",
+        ))
+    }
+
+    fn closed_because(&self, id: &B3Hash) -> &'static str {
+        match self.handled.get(id) {
+            Some(Handled::Decided) => "was decided already",
+            Some(Handled::Withdrawn) => "was withdrawn by its run",
+            None => "was never offered",
+        }
     }
 
     pub(crate) fn all_open_on(&self, doc: &Address) -> Vec<Offer> {

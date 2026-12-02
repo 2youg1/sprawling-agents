@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A page's save and a person's decision on proposal cards, through the
-//! worker's own doors (`Sprawling/wire/Spec.lean` §8-72, 8-73; `Sprawling/accounting/spec/Worker/Commanding/Saving.lean` §8-22).
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -48,7 +45,6 @@ fn reopen(root: &Path) -> RunWorker {
     .unwrap()
 }
 
-/// Whether the city's content store holds these bytes.
 fn kept(root: &Path, bytes: &[u8]) -> bool {
     storage::Cas::open(&kernel::layout::CityLayout::new(root).cas())
         .unwrap()
@@ -59,7 +55,6 @@ fn on_disk(root: &Path) -> String {
     std::fs::read_to_string(root.join(NOTES)).unwrap()
 }
 
-/// The payloads of every line of one kind, in the order written.
 fn lines(root: &Path, kind: &str) -> Vec<serde_json::Value> {
     let ledger = kernel::layout::CityLayout::new(root).ledger();
     runtime::replay::verify_ledger_dir(&ledger)
@@ -72,7 +67,6 @@ fn lines(root: &Path, kind: &str) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// The stretch and its new text travel together: one edit.
 fn put_range(baseline: &str, edit: (u64, u64, &str), idem: &[u8]) -> wire::Command {
     let (start, end, text) = edit;
     wire::Command::PutRange(wire::RangeWrite {
@@ -86,9 +80,6 @@ fn put_range(baseline: &str, edit: (u64, u64, &str), idem: &[u8]) -> wire::Comma
     })
 }
 
-/// Offers a proposal about `source[start..end]` as run `run` would.
-/// The stretch and the suggestion travel together: one change to one
-/// version.
 fn offer(worker: &mut RunWorker, run: u8, source: &str, change: (usize, usize, &str)) -> B3Hash {
     let (start, end, after) = change;
     let offered = ProposalOffered {
@@ -152,9 +143,6 @@ fn code(refused: &AxError) -> &'static str {
     refused.code().as_str()
 }
 
-/// A3 on the wire: two saves made on one version, the first lands and
-/// is recorded with the version it left, the second is told the version
-/// moved and the first one's bytes stand.
 #[test]
 fn a_second_save_from_the_same_version_is_refused_and_the_first_stands() {
     let (dir, mut worker) = city("one two\n");
@@ -184,8 +172,6 @@ fn a_second_save_from_the_same_version_is_refused_and_the_first_stands() {
     );
 }
 
-/// The receipt a page waits for carries the key it sent, and the same
-/// frame sent again is answered without a second save.
 #[test]
 fn a_save_sent_twice_under_one_key_lands_once_and_its_receipt_names_the_key() {
     let (dir, mut worker) = city("one\n");
@@ -201,8 +187,6 @@ fn a_save_sent_twice_under_one_key_lands_once_and_its_receipt_names_the_key() {
     assert_eq!(on_disk(dir.path()), "uno\n");
 }
 
-/// The files that govern the city and its buildings have doors that
-/// judge what they are given; a byte-range save does not reach them.
 #[test]
 fn a_save_inside_the_reserved_subtree_is_refused() {
     let (_dir, mut worker) = city("x");
@@ -219,9 +203,6 @@ fn a_save_inside_the_reserved_subtree_is_refused() {
     }
 }
 
-/// A10: three cards on one version, read back by a city reopened from
-/// its history, decided at once - one amended, one rejected, one
-/// accepted - land as one save, and none of them stays open.
 #[test]
 fn cards_accepted_amended_and_rejected_land_as_one_save_after_a_reopen() {
     let source = "One. Two. Three.\n";
@@ -262,9 +243,6 @@ fn cards_accepted_amended_and_rejected_land_as_one_save_after_a_reopen() {
     assert_eq!(open_cards(dir.path()).1, Vec::<B3Hash>::new());
 }
 
-/// A card is handled once: a withdrawn card and a decided one are
-/// refused when decided again, and a repeat under the key of the first
-/// decision is that decision, not a second one.
 #[test]
 fn a_withdrawn_or_decided_card_is_not_decided_again() {
     let source = "One. Two.\n";
@@ -306,9 +284,35 @@ fn a_withdrawn_or_decided_card_is_not_decided_again() {
     );
 }
 
-/// A10: a card made on a version that has since moved is refused when
-/// it would write, and stays open; rejecting it writes nothing and is
-/// not refused.
+#[test]
+fn a_reopened_city_keeps_the_first_disposition_of_a_historical_proposal() {
+    let source = "One. Two.\n";
+    let (dir, mut worker) = city(source);
+    let card = offer(&mut worker, 1, source, (5, 9, "Deux."));
+    worker
+        .handle(decide(&[(card, vec![accept(0), accept(1)])], b"accepted"))
+        .unwrap();
+    worker
+        .record_for(
+            RunId::from_bytes([1; 16]),
+            crate::effect::Line {
+                who: "resident".to_owned(),
+                addr: Address::parse("hall/mayor").unwrap(),
+                kind: EventKind::ProposalWithdrawn,
+                data: Payload::of(&ProposalWithdrawn { proposal: card }).unwrap(),
+            },
+        )
+        .unwrap();
+    drop(worker);
+
+    let refused = reopen(dir.path())
+        .handle(decide(&[(card, Vec::new())], b"retry"))
+        .unwrap_err();
+    assert!(refused.subject().contains("was decided already"));
+    assert!(open_cards(dir.path()).1.is_empty());
+    assert_eq!(on_disk(dir.path()), "One. Deux.\n");
+}
+
 #[test]
 fn a_stale_card_is_refused_and_rejecting_it_is_not() {
     let source = "One. Two.\n";
@@ -336,8 +340,6 @@ fn a_stale_card_is_refused_and_rejecting_it_is_not() {
     );
 }
 
-/// The deciding list: every open card of the city, newest offer first,
-/// each with the moment its line was written, and a withdrawn card gone.
 #[test]
 fn the_city_lists_its_open_cards_newest_first_with_their_offer_time() {
     let source = "One. Two. Three.\n";
@@ -373,7 +375,6 @@ fn the_city_lists_its_open_cards_newest_first_with_their_offer_time() {
     assert_eq!(listed, vec![(notes(), last, true), (notes(), first, true)]);
 }
 
-/// Each card names its `proposal_offered` line, in its run's session (wire D44).
 #[test]
 fn a_card_names_the_line_that_offered_it() {
     let source = "One. Two. Three.\n";

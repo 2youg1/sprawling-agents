@@ -15,7 +15,7 @@ cargo run --locked --manifest-path Kasanagi/desktop/Cargo.toml --target-dir targ
 
 Choose a new Project path and passphrase. Create a Plan, open its page and select a paragraph to write a draft. Review shows the version and intended readers. Cancel returns to the draft. Publish records the approved note locally. To collaborate, use the invitation controls on two devices and verify the displayed fingerprints through a trusted channel. Configure the reader group and relay before sending a note to another device. The desktop requires a working display. [Desktop setup](desktop/README.md)
 
-An ordinary stdio client can launch `kusanagi` with an empty argument list. It discovers an empty tool list until the desktop authorizes a session. On Linux, an approved native worker runs in a restricted environment and receives a short-lived invitation to the local broker. The desktop retains the encrypted store and signing keys. [Sprawling and Mei integration checks](probes/mcp/README.md)
+Run `kusanagi --help` for desktop and MCP setup directions. Configure a stdio client to launch `kusanagi` with an empty argument list. It discovers an empty tool list until the desktop authorizes a session. On Linux, an approved native worker runs in a restricted environment and receives a short-lived invitation to the local broker. The desktop retains the encrypted store and signing keys. [Sprawling and Mei integration checks](probes/mcp/README.md)
 
 ## Operate and verify
 

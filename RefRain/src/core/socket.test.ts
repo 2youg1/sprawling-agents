@@ -10,6 +10,7 @@ import { doctorRefresh, steer } from "./commands";
 import { plainDial } from "./line";
 import { openConnection } from "./socket";
 import { IdemKey, RunId, WIRE_HASH, WIRE_V } from "../wire";
+import type { AxError } from "../wire";
 
 class FakeSocket {
   static readonly opened: FakeSocket[] = [];
@@ -100,11 +101,49 @@ function runBooked(): void {
   }
 }
 
+function waitForPaint(): (() => void)[] {
+  const painting: (() => void)[] = [];
+  Object.assign(globalThis, {
+    requestAnimationFrame: (run: () => void): number => painting.push(run),
+  });
+  return painting;
+}
+
 afterEach(() => {
   Object.assign(globalThis, realTimers);
 });
 
 describe("the browser half", () => {
+  test("only the current history page can report a refusal", () => {
+    install();
+    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
+    const socket = FakeSocket.opened[0];
+    const hear = (frame: object): void => socket?.onmessage?.({ data: JSON.stringify(frame) });
+    socket?.onopen?.();
+    hear({ welcome: { wire_v: WIRE_V, schema: WIRE_HASH, resume_from: 10, city: null } });
+    hear({ lagged: { from: 11, to: 12 } });
+    hear({ lagged: { from: 15, to: 16 } });
+    hear({ lagged: { from: 20, to: 21 } });
+    expect(socket?.sent.at(-1)).toContain('"ask_id":1');
+
+    const refusal: AxError = {
+      code: "E_STORAGE_FATAL",
+      action: "read history",
+      subject: "the segment",
+      recovery: "ask again",
+      nearby: [],
+      retry: "no",
+    };
+    hear({ answered: { ask_id: 1, as_of: 22, outcome: { refusal } } });
+    expect(get(conn.belief).refusal).toBeNull();
+    expect(get(conn.belief).notices).toHaveLength(0);
+
+    hear({ lagged: { from: 22, to: 23 } });
+    expect(socket?.sent.at(-1)).toContain('"ask_id":2');
+    hear({ answered: { ask_id: 2, as_of: 24, outcome: { refusal } } });
+    expect(get(conn.belief).refusal).toEqual(refusal);
+  });
+
   test("two refusals for the same error and subject keep separate command identities", () => {
     install();
     const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
@@ -166,10 +205,7 @@ describe("the browser half", () => {
 
   test("folds a frame's burst into one belief update", () => {
     install();
-    const painting: (() => void)[] = [];
-    Object.assign(globalThis, {
-      requestAnimationFrame: (run: () => void): number => painting.push(run),
-    });
+    const painting = waitForPaint();
     const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
     const first = FakeSocket.opened[0];
     first?.onopen?.();
@@ -191,6 +227,64 @@ describe("the browser half", () => {
       saying: "abc",
     });
   });
+
+  test.each(["close", "quit", "unreadable"] as const)(
+    "keeps a city receipt that arrives before %s, even before paint",
+    (ending) => {
+      install();
+      const painting = waitForPaint();
+      const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
+      const first = FakeSocket.opened[0];
+      first?.onopen?.();
+      first?.onmessage?.({
+        data: JSON.stringify({ welcome: { wire_v: WIRE_V, schema: WIRE_HASH } }),
+      });
+      const request = IdemKey.make(`idem1-${"1".repeat(32)}`);
+      expect(conn.command({ doctor_refresh: { idem: request } })).toBe(true);
+      first?.onmessage?.({ data: JSON.stringify({ accepted: request }) });
+      expect(get(conn.receipts).has(request)).toBe(false);
+      if (ending === "quit") expect(conn.closeCity("interrupt")).toBe(true);
+      if (ending === "unreadable") first?.onmessage?.({ data: '{"event":' });
+      else first?.onclose?.();
+      const phase = { close: "backoff", quit: "closed", unreadable: "refused" } as const;
+
+      expect(get(conn.state).kind).toBe(phase[ending]);
+      expect(get(conn.receipts).get(request)).toEqual({ kind: "accepted" });
+      expect(painting).toHaveLength(1);
+    },
+  );
+
+  test("retries after consuming the old connection's frames and closes that connection", () => {
+    install();
+    const painting = waitForPaint();
+    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
+    const first = FakeSocket.opened[0];
+    const welcome = JSON.stringify({ welcome: { wire_v: WIRE_V, schema: WIRE_HASH } });
+    first?.onopen?.();
+    first?.onmessage?.({ data: welcome });
+    const received = IdemKey.make(`idem1-${"1".repeat(32)}`);
+    const superseded = IdemKey.make(`idem1-${"2".repeat(32)}`);
+    const current = IdemKey.make(`idem1-${"3".repeat(32)}`);
+    expect(conn.command({ doctor_refresh: { idem: received } })).toBe(true);
+    expect(conn.command({ doctor_refresh: { idem: superseded } })).toBe(true);
+    first?.onmessage?.({ data: JSON.stringify({ accepted: received }) });
+
+    conn.retry();
+    expect(get(conn.receipts).get(received)).toEqual({ kind: "accepted" });
+    expect(first?.closed).toBe(true);
+    const second = FakeSocket.opened[1];
+    second?.onopen?.();
+    second?.onmessage?.({ data: welcome });
+    expect(conn.command({ doctor_refresh: { idem: current } })).toBe(true);
+    first?.onmessage?.({ data: JSON.stringify({ accepted: superseded }) });
+    second?.onmessage?.({ data: JSON.stringify({ accepted: current }) });
+
+    painting.shift()?.();
+    expect(get(conn.receipts).size).toBe(1);
+    painting.shift()?.();
+    expect([...get(conn.receipts).keys()]).toEqual([received, current]);
+  });
+
   test("drains on a timer while the page is hidden", () => {
     install();
     hide();

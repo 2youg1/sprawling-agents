@@ -29,7 +29,14 @@ import {
   type DocumentSelection,
 } from "../talk/attachments";
 import { draftPlace } from "../talk/draft";
-import { cacheKey, FileCache, type OpenedFile } from "./file_cache";
+import { documentOpening } from "./document_opening";
+import {
+  cacheKey,
+  FileCache,
+  observedVersion,
+  supersededReading,
+  type OpenedFile,
+} from "./file_cache";
 import type { LibraryTarget } from "./file_library";
 import { focusEdgeKey, NAVIGATION_KEY } from "./chrome";
 import { focusComposer } from "./focus";
@@ -47,27 +54,22 @@ export function workspaceDocuments(target: DocumentTarget) {
   const u = ui();
   const api = createWorkspace(u.origin, u.credential);
   const cache = new FileCache();
+  const opening = documentOpening();
   const branches = storeValue(u.branches.held);
   const askedCitation = storeValue(requestedCitation);
   const askedProposal = storeValue(requestedProposal);
 
+  const openingState = storeValue(opening.state);
   const [spaces, setSpaces] = createSignal<readonly WorkspaceInfo[]>([]);
   const [workspace, setWorkspace] = createSignal<string | null>(null);
   const [opened, setOpened] = createSignal<OpenedFile | null>(null);
-  const [failed, setFailed] = createSignal<unknown>(null);
+  const [actionFailure, setActionFailure] = createSignal<unknown>(null);
   const [selection, setSelection] = createSignal<DocumentAttachment | null>(null);
   const [review, setReview] = createSignal<DocumentRewrite | null>(null);
   const [citation, setCitation] = createSignal<DocumentCitation | null>(null);
-  const [pending, setPending] = createSignal(false);
   const [remembered, setRemembered] = createSignal<WorkspaceProgress>();
-  const [recovery, setRecovery] = createSignal<{
-    readonly workspace: string;
-    readonly id: string;
-  } | null>(null);
-  const [repair, setRepair] = createSignal("");
   const [choosing, setChoosing] = createSignal(false);
   let libraryLoaded = false;
-  let load = 0;
   let focusBack: HTMLElement | null = null;
   let visible = true;
 
@@ -142,7 +144,7 @@ export function workspaceDocuments(target: DocumentTarget) {
           current?.workspace === file.workspace &&
           current.record.id === file.record.id
         )
-          setFailed(result.failure);
+          setActionFailure(result.failure);
         break;
       }
       const record = result.success;
@@ -176,12 +178,9 @@ export function workspaceDocuments(target: DocumentTarget) {
   }
 
   function open(id: string, file: LibraryTarget, from?: DocumentCitation): void {
-    const request = ++load;
-    setFailed(null);
-    setPending(true);
+    const request = opening.read(id, file);
+    setActionFailure(null);
     setCitation(from ?? null);
-    setRecovery("id" in file ? { workspace: id, id: file.id } : null);
-    setRepair("");
     const cached = "id" in file ? cache.get(id, file.id) : undefined;
     const queued = "id" in file ? target.shell.visit.pdfProgress(cacheKey(id, file.id)) : undefined;
     if (
@@ -190,34 +189,30 @@ export function workspaceDocuments(target: DocumentTarget) {
       (from === undefined || cached.record.version === from.version)
     )
       display(cached);
+    const observed = [opened(), spaces()] as const;
     void api
       .open(id, file)
       .then(async (record) => {
-        if (request !== load) return;
+        if (!opening.owns(request)) return;
         if (drawnAs(record.path) === "pdf") preloadPdfReader();
-        const previous = cache.get(id, record.id);
-        const next = {
-          workspace: id,
-          record,
-          bytes:
-            previous?.record.version === record.version
-              ? previous.bytes
-              : await api.bytes(id, record.id, record.version),
-        };
-        if (request !== load) return;
+        const next = await cache.read(id, record, api.bytes);
+        if (!opening.owns(request)) return;
+        const known = observedVersion([opened(), spaces()], id, record.id);
+        if (supersededReading(observedVersion(observed, id, record.id), known, record.version)) {
+          open(id, file, from);
+          return;
+        }
         cache.keep(next);
-        setPending(false);
+        opening.finish(request);
         display(next, queued);
-        setRecovery(null);
       })
       .catch((error: unknown) => {
-        if (request !== load) return;
-        setPending(false);
-        if (cached !== undefined) {
+        if (!opening.owns(request)) return;
+        if (cached !== undefined && opened() === cached) {
           setOpened(null);
           cache.delete(cached.workspace, cached.record.id);
         }
-        setFailed(error);
+        opening.fail(request, error);
       });
   }
 
@@ -228,23 +223,22 @@ export function workspaceDocuments(target: DocumentTarget) {
     const previous = next?.id ?? target.shell.visit.file(id);
     if (previous !== null) open(id, { id: previous });
     else {
-      ++load;
-      setPending(false);
+      opening.clear();
+      setActionFailure(null);
     }
   }
 
   function closeFile(): void {
-    ++load;
+    opening.clear();
     const file = opened();
     if (file !== null) {
       target.shell.visit.closeFile(file.workspace);
       cache.delete(file.workspace, file.record.id);
     }
-    setPending(false);
     setOpened(null);
     setReview(null);
     setCitation(null);
-    setFailed(null);
+    setActionFailure(null);
     focusEdgeKey(NAVIGATION_KEY);
   }
 
@@ -258,7 +252,7 @@ export function workspaceDocuments(target: DocumentTarget) {
       },
       (error: unknown) => {
         if (!visible) return;
-        setFailed(error);
+        setActionFailure(error);
         libraryLoaded = false;
       },
     );
@@ -275,13 +269,15 @@ export function workspaceDocuments(target: DocumentTarget) {
     bytes: Uint8Array,
   ): Promise<WorkspaceRecord> {
     const record = await api.save(file.workspace, file.record.id, baseline, bytes);
+    if (!visible) return record;
+    const held = opened();
+    const showing =
+      held?.workspace === file.workspace && held.record.id === record.id ? held : null;
+    const known = observedVersion([held, spaces()], file.workspace, record.id);
+    if (known !== undefined && known !== baseline) return record;
     cache.delete(file.workspace, record.id);
+    if (showing !== null) setOpened({ ...showing, record, bytes: new Uint8Array(bytes) });
     touch(file.workspace, record);
-    setOpened((held) =>
-      held?.workspace === file.workspace && held.record.id === record.id
-        ? { ...held, record, bytes: new Uint8Array(bytes) }
-        : held,
-    );
     return record;
   }
 
@@ -296,23 +292,21 @@ export function workspaceDocuments(target: DocumentTarget) {
         );
       },
       (error: unknown) => {
-        setFailed(error);
+        setActionFailure(error);
       },
     );
   }
 
   function relink(event: SubmitEvent): void {
     event.preventDefault();
-    const stored = recovery();
-    const path = repair().trim();
-    if (stored === null || path === "") return;
-    void api.relink(stored.workspace, stored.id, path).then(
+    const request = opening.relink();
+    if (request === null) return;
+    const { workspace, id, path } = request.repair;
+    void api.relink(workspace, id, path).then(
       () => {
-        open(stored.workspace, { id: stored.id });
+        if (opening.owns(request)) open(workspace, { id });
       },
-      (error: unknown) => {
-        setFailed(error);
-      },
+      (error: unknown) => opening.fail(request, error),
     );
   }
 
@@ -405,7 +399,7 @@ export function workspaceDocuments(target: DocumentTarget) {
   createEffect(branches, (branch) => {
     if (choosing() && branch.kind === "refused") {
       setChoosing(false);
-      setFailed(new WorkspaceError(branch.error));
+      setActionFailure(new WorkspaceError(branch.error));
     }
   });
 
@@ -442,7 +436,7 @@ export function workspaceDocuments(target: DocumentTarget) {
   });
 
   onSettled(() => () => {
-    ++load;
+    opening.clear();
     visible = false;
   });
 
@@ -451,14 +445,12 @@ export function workspaceDocuments(target: DocumentTarget) {
     spaces,
     workspace,
     opened,
-    failed,
+    actionFailure,
     selection,
     citation,
-    pending,
+    opening: openingState,
     remembered,
-    recovery,
-    repair,
-    setRepair,
+    setRepair: opening.changePath,
     choosing,
     reviewing,
     changed,

@@ -8,12 +8,14 @@ mod framing;
 use std::sync::Arc;
 
 use axum::extract::State;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use kernel::{AxCode, AxError, Seq};
 use tokio::sync::broadcast;
+use tokio::task::JoinHandle;
 
-use crate::frames::{Answered, Ask, AskOutcome, ClientFrame, Sample, ServerFrame};
+use crate::answer::Answer;
+use crate::frames::{Answered, Ask, AskId, AskOutcome, ClientFrame, Query, Sample, ServerFrame};
 use crate::reception::inbound::Inbound;
 use crate::reception::{
     Keys, SessionState, SessionStep, Standing, Stream, WelcomeFacts, decide_frame, decide_standing,
@@ -44,11 +46,12 @@ async fn session(mut socket: WebSocket, state: Arc<ShellState>) {
     let mut stream = Stream::opening();
     let mut watching: Option<Watching> = None;
     let mut seat: Option<Seat> = None;
+    let mut history = None;
+    let mut buffered = None;
     loop {
         tokio::select! {
-            incoming = socket.recv() => {
-                let Some(Ok(message)) = incoming else { return };
-                let Message::Text(text) = message else { continue };
+            incoming = receive_text(&mut socket, &mut buffered, history.is_none()) => {
+                let Some(text) = incoming else { return };
                 let (step, presented) = judged(&state, phase, &mut inbound, &text);
                 match step {
                     SessionStep::Welcome(welcome) => {
@@ -61,6 +64,7 @@ async fn session(mut socket: WebSocket, state: Arc<ShellState>) {
                             }
                         }
                         phase = SessionState::Live;
+                        stream = Stream::Even(welcome.resume_from);
                         if send(&mut socket, &ServerFrame::Welcome(*welcome)).await.is_err() {
                             return;
                         }
@@ -89,8 +93,11 @@ async fn session(mut socket: WebSocket, state: Arc<ShellState>) {
                         }
                     }
                     SessionStep::Answer(ask) => {
-                        let frame = answered(Arc::clone(&state.queries), *ask).await;
-                        if send(&mut socket, &frame).await.is_err() {
+                        let recovering = matches!(ask.query, Query::HistoryRange { .. });
+                        let mut answer = AnswerTask::start(Arc::clone(&state.queries), *ask);
+                        if recovering {
+                            history = Some(answer);
+                        } else if send(&mut socket, &answer.finish().await).await.is_err() {
                             return;
                         }
                     }
@@ -110,6 +117,13 @@ async fn session(mut socket: WebSocket, state: Arc<ShellState>) {
                             return;
                         }
                     }
+                }
+            }
+
+            frame = settled(history.as_mut()), if history.is_some() => {
+                history = None;
+                if send(&mut socket, &frame).await.is_err() {
+                    return;
                 }
             }
 
@@ -204,6 +218,25 @@ async fn session(mut socket: WebSocket, state: Arc<ShellState>) {
     }
 }
 
+async fn receive_text(
+    socket: &mut WebSocket,
+    buffered: &mut Option<Utf8Bytes>,
+    deliver: bool,
+) -> Option<Utf8Bytes> {
+    if deliver && let Some(text) = buffered.take() {
+        return Some(text);
+    }
+    while buffered.is_none() {
+        match socket.recv().await? {
+            Ok(Message::Text(text)) if deliver => return Some(text),
+            Ok(Message::Text(text)) => *buffered = Some(text),
+            Ok(Message::Binary(_) | Message::Ping(_) | Message::Pong(_) | Message::Close(_)) => {}
+            Err(_) => return None,
+        }
+    }
+    std::future::pending().await
+}
+
 fn judged(
     state: &ShellState,
     phase: SessionState,
@@ -247,28 +280,54 @@ async fn seated(seat: &mut Option<Seat>) {
     }
 }
 
-async fn answered(answering: Answering, Ask { ask_id, query }: Ask) -> ServerFrame {
-    let (as_of, outcome) = match tokio::task::spawn_blocking(move || answering(query)).await {
-        Ok((as_of, Ok(answer))) => (as_of, AskOutcome::Answer(answer)),
-        Ok((as_of, Err(error))) => (as_of, AskOutcome::Refusal(error)),
+struct AnswerTask {
+    ask_id: AskId,
+    answering: JoinHandle<(Seq, Result<Answer, AxError>)>,
+}
 
-        Err(_) => (
-            Seq::FIRST,
-            AskOutcome::Refusal(
-                AxError::failure(
-                    AxCode::StorageFatal,
-                    "answer a query",
-                    "the answering task did not finish",
-                )
-                .with_recovery("ask again; if it repeats, restart the server"),
+impl AnswerTask {
+    fn start(answering: Answering, Ask { ask_id, query }: Ask) -> Self {
+        Self {
+            ask_id,
+            answering: tokio::task::spawn_blocking(move || answering(query)),
+        }
+    }
+
+    async fn finish(&mut self) -> ServerFrame {
+        let (as_of, outcome) = match (&mut self.answering).await {
+            Ok((as_of, Ok(answer))) => (as_of, AskOutcome::Answer(answer)),
+            Ok((as_of, Err(error))) => (as_of, AskOutcome::Refusal(error)),
+            Err(_) => (
+                Seq::FIRST,
+                AskOutcome::Refusal(
+                    AxError::failure(
+                        AxCode::StorageFatal,
+                        "answer a query",
+                        "the answering task did not finish",
+                    )
+                    .with_recovery("ask again; if it repeats, restart the server"),
+                ),
             ),
-        ),
-    };
-    ServerFrame::Answered(Box::new(Answered {
-        ask_id,
-        as_of,
-        outcome,
-    }))
+        };
+        ServerFrame::Answered(Box::new(Answered {
+            ask_id: self.ask_id,
+            as_of,
+            outcome,
+        }))
+    }
+}
+
+impl Drop for AnswerTask {
+    fn drop(&mut self) {
+        self.answering.abort();
+    }
+}
+
+async fn settled(answer: Option<&mut AnswerTask>) -> ServerFrame {
+    match answer {
+        Some(answer) => answer.finish().await,
+        None => std::future::pending().await,
+    }
 }
 
 type Watching = (Box<dyn Send>, broadcast::Receiver<Sample>);
@@ -290,4 +349,61 @@ async fn send(socket: &mut WebSocket, frame: &ServerFrame) -> Result<(), ()> {
         .send(Message::Text(text.into()))
         .await
         .map_err(|_| ())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "test code")]
+mod tests {
+    use std::sync::{Arc, Mutex, mpsc};
+
+    use kernel::Seq;
+
+    use crate::answer::{Answer, HistoryRangeAnswer};
+    use crate::frames::{Answered, Ask, AskId, AskOutcome, Query, ServerFrame};
+
+    use super::{AnswerTask, settled};
+
+    #[tokio::test]
+    async fn the_history_answer_survives_the_live_side_winning_the_wait() {
+        let (let_answer, blocked) = mpsc::channel();
+        let blocked = Mutex::new(blocked);
+        let at = Seq::new(4);
+        let view = HistoryRangeAnswer {
+            from: at,
+            to: at,
+            records: Vec::new(),
+            next: None,
+        };
+        let ask_id = AskId(7);
+        let returned = view.clone();
+        let mut task = AnswerTask::start(
+            Arc::new(move |_| {
+                blocked.lock().unwrap().recv().unwrap();
+                (at, Ok(Answer::HistoryRange(Box::new(returned.clone()))))
+            }),
+            Ask {
+                ask_id,
+                query: Query::HistoryRange {
+                    from: at,
+                    to: at,
+                    limit: 1,
+                },
+            },
+        );
+        let first = tokio::select! {
+            biased;
+            frame = settled(Some(&mut task)) => Some(frame),
+            () = std::future::ready(()) => None,
+        };
+        assert!(first.is_none());
+        let_answer.send(()).unwrap();
+        assert_eq!(
+            settled(Some(&mut task)).await,
+            ServerFrame::Answered(Box::new(Answered {
+                ask_id,
+                as_of: at,
+                outcome: AskOutcome::Answer(Answer::HistoryRange(Box::new(view))),
+            })),
+        );
+    }
 }

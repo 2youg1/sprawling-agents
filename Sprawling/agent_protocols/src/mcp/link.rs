@@ -64,7 +64,7 @@ impl McpLink {
         match self.0 {
             Reach::Stdio(ref held) => held.has_ended(),
             Reach::Http(ref held) => held.has_ended(),
-            Reach::Sse(_) => false,
+            Reach::Sse(ref held) => held.has_ended(),
         }
     }
 }

@@ -43,7 +43,7 @@ Sprawling 让一队 Agent 在你的机器上共用一座城市。每个项目有
    sprawling up ./cities/first
    ```
 
-3. 在浏览器里连接一个模型 provider，为 `main` 选择模型，再把第一项任务交给 Mayor。
+3. 在 RefRain 里选择要做的事。读写文档时，跳过模型设置，选择「登记工作区」，从文件夹里打开 Markdown 或 PDF。要让 Agent 工作，连接模型提供方，为 `main` 选择模型，再把任务交给市长。
 
 终端启动后显示安静宿主。先按 Esc 进入 CLI，再输入 `/web` 重新打开页面并返回安静宿主，或输入 `/quit` 停止城市。独立安装脚本、预编译包和版本验证方式见[安装指南](docs/start/getting-started.zh-CN.md#1-安装)。
 
@@ -66,11 +66,11 @@ flowchart TD
 
 | 项目 | 你可以做什么 |
 |---|---|
-| [Sprawling](Sprawling/README.zh-CN.md) | 带一队 Agent 分工和交接，再从 Git 提交追到运行和验收。 |
+| [Sprawling](Sprawling/README.zh-CN.md) | 让多个房间并行工作，查看居民如何协作，再从城市账本重放过程。 |
 | [RefRain](RefRain/README.zh-CN.md) | 在浏览器里写 Markdown、读 PDF，也能接续 Agent 会话并查看 Git 变更。 |
-| [Calyx](Calyx/README.zh-CN.md) | 留在终端里读长输出，输入框一直在手边。 |
+| [Calyx](Calyx/README.zh-CN.md) | 从终端给房间派活、中断当前运行，或在 RefRain 打开同一座城市。 |
 | [Mei](Mei/README.zh-CN.md) | 只用一个持久的 Python 工具；自己掌控工具，也能接成 ACP 子代理。 |
-| [Kasanagi](Kasanagi/README.zh-CN.md) | GPUI 团队工作区、限定读者的加密边注与本地授权的 stdio MCP 工具。 |
+| [Kasanagi](Kasanagi/README.zh-CN.md) | 围绕项目讨论，向选定的读者分享加密边注，审阅已授权 Agent 交回的任务。 |
 | [Tools](Tools/README.zh-CN.md) | 检查、重放、测量和打包；这些工具不随产品发布。 |
 
 ## 文档

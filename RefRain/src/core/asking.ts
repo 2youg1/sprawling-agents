@@ -110,7 +110,12 @@ function nameOf(query: Query): string {
 export interface Asking {
   readonly ask: (query: Query) => Readable<Answer | undefined>;
   readonly refresh: (query: Query) => void;
-  readonly answered: (askId: AskId, asOf: Seq, outcome: AskOutcome) => void;
+  readonly answered: (
+    askId: AskId,
+    asOf: Seq,
+    outcome: AskOutcome,
+    refused?: (error: AxError) => void,
+  ) => void;
   readonly invalidate: (record: EventRecord) => void;
 
   readonly reconnected: () => void;
@@ -253,7 +258,12 @@ export function createAsking(
     dispatch(key, query, slot);
   }
 
-  function answered(askId: AskId, asOf: Seq, outcome: AskOutcome): void {
+  function answered(
+    askId: AskId,
+    asOf: Seq,
+    outcome: AskOutcome,
+    refused?: (error: AxError) => void,
+  ): void {
     const done = pending.get(askId);
     pending.delete(askId);
     const key = done?.key ?? late.get(askId);
@@ -265,6 +275,7 @@ export function createAsking(
     if (done !== undefined) slot.inflight = false;
     if ("refusal" in outcome) {
       slot.stale = true;
+      refused?.(outcome.refusal);
       return;
     }
     slot.reported = false;

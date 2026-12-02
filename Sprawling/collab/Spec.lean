@@ -127,6 +127,7 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 
 - 本模块是 `kernel::gate::spawn` 的生产调用者，一层深不是本模块的判定；拒绝文字是门自己的三段式。判决按 `GateOutcome` 的三臂（`Allow`、`Deny`、`Ask`）穷尽匹配，门多一种答复时编译器当场找到这里；派生门今天不答 `Ask`，若答，这次请求按待决处理，以门给的那个问题拒绝，而不是放行。
 - 面向模型的那句话不提人：`disclosure` 说「要么给出房间，要么被拒」，`workshop` 的那一句同样。`difficulty` 的 JSON schema 只收 `easy`／`medium`／`hard`，描述要求按子任务判断难度，不要求父 Session 了解端点、价格或 effort；未知词以 `E_INVALID_ARGS` 拒绝，不近似成另一档。
+- `kind` 在 `status.children` 标出这件是单个任务（缺省 `ephemeral`）还是持续工作（`resident`）。两者过同一道派生门，由目的房间的配置和当前 Session 选执行者，并按普通房间保存 Session 历史。模型从 `tool list` 的首句看到执行者归目的房间，`tool detail` 显示标签与历史的含义。无效标签的恢复语列出两个拼写和缺省。
 - 深度是被携入的，不是推算的：一个自己推算深度的 run，错一次就是一个孙代理。
 - 一次请求不是一个 run：工具答的是在哪个房间开，派活在调用时生效：记账线程展示这次调用写下的行时就为子房间开 run，不等父回合落定（D7）；开的是一个带着 task、goal 与父 run 的派活，而不是敲门，因为敲门开的 run 只读到「有人给你来信」，读不到它要做的事，也不带一层深要的 `parent`；子 run 的 `run_started` 携着那个房间。不新增 EventKind：父的 `tool_called{name:"delegate"}` 与子的 `run_started{addr}` 已经记了两遍。
 - 代理不出楼：房间必须 `is_within` 父的楼，否则 `E_CROSS_BUILDING_DENIED`，并告知跨楼的正路是 `signal`。回程归 `handback`。
@@ -165,7 +166,7 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 - 同一项目与分支的新 `pr_opened` 替换待审提交；并发评审只对仍在等待的那个提交生效。被判的是一个 commit 而不是一条分支：`OpenRequest.commit` 记下开请求那一刻分支站在哪里，Artifact 的 digest 由它派生，看过一个 commit 的人没有为后一个背书。`pr_merged` 同时携被审的与落地的两个 commit，一个键装两个事实，Ledger 的链就断在 merge 这一步；`merged_payload` 是这一行唯一的成形处。
 - 三条记录的形状留在 collab，因为它们的键里有 `NodeId`。没有树的 run 说得出自己没有：`open` 报 `E_TOOL_UNAVAILABLE` 并指向要审查的楼。谁得到树由楼说了算（`RULES.toml` 的 `review = true`，见 `Sprawling/city/Spec.lean` §8-2；D4）。
 
-**`collab::triage`**（形状 1 判定；性质见 `spec/Triage.lean`）。`Reflex::{Discard, Notify, Light, Full}`、`Arrival`、`Rule`、`Landing { addr, reflex, because }`；`Triage::new(rules, fallback)` 在构造点拒空匹配串。
+**`collab::triage`**（形状 1 判定；性质见 `spec/Triage.lean`）。`Reflex::{Discard, Notify, Light, Full}`、`Arrival`、`Rule`、`Landing { addr, reflex, because }`。`Triage::new(rules, fallback)` 在构造点拒空匹配串。`decide_with_rule` 的 `Routed<'_>` 携带这次命中的规则，`decide` 只取落点（D22）。
 
 **`collab::claim_tool`、`collab::claim_effect`**（形状 4 适配器、形状 2 值类型）。`ClaimEffect::{Claimed, PutDown { exit: PlanExit }, Split { children }, Added { id, child }}` 与它的 `id`、`kind`（`Added` 为 `None`）、`line`（种类与载荷一起，载荷形状是 `kernel::event::record::RoadmapMoved`）、`apply`；`ClaimDesk::new(who, room, roadmap, booking)`、`take_effects`、`roadmap`（仅当本次 drive 改过）、`holding`、`abandon`；`Booking` 是调用时判定认领的权威（城里是记账线程）；`Pinner` 是 `finish` 把一个路径钉成 Locator 的那一扇门（D20），由 `ClaimTool::pinning` 交进来；`still_true(text, effect)`。七个动作：`list`、`claim`、`finish`、`block`、`release`、`split`、`add`。
 

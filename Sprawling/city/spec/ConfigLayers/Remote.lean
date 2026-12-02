@@ -35,7 +35,7 @@ private_key = "/absolute/path/to/key.pem"
 ```
 
 - 只有城级文件能写 `[remote]`。楼层、房间层的表由 `refuse::too_near` 拒绝。
-- `remote_route` 使用 `ladder::stated(city_config, Layer::City)` 读取城级文件。表缺失、路由种类未知、存在多余键或缺必需键都答 `E_CONFIG_INVALID`。过去的 h3 表删去 `command`，保留其余四个键。
+- `remote_route` 使用 `LayerFile::city(city_root).read()` 读取城级文件。表缺失、路由种类未知、存在多余键或缺必需键都答 `E_CONFIG_INVALID`。过去的 h3 表删去 `command`，保留其余四个键。
 - 装配层每次开门验证 HTTPS 源、PEM 路径和 UDP 监听设置。配置错误时门仍关闭。测试用 `cargo test -p sprawling-city config_layers::remote` 检查读取、迁移拒绝和层级限制。
 -/
 

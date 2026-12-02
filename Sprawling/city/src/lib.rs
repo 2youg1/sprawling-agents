@@ -57,6 +57,7 @@ pub use config_layers::path as config_path;
 pub use config_layers::stated_city_config;
 pub use config_layers::write_second_threshold;
 pub use config_layers::{AgentRow, AgentRowSource, agent_rows, seat_agent, write_agent};
+pub use config_layers::{BuildingConfig, write_building_config};
 pub use config_layers::{CitySetting, check_catalog, write_catalog, write_city_setting};
 pub use config_layers::{ConfigLayer, Layer, load as load_config};
 pub use config_layers::{RemoteRoute, remote_route};

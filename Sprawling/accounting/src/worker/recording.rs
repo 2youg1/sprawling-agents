@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use kernel::event::record::ProposalWithdrawn;
 use kernel::{Address, AxError, EventDraft, EventKind, EventRef, Ledger, Payload, RunId, Seq};
 
 use crate::effect;
@@ -180,6 +181,19 @@ impl RunWorker {
     pub(super) fn record_for(&mut self, run: RunId, line: effect::Line) -> Result<(), AxError> {
         let (kind, addr, data) = self.append_for(run, line)?;
         self.absorb(kind, run, Some(&addr), &data)
+    }
+
+    pub(in crate::worker) fn file_proposal_withdrawal(
+        &mut self,
+        draft: EventDraft,
+    ) -> Result<EventRef, AxError> {
+        let withdrawn = draft.data.read::<ProposalWithdrawn>()?;
+        self.governance
+            .proposals
+            .check_withdrawal(draft.run, &withdrawn.proposal)?;
+        let event = self.ledger.append(draft.clone())?;
+        self.absorb(draft.kind, draft.run, draft.addr.as_ref(), &draft.data)?;
+        Ok(event)
     }
 
     pub(super) fn record_closing(

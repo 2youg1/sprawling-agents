@@ -320,7 +320,7 @@ The browser `/web` opens is paired without typing: `/web` hands it a one-time op
 
 `/quit` closes the city in order, typed in the CLI or on a page this computer opened. With runs going, it asks once: Enter waits for them to finish, `n` stops them now, and Esc keeps the city serving. Stopping now waits at most four seconds for the runs to reach a safe point; after that the city closes without writing its handoff, and the next start freezes the runs it left open.
 
-Ctrl+C and Ctrl+V belong to the terminal: Ctrl+C copies the selected text, and a Ctrl+C that reaches the city does nothing beyond saying once per session that `/quit` closes the city. Esc closes a menu, else clears the line, else interrupts the run in the room you speak to. A line ending in `\` continues on a new line when you press Enter, and so does Shift+Enter where the terminal tells the two apart. On macOS and Linux a paste arrives whole, line breaks and all; on Windows each pasted line is sent as it arrives. Closing the terminal window stops the runs at their next safe point, and the city closes within a few seconds.
+Ctrl+C and Ctrl+V belong to the terminal: Ctrl+C copies the selected text, and a Ctrl+C that reaches the city does nothing beyond saying once per session that `/quit` closes the city. Esc closes a menu, then clears any unfinished input. With an empty line it runs `/stop` for the selected room. If the terminal lists several runs, paste the cancellation command for the task you mean. A line ending in `\` continues on a new line when you press Enter, and so does Shift+Enter where the terminal tells the two apart. On macOS and Linux a paste arrives whole, line breaks and all; on Windows each pasted line is sent as it arrives. Closing the terminal window stops the runs at their next safe point, and the city closes within a few seconds.
 
 **Choose a workspace.** This guide uses `./cities/first` as the workspace. Without a folder argument, `sprawling up` uses the absolute workspace path on the `city` line of `~/.sprawling/config.toml`, defaulting to `~/sprawling/city`. Its ledger, projects and run checkouts live under `~/.sprawling/w/`. Export the private city with `sprawling export <workspace> <bundle-dir>` to back it up.
 
@@ -491,7 +491,7 @@ egress = ["api.github.com"]    # domains work here may reach
 browser = true                 # the browser tool
 ```
 
-`sprawling check ./cities/first` reads every TOML file in the city and prints each error as `path:line:column`.
+`sprawling check ./cities/first` checks the city's configuration and rules, schedules, and watches. It prints the file path for each error and adds a line and column when TOML can locate the error.
 
 **A confidential building** (`/raise vault confidential`) is for data that must not leave: a run there is stopped before any call to a remote provider, it starts no MCP server, and writes to other buildings are refused. Pair it with a local model.
 

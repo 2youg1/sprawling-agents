@@ -5,14 +5,13 @@
 
 use std::path::Path;
 
-use kernel::layout::CityLayout;
 use kernel::{Address, AxError, B3Hash};
 use serde::Deserialize;
 
-use super::ladder::{self, Layer};
 use super::mcp::{Carried, vaulted};
 use super::refuse::refuse;
 use super::write::{Change, change, change_at};
+use super::{Layer, LayerFile, stated_city_config};
 
 pub(crate) const AGENT_KEY: &str = "[[agent]]";
 
@@ -40,8 +39,7 @@ pub enum AgentRowSource {
 }
 
 pub fn agent_rows(city_root: &Path) -> Result<Vec<AgentRow>, AxError> {
-    let file = CityLayout::new(city_root).city_config();
-    Ok(ladder::stated(&file, Layer::City)?
+    Ok(stated_city_config(city_root)?
         .agents()
         .map(<[AgentRow]>::to_vec)
         .unwrap_or_default())
@@ -49,10 +47,7 @@ pub fn agent_rows(city_root: &Path) -> Result<Vec<AgentRow>, AxError> {
 
 pub fn write_agent(city_root: &Path, row: &AgentRow) -> Result<(), AxError> {
     vaulted(&row.id, Carried::Env, &row.env)?;
-    change_at(
-        &CityLayout::new(city_root).city_config(),
-        Change::Agent(row),
-    )
+    change_at(&LayerFile::city(city_root), Change::Agent(row))
 }
 
 pub fn seat_agent(city_root: &Path, room: &Address, id: &str) -> Result<(), AxError> {

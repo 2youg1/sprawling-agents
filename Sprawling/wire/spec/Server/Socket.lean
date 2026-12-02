@@ -27,14 +27,18 @@ pub(crate) fn framed<R>(stream: Stream, phase: SessionState, arrivals: Vec<Arriv
 模型证明的三条性质都对任意的到达序列成立：
 
 * **按帧切与逐条处理说出的话相同**（`framing_is_invisible`）：一条到达序列不论在哪里切成帧，会话说出的话与之后的 `Stream` 都与一条一条处理时相同，所以 `FRAME_RECORDS_MAX` 取多大、`try_recv` 在哪里取空，都不改变会话对页面说的任何一句。
-* **每条记录按 seq 次序到达、不重复**（`said_in_seq_order`、`said_at_most_once`、`every_record_reaches`）：活的会话说出的记录恰是订阅交来的记录、次序不变；广播按账本次序发（一城一条全局 seq，§8-47），所以说出的记录 seq 严格递增，没有一条说两次；没有跳过时，账本的每一条都说到。
+* **每条记录按 seq 次序到达、不重复**（`said_in_seq_order`、`said_at_most_once`、`every_record_reaches`）：活的会话按订阅次序说出欢迎位置之后的记录；广播按账本次序发（一城一条全局 seq，§8-47），所以说出的记录 seq 严格递增，没有一条说两次；没有跳过时，欢迎位置之后的每一条都说到。
 * **没说到的记录都被一段 `Lagged` 点了名**（`every_seq_up_to_the_last_is_told`）：一个已经说到 seq `d` 的会话，之后说到的最后一条是 `e` 时，`d` 与 `e` 之间的每个 seq 不是作为记录说到，就落在一段说出的 `Lagged` 里，页面可以用 `HistoryRange` 把它要回来（§8-41）。
 
 模型里的 seq 是 `Nat`；Rust 的 `decide_lag` 用 `checked_add` 与 `checked_sub`，`u64` 溢出的那一格是产生过 `next` 的账本到不了的（§8-41），模型不写它。
 
-**派生的 Rust 检查**：`wire::server::socket::framing::tests` 的 `proptest` 生成一条 seq 严格递增的账本（相邻两条之间的间隔取 1..4，模拟拼不出帧的记录），按随机的掩码把一些记录换成跳过（连续被跳过的几条只留一个 `Skipped`，与 `broadcast` 报 `Lagged(n)` 的方式相同），再随机切成帧。每一种切法都断言：按帧算出的话与整条一帧算出的话相同；说出的记录恰是没被跳过的那些，seq 严格递增；第一条说出的记录与最后一条之间的每个 seq 都被一条记录或一段 `Lagged` 覆盖。
+**派生的 Rust 检查**：`wire::server::socket::framing::tests` 的 `proptest` 生成欢迎位置与一条 seq 严格递增的账本（相邻两条之间的间隔取 1..4，模拟拼不出帧的记录），按随机的掩码把一些记录换成跳过（连续被跳过的几条只留一个 `Skipped`，与 `broadcast` 报 `Lagged(n)` 的方式相同），再随机切成帧。每一种切法都断言：按帧算出的话与整条一帧算出的话相同；说出的记录恰是欢迎位置之后没被跳过的那些，seq 严格递增；从欢迎位置（或初始没有欢迎位置时第一条说出的记录）到最后一条之间的每个后继 seq 都被一条记录或一段 `Lagged` 覆盖。
 
 **三个平台相同**：`try_recv`、`feed`、`flush` 是 tokio 与 axum 的跨平台接口；Windows 上一次 `flush` 对应一次 `WSASend`，Linux 与 macOS 上对应一次 `send`，合并省下的是这几次系统调用，三个平台都一样。
+
+D129 `Welcome.resume_from` 是该会话已覆盖的账本位置，初始推送只接续它之后的记录。广播在 Hello 之前订阅，账本头在广播之前推进，排队的旧记录可能仍在订阅上。每批先从初始位置过滤掉已覆盖的记录，再按账本次序处理；第一段缺口从欢迎位置之后开始。继续从 `None` 等第一条 `Event`（被否）在第一条送出前的广播轮换下会让页面从创世开始无谓补读。`cargo nextest run -p sprawling-wire -E 'test(framing::)'` 以欢迎位置、过期记录、跳过与任意切批共同验证接续。
+
+D130 `HistoryRange` 的每页账本读取与实时流独立等待。读页在途时，事件、输出及既有命令结果仍可送达；记录仍遵守账本顺序，读页保留原 `ask_id`、`as_of` 及结果。RefRain 按记录序号和 `as_of` 消费补拉与实时帧（RefRain §4-40）。在收帧臂里等完整补拉（被否）使等盘的客户端消费不了订阅，可能因此再丢一段。会话至多持有一个查询任务与一条待处理的文本；在途读页的回应先于后续应用请求的处理。等待读页时仍能读取先于待处理文本的关闭控制帧；待处理位置满后从传输层背压。断开时释放本会话的订阅，并撤销尚未开始的读任务；已经开始的同步读自行结束。其余查询沿原有请求与广播顺序执行。
 -/
 
 /-! D45 视图广播按帧合并只合并刷写，不改帧的形状，也不按 session 重排
@@ -62,6 +66,12 @@ structure Stream where
   owed : Bool
 
 def opening : Stream := ⟨none, false⟩
+
+def welcomed (head : Option Nat) : Stream := ⟨head, false⟩
+
+def afterCovered (covered : Option Nat) : Arrival → Bool
+  | .record seq => covered.all (fun prev => decide (prev < seq))
+  | .skipped => true
 
 /-- 欠的那一段从哪里起：已发的下一条，或账本的第一条（`Seq::FIRST` 是 0）。 -/
 def lagFrom : Option Nat → Nat
@@ -91,6 +101,20 @@ def framed (live : Bool) : Stream → List Arrival → List Said × Stream
     let first := step live s a
     let rest := framed live first.2 as
     (first.1 ++ rest.1, rest.2)
+
+def socketBatch (live : Bool) (stream : Stream) (arrivals : List Arrival) : List Said × Stream :=
+  framed live stream (arrivals.filter (afterCovered stream.delivered))
+
+theorem a_record_covered_by_welcome_is_not_sent (head seq : Nat) (covered : seq ≤ head) :
+    socketBatch true (welcomed (some head)) [.record seq] = ([], welcomed (some head)) := by
+  simp [socketBatch, welcomed, afterCovered, Nat.not_lt_of_ge covered, framed]
+
+theorem the_first_gap_starts_after_welcome (head next : Nat) (lost : head + 1 < next) :
+    (socketBatch true (welcomed (some head)) [.skipped, .record next]).1 =
+      [.lagged (head + 1) (next - 1), .record next] := by
+  have ahead : head < next := by omega
+  have gap : 1 ≤ next ∧ head + 1 ≤ next - 1 := by omega
+  simp [socketBatch, welcomed, List.filter_cons, afterCovered, ahead, framed, step, before, decideLag, lagFrom, gap]
 
 /-- 一条到达序列不论在哪里切成两帧，说出的话与之后的 `Stream` 都与一帧相同；
 切成任意多帧时对每一刀用一次。 -/

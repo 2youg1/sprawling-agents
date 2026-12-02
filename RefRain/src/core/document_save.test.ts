@@ -8,7 +8,18 @@ import { describe, expect, test } from "bun:test";
 import { Address, B3Hash, RunId, Seq, TimeMs } from "../wire";
 import type { AxCode, AxError, EventRecord } from "../wire";
 import { positionsOf } from "./document_pos";
-import { advance, draftPlace, readDraft, receiptIn, saveOf, writeDraft } from "./document_save";
+import {
+  advance,
+  copyEarlierDrafts,
+  discardWorkspaceDrafts,
+  draftPlace,
+  readDraft,
+  readWorkspaceDrafts,
+  receiptIn,
+  replaceWorkspaceDraft,
+  saveOf,
+  writeDraft,
+} from "./document_save";
 import type { Happened, Receipt, Sent } from "./document_save";
 
 const DOC = Address.make("shop/notes.md");
@@ -78,6 +89,26 @@ describe("drafts", () => {
       readDraft(stored([{ from: 3, to: 2, insert: "" }]), 9),
       readDraft(JSON.stringify({ version: "v1", changes: [] }), 9),
     ]).toEqual([null, null, null, null, null]);
+  });
+
+  test("registered files keep earlier edits through a later save and discard only the confirmed changes", () => {
+    const old = { version: V, changes: [{ from: 2, to: 4, insert: "earlier text" }] };
+    const now = { version: W, changes: [{ from: 1, to: 1, insert: "my new text" }] };
+    const other = { version: W, changes: [{ from: 0, to: 1, insert: "from another tab" }] };
+    const clean = { version: W, changes: [] };
+    const legacy = writeDraft(old);
+    const stored = replaceWorkspaceDraft(legacy, null, now) ?? "";
+    expect(readWorkspaceDrafts(stored, W, 6)).toEqual({ active: now, earlier: [old] });
+    const saved = replaceWorkspaceDraft(stored, now, clean) ?? "";
+    expect(copyEarlierDrafts(readWorkspaceDrafts(saved, W, 6).earlier)).toEqual(legacy);
+
+    const anotherTab = replaceWorkspaceDraft(stored, null, other) ?? "";
+    expect(replaceWorkspaceDraft(anotherTab, now, clean)).toEqual(anotherTab);
+    const discarded = discardWorkspaceDrafts(anotherTab, W, 6, [old]) ?? "";
+    expect(readWorkspaceDrafts(discarded, W, 6)).toEqual({ active: other, earlier: [now] });
+    expect(replaceWorkspaceDraft(discarded, now, now)).toEqual(discarded);
+    expect(discardWorkspaceDrafts(legacy, W, 6, [old])).toEqual("");
+    expect(replaceWorkspaceDraft('{"format":"unknown"}', null, now)).toBeNull();
   });
 });
 
