@@ -5,6 +5,7 @@
 
 import argparse
 from collections import deque
+from ctypes import CDLL, POINTER, Structure, Union, byref, c_char_p, c_int, c_long, c_ulong, c_void_p
 from functools import partial
 import os
 from pathlib import Path
@@ -39,6 +40,39 @@ def command(*items, env=None):
         items, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         check=True, timeout=12,
     ).stdout
+
+
+class ClientMessage(Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int),
+                ("display", c_void_p), ("window", c_ulong), ("message_type", c_ulong),
+                ("format", c_int), ("data", c_long * 5)]
+
+
+class XEvent(Union):
+    _fields_ = [("message", ClientMessage), ("padding", c_long * 24)]
+
+
+def request_window_close(window):
+    x11 = CDLL("libX11.so.6")
+    x11.XOpenDisplay.argtypes = [c_char_p]
+    x11.XOpenDisplay.restype = c_void_p
+    x11.XInternAtom.argtypes = [c_void_p, c_char_p, c_int]
+    x11.XInternAtom.restype = c_ulong
+    x11.XSendEvent.argtypes = [c_void_p, c_ulong, c_int, c_long, POINTER(XEvent)]
+    x11.XCloseDisplay.argtypes = [c_void_p]
+    display = x11.XOpenDisplay(None)
+    if not display:
+        raise RuntimeError("The native display is unavailable")
+    try:
+        window_id = int(window)
+        protocols = x11.XInternAtom(display, b"WM_PROTOCOLS", 0)
+        delete = x11.XInternAtom(display, b"WM_DELETE_WINDOW", 0)
+        message = ClientMessage(33, 0, 0, display, window_id, protocols, 32, (c_long * 5)(delete))
+        event = XEvent(message=message)
+        if not x11.XSendEvent(display, window_id, 0, 0, byref(event)):
+            raise RuntimeError("The native window refused the close event")
+    finally:
+        x11.XCloseDisplay(display)
 
 
 class NativeWindow:
@@ -112,6 +146,16 @@ class NativeWindow:
         command("xdotool", "key", "Return")
         time.sleep(0.2)
 
+    def wait_closed(self):
+        def gone():
+            result = subprocess.run(
+                ["xdotool", "getwindowname", self.window], capture_output=True,
+                check=False, timeout=5,
+            )
+            return result.returncode != 0
+
+        wait_for(gone, "the native window to finish closing")
+
     def enter(self, label, text):
         target = self.control(label)
         command("xdotool", "windowraise", self.window, "windowfocus", self.window)
@@ -156,6 +200,18 @@ def scenario(window, directory):
     window.click("Publish note")
     window.control("Margin note published to the local Project.")
     window.control(NOTE)
+    window.click("Page delivery")
+    window.click("Create reader group")
+    window.click("Attach group to this page")
+    window.control("The current reader group is attached to this page.")
+    window.click("Close Project")
+    window.enter("Project passphrase", PASSPHRASE)
+    window.click("Open Project")
+    window.click("Acceptance plan")
+    window.click("Library returns")
+    window.click("Page delivery")
+    window.press("Resume group ownership")
+    window.control("Initial reader group ownership restored on this device.")
 
 
 def role_scenario(window, directory, worker):
@@ -225,6 +281,24 @@ def role_scenario(window, directory, worker):
     window.press("Stop Agent task")
     window.control("The local Agent task has stopped.")
     window.control("Margin note draft")
+    review(worker)
+    window.press("Start local task")
+    window.control("Coordinator · Progress")
+    window.press("Close Project")
+    window.control("Project closed.")
+    window.enter("Project passphrase", PASSPHRASE)
+    window.click("Open Project")
+    window.control("Project unlocked on this device.")
+    window.click("Acceptance plan")
+    window.click("Library returns")
+    window.click("Margin notes for paragraph 1")
+    window.control(ROLE_RESULT)
+
+    review(worker)
+    window.press("Start local task")
+    window.control("Coordinator · Progress")
+    request_window_close(window.window)
+    window.wait_closed()
 
 
 def repository_scenario(window, directory):
@@ -330,6 +404,6 @@ if __name__ == "__main__":
     if arguments.repository:
         print("Native desktop reviewed and bound an exact repository summary, opened its margin and refused a second checkout.")
     elif role_program is None:
-        print("Native desktop created, reopened and published an authorized local note.")
+        print("Native desktop published an authorized local note and resumed its initial reader group after a trusted reopen.")
     else:
-        print("Native desktop reviewed a Git snapshot, checked live progress, verified two scoped role handoffs, and published the adopted Coordinator draft on human approval.")
+        print("Native desktop verified the scoped role handoffs, published the reviewed Coordinator draft, reopened immediately after Project close, and closed the window during an Agent task.")

@@ -4,19 +4,21 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 use crate::identity::{ProjectId, ProjectPublicKey};
-use crate::project_store::MAX_ORIGINAL_PASSAGE_BYTES;
+use crate::project_store::{MAX_ORIGINAL_PASSAGE_BYTES, StoreError};
 use crate::publication::{
     NoteAnchor, PageId, PageVersion, ParagraphId, ParagraphVersion, RequestKey,
 };
 
 use super::attachment::{Attachment, AttachmentInfo};
-use super::{GroupError, MAX_WIRE_BYTES};
+use super::{GroupError, MAX_WIRE_BYTES, PRIVATE_MESSAGE_PADDING};
 
 const NOTE_VERSION: u8 = 1;
 const ATTACHED_NOTE_VERSION: u8 = 2;
 const PASSAGE_NOTE_VERSION: u8 = 3;
-const NOTE_METADATA_BYTES: usize = 50;
-const MAX_NOTE_BYTES: usize = 64 * 1024;
+const NOTE_METADATA_BYTES: usize = 2 + 2 * size_of::<u128>() + 2 * size_of::<u64>();
+pub(crate) const MAX_NOTE_BODY_BYTES: usize = 64 * 1024 - NOTE_METADATA_BYTES;
+const MLS_FRAMING_BUDGET: usize = 256;
+const MAX_NOTE_PAYLOAD_BYTES: usize = MAX_WIRE_BYTES - PRIVATE_MESSAGE_PADDING - MLS_FRAMING_BUDGET;
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct GroupNote {
@@ -29,34 +31,72 @@ pub struct GroupNote {
     pub original_passage: Option<String>,
 }
 
-pub(super) fn encode_note(
-    note: &GroupNote,
-    file: Option<&Attachment>,
-) -> Result<Vec<u8>, GroupError> {
-    validate_body(&note.body)?;
-    let version = if note.original_passage.is_some() {
+pub(crate) struct NoteLayout {
+    version: u8,
+    payload_bytes: usize,
+}
+
+pub(crate) fn check_note_layout(
+    body: &str,
+    passage: Option<&str>,
+    attachment: Option<&AttachmentInfo>,
+) -> Result<NoteLayout, StoreError> {
+    if body.is_empty() || body.len() > MAX_NOTE_BODY_BYTES {
+        return Err(StoreError::InvalidNoteBody);
+    }
+    if passage.is_some_and(|text| text.is_empty() || text.len() > MAX_ORIGINAL_PASSAGE_BYTES) {
+        return Err(StoreError::InvalidPassage);
+    }
+    let version = if passage.is_some() {
         PASSAGE_NOTE_VERSION
-    } else if file.is_some() {
+    } else if attachment.is_some() {
         ATTACHED_NOTE_VERSION
     } else {
         NOTE_VERSION
     };
-    let header: &[u8] = &[version, u8::from(note.agent_assisted)];
-    let mut payload = [
-        header,
-        &note.anchor.page.0.to_be_bytes(),
-        &note.anchor.page_version.as_stored().to_be_bytes(),
-        &note.anchor.paragraph.0.to_be_bytes(),
-        &note.anchor.paragraph_version.0.to_be_bytes(),
-    ]
-    .concat();
-    if version == NOTE_VERSION {
+    let mut payload_bytes = NOTE_METADATA_BYTES.saturating_add(body.len());
+    if version != NOTE_VERSION {
+        payload_bytes = payload_bytes.saturating_add(size_of::<u32>());
+    }
+    if let Some(text) = passage {
+        payload_bytes = payload_bytes
+            .saturating_add(size_of::<u32>())
+            .saturating_add(text.len());
+    }
+    if let Some(file) = attachment {
+        payload_bytes = payload_bytes.saturating_add(file.encoded_len());
+    }
+    if payload_bytes > MAX_NOTE_PAYLOAD_BYTES {
+        return Err(StoreError::NotePayloadTooLarge);
+    }
+    Ok(NoteLayout {
+        version,
+        payload_bytes,
+    })
+}
+
+pub(super) fn encode_note(
+    note: &GroupNote,
+    file: Option<&Attachment>,
+) -> Result<Vec<u8>, GroupError> {
+    let layout = check_note_layout(
+        &note.body,
+        note.original_passage.as_deref(),
+        file.map(|attachment| &attachment.info),
+    )
+    .map_err(|_| GroupError::InvalidWire)?;
+    let mut payload = Vec::with_capacity(layout.payload_bytes);
+    payload.extend_from_slice(&[layout.version, u8::from(note.agent_assisted)]);
+    payload.extend_from_slice(&note.anchor.page.0.to_be_bytes());
+    payload.extend_from_slice(&note.anchor.page_version.as_stored().to_be_bytes());
+    payload.extend_from_slice(&note.anchor.paragraph.0.to_be_bytes());
+    payload.extend_from_slice(&note.anchor.paragraph_version.0.to_be_bytes());
+    if layout.version == NOTE_VERSION {
         payload.extend_from_slice(note.body.as_bytes());
     } else {
         append_text(&mut payload, &note.body)?;
     }
     if let Some(passage) = &note.original_passage {
-        validate_passage(passage)?;
         append_text(&mut payload, passage)?;
     }
     if let Some(file) = file {
@@ -71,7 +111,7 @@ pub(super) fn decode_note(
     request: RequestKey,
     payload: &[u8],
 ) -> Result<(GroupNote, Option<Attachment>), GroupError> {
-    if payload.len() > MAX_WIRE_BYTES {
+    if payload.len() > MAX_NOTE_PAYLOAD_BYTES {
         return Err(GroupError::InvalidWire);
     }
     let (version, payload) = payload.split_first().ok_or(GroupError::InvalidWire)?;
@@ -99,7 +139,12 @@ pub(super) fn decode_note(
         file,
     } = split_note_fields(*version, remaining)?;
     let body = std::str::from_utf8(body).map_err(|_| GroupError::InvalidWire)?;
-    validate_body(body)?;
+    check_note_layout(
+        body,
+        passage.as_deref(),
+        file.as_ref().map(|attachment| &attachment.info),
+    )
+    .map_err(|_| GroupError::InvalidWire)?;
     Ok((
         GroupNote {
             author,
@@ -137,7 +182,6 @@ fn split_note_fields(version: u8, bytes: &[u8]) -> Result<NoteFields<'_>, GroupE
             let (body, remaining) = split_sized(bytes)?;
             let (passage, file) = split_sized(remaining)?;
             let passage = std::str::from_utf8(passage).map_err(|_| GroupError::InvalidWire)?;
-            validate_passage(passage)?;
             let file = (!file.is_empty())
                 .then(|| Attachment::decode(file))
                 .transpose()?;
@@ -164,19 +208,5 @@ fn append_text(bytes: &mut Vec<u8>, text: &str) -> Result<(), GroupError> {
     let length = u32::try_from(text.len()).map_err(|_| GroupError::InvalidWire)?;
     bytes.extend_from_slice(&length.to_be_bytes());
     bytes.extend_from_slice(text.as_bytes());
-    Ok(())
-}
-
-fn validate_passage(passage: &str) -> Result<(), GroupError> {
-    if passage.is_empty() || passage.len() > MAX_ORIGINAL_PASSAGE_BYTES {
-        return Err(GroupError::InvalidWire);
-    }
-    Ok(())
-}
-
-fn validate_body(body: &str) -> Result<(), GroupError> {
-    if body.is_empty() || body.len().saturating_add(NOTE_METADATA_BYTES) > MAX_NOTE_BYTES {
-        return Err(GroupError::InvalidWire);
-    }
     Ok(())
 }

@@ -20,6 +20,10 @@ const OFFER_KIND: &[u8] = b"offer\0";
 const REQUEST_KIND: &[u8] = b"request\0";
 const ADMISSION_KIND: &[u8] = b"admission\0";
 
+mod roster;
+pub(super) use roster::install_roster_authority;
+pub use roster::{PendingRoster, RosterError, RosterReview};
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Signed<T> {
@@ -130,7 +134,11 @@ impl PendingEnrollment {
             path,
             passphrase,
             authority,
-            database::LocalIdentity::Member(seed),
+            database::LocalIdentity::Member {
+                seed,
+                inviter: self.inviter,
+                generation: admission.body.policy_checkpoint,
+            },
         )?;
         self.seed = None;
         ProjectStore::open_newly_installed(path, passphrase, self.project)

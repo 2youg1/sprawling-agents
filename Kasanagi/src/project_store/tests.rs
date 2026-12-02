@@ -7,7 +7,9 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use super::*;
-use crate::publication::{PublicationError, PublicationOutcome, PublicationTime};
+use crate::publication::{
+    PublicationError, PublicationOutcome, PublicationRequest, PublicationTime,
+};
 
 const NOW: PublicationTime = PublicationTime(100);
 const LATER: PublicationTime = PublicationTime(300);
@@ -199,6 +201,78 @@ fn held_outbox_failure_rolls_back_note_and_receipt() -> Result<(), StoreError> {
         PublicationOutcome::Replayed(_)
     ));
     assert_eq!(outbox_count(&reopened)?, 1);
+    Ok(())
+}
+
+#[test]
+fn an_oversized_body_remains_editable_and_creates_no_publication_records() -> Result<(), StoreError>
+{
+    let dir = tempfile::tempdir().map_err(|_| StoreError::Storage)?;
+    let secret = SecretString::from("仅供本地测试的边注大小口令");
+    let mut store = ProjectStore::create(&dir.path().join("project"), &secret)?;
+    let plan = store.create_plan("借伞计划")?;
+    let page = store.create_page(plan.id, "说明", BTreeSet::from([store.device()]))?;
+    let anchor = store.add_paragraph(page.id, "原文")?.anchor;
+    let draft = store.create_draft(anchor, "")?;
+    assert!(matches!(
+        store.preview_draft(draft.id, NOW, LATER),
+        Err(StoreError::InvalidNoteBody)
+    ));
+    let draft = store.update_draft(draft.id, MARKER)?;
+    let preview = store.preview_draft(draft.id, NOW, LATER)?;
+    let oversized = "x".repeat(64 * 1024);
+    store.conn.execute(
+        "UPDATE drafts SET body=?1 WHERE id=?2",
+        rusqlite::params![&oversized, draft.id.id.to_be_bytes()],
+    )?;
+    assert!(matches!(
+        store.confirm_publish(&preview, NOW),
+        Err(StoreError::InvalidNoteBody)
+    ));
+    assert!(matches!(
+        store.preview_draft(draft.id, NOW, LATER),
+        Err(StoreError::InvalidNoteBody)
+    ));
+
+    let instance = store.instance;
+    let old_confirmation = store.change(|_, authority, device| {
+        let review = authority.preview(
+            device,
+            PublicationRequest {
+                anchor,
+                body: &oversized,
+                key: RequestKey(draft.id.id),
+                expires_at: LATER,
+            },
+            NOW,
+        )?;
+        let readers = review.readers().clone();
+        Ok(PendingPublication {
+            draft: draft.id,
+            revision: draft.revision,
+            intent: authority.confirm(device, review, NOW)?,
+            readers,
+            instance,
+        })
+    })?;
+    assert!(matches!(
+        store.publish(&old_confirmation, NOW),
+        Err(StoreError::InvalidNoteBody)
+    ));
+    assert_eq!(outbox_count(&store)?, 0);
+    assert!(store.list_notes(anchor)?.is_empty());
+    let saved = store.load_draft(draft.id)?;
+    assert!(!saved.published);
+    assert_eq!(saved.body, oversized);
+
+    store.update_draft(draft.id, MARKER)?;
+    let preview = store.preview_draft(draft.id, NOW, LATER)?;
+    let confirmed = store.confirm_publish(&preview, NOW)?;
+    assert!(matches!(
+        store.publish(&confirmed, NOW)?,
+        PublicationOutcome::Recorded(_)
+    ));
+    assert_eq!(outbox_count(&store)?, 1);
     Ok(())
 }
 

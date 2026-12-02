@@ -12,7 +12,7 @@ pub(crate) use transport::ISOLATED_SOCKET;
 
 use crate::capability::{CapabilityAction, CapabilityError, CapabilitySession, ChildLaunch};
 use crate::publication::PublicationTime;
-use channel::{Channel, Secret, remaining};
+use channel::{Channel, Secret, SendFailure, remaining};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt::Write as _;
@@ -296,7 +296,21 @@ fn serve(
         {
             notify(events.announce, BrokerActivity::Delegated);
         }
-        if !events.state.live() || link.send(&response, expires).is_err() {
+        if !events.state.live() {
+            break;
+        }
+        let sent = match link.send(&response, expires) {
+            Err(SendFailure::TooLarge) => link.send(
+                &Outcome::Denied {
+                    code: "E_BROKER_RESPONSE_TOO_LARGE".to_owned(),
+                    hint: "Select a shorter passage or narrow the Project grant and retry."
+                        .to_owned(),
+                },
+                expires,
+            ),
+            sent => sent,
+        };
+        if sent.is_err() {
             break;
         }
     }

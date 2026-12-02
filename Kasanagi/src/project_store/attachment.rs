@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use rusqlite::params;
+use rusqlite::{Connection, params};
 
 use crate::group::AttachmentInfo;
 use crate::group::attachment::{Attachment, AttachmentContext, ensure_table, read_attachment};
@@ -14,9 +14,7 @@ use super::{Draft, DraftId, ProjectStore, StoreError};
 impl ProjectStore {
     pub fn draft_file(&self, id: DraftId) -> Result<Option<AttachmentInfo>, StoreError> {
         self.load_draft(id)?;
-        Ok(read_attachment(self.cache_connection()?, RequestKey(id.id))
-            .map_err(|_| StoreError::InvalidAttachment)?
-            .map(|file| file.info))
+        read_attachment_info(self.cache_connection()?, RequestKey(id.id))
     }
 
     pub fn attach_draft_file(
@@ -74,6 +72,15 @@ impl ProjectStore {
         tx.commit()?;
         Ok(())
     }
+}
+
+pub(super) fn read_attachment_info(
+    db: &Connection,
+    request: RequestKey,
+) -> Result<Option<AttachmentInfo>, StoreError> {
+    Ok(read_attachment(db, request)
+        .map_err(|_| StoreError::InvalidAttachment)?
+        .map(|file| file.info))
 }
 
 pub(super) fn next_draft_revision(draft: &Draft) -> Result<[u8; 8], StoreError> {

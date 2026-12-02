@@ -250,6 +250,14 @@ theorem launch_requires_both_controls (isolation route : Bool)
     (launched : canLaunch isolation route = true) : isolation = true ∧ route = true := by
   cases isolation <;> cases route <;> simp_all [canLaunch]
 
+/- D6. Bound the complete encoded broker message, including its response
+envelope and escaping, to 256 KiB. If a legitimate tool response cannot fit,
+the broker sends `E_BROKER_RESPONSE_TOO_LARGE` as a tool error. It sends no
+partial response and leaves the live session ready for the next request.
+Encode against the budget before consuming an authenticated frame number.
+The limits on incoming stdio frames and the stored Project text are separate. -/
+def brokerMessageCeiling : Nat := 262_144
+
 end Kasanagi.Stdio
 
 /- A scoped parent discovers `child_result_get` with empty arguments. Its reply has a

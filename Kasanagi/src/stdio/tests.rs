@@ -204,6 +204,8 @@ fn a_frame_one_byte_over_the_limit_is_rejected_before_eof() {
 }
 
 mod authorized {
+    mod oversized;
+
     use super::*;
     use crate::broker::{Broker, Client, publication_time};
     use crate::capability::{

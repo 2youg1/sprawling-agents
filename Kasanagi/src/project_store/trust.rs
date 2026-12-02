@@ -296,6 +296,14 @@ impl<'a> Deref for TrustedTransaction<'a> {
 }
 
 impl TrustedTransaction<'_> {
+    pub(crate) fn require_anchored(&self) -> Result<(), StoreError> {
+        if matches!(self.access, AuthorityAccess::Anchored(_)) {
+            Ok(())
+        } else {
+            Err(StoreError::AuthorityRequired)
+        }
+    }
+
     pub(crate) fn commit(self) -> Result<(), StoreError> {
         let Self { db, access, usable } = self;
         let result = match access {

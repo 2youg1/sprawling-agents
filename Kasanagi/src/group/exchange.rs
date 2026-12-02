@@ -113,6 +113,7 @@ impl GroupRef {
 
 pub struct PendingCheckpoint {
     pub(super) witness: ProjectPublicKey,
+    pub(super) owner: ProjectPublicKey,
     pub(super) challenge: CheckpointChallenge,
     issued: PublicationTime,
     deadline: PublicationTime,
@@ -196,7 +197,8 @@ impl ProjectStore {
         let state = load_group(&provider, route)?;
         check_reader(&state, device)?;
         let requester = device.public_key();
-        if witness == requester
+        let owner = super::storage::group_owner(&tx, route)?;
+        if !super::checkpoint::eligible_witness(owner, requester, witness)
             || !authority.is_verified_member(witness)
             || !group_members(&state, route.project)?.contains(&witness)
         {
@@ -225,6 +227,7 @@ impl ProjectStore {
         Ok((
             PendingCheckpoint {
                 witness,
+                owner,
                 challenge,
                 issued: now,
                 deadline,

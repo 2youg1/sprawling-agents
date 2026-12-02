@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use kasanagi::group::{
-    GroupCard, GroupCardKind, GroupNote, GroupOwner, GroupRef, PendingCheckpoint,
+    GroupCard, GroupCardKind, GroupError, GroupNote, GroupOwner, GroupRef, PendingCheckpoint,
 };
 use kasanagi::identity::ProjectPublicKey;
 use kasanagi::project_store::{PageRef, ProjectStore};
@@ -62,6 +62,7 @@ pub(crate) enum TransferReceipt {
     Group(GroupOwner),
     Sent,
     Received(MailboxCursor, Option<Box<GroupNote>>),
+    Obsolete(MailboxCursor),
     Empty(MailboxCursor, bool),
     Continue(MailboxCursor),
     AttachmentSaved,
@@ -142,6 +143,10 @@ impl PageDelivery {
                     "This encrypted note was already present."
                 }
             }
+            TransferReceipt::Obsolete(cursor) => {
+                self.cursor = Some(cursor);
+                "Skipped an encrypted note from an earlier reader-group epoch. Retrieve again to continue."
+            }
             TransferReceipt::Empty(cursor, skipped_other_groups) => {
                 self.cursor = Some(cursor);
                 if skipped_other_groups {
@@ -183,9 +188,13 @@ impl Transfer {
             RelayOperation::Fetch(relay, cursor) => {
                 match relay.receive_after(self.group, cursor)? {
                     MailboxRead::Note(cursor, envelope) => {
-                        let verified =
-                            store.receive_page_group_note(self.page, &envelope, &mut proof)?;
-                        Ok(TransferReceipt::Received(cursor, verified.map(Box::new)))
+                        match store.receive_page_group_note(self.page, &envelope, &mut proof) {
+                            Ok(verified) => {
+                                Ok(TransferReceipt::Received(cursor, verified.map(Box::new)))
+                            }
+                            Err(GroupError::ObsoleteEpoch) => Ok(TransferReceipt::Obsolete(cursor)),
+                            Err(error) => Err(error.into()),
+                        }
                     }
                     MailboxRead::Empty {
                         cursor,

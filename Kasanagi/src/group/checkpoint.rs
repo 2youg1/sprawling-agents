@@ -11,7 +11,7 @@ use crate::project_store::ProjectStore;
 use crate::publication::PublicationTime;
 
 use super::exchange::PendingCheckpoint;
-use super::storage::{GroupState, open_provider};
+use super::storage::{GroupState, group_owner, open_provider};
 use super::{GroupError, GroupOwner, GroupRef, check_reader, load_group, require_owner};
 
 const CHECKPOINT_DOMAIN: &[u8] = b"kasanagi:current-group:v1\0";
@@ -119,6 +119,13 @@ impl ProjectStore {
         {
             return Err(GroupError::NotReader);
         }
+        if !eligible_witness(
+            group_owner(&tx, challenge.group)?,
+            challenge.requester,
+            witness.public_key(),
+        ) {
+            return Err(GroupError::StaleCheckpoint);
+        }
         let epoch = group.epoch().as_u64();
         let authenticator = checkpoint_authenticator(&group);
         let signature = witness
@@ -165,6 +172,7 @@ pub(super) fn check_current(
     if !pending.is_current((freshness.clock)())
         || challenge.group != route
         || challenge.requester != requester
+        || !eligible_witness(pending.owner, requester, freshness.witness)
     {
         return Err(GroupError::StaleCheckpoint);
     }
@@ -181,6 +189,14 @@ pub(super) fn check_current(
         return Err(GroupError::StaleCheckpoint);
     }
     Ok(())
+}
+
+pub(super) fn eligible_witness(
+    owner: ProjectPublicKey,
+    requester: ProjectPublicKey,
+    witness: ProjectPublicKey,
+) -> bool {
+    requester != witness && (requester == owner || witness == owner)
 }
 
 fn is_group_member(group: &MlsGroup, key: ProjectPublicKey) -> bool {

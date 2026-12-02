@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use openmls::prelude::{ProcessedMessageContent, Sender};
@@ -217,8 +218,10 @@ impl ProjectStore {
         if known {
             return Ok(None);
         }
-        if protocol.epoch() != group.epoch() {
-            return Err(GroupError::Held);
+        match protocol.epoch().cmp(&group.epoch()) {
+            Ordering::Less => return Err(GroupError::ObsoleteEpoch),
+            Ordering::Greater => return Err(GroupError::FutureEpoch),
+            Ordering::Equal => {}
         }
         let plaintext = group
             .process_message(&provider, protocol)

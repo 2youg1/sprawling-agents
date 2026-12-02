@@ -4,6 +4,7 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 use super::*;
+use crate::project_store::MAX_ORIGINAL_PASSAGE_BYTES;
 
 #[test]
 fn private_note_padding_preserves_delivery_and_bounds() -> Result<(), Box<dyn Error>> {
@@ -90,12 +91,39 @@ fn private_note_padding_preserves_delivery_and_bounds() -> Result<(), Box<dyn Er
         assert_eq!(delivered.anchor, anchor);
         assert!(delivered.original_passage.is_none() && delivered.attachment.is_none());
     }
-    let oversized = publish_at(&mut alice, anchor, &"x".repeat(64 * 1024))?;
+    let passage = "雨".repeat(MAX_ORIGINAL_PASSAGE_BYTES / "雨".len());
+    let anchor = alice.add_paragraph(page.id, &passage)?.anchor;
+    let body = "界".repeat(MAX_NOTE_BODY_BYTES / "界".len())
+        + &"x".repeat(MAX_NOTE_BODY_BYTES % "界".len());
+    assert_eq!(body.len(), MAX_NOTE_BODY_BYTES);
+    let draft = alice.create_draft(anchor, &format!("{body}x"))?;
+    alice.set_draft_passage(draft.id, true)?;
+    let name = "图".repeat(85);
+    let attachment = alice.attach_draft_file(draft.id, &name, &vec![1; MAX_ATTACHMENT_BYTES])?;
     assert!(matches!(
-        send(&mut alice, &mut bob, (route, oversized), &mut relay),
-        Err(GroupError::InvalidWire)
+        alice.preview_draft(draft.id, PublicationTime(1), PublicationTime(50)),
+        Err(StoreError::InvalidNoteBody)
     ));
+    assert!(alice.list_notes(anchor)?.is_empty());
+    assert!(!alice.load_draft(draft.id)?.published);
     assert_eq!(relay.0.len(), 3);
+
+    alice.update_draft(draft.id, &body)?;
+    let preview = alice.preview_draft(draft.id, PublicationTime(1), PublicationTime(50))?;
+    assert_eq!(preview.original_passage(), Some(passage.as_str()));
+    assert_eq!(preview.attachment(), Some(&attachment));
+    let confirmed = alice.confirm_publish(&preview, PublicationTime(2))?;
+    let PublicationOutcome::Recorded(receipt) = alice.publish(&confirmed, PublicationTime(3))?
+    else {
+        return Err("expected a new boundary-sized note".into());
+    };
+    send(&mut alice, &mut bob, (route, receipt.request), &mut relay)?;
+    let envelope = relay.0.last().ok_or("missing boundary-sized delivery")?;
+    assert!(envelope.ciphertext().len() <= MAX_WIRE_BYTES);
+    let delivered = read(&mut bob, &mut alice, envelope)?.ok_or("boundary-sized note")?;
+    assert_eq!(delivered.body, body);
+    assert_eq!(delivered.original_passage, Some(passage));
+    assert_eq!(delivered.attachment, Some(attachment));
     Ok(())
 }
 
@@ -136,5 +164,98 @@ fn mailbox_advances_over_a_different_valid_private_reader_group() -> Result<(), 
         return Err("expected one message from each independent reader group".into());
     };
     crate::relay_client::assert_mailbox_scan(foreign, eligible);
+    Ok(())
+}
+
+#[test]
+fn mailbox_separates_an_unread_obsolete_note_from_a_pending_membership_update()
+-> Result<(), Box<dyn Error>> {
+    let directory = tempfile::tempdir()?;
+    let passphrase = SecretString::from("mailbox epoch fixture passphrase");
+    let mut alice = ProjectStore::create(&directory.path().join("alice.db"), &passphrase)?;
+    let mut bob = enroll(&mut alice, &directory.path().join("bob.db"), &passphrase)?;
+    let mut carol = enroll(&mut alice, &directory.path().join("carol.db"), &passphrase)?;
+    let first_readers = [alice.device(), bob.device()];
+    let next_readers = [alice.device(), bob.device(), carol.device()];
+
+    let mut owner = alice.create_reader_group()?;
+    let group = owner.group();
+    let bob_join =
+        alice.add_group_reader(&mut owner, bob.device(), &bob.create_reader_key_package()?)?;
+    bob.accept_reader_welcome(alice.device(), &bob_join.welcome)?;
+    let bob_plan = bob.create_plan("Mailbox retry")?;
+    let bob_page = bob.create_page(
+        bob_plan.id,
+        "Retained reader page",
+        first_readers.into_iter().collect(),
+    )?;
+    bob.attach_page_group(bob_page.id, group)?;
+    let (earlier, _) = publish(
+        &mut alice,
+        &first_readers,
+        "Unread before membership changed",
+        group,
+    )?;
+    let mut mailbox = Relay::default();
+    send(&mut alice, &mut bob, (group, earlier), &mut mailbox)?;
+    let mut before_commit = current(&mut bob, &mut alice, group)?;
+
+    let carol_join = alice.add_group_reader(
+        &mut owner,
+        carol.device(),
+        &carol.create_reader_key_package()?,
+    )?;
+    carol.accept_reader_welcome(alice.device(), &carol_join.welcome)?;
+    let (middle, _) = publish(
+        &mut alice,
+        &next_readers,
+        "Pending membership update",
+        group,
+    )?;
+    send(&mut alice, &mut carol, (group, middle), &mut mailbox)?;
+    let [_, future] = mailbox.0.as_slice() else {
+        return Err("expected two messages around a membership change".into());
+    };
+    assert!(matches!(
+        bob.receive_page_group_note(bob_page.id, future, &mut before_commit),
+        Err(GroupError::FutureEpoch)
+    ));
+    assert!(bob.cached_page_notes(bob_page.id, 10)?.is_empty());
+
+    bob.accept_reader_commit(group, carol_join.commit)?;
+    let removal = alice.remove_group_reader(&mut owner, carol.device())?;
+    bob.accept_reader_commit(group, removal)?;
+    let current_body = "Current after membership changed";
+    let (next, _) = publish(&mut alice, &first_readers, current_body, group)?;
+    send(&mut alice, &mut bob, (group, next), &mut mailbox)?;
+    let [obsolete, _, eligible] = mailbox.0.as_slice() else {
+        return Err("expected messages before and after membership changed".into());
+    };
+    assert!(matches!(
+        bob.receive_page_group_note(
+            bob_page.id,
+            obsolete,
+            &mut GroupFreshness::missing(alice.device())
+        ),
+        Err(GroupError::StaleCheckpoint)
+    ));
+    let mut proof = current(&mut bob, &mut alice, group)?;
+    assert!(matches!(
+        bob.receive_page_group_note(bob_page.id, obsolete, &mut proof),
+        Err(GroupError::ObsoleteEpoch)
+    ));
+    assert!(bob.cached_page_notes(bob_page.id, 10)?.is_empty());
+    assert!(matches!(
+        bob.receive_page_group_note(bob_page.id, eligible, &mut proof),
+        Err(GroupError::StaleCheckpoint)
+    ));
+
+    let mut proof = current(&mut bob, &mut alice, group)?;
+    let note = bob
+        .receive_page_group_note(bob_page.id, eligible, &mut proof)?
+        .ok_or("current epoch note")?;
+    assert_eq!(note.body, current_body);
+    assert_eq!(note.author, alice.device());
+    assert_eq!(bob.cached_page_notes(bob_page.id, 10)?, [note]);
     Ok(())
 }

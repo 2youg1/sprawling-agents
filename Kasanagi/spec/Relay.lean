@@ -28,6 +28,11 @@ kind always fail. Cursor progress is local to the selected reader group, HTTPS o
 mailbox capability and certificate trust selection. The fresh checkpoint remains a
 precondition for any eligible note to enter the Project store.
 
+D44. After checking the current page, group and independently authenticated checkpoint,
+an unread private application with an earlier epoch advances the desktop cursor without
+opening or storing its contents. A future epoch waits for its membership update and keeps
+the cursor. An eligible current record is authenticated and committed before advancing.
+
 The TLS peer uses the platform's trust roots or a configured certificate digest. The local
 application can read a cached page and write a draft while an endpoint is unavailable.
 -/
@@ -42,6 +47,17 @@ theorem different_mailbox_restarts (sameGroup : Bool) (cursor : Nat) :
 
 theorem different_group_restarts (sameMailbox : Bool) (cursor : Nat) :
     resume sameMailbox false cursor = 0 := by simp [resume]
+
+def skipObsolete (currentProof : Bool) (currentEpoch recordEpoch : Nat) : Bool :=
+  currentProof && decide (recordEpoch < currentEpoch)
+
+theorem obsolete_requires_current_proof (currentEpoch recordEpoch : Nat) :
+    skipObsolete false currentEpoch recordEpoch = false := rfl
+
+theorem cannot_skip_a_current_or_future_record {currentEpoch recordEpoch : Nat}
+    (ordered : currentEpoch ≤ recordEpoch) :
+    skipObsolete true currentEpoch recordEpoch = false := by
+  simp [skipObsolete, Nat.not_lt.mpr ordered]
 
 def advance (after received : Nat) : Option Nat :=
   if after < received then some received else none

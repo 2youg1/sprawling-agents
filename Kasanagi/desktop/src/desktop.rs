@@ -128,9 +128,9 @@ impl Desktop {
         };
         window.focus(&fields.path.read(cx).focus_handle(cx), cx);
         let owner = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
+        window.on_window_should_close(cx, move |window, cx| {
             owner
-                .update(cx, |view, cx| view.can_close(cx))
+                .update(cx, |view, cx| view.can_close(window, cx))
                 .unwrap_or(true)
         });
         Self {
@@ -157,6 +157,9 @@ impl Desktop {
     }
 
     pub fn dispatch(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        if self.agent.closing() {
+            return;
+        }
         self.status = None;
         if let Err(error) = self.perform(action, window, cx) {
             self.notice(error.to_string(), true);
@@ -308,6 +311,9 @@ impl Desktop {
         if self.opening {
             return Ok(());
         }
+        if self.workspace.is_some() {
+            return Err("Close the current Project before opening another.".into());
+        }
         let selected = project_path(&self.fields.path.read(cx).value())?;
         let passphrase = self.fields.passphrase.read(cx).unmask_value().to_string();
         self.fields
@@ -329,7 +335,6 @@ impl Desktop {
                 match result {
                     Ok(workspace) => {
                         let cache = workspace.cache_only;
-                        view.agent.clear();
                         view.workspace = Some(workspace);
                         if cache {
                             view.notice(
@@ -407,23 +412,6 @@ impl Desktop {
             workspace.save_draft(&field)?;
         }
         Ok(())
-    }
-
-    fn can_close(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.opening {
-            return false;
-        }
-        match self.persist_editor(cx).and_then(|()| self.revoke_mcp()) {
-            Ok(()) => {
-                self.agent.clear();
-                true
-            }
-            Err(error) => {
-                self.notice(error.to_string(), true);
-                cx.notify();
-                false
-            }
-        }
     }
 
     fn plan_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {

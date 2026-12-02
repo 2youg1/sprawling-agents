@@ -16,6 +16,7 @@ use kasanagi::capability::{
 use kasanagi::publication::NoteAnchor;
 
 use super::Desktop;
+use super::controls::CloseTarget;
 use super::mcp::McpStage;
 use crate::workspace::{Result, Workspace};
 
@@ -52,6 +53,7 @@ pub(crate) struct RunningTask {
     anchor: NoteAnchor,
     pub progress: Vec<AgentOutput>,
     stop: Stop,
+    close: Option<CloseTarget>,
     done: AgentShutdown,
 }
 
@@ -120,8 +122,19 @@ impl AgentPanel {
         matches!(&self.stage, AgentStage::Running(task) if task.anchor == anchor)
     }
 
-    pub fn clear(&mut self) {
-        drop(self.stop_for_erase());
+    pub(super) fn defer_close(&mut self, target: CloseTarget) -> bool {
+        let AgentStage::Running(task) = &mut self.stage else {
+            return false;
+        };
+        if !matches!(task.close, Some(CloseTarget::Window)) {
+            task.close = Some(target);
+        }
+        task.stop.request();
+        true
+    }
+
+    pub fn closing(&self) -> bool {
+        matches!(&self.stage, AgentStage::Running(task) if task.close.is_some())
     }
 
     pub fn stop_for_erase(&mut self) -> Option<AgentShutdown> {
@@ -258,6 +271,7 @@ impl Desktop {
             anchor,
             progress: Vec::new(),
             stop,
+            close: None,
             done: AgentShutdown(done),
         });
         self.agent.recent = Some(task);
@@ -275,19 +289,28 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |owner, cx| {
             let outcome = work.await;
-            owner.update_in(cx, |view, _, cx| {
-                if !matches!(&view.agent.stage, AgentStage::Running(active) if active.task.id == task.id) {
+            owner.update_in(cx, |view, window, cx| {
+                let close = match &view.agent.stage {
+                    AgentStage::Running(active) if active.task.id == task.id => active.close,
+                    _ => return,
+                };
+                view.agent.stage = AgentStage::Closed;
+                if let Some(target) = close {
+                    view.finish_requested_close(target, window, cx);
+                    cx.notify();
                     return;
                 }
-                view.agent.stage = AgentStage::Closed;
                 match outcome {
-                    Ok(Finish::Returned) => view.notice("The local Agent task has results to review.", false),
+                    Ok(Finish::Returned) => {
+                        view.notice("The local Agent task has results to review.", false)
+                    }
                     Ok(Finish::Stopped) => view.notice("The local Agent task has stopped.", false),
                     Err(error) => view.notice(error.to_string(), true),
                 }
                 cx.notify();
             })
-        }).detach();
+        })
+        .detach();
         Ok(())
     }
 
@@ -308,7 +331,8 @@ impl Desktop {
     }
 
     fn refresh_agent_progress(&mut self, task: Task, cx: &mut Context<Self>) -> bool {
-        if !matches!(&self.agent.stage, AgentStage::Running(active) if active.task.id == task.id) {
+        if !matches!(&self.agent.stage, AgentStage::Running(active) if active.task.id == task.id && active.close.is_none())
+        {
             return false;
         }
         let Some(reports) = self.project().ok().and_then(|workspace| {

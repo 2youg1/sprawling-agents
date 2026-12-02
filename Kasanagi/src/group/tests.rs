@@ -16,6 +16,7 @@ use crate::publication::{NoteAnchor, PublicationOutcome, PublicationTime, Reques
 
 mod attachment;
 mod padding;
+mod witness;
 
 fn current(
     requester: &mut ProjectStore,
@@ -126,6 +127,65 @@ fn snapshot(source: &Path, archive: &Path) -> io::Result<()> {
     if wal.try_exists()? {
         fs::copy(wal, archive.with_extension("db-wal"))?;
     }
+    Ok(())
+}
+
+#[test]
+fn trusted_reopen_resumes_only_a_never_shared_singleton() -> Result<(), Box<dyn Error>> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("owner.db");
+    let snapshot_path = directory.path().join("old.db");
+    let trust = LocalProjectTrust::in_test_directory(&directory.path().join("trust"))?;
+    let secret = SecretString::from("synthetic reader-group passphrase");
+    let mut store = ProjectStore::create(&path, &secret)?;
+    let route = store.create_reader_group()?.group();
+    assert!(matches!(
+        store.resume_initial_group_owner(route),
+        Err(GroupError::Store(StoreError::AuthorityRequired))
+    ));
+    store.establish_trust(&trust)?;
+    let author = store.device();
+    let (request, page) = publish(&mut store, &[author], "Private note", route)?;
+    drop(store);
+    snapshot(&path, &snapshot_path)?;
+
+    let mut store = ProjectStore::open_with_trust(&path, &secret, &trust)?;
+    let group = store.group_for_page(page)?.ok_or("missing page group")?;
+    let mut owner = store
+        .resume_initial_group_owner(group)?
+        .ok_or("missing owner")?;
+    assert_eq!(owner.group(), route);
+    assert_eq!(owner.epoch(), 0);
+    let mut missing = GroupFreshness::missing(author);
+    assert!(matches!(
+        store.stage_group_note(route, request, &mut missing),
+        Err(GroupError::StaleCheckpoint)
+    ));
+
+    let mut peer = enroll(&mut store, &directory.path().join("peer.db"), &secret)?;
+    let change = store.add_group_reader(
+        &mut owner,
+        peer.device(),
+        &peer.create_reader_key_package()?,
+    )?;
+    peer.accept_reader_welcome(author, &change.welcome)?;
+    assert!(store.resume_initial_group_owner(route)?.is_none());
+    let mut witness = current(&mut store, &mut peer, route)?;
+    let mut owner = store.resume_group_owner(route, &mut witness)?;
+    assert_eq!(owner.epoch(), 1);
+    store.remove_group_reader(&mut owner, peer.device())?;
+    assert!(store.resume_initial_group_owner(route)?.is_none());
+    drop(store);
+
+    assert!(matches!(
+        ProjectStore::open_with_trust(&snapshot_path, &secret, &trust),
+        Err(StoreError::TrustMismatch)
+    ));
+    let mut cached = ProjectStore::open(&snapshot_path, &secret)?;
+    assert!(matches!(
+        cached.resume_initial_group_owner(route),
+        Err(GroupError::Store(StoreError::AuthorityRequired))
+    ));
     Ok(())
 }
 
@@ -283,7 +343,7 @@ fn encrypted_managed_reader_sets_survive_reopen_and_refuse_stale_delivery()
     );
     assert!(matches!(
         read(&mut carol, &mut alice, &prior_wire),
-        Err(GroupError::Held)
+        Err(GroupError::ObsoleteEpoch)
     ));
     let all_text = "三台设备届时均可读取的材料";
     let (all_request, _) = publish(&mut alice, &keys, all_text, all)?;

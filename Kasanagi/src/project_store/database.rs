@@ -13,7 +13,7 @@ use secrecy::{ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
 use super::{AuthorityAccess, Checkpoint, ProjectStore, StoreError, duress};
-use crate::identity::{IdentityError, ProjectDeviceKey, ProjectId};
+use crate::identity::{IdentityError, ProjectDeviceKey, ProjectId, ProjectPublicKey};
 use crate::publication::PublicationAuthority;
 
 pub(super) const APPLICATION_ID: i64 = 0x4B53_4E01;
@@ -96,7 +96,11 @@ CREATE TABLE independent_checkpoint(
 
 pub(super) enum LocalIdentity<'a> {
     Maintainer,
-    Member(&'a [u8; 32]),
+    Member {
+        seed: &'a [u8; 32],
+        inviter: ProjectPublicKey,
+        generation: u64,
+    },
 }
 
 pub(super) fn create(
@@ -142,12 +146,16 @@ fn stage(
     }
     let project = authority.project();
     let mut generated = Zeroizing::new([0_u8; 32]);
-    let (secret, maintainer) = match identity {
+    let (secret, roster) = match identity {
         LocalIdentity::Maintainer => {
             rand::fill(generated.as_mut()).map_err(|_| IdentityError::DeviceKeyGeneration)?;
-            (&*generated, true)
+            (&*generated, None)
         }
-        LocalIdentity::Member(seed) => (seed, false),
+        LocalIdentity::Member {
+            seed,
+            inviter,
+            generation,
+        } => (seed, Some((inviter, generation))),
     };
     let device = ProjectDeviceKey::from_stored_seed(project, secret)?;
     let public = device.public_key();
@@ -156,6 +164,9 @@ fn stage(
     let db = conn.transaction_with_behavior(TransactionBehavior::Exclusive)?;
     db.execute_batch(SCHEMA)?;
     Checkpoint::initial()?.install(&db)?;
+    if let Some((inviter, generation)) = roster {
+        super::enrollment::install_roster_authority(&db, inviter, generation)?;
+    }
     db.pragma_update(None, "application_id", APPLICATION_ID)?;
     db.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     db.execute(
@@ -164,7 +175,7 @@ fn stage(
             project.as_bytes(),
             public.as_bytes(),
             secret.as_slice(),
-            maintainer,
+            roster.is_none(),
             state
         ],
     )?;

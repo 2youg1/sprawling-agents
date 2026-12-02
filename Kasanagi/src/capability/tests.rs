@@ -7,7 +7,7 @@ use secrecy::SecretString;
 
 use super::*;
 use crate::identity::ProjectDeviceKey;
-use crate::project_store::LocalProjectTrust;
+use crate::project_store::{DraftId, LocalProjectTrust, StoreError};
 
 mod recovery;
 mod reports;
@@ -100,6 +100,61 @@ fn select(anchor: NoteAnchor) -> ResourceSelector {
         paragraph: anchor.paragraph,
         revision: anchor.paragraph_version,
     }
+}
+
+#[test]
+fn result_adoption_and_agent_draft_creation_preserve_oversized_text_for_editing()
+-> Result<(), CapabilityError> {
+    let fixture = Fixture::create()?;
+    let scope = fixture.scope(
+        1,
+        vec![fixture.private],
+        [
+            CapabilityAction::DraftCreate,
+            CapabilityAction::ResultReturn,
+        ],
+    );
+    let (mut session, _) = fixture.issue(scope)?;
+    let body = "雨".repeat(crate::group::MAX_NOTE_BODY_BYTES / "雨".len() + 1);
+    let receipt = |reply| {
+        let CapabilityReply::Receipt { receipt, .. } = reply else {
+            return Err(CapabilityError::InvalidRecord);
+        };
+        u128::from_str_radix(&receipt, 16).map_err(|_| CapabilityError::InvalidRecord)
+    };
+    let direct = receipt(session.call(
+        CapabilityCall::DraftCreate {
+            source: select(fixture.private),
+            body: body.clone(),
+            request: RequestKey(1),
+        },
+        NOW,
+    )?)?;
+    let result = receipt(session.call(
+        CapabilityCall::ResultReturn {
+            body: body.clone(),
+            request: RequestKey(2),
+        },
+        NOW,
+    )?)?;
+    let mut store = fixture
+        .store
+        .lock()
+        .map_err(|_| CapabilityError::ServiceUnavailable)?;
+    let adopted = adopt_agent_result(&mut store, result, fixture.private)?;
+    for draft in [DraftId::from_ids(store.project(), direct), adopted] {
+        assert_eq!(store.load_draft(draft)?.body, body);
+        assert!(matches!(
+            store.preview_draft(draft, NOW, EXPIRES),
+            Err(StoreError::InvalidNoteBody)
+        ));
+        let editable = store.update_draft(draft, PRIVATE)?;
+        assert!(!editable.published);
+        assert_eq!(editable.origin, crate::project_store::DraftOrigin::Agent);
+        store.preview_draft(draft, NOW, EXPIRES)?;
+    }
+    assert!(store.list_notes(fixture.private)?.is_empty());
+    Ok(())
 }
 
 #[test]

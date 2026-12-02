@@ -18,6 +18,9 @@ use crate::workspace::{Result, Workspace, project_path};
 
 use super::Desktop;
 
+mod roster;
+pub(crate) use roster::{RosterAction, RosterStep};
+
 const INVITATION_SECONDS: u64 = 900;
 
 pub(crate) struct MembershipPanel {
@@ -33,6 +36,7 @@ pub(crate) enum MembershipStep {
     Admission(JoinRequest),
     Invite(Option<ClipboardCard>),
     Readers(ReaderSelection),
+    Roster(RosterStep),
 }
 
 pub(crate) struct JoinRequest {
@@ -68,6 +72,7 @@ pub(crate) enum MembershipAction {
     SaveNote,
     CloseNote,
     Apply,
+    Roster(RosterAction),
     Cancel,
 }
 
@@ -254,6 +259,7 @@ impl Desktop {
                 self.focus_note(window, cx);
                 self.notice("Page reader scope updated.", false);
             }
+            MembershipAction::Roster(action) => return self.run_roster(action, window, cx),
             MembershipAction::Cancel => {
                 self.membership.clear(window, cx);
                 self.fields

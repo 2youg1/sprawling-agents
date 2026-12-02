@@ -43,6 +43,7 @@ pub(crate) struct DownloadChoice {
 pub(crate) enum RelayAction {
     Open(Option<RequestKey>),
     CreateGroup,
+    ResumeGroup,
     AttachGroup,
     KeyPackage,
     ApplyCard,
@@ -125,6 +126,7 @@ impl Desktop {
                 self.notice("Card copied for the verified device.", false);
             }
             RelayAction::Transfer => return self.transfer(window, cx),
+            RelayAction::ResumeGroup => return self.resume_group(window, cx),
             RelayAction::Prepare(kind) => return self.prepare_transfer(kind, window, cx),
             RelayAction::SaveAttachment(author, request) => {
                 let file = self
@@ -307,6 +309,23 @@ impl Desktop {
             .update(cx, |field, cx| field.set_value("", window, cx));
         self.notice(message, false);
         Ok(())
+    }
+
+    fn resume_group(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
+        let workspace = self.workspace.as_ref().ok_or("Open a Project first.")?;
+        let delivery = self.relay.state()?;
+        let route = delivery.selected_group()?;
+        if let Some(owner) =
+            workspace.with_store(|store| Ok(store.resume_initial_group_owner(route)?))?
+        {
+            delivery.owner = Some(owner);
+            self.notice(
+                "Initial reader group ownership restored on this device.",
+                false,
+            );
+            return Ok(());
+        }
+        self.prepare_transfer(TransferKind::OpenGroup, window, cx)
     }
 
     fn prepare_transfer(

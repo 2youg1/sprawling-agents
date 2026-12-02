@@ -37,7 +37,7 @@ pub use archive::BackupNotes;
 pub use coordinators::{CoordinatorPrograms, CoordinatorSlot};
 pub use draft::DraftPreview;
 pub use duress::DuressOutcome;
-pub use enrollment::PendingEnrollment;
+pub use enrollment::{PendingEnrollment, PendingRoster, RosterError, RosterReview};
 pub use legacy::{LegacyCopy, LegacyImportError, LegacyImportReceipt};
 pub use memory::{
     ImportedMemory, MEMORY_PASSAGE_BYTES, MemoryOrigin, MemoryPreview, PassageImportError,
@@ -192,6 +192,15 @@ pub enum StoreError {
     NotFound,
     #[error("the saved draft changed after review")]
     DraftChanged,
+    #[error(
+        "the note must contain 1 to {} UTF-8 bytes",
+        crate::group::MAX_NOTE_BODY_BYTES
+    )]
+    InvalidNoteBody,
+    #[error(
+        "the note, selected passage and attachment together are too large for encrypted delivery"
+    )]
+    NotePayloadTooLarge,
     #[error("the attachment name, size or encrypted content is invalid")]
     InvalidAttachment,
     #[error("the selected source passage is empty or too large to share")]

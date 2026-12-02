@@ -24,6 +24,15 @@ pub struct AttachmentInfo {
     pub size: usize,
 }
 
+impl AttachmentInfo {
+    pub(super) fn encoded_len(&self) -> usize {
+        const HEADER_AND_TAG_BYTES: usize = 16 + 32 + 12 + size_of::<u16>() + AUTH_TAG_BYTES;
+        HEADER_AND_TAG_BYTES
+            .saturating_add(self.name.len())
+            .saturating_add(self.size)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct AttachmentContext {
     pub project: ProjectId,

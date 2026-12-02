@@ -52,11 +52,35 @@ theorem editing_cannot_display_a_publication (anchor : Nat) :
 theorem selection_cannot_change_a_pending_review (before after : Nat) :
     apply (.reviewing before) (.selected after) = none := rfl
 
+/- D1. 关闭运行中任务所属的 Project 或窗口时先请求停止。任务释放其数据库持有权后，
+界面继续关闭。之后可以立即重新打开该 Project，且等待退出的过程不占用界面线程。 -/
+inductive AgentClose where
+  | running | stopping | released
+  deriving DecidableEq
+
+def AgentClose.request : AgentClose → AgentClose
+  | .running | .stopping => .stopping
+  | .released => .released
+
+def AgentClose.mayClose (state : AgentClose) : Bool :=
+  decide (state = .released)
+
+theorem agent_close_waits_for_release :
+    AgentClose.running.request.mayClose = false ∧
+      AgentClose.stopping.request.mayClose = false ∧
+      AgentClose.released.mayClose = true := by decide
+
 /-! The trusted Project device panel enrolls a distinct duress phrase only
 after the person confirms it and presents the current normal passphrase.
 The locked screen uses its existing passphrase field. An accepted duress
 phrase never returns a Project or presents any protected content. The UI
 distinguishes an incomplete filesystem wipe from a completed device cutoff. -/
+
+/-! A joined device prepares a signed teammate request. The admitting Project
+maintainer responds through the trusted membership panel. The requesting device
+shows the verified maintainer and every current member fingerprint for explicit
+confirmation. The roster updates the local Project member registry. Page reader
+selection and reader group enrollment remain separate interactions. -/
 
 /-! A9 starts from a selected Project page. The person chooses an old archive and
 relay copy in the desktop, verifies the backup and preserved stream, selects the

@@ -9,8 +9,15 @@ use gpui_kit::{Context, ElementId, Focusable as _, SharedString, Window};
 
 use crate::workspace::Result;
 
+use super::agent::AgentStage;
 use super::relay::RelayAction;
 use super::{Action, Desktop};
+
+#[derive(Clone, Copy)]
+pub(super) enum CloseTarget {
+    Project,
+    Window,
+}
 
 impl Desktop {
     pub(super) fn close_project(
@@ -18,9 +25,72 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
+        self.request_close(CloseTarget::Project, window, cx)
+            .map(drop)
+    }
+
+    pub(super) fn can_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        match self.request_close(CloseTarget::Window, window, cx) {
+            Ok(ready) => ready,
+            Err(error) => {
+                self.notice(error.to_string(), true);
+                cx.notify();
+                false
+            }
+        }
+    }
+
+    fn request_close(
+        &mut self,
+        target: CloseTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<bool> {
+        if self.opening {
+            return Ok(false);
+        }
+        if self.agent.defer_close(target) {
+            self.notice(
+                "Stopping the local Agent task before closing the Project…",
+                false,
+            );
+            cx.notify();
+            return Ok(false);
+        }
+        self.finish_close(target, window, cx)?;
+        Ok(true)
+    }
+
+    pub(super) fn finish_requested_close(
+        &mut self,
+        target: CloseTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match self.finish_close(target, window, cx) {
+            Ok(()) if matches!(target, CloseTarget::Window) => window.remove_window(),
+            Ok(()) => {}
+            Err(error) => self.notice(error.to_string(), true),
+        }
+    }
+
+    fn finish_close(
+        &mut self,
+        target: CloseTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         self.persist_editor(cx)?;
-        self.close_mcp(window, cx)?;
-        self.agent.clear();
+        match target {
+            CloseTarget::Project => self.close_mcp(window, cx)?,
+            CloseTarget::Window => self.revoke_mcp()?,
+        }
+        self.agent.stage = AgentStage::Closed;
+        self.agent.recent = None;
+        self.workspace = None;
+        if matches!(target, CloseTarget::Window) {
+            return Ok(());
+        }
         self.membership.clear(window, cx);
         self.memory.clear(window, cx);
         self.relay.clear(window, cx);
@@ -29,7 +99,6 @@ impl Desktop {
         self.legacy.clear(window, cx);
         self.repository.clear(window, cx);
         self.review = None;
-        self.workspace = None;
         self.erase_review = None;
         self.clear_selection(window, cx);
         self.fields
@@ -39,6 +108,7 @@ impl Desktop {
             .page
             .update(cx, |field, cx| field.set_value("", window, cx));
         window.focus(&self.fields.path.read(cx).focus_handle(cx), cx);
+        self.notice("Project closed.", false);
         Ok(())
     }
 
@@ -109,6 +179,7 @@ impl Desktop {
             );
         Self::control(id, label, action, cx).disabled(
             self.opening
+                || self.agent.closing()
                 || review_blocks
                 || mcp_blocks
                 || agent_blocks

@@ -35,6 +35,20 @@ pub(super) struct Channel {
     receive: Cipher,
 }
 
+pub(super) enum SendFailure {
+    TooLarge,
+    Io(io::Error),
+}
+
+impl From<SendFailure> for io::Error {
+    fn from(failure: SendFailure) -> Self {
+        match failure {
+            SendFailure::TooLarge => io::Error::other("The local broker payload exceeds its limit"),
+            SendFailure::Io(error) => error,
+        }
+    }
+}
+
 struct Challenges {
     client: [u8; CHALLENGE_LEN],
     server: [u8; CHALLENGE_LEN],
@@ -98,10 +112,21 @@ impl Channel {
         })
     }
 
-    pub(super) fn send<T: Serialize>(&mut self, value: &T, deadline: Instant) -> io::Result<()> {
-        let mut bytes = Payload(Vec::new());
-        serde_json::to_writer(&mut bytes, value)?;
-        self.send_frame(bytes.0, deadline)
+    pub(super) fn send<T: Serialize>(
+        &mut self,
+        value: &T,
+        deadline: Instant,
+    ) -> Result<(), SendFailure> {
+        let mut payload = Payload::default();
+        serde_json::to_writer(&mut payload, value).map_err(|error| {
+            if payload.too_large {
+                SendFailure::TooLarge
+            } else {
+                SendFailure::Io(error.into())
+            }
+        })?;
+        self.send_frame(payload.bytes, deadline)
+            .map_err(SendFailure::Io)
     }
 
     pub(super) fn receive<T: DeserializeOwned>(&mut self, deadline: Instant) -> io::Result<T> {
@@ -153,16 +178,19 @@ impl Channel {
     }
 }
 
-struct Payload(Vec<u8>);
+#[derive(Default)]
+struct Payload {
+    bytes: Vec<u8>,
+    too_large: bool,
+}
 
 impl Write for Payload {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.len() > LIMIT.saturating_sub(self.0.len()) {
-            return Err(io::Error::other(
-                "The local broker payload exceeds its limit",
-            ));
+        if bytes.len() > LIMIT.saturating_sub(self.bytes.len()) {
+            self.too_large = true;
+            return Err(SendFailure::TooLarge.into());
         }
-        self.0.extend_from_slice(bytes);
+        self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
     }
 

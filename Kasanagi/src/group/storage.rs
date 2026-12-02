@@ -135,15 +135,24 @@ pub(super) fn require_owner(
     group: GroupRef,
     key: &[u8],
 ) -> Result<(), GroupError> {
-    let owner: Option<Vec<u8>> = db
+    if group_owner(db, group)?.as_bytes() != key {
+        return Err(GroupError::WrongOwner);
+    }
+    Ok(())
+}
+
+pub(super) fn group_owner(
+    db: &Connection,
+    group: GroupRef,
+) -> Result<ProjectPublicKey, GroupError> {
+    let owner: Option<[u8; 32]> = db
         .query_row(
             "SELECT owner FROM reader_group WHERE id=?1",
             [group.id],
             |row| row.get(0),
         )
         .optional()?;
-    if owner.as_deref() != Some(key) {
-        return Err(GroupError::WrongOwner);
-    }
-    Ok(())
+    owner
+        .map(|key| ProjectPublicKey::from_stored_bytes(group.project, key))
+        .ok_or(GroupError::WrongOwner)
 }

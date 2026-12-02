@@ -14,6 +14,8 @@ use crate::desktop::{Action, Desktop};
 
 use super::{Palette, field_label, title};
 
+mod roster;
+
 impl Desktop {
     pub(super) fn membership_view(
         &self,
@@ -125,6 +127,7 @@ impl Desktop {
                 self.invite_view(card.as_ref().map(|card| card.label), palette, cx)
             }
             MembershipStep::Readers(selection) => self.readers_view(selection, palette, cx),
+            MembershipStep::Roster(step) => self.roster_view(step, palette, cx),
             MembershipStep::Closed => div().into_any_element(),
         };
         div()
@@ -224,7 +227,18 @@ impl Desktop {
                         "Done",
                         MembershipAction::Cancel,
                         cx,
-                    )),
+                    ))
+                    .child(
+                        self.membership_button(
+                            "answer-teammate-request",
+                            "Respond to roster request",
+                            MembershipAction::Roster(
+                                crate::desktop::membership::RosterAction::Respond,
+                            ),
+                            cx,
+                        )
+                        .ghost(),
+                    ),
             )
             .into_any_element()
     }

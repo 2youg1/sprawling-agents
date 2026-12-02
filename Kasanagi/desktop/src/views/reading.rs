@@ -12,7 +12,7 @@ use gpui_kit::{Context, Role, div, px};
 use crate::desktop::archive::ArchiveAction;
 use crate::desktop::duress::DuressAction;
 use crate::desktop::legacy::LegacyAction;
-use crate::desktop::membership::MembershipAction;
+use crate::desktop::membership::{MembershipAction, RosterAction};
 use crate::desktop::memory::MemoryAction;
 use crate::desktop::relay::RelayAction;
 use crate::desktop::repository::RepositoryAction;
@@ -146,6 +146,17 @@ impl Desktop {
                         "project-invitations",
                         "Invitations",
                         Action::Membership(MembershipAction::Invite),
+                        cx,
+                    )
+                    .ghost(),
+                )
+            })
+            .when(!workspace.manager && !workspace.cache_only, |view| {
+                view.child(
+                    self.action_button(
+                        "verify-project-teammates",
+                        "Verify Project teammates",
+                        Action::Membership(MembershipAction::Roster(RosterAction::Request)),
                         cx,
                     )
                     .ghost(),

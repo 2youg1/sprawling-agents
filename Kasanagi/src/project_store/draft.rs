@@ -7,11 +7,12 @@ use std::collections::BTreeSet;
 
 use rusqlite::{Connection, Row, params};
 
+use super::attachment::read_attachment_info;
 use super::database::{fixed, id, random_id, version};
 use super::{
     Draft, DraftId, DraftOrigin, Note, PageRef, PendingPublication, ProjectStore, StoreError,
 };
-use crate::group::AttachmentInfo;
+use crate::group::{AttachmentInfo, check_note_layout};
 use crate::identity::{ProjectId, ProjectPublicKey};
 use crate::publication::{
     NoteAnchor, PageId, PageVersion, ParagraphId, ParagraphVersion, PolicyVersion,
@@ -139,9 +140,7 @@ impl ProjectStore {
         let readers = preview.readers().clone();
         check_origin(&self.conn, &self.authority, &draft)?;
         let policy = preview.policy_version();
-        let attachment = self.draft_file(id)?;
-        let original_passage =
-            super::read_passage(self.cache_connection()?, RequestKey(id.id), draft.anchor)?;
+        let (attachment, original_passage) = checked_payload(self.cache_connection()?, &draft)?;
         Ok(DraftPreview {
             draft,
             readers,
@@ -174,6 +173,7 @@ impl ProjectStore {
                 return Err(PublicationError::StalePolicy.into());
             }
             check_origin(db, authority, &draft)?;
+            checked_payload(db, &draft)?;
             let intent = authority.confirm(device, checked, now)?;
             Ok(PendingPublication {
                 draft: draft.id,
@@ -206,6 +206,7 @@ impl ProjectStore {
             let result = authority.consume(device, &confirmed.intent, &draft.body, now)?;
             if matches!(result, PublicationOutcome::Recorded(_)) {
                 check_origin(db, authority, &draft)?;
+                checked_payload(db, &draft)?;
                 record_note(db, &draft, device.public_key(), confirmed)?;
             }
             Ok(result)
@@ -315,6 +316,17 @@ fn check_origin(
             .map_err(|_| StoreError::AgentOriginUnavailable)?;
     }
     Ok(())
+}
+
+fn checked_payload(
+    db: &Connection,
+    draft: &Draft,
+) -> Result<(Option<AttachmentInfo>, Option<String>), StoreError> {
+    let request = RequestKey(draft.id.id);
+    let attachment = read_attachment_info(db, request)?;
+    let passage = super::read_passage(db, request, draft.anchor)?;
+    check_note_layout(&draft.body, passage.as_deref(), attachment.as_ref())?;
+    Ok((attachment, passage))
 }
 
 fn read_draft(db: &Connection, requested: DraftId) -> Result<Draft, StoreError> {

@@ -13,11 +13,15 @@
 
 §8–10。D32。新增读者必须给出当前经过签名且经本地已核对成员表确认的 KeyPackage。
 仅创建该群组时核对的控制设备可推进成员关系。读取保护的群组内容和生成或释放
-待送密文核对当前时期。恢复使用可信独立成员直接提供的当前群组状态证明，外部证据
-必须由可信适配器验证，不能由归档或中继以未经验证的消息代填。
+待送密文核对当前时期。见证设备必须通过独立设备状态检查，签名答复经本地验证，
+归档和中继不能代签。
 群组 checkpoint 的问答绑定 Project、群组、请求设备、一次性随机挑战、成员时期和
-认证器摘要。可信适配器选择已核对且持有当前状态的不同设备；旧归档只能读取本地
-已得缓存，不能签发回答。交接卡使用三分钟和一次使用的本地检查点窗口。
+认证器摘要。D47。创组或接受 Welcome 时钉住群组唯一的 MLS 拥有者。其他读者只接受
+该拥有者的答复，因为只有该设备可以提交成员时期。拥有者用另一位仍活跃的读者验证
+它独立持有的当前时期。两台滞后的非拥有者不能相互证明当前授权。拥有者无法联系时，
+其他读者保留已有合法缓存，暂缓新密文处理和披露。旧归档不能签发答复。交接卡使用
+三分钟和一次使用的本地检查点窗口。尚未过期的答复只证明签名时的时期，本模型不以
+该答复代替后续成员更新。
 页的实际 MLS 成员必须等于发表时签过的读者和发送时当前授权的读者。
 接收界面在同一检查内核对所选页与群组映射、当前读者、MLS 作者和原页段版本归属。
 每条草稿可附一个至多 128 KiB 的文件。变更附件增加草稿修订，以拒绝旧的发表预览
@@ -29,6 +33,9 @@ SQLCipher 保管待发与已得副本，并记录接收边注的本地页面。�
 原段文字仅在作者明确选入后随边注加密送出。选入绑定本地实际段落的 Project、页和
 两种版本，出站时读取该版本的正文。重新定位不会选择新段落。改变选入状态使旧发表
 预览失效。接收者保留经认证的来源锚点与明确选入的单段文本。
+正文须有 1 至 65,486 个 UTF-8 字节，为 64 KiB 扣除 50 字节的边注头。
+完整负载计入选入的段落、附件和所有长度字段，并为 MLS 封装和填充保留空间。
+发表与编码使用同一布局校验。
 -/
 
 /-! D45. New groups and joining devices request the OpenMLS private-message padding
@@ -51,6 +58,8 @@ structure State where
   epoch : Nat
   authenticator : Nat
   active : Bool
+  owner : Nat
+  requester : Nat
   deriving DecidableEq
 
 structure Checkpoint where
@@ -58,12 +67,17 @@ structure Checkpoint where
   epoch : Nat
   authenticator : Nat
   independentlyVerified : Bool
+  witness : Nat
   deriving DecidableEq
+
+def eligibleWitness (owner requester witness : Nat) : Bool :=
+  decide (requester ≠ witness ∧ (requester = owner ∨ witness = owner))
 
 def canDisclose (state : State) (checkpoint : Option Checkpoint) : Bool :=
   match checkpoint with
   | none => false
   | some proof => state.active && proof.independentlyVerified &&
+      eligibleWitness state.owner state.requester proof.witness &&
       decide (state.scope = proof.scope ∧ state.epoch = proof.epoch ∧
         state.authenticator = proof.authenticator)
 
@@ -74,10 +88,33 @@ theorem an_earlier_epoch_holds_disclosure (state : State) (proof : Checkpoint)
     (earlier : state.epoch < proof.epoch) : canDisclose state (some proof) = false := by
   simp [canDisclose, Nat.ne_of_lt earlier]
 
+theorem two_non_owners_cannot_attest (state : State) (proof : Checkpoint)
+    (requester : state.requester ≠ state.owner) (witness : proof.witness ≠ state.owner) :
+    canDisclose state (some proof) = false := by
+  simp [canDisclose, eligibleWitness, requester, witness]
+
 theorem a_verified_current_reader_can_disclose (scope epoch authenticator : Nat) :
-    canDisclose ⟨scope, epoch, authenticator, true⟩
-      (some ⟨scope, epoch, authenticator, true⟩) = true := by
-  simp [canDisclose]
+    canDisclose ⟨scope, epoch, authenticator, true, 0, 1⟩
+      (some ⟨scope, epoch, authenticator, true, 0⟩) = true := by
+  simp [canDisclose, eligibleWitness]
+
+/-! 恢复创建时的本地管理权要求当前可信本地锚点、当前设备是活跃群组的拥有者和
+唯一叶节点、且时期仍为零。该恢复不产生群组检查点，也不授权披露。 -/
+def canResumeInitialOwner (state : State) (currentLocalAnchor soleReader : Bool) : Bool :=
+  state.active && currentLocalAnchor && soleReader &&
+    decide (state.requester = state.owner ∧ state.epoch = 0)
+
+theorem a_trusted_initial_owner_can_resume (scope authenticator device : Nat) :
+    canResumeInitialOwner ⟨scope, 0, authenticator, true, device, device⟩ true true = true := by
+  simp [canResumeInitialOwner]
+
+theorem an_advanced_epoch_requires_the_peer_path (state : State) (advanced : state.epoch ≠ 0) :
+    canResumeInitialOwner state true true = false := by
+  simp [canResumeInitialOwner, advanced]
+
+theorem absent_local_trust_holds_owner_recovery (state : State) :
+    canResumeInitialOwner state false true = false := by
+  simp [canResumeInitialOwner]
 
 /-!
 §11–14。拒绝群组或 Project 不符、未授权变更、重复或超界的线消息以及缺独立证据

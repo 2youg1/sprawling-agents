@@ -37,6 +37,7 @@ pub use checkpoint::GroupFreshness;
 use checkpoint::{CheckpointChallenge, CheckpointProof};
 pub use exchange::{GroupCard, GroupCardKind, PendingCheckpoint};
 pub use note_wire::GroupNote;
+pub(crate) use note_wire::{MAX_NOTE_BODY_BYTES, check_note_layout};
 pub(crate) use storage::initialize;
 use storage::{
     load_group, open_provider, read_control, require_owner, save_control, save_provider,
@@ -101,6 +102,10 @@ pub enum GroupError {
     RequestConflict,
     #[error("the group needs a current independently authenticated checkpoint")]
     StaleCheckpoint,
+    #[error("the encrypted note is from an earlier reader-group epoch")]
+    ObsoleteEpoch,
+    #[error("apply the reader-group membership update before receiving this encrypted note")]
+    FutureEpoch,
     #[error("the group note is no longer eligible for relay")]
     Held,
     #[error("the configured relay is unavailable")]
@@ -173,6 +178,27 @@ fn check_reader(group: &MlsGroup, device: &ProjectDeviceKey) -> Result<(), Group
 }
 
 impl ProjectStore {
+    pub fn resume_initial_group_owner(
+        &mut self,
+        route: GroupRef,
+    ) -> Result<Option<GroupOwner>, GroupError> {
+        self.check_group_project(route)?;
+        self.check_local_group_member()?;
+        let (tx, _, device) = self.capability_transaction()?;
+        tx.require_anchored()?;
+        let group = load_group(&open_provider(&tx)?, route)?;
+        if group.epoch().as_u64() != 0 || group.members().count() != 1 {
+            return Ok(None);
+        }
+        let owner = GroupOwner {
+            group: route,
+            epoch: 0,
+        };
+        check_owner(&tx, &owner, device, &group)?;
+        tx.commit()?;
+        Ok(Some(owner))
+    }
+
     pub fn create_reader_group(&mut self) -> Result<GroupOwner, GroupError> {
         self.check_local_group_member()?;
         let project = self.project();

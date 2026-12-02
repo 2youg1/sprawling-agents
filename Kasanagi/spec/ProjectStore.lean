@@ -21,6 +21,8 @@ Project 与设备关联的独立检查点，核对库中的提交代次及随机
 胁迫校验不持有解锁口令或库密钥。残留日志单独报告，独立设备和其他文件不受影响。
 Plan、页和边注均通过该 Project 的类型化句柄访问。草稿绑定其段落版本，交付请求
 与该草稿绑定。可信适配器显示确切正文、锚点和读者后调用 `confirm_publish`。
+`preview_draft`、`confirm_publish` 和首次发表校验 MLS 正文与完整负载大小。
+本地草稿可继续编辑。超限时保留草稿，拒绝新边注和待发记录。
 `publish` 从数据库重读实际草稿，通过 Publication Authority 核对后，原子记录边注、
 幂等权威状态、待发记录和草稿状态。`cancel_publish` 在发表前清理生效意图。
 Agent 产生的草稿记录原能力作用回执，保留来源而无需再次传递能力凭据。预览、确认
@@ -31,6 +33,14 @@ Agent 产生的草稿记录原能力作用回执，保留来源而无需再次�
 新设备，签署绑定请求的准入凭据。重试同一已接受请求返回原凭据。其他设备拿同一
 邀请请求加入被拒绝。新设备以准入凭据建立空的加密 Project 数据库和原次设备键。
 加入本身不分发历史、页或 MLS reader group 密钥。成员身份没有签发邀请的权限。
+
+D36。签名准入在创建成员库时同时保存已核对的邀请者及其当前政策代次。已加入设备
+发送签名的名单查询。名单来自持有独立当前检查点的唯一 Project 维护者，每张答复绑定
+Project、收件设备、一次性随机查询和三分钟期限。收件设备核对已钉住的维护者签名，
+展示完整成员指纹供人确认，再原子应用名单与维护者代次。代次下降、同一代次不同名单、
+过期答复及不同会话的审阅被拒绝。停止活动的成员从已有页读者中移除。新增成员需再由
+页面独立授权，由 MLS 成员变更分发后续密钥。缺签名准入记录的旧库仍能打开。维护者
+不可由成员列表推断，缺记录的库不能启动名单查询。
 
 D34。仓库进度通过用户明确选择的本地独立 Git checkout 导入。目录句柄内仅读取
 HEAD、对应本地分支的 loose 或 packed ref 和操作状态标记。普通工作区内容、Git
@@ -209,5 +219,12 @@ theorem expired_repository_review_holds (selected sameBinding : Bool) :
 
 theorem another_repository_keeps_existing_binding (reviewCurrent : Bool) :
     mayImportRepository true reviewCurrent false = false := by simp [mayImportRepository]
+
+def mayApplyRoster (previous offered : Nat) (verified sameOrFirst : Bool) : Bool :=
+  verified && (decide (previous < offered) || (decide (previous = offered) && sameOrFirst))
+
+theorem earlier_roster_cannot_revive_member (previous offered : Nat) (verified sameOrFirst : Bool)
+    (earlier : offered < previous) : mayApplyRoster previous offered verified sameOrFirst = false := by
+  simp [mayApplyRoster, Nat.not_lt_of_ge (Nat.le_of_lt earlier), Ne.symm (Nat.ne_of_lt earlier)]
 
 end Kasanagi.ProjectStore
