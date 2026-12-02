@@ -12,6 +12,7 @@
 )]
 
 use std::io::{self, ErrorKind};
+use std::net::{Ipv4Addr, TcpListener, UdpSocket};
 use std::path::Path;
 use std::time::Duration;
 
@@ -27,21 +28,61 @@ use wtransport::{ClientConfig, Connection, Endpoint, Identity, RecvStream, SendS
 
 use super::harness::PATIENCE;
 
+pub(crate) mod mailbox;
+
 const WSAEACCES: i32 = 10_013;
 const INVALID_HEADER_PATIENCE: Duration = Duration::from_secs(5);
 
-fn tcp_port_unavailable(source: &io::Error) -> bool {
+fn port_unavailable(source: &io::Error) -> bool {
     source.kind() == ErrorKind::AddrInUse
         || (cfg!(windows) && source.raw_os_error() == Some(WSAEACCES))
+}
+
+fn bind_loopback_tcp() -> io::Result<TcpListener> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+}
+
+fn reserve_test_sockets(
+    mut bind_tcp: impl FnMut() -> io::Result<TcpListener>,
+) -> Result<(TcpListener, UdpSocket), String> {
+    const CANDIDATES: usize = 8;
+    let mut rejected = Vec::with_capacity(CANDIDATES);
+    loop {
+        let tcp =
+            bind_tcp().map_err(|source| format!("bind a loopback TCP candidate: {source}"))?;
+        let address = tcp
+            .local_addr()
+            .map_err(|source| format!("read the loopback TCP candidate address: {source}"))?;
+        let source = match UdpSocket::bind(address) {
+            Ok(udp) => return Ok((tcp, udp)),
+            Err(source) => source,
+        };
+        rejected.push(tcp);
+        if rejected.len() == CANDIDATES || !port_unavailable(&source) {
+            return Err(format!(
+                "bind {address} for UDP after {} TCP candidates: {source}",
+                rejected.len()
+            ));
+        }
+    }
+}
+
+#[test]
+fn an_occupied_udp_port_leads_to_a_different_tcp_candidate() {
+    let (blocked_tcp, _blocked_udp) = reserve_test_sockets(bind_loopback_tcp).unwrap();
+    let blocked = blocked_tcp.local_addr().unwrap();
+    let mut first = Some(blocked_tcp);
+    let (tcp, udp) =
+        reserve_test_sockets(|| first.take().map_or_else(bind_loopback_tcp, Ok)).unwrap();
+    assert_ne!(tcp.local_addr().unwrap(), blocked);
+    assert_eq!(tcp.local_addr().unwrap(), udp.local_addr().unwrap());
 }
 
 #[cfg(windows)]
 #[test]
 fn a_winsock_bind_refusal_rejects_the_candidate_port() {
-    assert!(tcp_port_unavailable(&io::Error::from_raw_os_error(
-        WSAEACCES
-    )));
-    assert!(!tcp_port_unavailable(&io::Error::from(
+    assert!(port_unavailable(&io::Error::from_raw_os_error(WSAEACCES)));
+    assert!(!port_unavailable(&io::Error::from(
         ErrorKind::PermissionDenied
     )));
 }
@@ -269,16 +310,8 @@ impl PublicDoor {
                 .await
                 .unwrap();
         });
-        let (udp, tcp) = (0..8)
-            .find_map(|_| {
-                let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-                match std::net::TcpListener::bind(udp.local_addr().unwrap()) {
-                    Ok(tcp) => Some((udp, tcp)),
-                    Err(source) if tcp_port_unavailable(&source) => None,
-                    Err(source) => panic!("reserve the test port for TCP: {source}"),
-                }
-            })
-            .expect("reserve one unused port for both TCP and UDP");
+        let (tcp, udp) = reserve_test_sockets(bind_loopback_tcp)
+            .unwrap_or_else(|source| panic!("reserve a shared TCP and UDP test port: {source}"));
         let address = udp.local_addr().unwrap();
         let origin = format!("https://{address}");
         let table = format!(
@@ -294,7 +327,7 @@ private_key = '{}'
             key.display()
         );
         std::fs::write(&file, before + &table).unwrap();
-        drop((udp, tcp));
+        drop((tcp, udp));
         Self {
             address,
             origin,

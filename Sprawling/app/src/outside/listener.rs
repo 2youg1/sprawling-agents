@@ -25,6 +25,7 @@ use tower::ServiceExt;
 
 use super::console::Lasting;
 use super::keeper::{Doorway, Phase};
+use super::mailbox::{self, Mailboxes};
 use super::relay::{self, HANDSHAKE_PATIENCE, Run};
 use super::stream::Device;
 
@@ -135,6 +136,7 @@ fn prepare(doorway: &Doorway, reaching: &Reaching) -> Result<(Url, Bound), AxErr
                 serialized_origin: origin.origin().ascii_serialization(),
                 origin,
                 page,
+                mailboxes: Mailboxes::configured(Arc::clone(&doorway.senses().clock)),
             },
         },
     ))
@@ -186,15 +188,25 @@ struct Serving {
     origin: Url,
     serialized_origin: String,
     page: Router,
+    mailboxes: Option<Mailboxes>,
 }
 
 async fn serve(endpoint: quinn::Endpoint, serving: Serving) {
     let mut connections = tokio::task::JoinSet::new();
     let expiry = keep_time(serving.doorway.clone());
+    let mailboxes = serving.mailboxes.clone();
+    let mailbox_retention = async move {
+        if let Some(mailboxes) = mailboxes {
+            mailboxes.maintain().await;
+        }
+        std::future::pending::<()>().await;
+    };
     tokio::pin!(expiry);
+    tokio::pin!(mailbox_retention);
     loop {
         tokio::select! {
             () = &mut expiry => return,
+            () = &mut mailbox_retention => return,
             incoming = endpoint.accept() => {
                 let Some(incoming) = incoming else { return };
                 if connections.len() >= MAX_CONNECTIONS {
@@ -233,6 +245,28 @@ async fn answer(incoming: quinn::Incoming, serving: Serving) -> Result<(), Failu
             tokio::time::timeout(HANDSHAKE_PATIENCE, resolver.resolve_request()).await??;
         let status = if !serving.addressed(&request) {
             StatusCode::MISDIRECTED_REQUEST
+        } else if is_mailbox(&request) {
+            if let Some(mailboxes) = &serving.mailboxes
+                && !request.headers().contains_key(header::ORIGIN)
+            {
+                let session = tokio::time::timeout(
+                    HANDSHAKE_PATIENCE,
+                    WebTransportSession::accept(request, response, h3),
+                )
+                .await??;
+                if let Some(AcceptedBi::BidiStream(id, stream)) =
+                    tokio::time::timeout(HANDSHAKE_PATIENCE, session.accept_bi()).await??
+                    && id == session.session_id()
+                {
+                    mailbox::serve(Device::new(stream), mailboxes).await;
+                }
+                if let Err(_expired) =
+                    tokio::time::timeout(HANDSHAKE_PATIENCE, connection.closed()).await
+                {
+                }
+                return Ok(());
+            }
+            StatusCode::NOT_FOUND
         } else if let Some(run) = run(&request) {
             if serving.same_origin(&request) {
                 let session = tokio::time::timeout(
@@ -266,6 +300,15 @@ async fn answer(incoming: quinn::Incoming, serving: Serving) -> Result<(), Failu
         page(response, refused).await?;
     }
     Ok(())
+}
+
+fn is_mailbox(request: &Request<()>) -> bool {
+    request.method() == Method::CONNECT
+        && request.extensions().get::<Protocol>() == Some(&Protocol::WEB_TRANSPORT)
+        && request
+            .uri()
+            .path_and_query()
+            .is_some_and(|location| location.as_str() == mailbox::PATH)
 }
 
 impl Serving {

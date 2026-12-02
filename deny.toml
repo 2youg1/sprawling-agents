@@ -38,12 +38,19 @@ allow = [
     "BlueOak-1.0.0",
 ]
 
+# The SQLCipher source distribution includes SQLite's public-domain blessing
+# and libtomcrypt's permissive license. The native build uses vendored OpenSSL.
+[[licenses.exceptions]]
+name = "sqlcipher-src"
+version = "=420.0.0"
+allow = ["blessing", "WTFPL"]
+
 [bans]
 multiple-versions = "warn"
 # C12 note: the regex ban is scoped to the kernel decision surface and is
 # enforced by review plus kernel lints, not here.
 deny = [
-    { crate = "openssl-sys", reason = "TLS policy is rustls" },
+    { crate = "openssl-sys", wrappers = ["libsqlite3-sys"], reason = "TLS uses rustls. SQLCipher builds its at-rest libcrypto provider through libsqlite3-sys." },
     { crate = "native-tls", reason = "TLS policy is rustls" },
     # One password KDF for the whole tree, and it is `argon2`
     # (`Sprawling/gateway/Spec.lean` §8-21). A second one is a second answer to "how slow

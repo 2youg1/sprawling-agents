@@ -59,6 +59,7 @@ For release installation and first use, follow [Getting started](../docs/start/g
 |---|---|---|---|---|---|
 | `Calyx` | `sprawling-calyx` | `calyx` | the production terminal shell: City and Mei console backends, and the Zig leaf that turns a scene into one frame | `accounting`, `child`, `console_ffi`, `kernel`, `wire` | `Calyx/Spec.lean` |
 | `Calyx/ffi` | `sprawling-console-ffi` | `console_ffi` | the production terminal shell: City and Mei console backends, and the Zig leaf that turns a scene into one frame | nothing | `Calyx/ffi/Spec.lean` |
+| `Kasanagi` | `kasanagi` | `kasanagi` | Project-scoped device identities, local publication authority and the headless MCP entry | nothing | `Kasanagi/Spec.lean` |
 | `Mei` | `sprawling-mei` | `mei` | a standalone harness: one Messages request, one serial loop and one persistent Python interpreter, also as an ACP agent over stdio | nothing | `Mei/Spec.lean` |
 | `Sprawling/accounting` | `sprawling-accounting` | `accounting` | the city's one writer, the views every page is answered from, and the ports the writer reaches outside itself through | `agent_protocols`, `city`, `collab`, `documents`, `gateway`, `kernel`, `runtime`, `storage`, `wire` | `Sprawling/accounting/Spec.lean` |
 | `Sprawling/agent_protocols` | `sprawling-agent-protocols` | `agent_protocols` | MCP out to a server, ACP in from an editor, and ACP out to a harness | `child`, `gateway`, `kernel` | `Sprawling/agent_protocols/Spec.lean` |

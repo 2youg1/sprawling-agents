@@ -60,7 +60,7 @@ flowchart TD
     project -->|按需派发任务| workers["Worker / Implementer · 如 Mei 或其他子代理"]
 ```
 
-比如，团队商定中英文指南要一起发版。Coordinator 把这个决定带出讨论，Sprawling 这样的 Orchestrator 直接在项目文件里写下这次该交付什么、怎样验收。等到要检查链接时，它再调用 Mei 这样的 Worker 来做这一项。现在已经可以在本地运行 Sprawling 并把任务交给 Mei。上面设想的团队讨论有待 [Kasanagi 接入](Kasanagi/README.zh-CN.md)后实现。
+比如，团队商定中英文指南要一起发版。Coordinator 把这个决定带出讨论，Sprawling 这样的 Orchestrator 直接在项目文件里写下这次该交付什么、怎样验收。等到要检查链接时，它再调用 Mei 这样的 Worker 来做这一项。现在已经可以在本地运行 Sprawling 并把任务交给 Mei。[Kasanagi 桌面](Kasanagi/README.zh-CN.md)支持有版本的段落、限定读者的边注和本地授权的 Agent 任务。
 
 ## 项目地图
 
@@ -70,7 +70,7 @@ flowchart TD
 | [RefRain](RefRain/README.zh-CN.md) | 在浏览器里写 Markdown、读 PDF，也能接续 Agent 会话并查看 Git 变更。 |
 | [Calyx](Calyx/README.zh-CN.md) | 留在终端里读长输出，输入框一直在手边。 |
 | [Mei](Mei/README.zh-CN.md) | 只用一个持久的 Python 工具；自己掌控工具，也能接成 ACP 子代理。 |
-| [Kasanagi](Kasanagi/README.zh-CN.md) | 规划中的跨机器协作组件，尚未迁入。 |
+| [Kasanagi](Kasanagi/README.zh-CN.md) | GPUI 团队工作区、限定读者的加密边注与本地授权的 stdio MCP 工具。 |
 | [Tools](Tools/README.zh-CN.md) | 检查、重放、测量和打包；这些工具不随产品发布。 |
 
 ## 文档

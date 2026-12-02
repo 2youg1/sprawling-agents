@@ -25,7 +25,7 @@ name: rust toolchain
 description: >-
   Install the Rust toolchain rust-toolchain.toml pins into a rustup home
   of its own, as the default, with Cargo's home on the work drive on
-  Windows.
+  Windows and native Perl for vendored OpenSSL.
 runs:
   using: composite
   steps:
@@ -38,6 +38,21 @@ runs:
         New-Item -ItemType Directory -Force $bin | Out-Null
         "CARGO_HOME=$cargo" >> $env:GITHUB_ENV
         $bin >> $env:GITHUB_PATH
+    - name: native Perl for vendored OpenSSL
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $perl = Join-Path "$env:SystemDrive\" 'Strawberry\perl\bin\perl.exe'
+        if (-not (Test-Path -LiteralPath $perl -PathType Leaf)) {
+          throw "GitHub's native Strawberry Perl was not found at $perl."
+        }
+        $probe = 'die qq(Perl must be native Windows\n) unless $^O eq q(MSWin32); print $^V, qq( $^O\n)'
+        & $perl -MConfig -MFindBin -MIPC::Cmd -MLocale::Maketext::Simple -e $probe
+        if ($LASTEXITCODE -ne 0) {
+          throw "Strawberry Perl at $perl could not load the modules required by OpenSSL Configure."
+        }
+        "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
+        "PERL=$perl" >> $env:GITHUB_ENV
     - name: the pinned toolchain, alone in its rustup home
       shell: bash
       env:

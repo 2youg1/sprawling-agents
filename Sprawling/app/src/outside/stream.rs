@@ -35,6 +35,10 @@ impl Device {
         self.limit = wire::DROP_BYTES_MAX;
     }
 
+    pub(super) fn limit(&mut self, bytes: usize) {
+        self.limit = bytes;
+    }
+
     pub(super) async fn recv(&mut self) -> io::Result<Option<Bytes>> {
         loop {
             if let [kind, a, b, c, d, ..] = self.received.as_ref() {
@@ -70,6 +74,10 @@ impl Device {
     pub(super) async fn close(&mut self, code: &str) -> io::Result<()> {
         self.packet(1, code.as_bytes()).await?;
         self.stream.shutdown().await
+    }
+
+    pub(super) async fn finish(&mut self) -> io::Result<()> {
+        tokio::time::timeout(HANDSHAKE_PATIENCE, self.stream.shutdown()).await?
     }
 
     async fn packet(&mut self, kind: u8, bytes: &[u8]) -> io::Result<()> {

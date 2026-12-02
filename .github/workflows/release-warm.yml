@@ -74,6 +74,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+      actions: read
     with:
       channel: source
       source-sha: ${{ needs.decide.outputs.sha }}

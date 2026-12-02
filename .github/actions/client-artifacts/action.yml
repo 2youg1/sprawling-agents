@@ -50,7 +50,12 @@ runs:
     - name: bun's download directory on the work drive
       if: runner.os == 'Windows' && steps.bundle.outputs.cache-hit != 'true'
       shell: pwsh
-      run: '"BUN_INSTALL_CACHE_DIR=$(Join-Path $env:RUNNER_TEMP bun-cache)" >> $env:GITHUB_ENV'
+      run: |
+        $cache = Join-Path $env:RUNNER_TEMP 'bun-cache'
+        $temp = Join-Path $env:RUNNER_TEMP 'bun-temp'
+        New-Item -ItemType Directory -Force -Path $cache, $temp | Out-Null
+        "BUN_INSTALL_CACHE_DIR=$cache" >> $env:GITHUB_ENV
+        "BUN_TMPDIR=$temp" >> $env:GITHUB_ENV
     # bun's global download directory, keyed by the lockfile: the same
     # lockfile wants the same bytes, so an exact hit skips the registry.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

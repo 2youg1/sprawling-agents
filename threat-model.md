@@ -1,6 +1,6 @@
 # Threat model
 
-This inventory follows data and authority across the city, Mei, Calyx, RefRain, and the planned Kasanagi product. Its production boundary rows record controls the repository runs. The Kasanagi sections record planned requirements and acceptance cases. See [SECURITY.md](docs/SECURITY.md) for private reporting and report scope.
+This inventory follows data and authority across the city, Mei, Calyx, RefRain, and Kasanagi. Its production boundary rows record controls the repository runs. The Kasanagi sections record the required boundaries, available tests and remaining release evidence. See [SECURITY.md](docs/SECURITY.md) for private reporting and report scope.
 
 Labels identify maturity and the strength of a recorded control. A boundary can be implemented and still have a residual risk.
 
@@ -8,7 +8,7 @@ Labels identify maturity and the strength of a recorded control. A boundary can 
 |---|---|
 | **Implemented** | The named control is in this tree, at the cited call site. |
 | **Known gap** | The current code was read and does not provide the property. |
-| **Planned** | A decided Kasanagi control or asset. `Kasanagi/` has no implementation. |
+| **Planned** | A decided Kasanagi control or asset that still requires production integration and acceptance. |
 | **Decided** | A product decision for later implementation. It is implemented only when the row says so. |
 | **Non-goal** | Out of scope. A scan does not file it as a missing control. |
 | **Held** | A named control enforces the property under the row's assumptions. |
@@ -127,14 +127,14 @@ The planned Project boundaries and acceptance cases apply these decisions.
 |---|---|---|
 | Keep FN-DSA where a smaller signature key is the point of the choice. | **Decided**, not implemented for Kasanagi. The city's remote identity proof is Ed25519 plus ML-DSA-44, not FN-DSA. `Sprawling/remote_access/Spec.lean` D1 records the native FN-DSA-512 comparison and why the browser path does not use FN-DSA yet. | The smaller signing-key choice remains required for the interface that needs it. Any use in the browser needs interoperable encoding and signing evidence. |
 | Reuse the city's remote transport for Kasanagi. | **Decided**. The city transport is **implemented**. | B03 identifies the transport. B23–B33 govern Project authorization and data. |
-| A server is required, preferably distributed. Defense covers the network and the data. | **Decided**, **planned** for Kasanagi. The city already listens. | A design with no deployed server is out of scope. |
-| A coercion code wipes the store. Wiping is preferred to disclosure under duress. | **Decided**, **planned**. | A44 names the trigger and authority. The implementation must identify the stores, keys and queued actions it controls, enforce the cutoff for further disclosure, and verify the outcome for recovery and backup paths. Code format and retry limits remain undecided. |
+| A server is required, preferably distributed. Defense covers the network and the data. | The city exposes an opt-in authenticated ciphertext mailbox on its existing WebTransport listener. | A design with no deployed server is out of scope. |
+| A coercion code wipes the store. Wiping is preferred to disclosure under duress. | **Implemented for the enrolled local Project database and same-device application access**. | A44 names the trigger and authority. The desktop unlock screen accepts an independently enrolled phrase and revokes the local identity before truncating the bound database, including its stored keys and pending actions. The local authority blocks same-device access to older copies and archive restores. The app reports remaining encrypted journals separately. Detached backups, independent devices and physical storage remnants follow their separate retention scope. |
 | Screenshot-capture flags on Android and Windows are not required. | **Non-goal**. | Do not file `FLAG_SECURE` or `SetWindowDisplayAffinity` as a missing control. |
-| Delegation uses a signed capability checked at disclosure or execution. | **Decided**, **planned**. | A12 records the binding and consumption proof. The authorization lifecycle defines what cancellation, revocation and the duress wipe prevent. The city tool bench applies its own admission rules. |
+| Delegation uses a signed capability checked at disclosure or execution. | Signed grants are checked by the local Project service at use. | A12 records the binding and consumption proof. The authorization lifecycle defines what cancellation, revocation and the duress wipe prevent. The city tool bench applies its own admission rules. |
 
 ## Planned Kasanagi trust boundaries
 
-The project service requires a deployed server and reuses the city's remote transport. Project authorization, content and key separation are checked by the project service. The GPUI desktop, CLI and stdio MCP fronts enter the same local authorization service. Each caller proves its principal and grant there. Device possession proves control of a Project identity. Human intent is recorded at authorization. Delegated effects are admitted under the signed capability at use.
+The project service requires a deployed server and reuses the city's remote transport. Project authorization, content and key separation are checked by the project service. The GPUI desktop and stdio MCP fronts require the same local authorization service. Each caller proves its principal and grant there. Device possession proves control of a Project identity. Human intent is recorded at authorization. Delegated effects are admitted under the signed capability at use.
 
 | Boundary | Assets | Required decision at the boundary | Failure to evaluate |
 |---|---|---|---|
@@ -202,7 +202,7 @@ Run V08 on owned devices or explicitly consented traffic. Before collecting it, 
 
 The city protects the RefRain client through B01–B03, B11 and B21. Mei speaks a Messages-compatible HTTP API to its gateway. When invoked as an ACP harness it receives the filtered environment and explicitly configured launch values in B07, then supplies its process environment to Python under B18. Calyx's Mei face and city console use separate processes and paths under B19.
 
-Kasanagi's desktop, CLI and MCP fronts and its Project storage and authorization service are planned. A deployment may route worker tasks to Sprawling or Mei. A worker uses the permissions it actually receives. The city's Ledger redaction applies to city records through `Sprawling/runtime/src/turn/wave.rs`. Kasanagi's context, output and retention checks belong at B26–B28 and B31.
+The Kasanagi GPUI desktop unlocks a Project-local SQLCipher store. Its stdio MCP exposes the tools admitted for the authenticated session. Shared writes require a separate local checkpoint. Reader-specific OpenMLS groups deliver ciphertext through an explicitly configured mailbox on the city listener. The Linux worker runs behind a restricted execution boundary. [Implementation, evidence and measurement limits](docs/kasanagi-data-flow.md). A deployment may route worker tasks to Sprawling or Mei. A worker uses the permissions it actually receives. The city's Ledger redaction applies to city records through `Sprawling/runtime/src/turn/wave.rs`. Kasanagi's context, output and retention checks belong at B26–B28 and B31.
 
 ## Cryptographic inventory
 
@@ -221,7 +221,7 @@ The remote browser and Rust city must agree on the door protocol. The gateway's 
 | BLAKE3, Ledger chain | The writer and audit must agree on the persisted line bytes. The chain uses unkeyed digests. | Each appended line is hashed in `Sprawling/storage/src/jsonl/append.rs` through `Sprawling/kernel/src/ledger.rs`. Chain verification checks the persisted links. | `ledger_append`. Hash-only cost not measured. Historical append plus fsync on Windows x86-64 with NVMe recorded p50 <!-- xtask:begin budget_figure:ledger_append.recorded_p50_us -->555<!-- xtask:end --> µs and p99 <!-- xtask:begin budget_figure:ledger_append.recorded_p99_us -->688<!-- xtask:end --> µs. Those are whole-operation readings from an earlier tree. | `Sprawling/storage/spec/Jsonl.lean` and the performance register. |
 | BLAKE3, CAS addressing and verification | The writer and reader use the expected content digest. There is no network peer at this interface. | At each CAS put, including deduplication, and each verified full get in `Sprawling/storage/src/cas.rs`. | `cas_blake3`, not measured. | CAS SPEC. |
 
-FN-DSA is a **decided** algorithm for a later choice that needs the smaller key. It is not a row in the table above because no production interface invokes it. Kasanagi has no cryptographic implementation to add to this inventory.
+FN-DSA is a **decided** algorithm for a later choice that needs the smaller key. It is not a row in the table above because no production interface invokes it. Kasanagi persists per-device, per-Project Ed25519 signing material in SQLCipher. OpenMLS uses the libcrux provider for reader-group traffic. The local authority checks an independently stored generation and the reader group checks a signed peer challenge. A rollback that includes the host trust directory or a compromised endpoint is outside the local checkpoint test. [Project identity](Kasanagi/spec/Identity.lean) · [Reader groups](Kasanagi/spec/Group.lean).
 
 ## Keeping the model current
 

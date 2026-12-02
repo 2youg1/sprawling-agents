@@ -811,7 +811,8 @@ jobs:
       - uses: ./.github/actions/client-artifacts
       # A re-cut tag, or a run that stopped halfway, finds some versions
       # already on crates.io; those are left out rather than failing the
-      # upload, so a rerun finishes what the last one started.
+      # upload, so a rerun finishes what the last one started. Kasanagi's
+      # protected job owns its publication and initial registry enrollment.
       - name: the packages whose version crates.io does not have yet
         id: pending
         shell: bash
@@ -826,7 +827,7 @@ jobs:
               packages="${packages} -p ${name}"
             fi
           done < <(cargo metadata --format-version 1 --no-deps --locked \
-            | jq -r '.packages[] | select(.publish == null) | "\(.name) \(.version)"')
+            | jq -r '.packages[] | select(.publish == null and .name != "kasanagi") | "\(.name) \(.version)"')
           echo "packages=${packages}" >>"${GITHUB_OUTPUT}"
       # binstall's templates cannot spell this project's tag, which carries
       # a date, so the manifest says `v{ version }` and the
@@ -863,3 +864,346 @@ jobs:
           set -euo pipefail
           read -ra selected <<<"${PACKAGES}"
           cargo publish --locked --no-verify --allow-dirty "${selected[@]}"
+
+  kasanagi-candidate:
+    if: ${{ !inputs.channel }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy: &kasanagi-platforms
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x64
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            platform: darwin-arm64
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            platform: win32-x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12"
+      - name: build the headless MCP server
+        run: cargo build --locked --release -p kasanagi --bin kusanagi --target ${{ matrix.target }}
+      - name: pack and install the npm tarballs locally
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TARGET: ${{ matrix.target }}
+          EXE: ${{ matrix.platform == 'win32-x64' && '.exe' || '' }}
+        run: |
+          set -euo pipefail
+          python Kasanagi/release/package.py pack-npm "$PLATFORM" "target/$TARGET/release/kusanagi$EXE" target/kasanagi-npm
+          python Kasanagi/release/package.py test-npm "$PLATFORM" target/kasanagi-npm/kasanagi-cli-[0-9]*.tgz \
+            --platform-tar target/kasanagi-npm/kasanagi-cli-"$PLATFORM"-*.tgz
+      - name: pack and install the Cargo archive locally
+        if: matrix.platform == 'linux-x64'
+        run: python Kasanagi/release/package.py test-cargo target/kasanagi-crate
+      - name: validate candidate MLS reader groups and encrypted storage
+        if: matrix.platform == 'linux-x64'
+        run: cargo test --locked --manifest-path Kasanagi/probes/mls/Cargo.toml --features sqlcipher --target-dir target/kasanagi-mls-probe
+      - name: validate candidate storage recovery across abrupt exit
+        if: matrix.platform == 'linux-x64'
+        run: python Kasanagi/probes/storage/recovery.py
+      - name: exercise the pinned old npm release and the read-only Project import
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LEGACY_FIXTURE="${RUNNER_TEMP}/kasanagi-a9"
+          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE"
+          cargo test --locked -p kasanagi legacy_reads_public_release -- --ignored
+          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE" --verify-unchanged
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: kasanagi-npm-${{ matrix.platform }}
+          path: target/kasanagi-npm/kasanagi-cli-${{ matrix.platform }}-*.tgz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.platform == 'linux-x64'
+        with:
+          name: kasanagi-npm-root
+          path: target/kasanagi-npm/kasanagi-cli-[0-9]*.tgz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.platform == 'linux-x64'
+        with:
+          name: kasanagi-crate
+          path: target/kasanagi-crate/package/kasanagi-*.crate
+          if-no-files-found: error
+
+  kasanagi-release-acceptance:
+    if: github.repository == '2youg1/sprawling-agents' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !inputs.channel && !inputs.build-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      accepted: ${{ steps.evidence.outputs.accepted }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: confirm acceptance evidence for the tagged source
+        id: evidence
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python Kasanagi/release/acceptance.py
+
+  kasanagi-npm-platforms:
+    needs: [publish, kasanagi-candidate, kasanagi-desktop-candidate, kasanagi-release-acceptance]
+    if: needs.kasanagi-release-acceptance.outputs.accepted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: kasanagi-npm-*
+          path: target/kasanagi-npm
+          merge-multiple: true
+      - name: stage and check the platform tarballs by integrity
+        run: python Kasanagi/release/package.py publish-npm --stage target/kasanagi-npm/kasanagi-cli-[a-z]*.tgz
+
+  kasanagi-npm-registry-install:
+    needs: kasanagi-npm-platforms
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy: *kasanagi-platforms
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: kasanagi-npm-root
+          path: target/kasanagi-npm
+      - name: install the candidate root with its published platform dependency
+        shell: bash
+        run: python Kasanagi/release/package.py test-npm ${{ matrix.platform }} target/kasanagi-npm/kasanagi-cli-[0-9]*.tgz
+
+  kasanagi-npm:
+    needs: kasanagi-crates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: kasanagi-npm-latest
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: kasanagi-npm-root
+          path: target/kasanagi-npm
+      - name: publish the npm root as latest
+        run: python Kasanagi/release/package.py publish-npm target/kasanagi-npm/kasanagi-cli-[0-9]*.tgz
+
+  kasanagi-crate-plan:
+    needs: kasanagi-npm-registry-install
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.pending.outputs.mode }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: kasanagi-crate
+          path: target/kasanagi-crate
+      - name: verify the registry name and candidate version
+        id: pending
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=$(compgen -G 'target/kasanagi-crate/kasanagi-*.crate')
+          [[ -f "$archive" ]]
+          version=${archive##*/kasanagi-}
+          version=${version%.crate}
+          index="$RUNNER_TEMP/kasanagi-index.jsonl"
+          status=$(curl -sS --retry 3 --max-time 20 -w '%{http_code}' -o "$index" https://index.crates.io/ka/sa/kasanagi)
+          if [[ "$status" == 404 ]]; then
+            echo 'mode=bootstrap' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$status" != 200 ]]; then
+            echo "::error::crates.io index returned HTTP $status for kasanagi."
+            exit 1
+          fi
+          published=$(jq -r --arg version "$version" 'select(.vers == $version) | if .yanked then "yanked" else .cksum end' "$index")
+          if [[ "$published" == yanked ]]; then
+            echo "::error::kasanagi $version was yanked on crates.io."
+            exit 1
+          fi
+          if [[ -n "$published" ]]; then
+            read -r tested _ < <(sha256sum "$archive")
+            if [[ "$published" != "$tested" ]]; then
+              echo "::error::kasanagi $version has different bytes on crates.io."
+              exit 1
+            fi
+            echo 'mode=present' >> "$GITHUB_OUTPUT"
+          else
+            echo 'mode=update' >> "$GITHUB_OUTPUT"
+          fi
+
+  kasanagi-crates:
+    needs: [kasanagi-crate-plan, kasanagi-release-acceptance]
+    if: needs.kasanagi-release-acceptance.outputs.accepted == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    environment: ${{ needs.kasanagi-crate-plan.outputs.mode == 'bootstrap' && 'kasanagi-crates-bootstrap' || 'kasanagi-crates-release' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.kasanagi-crate-plan.outputs.mode != 'present'
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+        if: needs.kasanagi-crate-plan.outputs.mode != 'present'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.kasanagi-crate-plan.outputs.mode != 'present'
+        with:
+          name: kasanagi-crate
+          path: target/kasanagi-crate
+      - name: require the same crate bytes as the verified candidate
+        if: needs.kasanagi-crate-plan.outputs.mode != 'present'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo package --locked --no-verify -p kasanagi --target-dir target/kasanagi-publish
+          archive=$(compgen -G 'target/kasanagi-crate/kasanagi-*.crate')
+          cmp "$archive" "target/kasanagi-publish/package/${archive##*/}"
+      - name: exchange this run's OIDC token for a crates.io token
+        if: needs.kasanagi-crate-plan.outputs.mode == 'update'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+      - name: publish the accepted crate
+        if: needs.kasanagi-crate-plan.outputs.mode != 'present'
+        shell: bash
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ needs.kasanagi-crate-plan.outputs.mode == 'bootstrap' && secrets.KASANAGI_CRATES_BOOTSTRAP_TOKEN || steps.auth.outputs.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CARGO_REGISTRY_TOKEN" ]]; then
+            echo '::error::First publication needs a publish-new token in the protected kasanagi-crates-bootstrap environment.'
+            exit 1
+          fi
+          cargo publish --locked --no-verify --registry crates-io -p kasanagi --target-dir target/kasanagi-publish
+      - name: verify the published crate's registry checksum
+        if: needs.kasanagi-crate-plan.outputs.mode != 'present'
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=$(compgen -G 'target/kasanagi-crate/kasanagi-*.crate')
+          version=${archive##*/kasanagi-}
+          version=${version%.crate}
+          read -r tested _ < <(sha256sum "$archive")
+          curl -fsS --retry 3 --max-time 20 https://index.crates.io/ka/sa/kasanagi \
+            | jq -e --arg version "$version" --arg digest "$tested" \
+                'select(.vers == $version and .cksum == $digest and .yanked == false)' >/dev/null
+
+  kasanagi-desktop-candidate:
+    if: ${{ !inputs.channel }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy: *kasanagi-platforms
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12"
+      - name: install GPUI Linux build dependencies
+        if: matrix.platform == 'linux-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev libfreetype6-dev \
+            libx11-dev libxcb1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libvulkan-dev pkg-config
+      - name: test the desktop workspace
+        run: cargo test --locked --manifest-path Kasanagi/desktop/Cargo.toml --target ${{ matrix.target }} --target-dir target/kasanagi-desktop
+      - name: build the native desktop executable
+        run: cargo build --locked --release --manifest-path Kasanagi/desktop/Cargo.toml --target ${{ matrix.target }} --target-dir target/kasanagi-desktop
+      - name: build its local MCP companion
+        run: cargo build --locked --release -p kasanagi --bin kusanagi --target ${{ matrix.target }}
+      - name: package the desktop separately
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TARGET: ${{ matrix.target }}
+          EXE: ${{ matrix.platform == 'win32-x64' && '.exe' || '' }}
+        run: |
+          python Kasanagi/release/package.py pack-desktop "$PLATFORM" \
+            "target/kasanagi-desktop/$TARGET/release/kasanagi-desktop$EXE" target/kasanagi-gui \
+            --mcp-binary "target/$TARGET/release/kusanagi$EXE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: kasanagi-desktop-${{ matrix.platform }}
+          path: target/kasanagi-gui/*.zip
+          if-no-files-found: error
+
+  kasanagi-desktop-release:
+    needs: [publish, kasanagi-desktop-candidate, kasanagi-release-acceptance]
+    if: needs.kasanagi-release-acceptance.outputs.accepted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: kasanagi-desktop-*
+          path: target/kasanagi-gui
+          merge-multiple: true
+      - name: require every desktop platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=${GITHUB_REF_NAME#v}
+          version=${tag%-*}
+          for platform in darwin-arm64 linux-x64 win32-x64; do
+            [[ -f "target/kasanagi-gui/kasanagi-desktop-$version-$platform.zip" ]]
+          done
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: target/kasanagi-gui/*.zip
+      - name: attach the desktop archives to the formal Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" target/kasanagi-gui/*.zip

@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "Mei",
+    "Kasanagi",
     "Calyx",
     "Sprawling/kernel",
     "Sprawling/child",
@@ -26,6 +27,7 @@ members = [
 ]
 default-members = [
     "Mei",
+    "Kasanagi",
     "Calyx",
     "Sprawling/kernel",
     "Sprawling/child",

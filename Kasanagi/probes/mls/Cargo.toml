@@ -1,0 +1,27 @@
+[package]
+name = "kasanagi-mls-probe"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MPL-2.0"
+publish = false
+
+[workspace]
+
+[features]
+sqlcipher = ["dep:rusqlite", "dep:tempfile"]
+
+[[test]]
+name = "cipher"
+required-features = ["sqlcipher"]
+
+[dependencies]
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"], optional = true }
+tempfile = { version = "3", optional = true }
+
+[dev-dependencies]
+openmls = { version = "=0.10.0-rc.1", default-features = false }
+aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["aws-lc-sys", "alloc", "prebuilt-nasm"] }
+openmls_libcrux_crypto = { version = "=0.5.0-rc.1", default-features = false }
+openmls_memory_storage = { version = "=0.7.0-rc.1", default-features = false }
+openmls_traits = { version = "=0.7.0-rc.1", default-features = false }

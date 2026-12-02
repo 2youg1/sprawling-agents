@@ -50,6 +50,7 @@ Start at the project itself for features, a quick start, its stack and links to 
 | [`testing.md`](maintain/testing.md) | Scenarios first, the three fixture kinds, and the Rust, Lean and adversary split. |
 | [`ui-design.md`](maintain/ui-design.md) | The design judgement a new screen starts from. |
 | [`frontend-method.md`](maintain/frontend-method.md) | How a screen under `RefRain/` is built, settled and accepted. |
+| [`kasanagi-release.md`](maintain/kasanagi-release.md) | How to prepare and verify Kasanagi’s Cargo and npm release artifacts. |
 
 ## Reference and policy
 
@@ -60,7 +61,9 @@ Start at the project itself for features, a quick start, its stack and links to 
 | [`glossary.md`](glossary.md) | What each word means; the `lexicon` gate holds the code and the documents to these words. |
 | [`third-party.md`](third-party.md) | Whose work this stands on, and the licence obligations. |
 | [`SECURITY.md`](SECURITY.md) | The private route for reporting a vulnerability, and what is in scope. |
-| [`threat-model.md`](../threat-model.md) | Assets, trust boundaries, actors, controls and known gaps for the city, Mei, RefRain and planned Kasanagi. |
+| [`threat-model.md`](../threat-model.md) | Assets, trust boundaries, actors, controls and known gaps for the city, Mei, RefRain and Kasanagi. |
+| [`kasanagi-team-workflow.md`](kasanagi-team-workflow.md) | Results of the two-member coding run and its native desktop checks (Chinese). |
+| [`kasanagi-data-flow.md`](kasanagi-data-flow.md) | Project data flow, asset references and evidence for Kasanagi’s security boundary. |
 | [`CHANGELOG.md`](CHANGELOG.md) | What each release changed for someone who runs or builds the city. |
 
 One file here is part of the product rather than a document about it: [`dist/QUICKSTART.md`](dist/QUICKSTART.md) is copied into every release archive, so a change to it is a change to what a person runs.
