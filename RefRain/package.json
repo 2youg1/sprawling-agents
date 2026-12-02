@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
-    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
     "@codemirror/merge": "^6.13.0",
     "@codemirror/search": "^6.7.3",
@@ -29,7 +29,7 @@
     "@lezer/python": "^1.1.20",
     "@lezer/rust": "^1.0.3",
     "@lezer/yaml": "^1.0.4",
-    "@lucide/solid": "^1.83.0",
+    "@lucide/solid": "^1.84.0",
     "@noble/post-quantum": "^0.7.1",
     "@solidjs/web": "^2.0.4",
     "docx-preview": "^0.4.1",
