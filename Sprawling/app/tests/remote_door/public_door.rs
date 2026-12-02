@@ -27,6 +27,8 @@ use wtransport::{ClientConfig, Connection, Endpoint, Identity, RecvStream, SendS
 
 use super::harness::PATIENCE;
 
+pub(crate) mod mailbox;
+
 const WSAEACCES: i32 = 10_013;
 const INVALID_HEADER_PATIENCE: Duration = Duration::from_secs(5);
 

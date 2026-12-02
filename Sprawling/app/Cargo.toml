@@ -78,6 +78,7 @@ desktop = { workspace = true }
 remote_access = { workspace = true }
 qrcodegen = { workspace = true }
 toml = { workspace = true }
+blake3.workspace = true
 # The city key's fresh seed is cleared once the vault holds it
 # (`Sprawling/app/Spec.lean` §8-139).
 zeroize = { workspace = true }

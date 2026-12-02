@@ -22,23 +22,36 @@ use futures_util::StreamExt;
 use kernel::{AxCode, EventKind, EventRecord, IdemKey, RunId, Seq};
 use remote_access::handshake::{CityFingerprint, Invitation};
 
+fn serve_workspace() -> Option<(accounting::worker::InitReport, Served, PublicDoor)> {
+    serve_workspace_with_config(false)
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "each remote door and its client inherit the same isolated home"
 )]
-fn serve_workspace() -> Option<(accounting::worker::InitReport, Served, PublicDoor)> {
+fn serve_workspace_with_config(
+    mailboxes: bool,
+) -> Option<(accounting::worker::InitReport, Served, PublicDoor)> {
     const CASE: &str = "SPRAWLING_REMOTE_DOOR_TEST_CASE";
     let thread = std::thread::current();
     let case = thread.name().unwrap();
     if std::env::var(CASE).as_deref() != Ok(case) {
         let home = tempfile::tempdir().unwrap();
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
             .args(["--exact", case, "--nocapture"])
             .env(CASE, case)
             .env("USERPROFILE", home.path())
             .env("HOME", home.path())
-            .status()
-            .unwrap();
+            .env_remove("KASANAGI_RELAY_CONFIG");
+        if mailboxes {
+            child.env(
+                "KASANAGI_RELAY_CONFIG",
+                public_door::mailbox::configure(home.path()),
+            );
+        }
+        let status = child.status().unwrap();
         assert!(
             status.success(),
             "{case} failed in its isolated home: {status}"
@@ -51,6 +64,26 @@ fn serve_workspace() -> Option<(accounting::worker::InitReport, Served, PublicDo
     let raised = sprawling::assembly::init_city(&private).unwrap();
     let gateway = PublicDoor::configure(&private);
     Some((raised, Served::start(&workspace), gateway))
+}
+
+#[test]
+fn an_unconfigured_mailbox_has_no_native_webtransport_route() {
+    let Some((_, mut city, gateway)) = serve_workspace() else {
+        return;
+    };
+    city.type_line("/remote open --for 1h", "the remote door is open");
+    gateway.check_mailbox_disabled();
+    city.type_line("/remote close", "the remote door is closed");
+}
+
+#[test]
+fn a_native_mailbox_authorizes_only_the_configured_ciphertext_queue() {
+    let Some((_, mut city, gateway)) = serve_workspace_with_config(true) else {
+        return;
+    };
+    city.type_line("/remote open --for 1h", "the remote door is open");
+    gateway.check_mailbox();
+    city.type_line("/remote close", "the remote door is closed");
 }
 
 #[test]
