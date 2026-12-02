@@ -1,8 +1,51 @@
 # Operating — running work, answering it, and what to do when something breaks
 
-> **For someone using this city every day.** It covers steering and stopping work, answering what residents ask, what each page answers, driving a city from a script, and the routes out of the situations that actually occur.
->
-> It does not cover installation ([`getting-started.md`](../start/getting-started.md)) or the design ([`ARCHITECTURE.md`](../ARCHITECTURE.md)). The diagnostic log has its own file ([`logging.md`](logging.md)), because it is a thing to understand once rather than a step to follow.
+Use this guide once you have [opened your first city](../start/getting-started.md#2-raise-a-city-and-open-it). Before saving, sending or publishing, check which file, session or project the action will affect.
+
+| What you are doing | Where to operate |
+|---|---|
+| Read or edit your own Markdown or PDF | [RefRain File mode](#work-with-documents-and-sessions) opens a folder on the host. |
+| Send work to an agent and follow its output | [RefRain Session mode or the Calyx city terminal](#what-the-user-does-to-running-work) acts on the selected room and session. |
+| Return reviewed changes to an existing repository | [Register the source commit and publish a contribution branch](#review-and-publish-a-git-project). |
+| Review and share a note with selected teammates | Open a [Kasanagi Project](kasanagi.md), select the passage version and review the audience before publishing. |
+
+[Diagnostic logs](logging.md) explain how to investigate the host. [Architecture](../ARCHITECTURE.md) describes the boundaries between the host, the browser and the city.
+
+## Work with documents and sessions
+
+### Open, save and reopen a document
+
+1. In RefRain File mode, choose **Add workspace** and enter an absolute path on the computer running Sprawling. If an agent should get a separate copy of that folder, use **new / import workspace** from a city or building page.
+2. Open Markdown to edit, or open PDF to read. After a Markdown edit, wait for autosave and check it wrote back to the folder you registered. If the file changed outside the editor, compare the current version with your draft before saving again.
+3. Before closing the tab, read the save and draft status. When browser storage is full and the draft lives only in the tab, save it or copy the text.
+
+In a PDF, use page previews and zoom to locate a passage. Night mode changes how the page is drawn. Attach a region to a session to send pixels from the original page. Check the destination session before sending. [RefRain controls](../../RefRain/README.md#read-write-and-work-with-sessions)
+
+### Continue, branch or stop a session
+
+1. Open the address control and confirm the room and session. Sending in an opened historical session continues that session. In Calyx, use `/room <address>` to switch rooms and check the address below the input.
+2. To take a separate line from a past turn, select **branch from here** and send the first message. For a fresh conversation in the same room, use `/new`. Use `/new --carry` to bring the room's current `Handoff.md` along.
+3. Use `/steer` to add direction to a running task and `/stop` to cancel the selected run. In the city CLI, Esc invokes `/stop` on an empty input line. If Calyx prints several candidates, send the specific cancel command for the intended run.
+
+On restart, read the project's plan and the room's handoff before dispatching. After a reconnect, historical records can catch up while new output arrives. Check the current run outcome before sending the task again.
+
+## Review and publish a Git project
+
+Start with the commit you want residents to read. In an open city, register the repository with its absolute path and full commit ID.
+
+```sh
+sprawling project register ./cities/first <building> <repository-path> <source-commit>
+```
+
+1. Open the building and confirm its write rules and room. Give the room a result you can verify. The registered commit becomes the private project's starting point.
+2. Inspect the run's file diff and evidence. Changes offered to a city pull request need independent verification before they can merge. Record the reviewed merge ID.
+3. Publish to a new contribution branch. Inspect that branch with Git and follow the destination project's PR process.
+
+```sh
+sprawling project publish ./cities/first <building> <reviewed-merge-id> <destination-repository> <base-branch> <new-branch>
+```
+
+Use `sprawling whose ./cities/first <city-commit> --trace` to walk from a recorded city commit back to the run's calls. [Diffs, review and attribution](../start/getting-started.md#7-read-the-diff-and-the-merge-that-landed)
 
 ## What the User does to running work
 
