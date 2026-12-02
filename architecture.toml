@@ -13,6 +13,82 @@
 
 # One line per module, in the order a reader meets them.
 module = [
+  { name = "kasanagi::desktop::views::erase", file = "Kasanagi/desktop/src/views/erase.rs", owns = "reviewing the selected Project and the scope of local erasure", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::probes::mcp::roles", file = "Kasanagi/probes/mcp/src/roles.rs", owns = "confined Coordinator, role and worker acceptance clients", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
+  { name = "kasanagi::group::inbox", file = "Kasanagi/src/group/inbox.rs", owns = "recovering verified notes for their receiving page and reader group", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Group" },
+  { name = "kasanagi::desktop::desktop::agent", file = "Kasanagi/desktop/src/desktop/agent.rs", owns = "human authorization of a scoped multi-role task", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::agent", file = "Kasanagi/desktop/src/views/agent.rs", owns = "task scope review, role transitions and attributed returns", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::broker::transport", file = "Kasanagi/src/broker/transport.rs", owns = "private, authenticated broker socket endpoints and connection lifetimes", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
+  { name = "kasanagi::worker::linux", file = "Kasanagi/src/worker/linux.rs", owns = "Linux worker namespace setup and inherited-descriptor removal", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
+  { name = "kasanagi::group::attachment", file = "Kasanagi/src/group/attachment.rs", owns = "independent authenticated encryption of a bounded reader-group attachment", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Group" },
+  { name = "kasanagi::project_store::attachment", file = "Kasanagi/src/project_store/attachment.rs", owns = "binding attachments to an exact locally authorized draft revision", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::passage", file = "Kasanagi/src/project_store/passage.rs", owns = "explicit inclusion of the approved source passage in a note", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::archive", file = "Kasanagi/src/project_store/archive.rs", owns = "single-Project encrypted backup and restore to a new store", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::local_notes", file = "Kasanagi/src/project_store/local_notes.rs", owns = "device-local notes on verified Project identities", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::memory", file = "Kasanagi/src/project_store/memory.rs", owns = "preview and import of a member-selected private source passage", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Memory" },
+  { name = "kasanagi::desktop::relay_session", file = "Kasanagi/desktop/src/relay_session.rs", owns = "page-specific delivery sessions and peer checkpoint state", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::controls", file = "Kasanagi/desktop/src/desktop/controls.rs", owns = "Project controls and selected paragraph state", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::agent::pipeline", file = "Kasanagi/desktop/src/desktop/agent/pipeline.rs", owns = "locally authorized role transitions and return state", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::archive", file = "Kasanagi/desktop/src/desktop/archive.rs", owns = "Project backup and restore actions", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::attachment", file = "Kasanagi/desktop/src/desktop/attachment.rs", owns = "selecting and saving an authorized note attachment", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::legacy", file = "Kasanagi/desktop/src/desktop/legacy.rs", owns = "selection and verified staging of historical copies", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::memory", file = "Kasanagi/desktop/src/desktop/memory.rs", owns = "preview and confirmation of a private selected passage", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::relay", file = "Kasanagi/desktop/src/desktop/relay.rs", owns = "explicit note submission, receipt and reader-group exchange", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::archive", file = "Kasanagi/desktop/src/views/archive.rs", owns = "backup, restore and personal note opt-in controls", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::attachment", file = "Kasanagi/desktop/src/views/attachment.rs", owns = "attachment identity and explicit note inclusion controls", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::legacy", file = "Kasanagi/desktop/src/views/legacy.rs", owns = "review and choice of verified historical entries", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::memory", file = "Kasanagi/desktop/src/views/memory.rs", owns = "private passage source and destination review", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::relay", file = "Kasanagi/desktop/src/views/relay.rs", owns = "reader group membership, checkpoint and mailbox controls", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::probes::mcp::guest", file = "Kasanagi/probes/mcp/src/guest.rs", owns = "confined native MCP worker acceptance at the desktop launch boundary", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
+  { name = "kasanagi::worker", file = "Kasanagi/src/worker.rs", owns = "sandboxed local Agent process admission and lifetime", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Identity" },
+  { name = "kasanagi::group::note_wire", file = "Kasanagi/src/group/note_wire.rs", owns = "bounded note payload framing and verified MLS attribution", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Group" },
+  { name = "bin::outside::mailbox::store", file = "Sprawling/app/src/outside/mailbox/store.rs", owns = "durable bounded ciphertext records and mailbox cursors", shape = "adapter", since = "CS27", status = "built", spec = "Sprawling.app.spec.Outside.Mailbox" },
+  { name = "bin::outside::mailbox", file = "Sprawling/app/src/outside/mailbox.rs", owns = "native ciphertext mailbox admission on the configured HTTP/3 listener", shape = "adapter", since = "CS27", status = "built", spec = "Sprawling.app.spec.Outside.Mailbox" },
+  { name = "kasanagi::broker", file = "Kasanagi/src/broker.rs", owns = "owner-held local MCP sessions and one-use connection invitations", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
+  { name = "kasanagi::broker::channel", file = "Kasanagi/src/broker/channel.rs", owns = "authenticated and length-bounded messages between the broker and the stdio process", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
+  { name = "kasanagi::broker::tools", file = "Kasanagi/src/broker/tools.rs", owns = "mapping declared MCP tools onto capability operations", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
+  { name = "kasanagi::capability", file = "Kasanagi/src/capability.rs", owns = "Project-local Agent capability sessions and their operation contract", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Capability" },
+  { name = "kasanagi::capability::effects", file = "Kasanagi/src/capability/effects.rs", owns = "bounded agent effects with replay receipts and source attribution", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Capability" },
+  { name = "kasanagi::capability::grant", file = "Kasanagi/src/capability/grant.rs", owns = "signed grant scope, current authority and narrowing during delegation", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Capability" },
+  { name = "kasanagi::capability::review", file = "Kasanagi/src/capability/review.rs", owns = "return results and discussions readable by the current reviewer", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Capability" },
+  { name = "kasanagi::group", file = "Kasanagi/src/group.rs", owns = "Project reader-group membership and verified MLS state transitions", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Group" },
+  { name = "kasanagi::group::checkpoint", file = "Kasanagi/src/group/checkpoint.rs", owns = "fresh membership challenges and independently signed responses", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Group" },
+  { name = "kasanagi::group::exchange", file = "Kasanagi/src/group/exchange.rs", owns = "user-selected group exchange cards and page-group bindings", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Group" },
+  { name = "kasanagi::group::notes", file = "Kasanagi/src/group/notes.rs", owns = "transactional staging, current-authority delivery and receiving MLS notes", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Group" },
+  { name = "kasanagi::group::storage", file = "Kasanagi/src/group/storage.rs", owns = "MLS provider and group persistence on the Project transaction", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Group" },
+  { name = "kasanagi::legacy", file = "Kasanagi/src/legacy.rs", owns = "bounded verified migration previews from the standalone format", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Legacy" },
+  { name = "kasanagi::legacy::archive", file = "Kasanagi/src/legacy/archive.rs", owns = "opening a KSNB recovery archive and verifying its fields", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Legacy" },
+  { name = "kasanagi::legacy::lane", file = "Kasanagi/src/legacy/lane.rs", owns = "validating signed historical segments against the recovered endpoint state", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Legacy" },
+  { name = "kasanagi::project_store", file = "Kasanagi/src/project_store.rs", owns = "the unlocked Project database and its trusted transaction boundary", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::content", file = "Kasanagi/src/project_store/content.rs", owns = "Project plans, pages and paragraph revisions", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::database", file = "Kasanagi/src/project_store/database.rs", owns = "SQLCipher setup, file creation and identity reload", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::draft", file = "Kasanagi/src/project_store/draft.rs", owns = "durable anchored drafts and atomic publication receipts", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::enrollment", file = "Kasanagi/src/project_store/enrollment.rs", owns = "signed enrollment offers and verified Project admission", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::erase", file = "Kasanagi/src/project_store/erase.rs", owns = "erasure of the selected Project database and local use authority", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::duress", file = "Kasanagi/src/project_store/duress.rs", owns = "independent local duress credential and bound store cutoff", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::legacy", file = "Kasanagi/src/project_store/legacy.rs", owns = "selection, deduplication and local custody of historical copies", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::project_store::trust", file = "Kasanagi/src/project_store/trust.rs", owns = "device-local custody of a checkpoint independent of a Project archive", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.ProjectStore" },
+  { name = "kasanagi::publication::durable", file = "Kasanagi/src/publication/durable.rs", owns = "validated persistence of publication authority state", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Publication" },
+  { name = "kasanagi::relay_client", file = "Kasanagi/src/relay_client.rs", owns = "the configured TLS mailbox for submitting and receiving reader-group ciphertext", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Relay" },
+  { name = "kasanagi::desktop::main", file = "Kasanagi/desktop/src/main.rs", owns = "opening the GPUI workspace window", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop", file = "Kasanagi/desktop/src/desktop.rs", owns = "Project lifecycle, keyboard inputs and rendering state", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::workspace", file = "Kasanagi/desktop/src/workspace.rs", owns = "delegating desktop actions to the unlocked Project store", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::mcp_session", file = "Kasanagi/desktop/src/mcp_session.rs", owns = "starting and revoking a locally authorized MCP client", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::mcp", file = "Kasanagi/desktop/src/desktop/mcp.rs", owns = "preview and delivery of a scoped local agent task", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::membership", file = "Kasanagi/desktop/src/desktop/membership.rs", owns = "verified device enrollment and fixed reader selection", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::erase", file = "Kasanagi/desktop/src/desktop/erase.rs", owns = "confirming local content erasure and closing active sessions", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::desktop::duress", file = "Kasanagi/desktop/src/desktop/duress.rs", owns = "enrolling a distinct Project duress phrase", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::duress", file = "Kasanagi/desktop/src/views/duress.rs", owns = "the device-local duress enrollment form", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views", file = "Kasanagi/desktop/src/views.rs", owns = "the Project shell and responsive layout", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::reading", file = "Kasanagi/desktop/src/views/reading.rs", owns = "authored paragraphs and the reading position", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::membership", file = "Kasanagi/desktop/src/views/membership.rs", owns = "Project enrollment forms and verified reader controls", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::desktop::views::margin", file = "Kasanagi/desktop/src/views/margin.rs", owns = "anchored drafts, fixed-reader review and publication", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.desktop.Spec" },
+  { name = "kasanagi::probes::mcp::main", file = "Kasanagi/probes/mcp/src/main.rs", owns = "the real Sprawling MCP client acceptance for scoped Project calls", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
+  { name = "kasanagi", file = "Kasanagi/src/lib.rs", owns = "the public entry for local Project authority", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.Spec" },
+  { name = "kasanagi::identity", file = "Kasanagi/src/identity.rs", owns = "per-Project device keys and domain-bound intent signatures", shape = "value", since = "CS27", status = "built", spec = "Kasanagi.spec.Identity" },
+  { name = "kasanagi::publication", file = "Kasanagi/src/publication.rs", owns = "the current member, reader and publication authority for one Project", shape = "decision", since = "CS27", status = "built", spec = "Kasanagi.spec.Publication" },
+  { name = "kasanagi::main", file = "Kasanagi/src/main.rs", owns = "the headless MCP process on standard input and output", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
+  { name = "kasanagi::stdio", file = "Kasanagi/src/stdio.rs", owns = "bounded MCP framing, connection negotiation and capability-gated tool calls", shape = "adapter", since = "CS27", status = "built", spec = "Kasanagi.spec.Stdio" },
   { name = "mei::main", file = "Mei/src/main.rs", owns = "the standalone CLI assembly: arguments, environment, stdin/stdout and interpreter shutdown", shape = "adapter", since = "CS18", status = "built", spec = "Mei.Spec" },
   { name = "mei::launch", file = "Mei/src/launch.rs", owns = "shared Magpie request construction, environment resolution, and binding the python interpreter to an ACP session cwd", shape = "adapter", since = "CS26", status = "built", spec = "Mei.Spec" },
   { name = "mei::acp", file = "Mei/src/acp/mod.rs", owns = "the ACP version 1 agent face over stdio JSON-RPC", shape = "adapter", since = "CS26", status = "built", spec = "Mei.spec.Acp" },
@@ -1617,6 +1693,9 @@ module = [
 # section 1 draws the units and their wiring only, and the crate table in
 # Sprawling/README.md is rendered from these lines.
 
+[family.kasanagi]
+duty = "Project-scoped device identities, local publication authority and the headless MCP entry"
+
 [family.mei]
 duty = "a standalone harness: one Messages request, one serial loop and one persistent Python interpreter, also as an ACP agent over stdio"
 
@@ -1699,6 +1778,11 @@ layout = "current"
 [[product_root]]
 name = "RefRain"
 path = "RefRain"
+layout = "current"
+
+[[product_root]]
+name = "Kasanagi"
+path = "Kasanagi"
 layout = "current"
 
 [[product_root]]
