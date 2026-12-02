@@ -23,6 +23,17 @@ In the demo workspace, the conversation shows a run and its tool calls beside th
 ## Quick start
 Start an installed Sprawling host with `sprawling up ./cities/first`. If the page is closed, press Esc in the host terminal to enter the CLI, then type `/web`. To try the reader and editor, skip model setup, use **Add workspace** with an absolute folder path on the host, then open a Markdown or PDF file. **New / import workspace** in the city is a separate action that copies a host folder into a building. To try agent work, connect a model, open a Session and inspect its conversation and project changes.
 
+## Read, write and work with sessions
+
+| Task | What to do |
+|---|---|
+| Edit a Markdown file | Open it in File mode and pause to let autosave write to the registered folder. If the draft is held only in this tab, keep the tab open until you save or copy the text. |
+| Read a PDF | Open the file in the same workspace. Use page previews, zoom and night mode while reading. Attach the selected text or original-pixel region when a session needs to see it. |
+| Continue or branch | Open the intended Session and check its title before sending. Use **branch from here** on a past turn to start a separate conversation from that point. |
+| Review the work | Open the run's tools and the project diff. Follow a city commit back to the run that made it, or restore the file version you select from Git history. |
+
+To open RefRain from another device, follow the [remote pairing guide](../docs/operate/operating.md#reaching-the-city-from-another-device).
+
 ## Run against a city
 
 From the repository root, build the bundle and start the Rust host. A browser opened directly at the server address pairs with the code from the local console.
