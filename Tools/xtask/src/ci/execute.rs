@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! Parallel execution with prerequisite propagation. Storage and process
-//! failures never prevent unrelated nodes from reporting (xtask D47).
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read as _, Seek as _};
 use std::path::{Path, PathBuf};
@@ -21,7 +18,6 @@ use super::store::{Store, Verdict};
 use super::suite::PreparedAction;
 use super::view::Snapshot;
 
-/// The execution environment shared by every action in one run.
 pub(crate) struct Execution<'a> {
     pub(crate) view: &'a Snapshot,
     pub(crate) work: &'a Path,
@@ -48,7 +44,6 @@ impl Outcome {
     }
 }
 
-/// Run the selected graph and return the same exit scale as the gate runner.
 pub(crate) fn run(
     execution: &Execution,
     prepared: &[PreparedAction],
@@ -58,7 +53,6 @@ pub(crate) fn run(
     report(&outcomes)
 }
 
-/// Dynamic ready-set scheduler; a failed prerequisite blocks only its dependants.
 fn schedule(
     prepared: &[PreparedAction],
     selected: &BTreeSet<String>,
@@ -216,9 +210,6 @@ fn action_failure(root: &Path, id: &str, error: &XtaskError) {
     .emit();
 }
 
-/// Only the explicitly audited pure gates read the identity-bearing view.
-/// Every other action gets an independent ordinary-file copy, so even a tool
-/// that rewrites its inputs cannot change another action's named bytes.
 fn isolated_process(
     view: &Snapshot,
     prepared: &PreparedAction,
@@ -229,8 +220,49 @@ fn isolated_process(
         return process(view.root(), prepared, logs);
     }
     let workspace = Snapshot::capture(view.root())?;
-    let result = process(workspace.root(), prepared, logs);
+    let ready = match action.operation {
+        Operation::Just("fmt-check") => init_fmt_checkout(workspace.root()),
+        _ => Ok(()),
+    };
+    let result = ready.and_then(|()| process(workspace.root(), prepared, logs));
     workspace.finish(result)
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "developer tool Git checkout (child D4)"
+)]
+fn init_fmt_checkout(root: &Path) -> Result<(), XtaskError> {
+    let local = super::baseline::git(root, &["rev-parse", "--local-env-vars"])?;
+    let mut command = Command::new("git");
+    for name in String::from_utf8_lossy(&local.stdout).lines() {
+        command.env_remove(name);
+    }
+    let output = command
+        .current_dir(root)
+        .args([
+            "--git-dir=.git",
+            "--work-tree=.",
+            "init",
+            "--quiet",
+            "--template=",
+        ])
+        .output()
+        .map_err(|source| XtaskError::Io {
+            path: root.display().to_string(),
+            source,
+        })?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(XtaskError::Cmd {
+        cmd: "git init --quiet --template=".to_owned(),
+        msg: format!(
+            "create the independent formatting checkout at {}: {}; use a writable TMPDIR and rerun `just verify-sources`",
+            root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ),
+    })
 }
 
 #[expect(clippy::disallowed_methods, reason = "developer tool (child D4)")]
@@ -317,9 +349,6 @@ fn process(root: &Path, prepared: &PreparedAction, logs: &Path) -> Result<Outcom
     })
 }
 
-/// Resolve the shell that runs repository scripts. On Windows, a bare
-/// `bash` can select WSL; these scripts use the Git Bash shipped with the
-/// development and Actions images.
 fn executable(program: &str) -> Result<PathBuf, XtaskError> {
     #[cfg(windows)]
     if ["bash", "sh"].contains(&program) {
