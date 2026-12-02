@@ -1,6 +1,6 @@
 # Kasanagi
 
-[简体中文](README.zh-CN.md) · [Project home](../README.md)
+[简体中文](README.zh-CN.md) · [Install, deploy and operate Kasanagi](../docs/operate/kasanagi.md) · [Project home](../README.md)
 
 Kasanagi is a native workspace for discussing versioned passages in a team Project. Members review the exact paragraph, author and readers before publishing a margin note. A local Agent can receive a grant for selected material and return work for human review.
 

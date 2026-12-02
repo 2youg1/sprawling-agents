@@ -1,6 +1,6 @@
 # Kasanagi
 
-[English](README.md) · [仓库首页](../README.zh-CN.md)
+[English](README.md) · [安装、部署与操作](../docs/operate/kasanagi.zh-CN.md) · [仓库首页](../README.zh-CN.md)
 
 Kasanagi 是讨论计划段落的原生桌面工作区。成员可以在原文旁写边注，核对段落版本、作者和读者后发表，也可以把选中的材料交给本地 Agent，审阅返还结果。
 
