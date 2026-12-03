@@ -101,6 +101,14 @@ platforms = job(release, 'kasanagi-npm-platforms')
 dependencies = re.search(r'(?m)^    needs:\s*\[([^]]*)\]', platforms)
 assert dependencies is not None, 'Kasanagi npm platforms must declare their dependencies'
 assert 'kasanagi-legacy-candidate' in {name.strip() for name in dependencies[1].split(',')}
+registry_install = job(release, 'kasanagi-npm-registry-install')
+python_setup = re.search(
+    r'(?m)^      - uses: actions/setup-python@[^\n]+\n        with:\n          python-version: "(\d+)\.(\d+)"$',
+    registry_install,
+)
+assert python_setup is not None, 'Kasanagi registry install must set up Python before it runs package.py'
+assert tuple(map(int, python_setup.groups())) >= (3, 11), 'package.py requires Python 3.11 for tomllib'
+assert python_setup.end() < registry_install.index('        run: python Kasanagi/release/package.py test-npm ')
 scope = legacy.split('      - name: determine whether legacy acceptance is required\n', 1)[1]
 scope = scope.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
 with tempfile.TemporaryDirectory() as temp:
