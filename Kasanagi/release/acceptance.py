@@ -10,6 +10,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import tomllib
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -55,13 +56,16 @@ def archived_reports(artifact_id, receipts):
 
 
 def approve():
-    if (os.environ.get("GITHUB_REPOSITORY") == "2youg1/sprawling-agents"
-            and os.environ.get("GITHUB_EVENT_NAME") == "push"
-            and re.fullmatch(r"refs/tags/v0\.19\.0-[0-9]{6}", os.environ.get("GITHUB_REF", ""))):
-        print("::warning::v0.19.0 is authorized without A1–A9 acceptance or independent security review.")
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            output.write("authorized=true\n")
-        return
+    exception_tag = re.fullmatch(r"refs/tags/v(0\.19\.0)-[0-9]{6}", os.environ.get("GITHUB_REF", ""))
+    if (exception_tag is not None
+            and os.environ.get("GITHUB_REPOSITORY") == "2youg1/sprawling-agents"
+            and os.environ.get("GITHUB_EVENT_NAME") == "push"):
+        manifest = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+        if manifest["workspace"]["package"]["version"] == exception_tag[1]:
+            print("::warning::v0.19.0 is authorized without A1–A9 acceptance or independent security review.")
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write("authorized=true\n")
+            return
     if not EVIDENCE.exists():
         print(f"::notice::Kasanagi packages remain candidates until {EVIDENCE} records A1–A9 and security review evidence.")
         return

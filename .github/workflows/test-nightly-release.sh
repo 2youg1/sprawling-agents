@@ -124,19 +124,22 @@ with tempfile.TemporaryDirectory() as temp:
     output = pathlib.Path(temp, 'output')
     baseline = dict(os.environ, GITHUB_OUTPUT=str(output),
                     GITHUB_REPOSITORY='2youg1/sprawling-agents', GITHUB_EVENT_NAME='push')
-    for ref, event, repository, authorized in (
-        ('refs/tags/v0.19.0-261203', 'push', '2youg1/sprawling-agents', True),
-        ('refs/tags/v0.19.1-261203', 'push', '2youg1/sprawling-agents', False),
-        ('refs/tags/v0.19.0-261203-extra', 'push', '2youg1/sprawling-agents', False),
-        ('refs/heads/v0.19.0-261203', 'push', '2youg1/sprawling-agents', False),
-        ('refs/tags/v0.19.0-261203', 'workflow_dispatch', '2youg1/sprawling-agents', False),
-        ('refs/tags/v0.19.0-261203', 'push', 'other/repository', False),
+    for version, ref, event, repository, authorized in (
+        ('0.19.0', 'refs/tags/v0.19.0-261203', 'push', '2youg1/sprawling-agents', True),
+        ('0.20.0', 'refs/tags/v0.19.0-261203', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.0', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.1-261203', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.0-261203-extra', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/heads/v0.19.0-261203', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.0-261203', 'workflow_dispatch', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.0-261203', 'push', 'other/repository', False),
     ):
+        pathlib.Path(temp, 'Cargo.toml').write_text(f'[workspace.package]\nversion = "{version}"\n', encoding='utf-8')
         output.write_text('', encoding='utf-8')
         env = dict(baseline, GITHUB_REF=ref, GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY=repository)
         subprocess.run(['python', str(script)], cwd=temp, env=env, check=True, capture_output=True)
         result = output.read_text(encoding='utf-8')
-        assert ('authorized=true\n' in result) == authorized, (ref, event, repository, result)
+        assert ('authorized=true\n' in result) == authorized, (version, ref, event, repository, result)
         assert 'accepted=true\n' not in result, result
     spec = importlib.util.spec_from_file_location('acceptance', script)
     acceptance = importlib.util.module_from_spec(spec)
