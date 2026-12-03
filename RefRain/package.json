@@ -25,7 +25,7 @@
     "@lezer/java": "^1.2.1",
     "@lezer/javascript": "^1.5.7",
     "@lezer/json": "^1.0.3",
-    "@lezer/markdown": "^1.8.2",
+    "@lezer/markdown": "^1.8.3",
     "@lezer/python": "^1.1.20",
     "@lezer/rust": "^1.0.3",
     "@lezer/yaml": "^1.0.4",
