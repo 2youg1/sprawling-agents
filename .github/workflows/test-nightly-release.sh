@@ -38,7 +38,7 @@ PY
 # can skip its publication jobs. The call needs their grants as a ceiling,
 # while every job that can actually build or advise stays read-only.
 python - <<'PY'
-import pathlib, re
+import os, pathlib, re, subprocess, tempfile
 
 
 def job(path, name):
@@ -91,11 +91,77 @@ assert '    needs: channel\n' in standard_crates, 'ordinary publication must run
 assert 'PACKAGES: ${{ steps.pending.outputs.packages }}' in standard_crates
 assert 'cargo publish --locked --no-verify --allow-dirty "${selected[@]}"' in standard_crates
 assert '    needs: [kasanagi-crate-plan, kasanagi-release-acceptance]\n' in kasanagi_crates
-assert "    if: needs.kasanagi-release-acceptance.outputs.accepted == 'true'\n" in kasanagi_crates
+assert "    if: needs.kasanagi-release-acceptance.outputs.authorized == 'true'\n" in kasanagi_crates
 assert "    if: github.repository == '2youg1/sprawling-agents' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !inputs.channel && !inputs.build-only\n" in acceptance_job
 assert 'cargo publish --locked --no-verify --registry crates-io -p kasanagi ' in kasanagi_crates
 assert len(re.findall(r'(?m)^ +cargo publish ', pathlib.Path(release).read_text(encoding='utf-8'))) == 2
+legacy = job(release, 'kasanagi-legacy-candidate')
+assert '    runs-on: ubuntu-24.04\n' in legacy
+platforms = job(release, 'kasanagi-npm-platforms')
+dependencies = re.search(r'(?m)^    needs:\s*\[([^]]*)\]', platforms)
+assert dependencies is not None, 'Kasanagi npm platforms must declare their dependencies'
+assert 'kasanagi-legacy-candidate' in {name.strip() for name in dependencies[1].split(',')}
+scope = legacy.split('      - name: determine whether legacy acceptance is required\n', 1)[1]
+scope = scope.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
+with tempfile.TemporaryDirectory() as temp:
+    path = pathlib.Path(temp)
+    for version, required in [('0.19.0', 'false'), ('0.19.1', 'true'), ('0.20.0', 'true')]:
+        (path / 'Cargo.toml').write_text(f'[workspace.package]\nversion = "{version}"\n', encoding='utf-8')
+        output = path / 'output'
+        output.write_text('', encoding='utf-8')
+        subprocess.run(['sh', '-c', scope], cwd=temp, env=dict(os.environ, GITHUB_OUTPUT=str(output)), check=True)
+        assert output.read_text(encoding='utf-8') == f'required={required}\n'
 print('ordinary and accepted Kasanagi crates publication are separate')
+PY
+
+python - <<'PY'
+import importlib.util, json, os, pathlib, subprocess, sys, tempfile
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+script = pathlib.Path('Kasanagi/release/acceptance.py').resolve()
+with tempfile.TemporaryDirectory() as temp:
+    output = pathlib.Path(temp, 'output')
+    baseline = dict(os.environ, GITHUB_OUTPUT=str(output),
+                    GITHUB_REPOSITORY='2youg1/sprawling-agents', GITHUB_EVENT_NAME='push')
+    for version, ref, event, repository, authorized in (
+        ('0.19.0', 'refs/tags/v0.19.0-261203', 'push', '2youg1/sprawling-agents', True),
+        ('0.20.0', 'refs/tags/v0.19.0-261203', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.0', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.1-261203', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.0-261203-extra', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/heads/v0.19.0-261203', 'push', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.0-261203', 'workflow_dispatch', '2youg1/sprawling-agents', False),
+        ('0.19.0', 'refs/tags/v0.19.0-261203', 'push', 'other/repository', False),
+    ):
+        pathlib.Path(temp, 'Cargo.toml').write_text(f'[workspace.package]\nversion = "{version}"\n', encoding='utf-8')
+        output.write_text('', encoding='utf-8')
+        env = dict(baseline, GITHUB_REF=ref, GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY=repository)
+        subprocess.run(['python', str(script)], cwd=temp, env=env, check=True, capture_output=True)
+        result = output.read_text(encoding='utf-8')
+        assert ('authorized=true\n' in result) == authorized, (version, ref, event, repository, result)
+        assert 'accepted=true\n' not in result, result
+    spec = importlib.util.spec_from_file_location('acceptance', script)
+    acceptance = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(acceptance)
+    source = 'a' * 40
+    evidence = pathlib.Path(temp, 'evidence.json')
+    evidence.write_text(json.dumps({'source': source, 'cases': {
+        name: {'artifact': 1, 'report': name, 'sha256': 'a' * 64, 'result': 'pass'}
+        for name in acceptance.REQUIRED
+    }}), encoding='utf-8')
+    metadata = lambda path: (
+        {'expired': False, 'size_in_bytes': 1, 'workflow_run': {
+            'head_sha': source, 'head_repository_id': 1, 'id': 1}}
+        if path.startswith('artifacts/') else {'conclusion': 'success', 'event': 'push'}
+    )
+    output.write_text('', encoding='utf-8')
+    with patch.dict(os.environ, dict(baseline, GITHUB_REF='refs/tags/v0.19.1-261203', GITHUB_REPOSITORY_ID='1')):
+        with patch.object(acceptance, 'EVIDENCE', evidence), patch.object(acceptance, 'action_metadata', metadata), \
+             patch.object(acceptance, 'archived_reports'), patch.object(acceptance.subprocess, 'run'):
+            acceptance.approve()
+    assert output.read_text(encoding='utf-8') == 'accepted=true\nauthorized=true\n'
+print('Kasanagi v0.19.0 authorization is scoped and does not claim acceptance')
 PY
 
 cat > "$root/bin/gh" <<'SH'
