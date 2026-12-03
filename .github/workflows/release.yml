@@ -985,7 +985,14 @@ jobs:
         run: python Kasanagi/release/acceptance.py
 
   kasanagi-npm-platforms:
-    needs: [publish, kasanagi-candidate, kasanagi-legacy-candidate, kasanagi-desktop-candidate, kasanagi-release-acceptance]
+    needs:
+      [
+        publish,
+        kasanagi-candidate,
+        kasanagi-legacy-candidate,
+        kasanagi-desktop-candidate,
+        kasanagi-release-acceptance,
+      ]
     if: needs.kasanagi-release-acceptance.outputs.authorized == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15

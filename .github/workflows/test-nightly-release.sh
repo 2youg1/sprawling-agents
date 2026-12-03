@@ -97,7 +97,10 @@ assert 'cargo publish --locked --no-verify --registry crates-io -p kasanagi ' in
 assert len(re.findall(r'(?m)^ +cargo publish ', pathlib.Path(release).read_text(encoding='utf-8'))) == 2
 legacy = job(release, 'kasanagi-legacy-candidate')
 assert '    runs-on: ubuntu-24.04\n' in legacy
-assert 'kasanagi-legacy-candidate' in job(release, 'kasanagi-npm-platforms').splitlines()[0]
+platforms = job(release, 'kasanagi-npm-platforms')
+dependencies = re.search(r'(?m)^    needs:\s*\[([^]]*)\]', platforms)
+assert dependencies is not None, 'Kasanagi npm platforms must declare their dependencies'
+assert 'kasanagi-legacy-candidate' in {name.strip() for name in dependencies[1].split(',')}
 scope = legacy.split('      - name: determine whether legacy acceptance is required\n', 1)[1]
 scope = scope.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
 with tempfile.TemporaryDirectory() as temp:
