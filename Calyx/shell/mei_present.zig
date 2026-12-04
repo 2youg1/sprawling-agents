@@ -16,10 +16,12 @@ pub const Activity = struct {
     phase: ?tide.Phase = null,
     began_ms: u64 = 0,
     worked_ms: u64 = 0,
+    wave_ms: u64 = 0,
 
     pub fn sync(self: *Activity, next: ?tide.Phase, now: u64) bool {
         if (self.phase == next) return false;
         if (next != .running and self.isEnding() and now -| self.began_ms < tide.ending_ms + tide.hold_ms) return false;
+        self.wave_ms = if (self.phase == .thinking and next == .running) now -| self.began_ms else 0;
         self.phase = next;
         self.began_ms = now;
         return true;
@@ -33,7 +35,8 @@ pub const Activity = struct {
 
     pub fn visual(self: Activity, now: u64, still: bool) ?tide.Visual {
         const phase = self.phase orelse return null;
-        return .sample(phase, now, now -| self.began_ms, self.worked_ms, still);
+        const age = now -| self.began_ms;
+        return .sample(phase, self.wave_ms +| age, age, self.worked_ms, still);
     }
 
     pub fn wakeMs(self: Activity, now: u64, animated: bool) ?i32 {

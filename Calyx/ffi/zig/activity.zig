@@ -32,14 +32,17 @@ pub const Area = struct {
     }
 };
 
-pub const Mark = struct { point: paint.Point, area: Area };
+pub const Mark = struct { point: paint.Point, area: Area, image: bool = false };
+
+const Time = struct { now: u64, age: u64, worked: u64, still: bool };
 
 pub const Visual = struct {
     phase: Phase,
     field: Field,
+    time: Time,
 
     pub fn sample(phase: Phase, now: u64, age: u64, worked: u64, still: bool) Visual {
-        return .{ .phase = phase, .field = switch (phase) {
+        return .{ .phase = phase, .time = .{ .now = now, .age = age, .worked = worked, .still = still }, .field = switch (phase) {
             .thinking => waves(if (still) 0 else now),
             .running => if (still) strokes(0) else running(now, age),
             .done, .failed => if (still) settled(phase) else ending(phase, now, age, worked),
@@ -172,6 +175,6 @@ test "each tool ending has a distinct path from its running stroke" {
         try std.testing.expectEqual(running_pose.field, first.field);
         try std.testing.expect(!std.meta.eql(first.field, middle.field));
         try std.testing.expect(!std.meta.eql(middle.field, last.field));
-        try std.testing.expectEqual(last, Visual.sample(phase, 0, 0, 0, true));
+        try std.testing.expectEqual(last.field, Visual.sample(phase, 0, 0, 0, true).field);
     }
 }

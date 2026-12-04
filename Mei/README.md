@@ -177,7 +177,7 @@ Model routing stays in Magpie; there is no separate `/model` command.
 
 ### 3. Read the status line
 
-The activity line uses soft waves while the model thinks and two strokes while Python runs. A check marks success, and an exclamation mark signals failure. Set `CALYX_REDUCED_MOTION=1` for still indicators.
+The activity line uses soft waves while the model thinks and two strokes while Python runs. A check marks success, and an exclamation mark signals failure. Direct Kitty and Ghostty sessions render the strokes with transparency. Other terminals use line glyphs. Set `CALYX_REDUCED_MOTION=1` for still indicators.
 
 The composer shows:
 

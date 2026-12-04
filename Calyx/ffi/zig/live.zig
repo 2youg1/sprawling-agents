@@ -23,7 +23,12 @@ const fade = "╌╌╌┄┄┄";
 
 pub const menu_rows = 5;
 
-pub const Motion = struct { visual: ?tide.Visual = null, mark: ?tide.Mark = null, rows: usize = 1 };
+pub const Motion = struct {
+    visual: ?tide.Visual = null,
+    mark: ?tide.Mark = null,
+    rows: usize = 1,
+    image_id: ?u32 = null,
+};
 
 pub const TextWindow = struct {
     motion: ?*Motion = null,
@@ -129,10 +134,11 @@ fn activity(p: *paint.Painter, grid: Grid, tool: ?[]const u8, motion: ?*Motion) 
     try p.to(grid.mark);
     if (motion) |slot| if (slot.visual) |pose| {
         const area: tide.Area = .{ .rows = slot.rows, .columns = tide.fieldColumns(p.room(), "python running".len) };
-        if (area.columns != 0) slot.mark = .{ .point = .{ .row = p.row, .column = p.column }, .area = area };
+        const image = slot.image_id != null and area.rows == tide.height and area.columns >= 14;
+        if (area.columns != 0) slot.mark = .{ .point = .{ .row = p.row, .column = p.column }, .area = area, .image = image };
         for (0..area.rows) |row| {
             try p.to(grid.mark);
-            try pose.drawRow(p, area, row);
+            if (image) try p.to(p.column + area.columns) else try pose.drawRow(p, area, row);
             if (row == area.labelRow()) {
                 try p.to(p.column + 2);
                 try activityLabel(p, tool, pose.phase);

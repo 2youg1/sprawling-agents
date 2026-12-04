@@ -9,6 +9,7 @@ const part = @import("part.zig");
 const scene = @import("scene.zig");
 const transcript = @import("transcript.zig");
 const live = @import("live.zig");
+const activity_image = @import("activity_image.zig");
 const write = @import("write.zig");
 const layout = @import("layout.zig");
 const Grid = @import("grid.zig").Grid;
@@ -194,6 +195,7 @@ pub fn draw(
     var aw: std.Io.Writer.Allocating = .init(gpa);
     errdefer aw.deinit();
     try aw.writer.writeAll("\x1b[?2026h\x1b[?25l\x1b[2J\x1b[H");
+    if (view.motion.image_id) |id| try activity_image.clear(&aw.writer, id);
     if (banner) {
         var hole: [1]u8 = undefined;
         var sink: std.Io.Writer.Discarding = .init(&hole);
@@ -228,6 +230,7 @@ pub fn draw(
             view.motion.mark = null;
         };
         try place(&aw.writer, &p, cursor);
+        try drawActivityImage(&aw.writer, view.motion);
         try aw.writer.writeAll("\x1b[?25h\x1b[?2026l");
         return try aw.toOwnedSlice();
     }
@@ -282,8 +285,14 @@ pub fn draw(
     lp.row = top;
     const cursor = try live.regionShown(&lp, &r, Grid.of(&lp), .{ .motion = &view.motion });
     try place(&aw.writer, &lp, cursor);
+    try drawActivityImage(&aw.writer, view.motion);
     try aw.writer.writeAll("\x1b[?25h\x1b[?2026l");
     return try aw.toOwnedSlice();
+}
+
+fn drawActivityImage(out: *std.Io.Writer, motion: live.Motion) paint.Error!void {
+    const mark = motion.mark orelse return;
+    if (mark.image) try activity_image.draw(out, motion.image_id.?, mark, motion.visual.?);
 }
 
 fn countBody(r: *scene.Reader, n: usize, previous: ?part.Part, columns: usize, items: []const Item, index: *layout.Index) Error!void {

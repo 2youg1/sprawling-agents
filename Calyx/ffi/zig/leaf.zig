@@ -9,6 +9,7 @@ pub const write = @import("write.zig");
 pub const scene = @import("scene.zig");
 pub const text = @import("text.zig");
 pub const activity = @import("activity.zig");
+pub const activity_image = @import("activity_image.zig");
 pub const viewport = @import("viewport.zig");
 const frame = @import("frame.zig");
 pub const quiet = @import("quiet.zig");
@@ -46,6 +47,7 @@ test {
     _ = @import("scene.zig");
     _ = write;
     _ = activity;
+    _ = activity_image;
     _ = quiet;
     _ = @import("text.zig");
     _ = @import("paint.zig");

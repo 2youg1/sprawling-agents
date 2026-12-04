@@ -6,6 +6,7 @@
 const std = @import("std");
 const leaf = @import("leaf");
 const tide = leaf.activity;
+const activity_image = leaf.activity_image;
 const write = leaf.write;
 const argv = @import("argv.zig");
 const mei_path = @import("mei_path.zig");
@@ -147,8 +148,15 @@ pub const Ui = struct {
                 return error.ReplayOpen;
             };
         }
+        var image_id: ?u32 = null;
+        if (activity_image.supported(environ)) {
+            var chosen: u32 = 0;
+            io.random(std.mem.asBytes(&chosen));
+            image_id = @max(1, chosen);
+        }
         return .{
             .gpa = gpa,
+            .view = .{ .motion = .{ .image_id = image_id } },
             .io = io,
             .environ = environ,
             .editor = editor_mod.Editor.init(gpa),
@@ -234,6 +242,12 @@ pub const Ui = struct {
         termio.untrackPointer() catch {};
         termio.plainKeyboard() catch {};
         termio.writeAll("\x1b[?25h") catch {};
+        if (self.view.motion.image_id) |id| {
+            var bytes: [80]u8 = undefined;
+            var out: std.Io.Writer = .fixed(&bytes);
+            activity_image.clear(&out, id) catch unreachable;
+            termio.writeAll(out.buffered()) catch {};
+        }
         termio.leaveAlternate() catch {};
         termio.disableRaw() catch {};
         self.screen.cut();
@@ -267,14 +281,34 @@ pub const Ui = struct {
         const pose = self.activity.visual(at, self.reduced_motion) orelse return;
         const size = termio.size();
         if (size.columns != self.columns or size.rows != self.rows) return;
-        var bytes: [1024]u8 = undefined;
-        var patch: std.Io.Writer = .fixed(&bytes);
-        if (!(pose.patch(&patch, mark, self.view.motion.visual.?) catch unreachable)) return;
-        termio.writeAll(patch.buffered()) catch {
-            self.lost = true;
-            return;
-        };
+        if (mark.image) {
+            if (!self.reduced_motion) self.patchActivityImage(mark, pose);
+        } else {
+            var bytes: [1024]u8 = undefined;
+            var patch: std.Io.Writer = .fixed(&bytes);
+            if (!(pose.patch(&patch, mark, self.view.motion.visual.?) catch unreachable)) return;
+            termio.writeAll(patch.buffered()) catch {
+                self.lost = true;
+                return;
+            };
+        }
         self.view.motion.visual = pose;
+    }
+
+    fn patchActivityImage(self: *Ui, mark: tide.Mark, pose: tide.Visual) void {
+        const previous = self.view.motion.visual.?;
+        if ((pose.phase == .done or pose.phase == .failed) and
+            pose.time.age >= tide.ending_ms and previous.time.age >= tide.ending_ms) return;
+        var bytes: [activity_image.patch_capacity]u8 = undefined;
+        var out: std.Io.Writer = .fixed(&bytes);
+        out.writeAll("\x1b[?2026h") catch unreachable;
+        const id = self.view.motion.image_id.?;
+        activity_image.clear(&out, id) catch unreachable;
+        activity_image.draw(&out, id, mark, pose) catch unreachable;
+        out.writeAll("\x1b[?2026l") catch unreachable;
+        termio.writeAll(out.buffered()) catch {
+            self.lost = true;
+        };
     }
 
     fn activePhase(self: *const Ui) ?tide.Phase {
