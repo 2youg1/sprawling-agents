@@ -20,6 +20,13 @@ release notes and their commits.
 
 ---
 
+## v0.19.1-261204
+
+- Mei reduces idle waits in gateway and Python tool round trips. It reuses compressed conversation history for compatible remote gateways and caches repeated image previews (#444).
+- Calyx shows model and Python activity directly in the terminal, with image rendering on supported terminals and a text fallback. It also fixes multiline paste, transcript scrolling in short windows and session resume (#448).
+
+The wire protocol stays at version 84 and the ledger stays at format 2. Kasanagi artifacts remain candidates pending [release acceptance](maintain/kasanagi-release.md#acceptance-evidence).
+
 ## v0.19.0-261203
 
 Wire moves from 83 to 84. Stop the city and verify a restorable backup before upgrading, then reload open RefRain tabs.

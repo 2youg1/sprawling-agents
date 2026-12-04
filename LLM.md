@@ -4,7 +4,7 @@
 
 > Sprawling is a local multi-agent harness for persistent teams. Agents work in project buildings and keep plans and handoffs in files. The host records work in a hash-chained Ledger you can verify and replay offline.
 
-This source tree is at <!-- xtask:begin workspace_version -->0.19.0<!-- xtask:end -->. Use the documentation for the reader's installed release when describing its behaviour.
+This source tree is at <!-- xtask:begin workspace_version -->0.19.1<!-- xtask:end -->. Use the documentation for the reader's installed release when describing its behaviour.
 
 </project_overview>
 

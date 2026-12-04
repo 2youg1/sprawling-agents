@@ -22,7 +22,7 @@ For a release, ask the Mayor to plan a check of the links in your guides. Set th
 
 When you return to the project, `Roadmap.md` holds the plan and `Handoff.md` tells the next session where to start. For a fix that landed, you can trace its Git commit back to the run and its review evidence. The city's hash-chained Ledger can be verified and replayed offline.
 
-This source tree is at <!-- xtask:begin workspace_version -->0.19.0<!-- xtask:end -->.
+This source tree is at <!-- xtask:begin workspace_version -->0.19.1<!-- xtask:end -->.
 
 <p align="center">
   <a href="docs/images/city-overview.webp"><img alt="A demo city overview with City Hall, two project buildings and completed runs" src="docs/images/city-overview.webp" width="100%"></a>

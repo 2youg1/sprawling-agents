@@ -4417,7 +4417,7 @@ dependencies = [
 
 [[package]]
 name = "kasanagi"
-version = "0.19.0"
+version = "0.19.1"
 dependencies = [
  "aws-lc-rs",
  "blake3",
