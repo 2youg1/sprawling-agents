@@ -16,16 +16,27 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
+use mei::error::{Code, Diagnostic};
 use serde_json::{Value, json};
 
-fn main() -> Result<(), Box<dyn Error>> {
+const PREVIEW_COMMAND: &str =
+    "cargo bench --locked -p sprawling-mei --bench round_trip -- --preview first.png second.png";
+
+fn main() {
+    if let Err(error) = measure() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+fn measure() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() == Some("--preview") {
-        let missing = || io::Error::other("--preview requires two different PNG paths");
-        return previews([
-            &args.next().ok_or_else(missing)?,
-            &args.next().ok_or_else(missing)?,
-        ]);
+        let paths: Vec<_> = args.filter(|arg| arg != "--bench").collect();
+        let [first, second] = paths.as_slice() else {
+            return Err(preview_error("--preview requires two PNG paths", &paths));
+        };
+        return previews([first, second]);
     }
     for size in [64, 65_536, 1_048_576] {
         for split in [false, true] {
@@ -55,32 +66,75 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn preview_error(reason: impl ToString, value: impl std::fmt::Debug) -> Box<dyn Error> {
+    mei::Error::from(
+        Diagnostic::new(
+            Code::Usage,
+            "select PNG inputs for the preview benchmark",
+            reason.to_string(),
+            format!("save two different readable PNGs as first.png and second.png, then run `{PREVIEW_COMMAND}`"),
+        )
+        .with_path("--preview")
+        .with_value(format!("{value:?}")),
+    )
+    .into()
+}
+
+fn preview_input(path: &str) -> Result<(String, String), Box<dyn Error>> {
+    let path = Path::new(path)
+        .canonicalize()
+        .map_err(|e| preview_error(e, path))?;
+    let data = std::fs::read(&path).map_err(|e| preview_error(e, &path))?;
+    let mut reader =
+        image::ImageReader::with_format(io::Cursor::new(&data), image::ImageFormat::Png);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(96 * 1024 * 1024);
+    reader.limits(limits);
+    reader.decode().map_err(|e| preview_error(e, &path))?;
+    Ok((
+        format!("show_image({})", serde_json::to_string(&path)?),
+        base64::engine::general_purpose::STANDARD.encode(data),
+    ))
+}
+
 fn previews(paths: [&str; 2]) -> Result<(), Box<dyn Error>> {
-    if std::env::var("MEI_CAPTURE_CREATED").as_deref() != Ok("1") {
-        return Err(io::Error::other("set MEI_CAPTURE_CREATED=1 for interactive previews").into());
+    let enabled = std::env::var_os("MEI_CAPTURE_CREATED");
+    if enabled.as_deref() != Some(std::ffi::OsStr::new("1")) {
+        let repair = if cfg!(windows) {
+            "run `$env:MEI_CAPTURE_CREATED = '1'` in PowerShell, then repeat the benchmark"
+        } else {
+            "run `export MEI_CAPTURE_CREATED=1` in the shell, then repeat the benchmark"
+        };
+        return Err(mei::Error::from(
+            Diagnostic::new(
+                Code::Config,
+                "enable interactive previews for the benchmark",
+                "MEI_CAPTURE_CREATED must be 1",
+                repair,
+            )
+            .with_path("MEI_CAPTURE_CREATED")
+            .with_value(format!("{enabled:?}")),
+        )
+        .into());
     }
-    let mut inputs = Vec::new();
-    for path in paths {
-        let path = Path::new(path).canonicalize()?;
-        let data = std::fs::read(&path)?;
-        let expected = base64::engine::general_purpose::STANDARD.encode(data);
-        inputs.push((
-            format!("show_image({})", serde_json::to_string(&path)?),
-            expected,
+    let first = preview_input(paths[0])?;
+    let second = preview_input(paths[1])?;
+    if first.1 == second.1 {
+        return Err(preview_error(
+            "the two PNG files have identical bytes",
+            paths,
         ));
     }
-    let [first, second] = inputs.as_slice() else {
-        return Err(io::Error::other("two preview inputs required").into());
-    };
-    assert_ne!(first.1, second.1);
     for changing in [false, true] {
         let mut python = mei::python::Py::spawn()?;
         let mut times = Vec::new();
         for i in 0..=48 {
             let (code, expected) = if changing && i % 2 == 1 {
-                second
+                &second
             } else {
-                first
+                &first
             };
             let start = Instant::now();
             let result = python.run(code)?;
