@@ -218,7 +218,7 @@ fn composerShown(p: *paint.Painter, r: *scene.Reader, grid: Grid, win: TextWindo
             if (typed[byte] == '\n') {
                 if (visible) {
                     widest = @max(widest, col);
-                    try p.end();
+                    if (showing(win, text_row + 1)) try p.end();
                 }
                 text_row += 1;
                 col = 0;
@@ -231,7 +231,7 @@ fn composerShown(p: *paint.Painter, r: *scene.Reader, grid: Grid, win: TextWindo
             if (col > 0 and col + c.columns > width) {
                 if (visible) {
                     widest = @max(widest, col);
-                    try p.end();
+                    if (showing(win, text_row + 1)) try p.end();
                 }
                 text_row += 1;
                 col = 0;

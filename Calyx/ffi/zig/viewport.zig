@@ -421,6 +421,32 @@ test "a scrolling live region does not export a patch position" {
     try std.testing.expect(view.motion.mark != null);
 }
 
+test "clipped draft rows leave the native activity image visible above the menu" {
+    const tide = @import("activity.zig");
+    const gpa = std.testing.allocator;
+    const choices: [5]write.Choice = @splat(.{ .spelling = "/test", .takes = "", .summary = "a menu choice" });
+    const wrapped: [448]u8 = @splat('a');
+    for ([_][]const u8{ "/\n2\n3\n4\n5\n6\n7", &wrapped }) |typed| {
+        const region: write.Live = .{
+            .activity = .thinking,
+            .composer = .{ .typed = typed, .cursor = 0, .placeholder = "", .room = "Mei", .offer = "" },
+            .menu = .{ .shown = &choices, .chosen = 0, .more = 0 },
+        };
+        var view: View = .{ .motion = .{ .visual = tide.Visual.sample(.thinking, 750, 750, 0, false), .image_id = 987 } };
+        defer view.deinit(gpa);
+        var hits: std.ArrayList(Hit) = .empty;
+        defer hits.deinit(gpa);
+        const frame = try draw(gpa, &.{}, &.{}, region, 80, 16, false, &view, &hits);
+        defer gpa.free(frame);
+        try std.testing.expect(view.motion.mark != null);
+        const mark = view.motion.mark.?;
+        try std.testing.expect(mark.image);
+        try std.testing.expectEqual(@as(usize, 1), mark.point.row);
+        try std.testing.expectEqual(@as(usize, 3), mark.area.rows);
+        try std.testing.expect(std.mem.indexOf(u8, frame, "\x1b_Ga=T,i=987,") != null);
+    }
+}
+
 test "the city hint stays available to a viewport that asks for it" {
     const gpa = std.testing.allocator;
     const entries = [_]write.Entry{
