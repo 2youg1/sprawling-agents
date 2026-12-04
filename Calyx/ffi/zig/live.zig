@@ -7,6 +7,7 @@ const std = @import("std");
 const part = @import("part.zig");
 const scene = @import("scene.zig");
 const paint = @import("paint.zig");
+const tide = @import("activity.zig");
 const text = @import("text.zig");
 const format = @import("format.zig");
 const transcript = @import("transcript.zig");
@@ -22,7 +23,10 @@ const fade = "╌╌╌┄┄┄";
 
 pub const menu_rows = 5;
 
+pub const Motion = struct { visual: ?tide.Visual = null, mark: ?tide.Mark = null, rows: usize = 1 };
+
 pub const TextWindow = struct {
+    motion: ?*Motion = null,
     skip: usize = 0,
     rows: usize = std.math.maxInt(usize),
 };
@@ -41,8 +45,8 @@ pub fn regionShown(p: *paint.Painter, r: *scene.Reader, grid: Grid, win: TextWin
         try p.end();
         switch (tag) {
             .Waiting => try waiting(p, r, grid),
-            .Working => try working(p, r, grid),
-            .Calling => try calling(p, r, grid),
+            .Thinking => try activity(p, grid, null, win.motion),
+            .Calling => try activity(p, grid, try r.text(), win.motion),
             .Asking => try asking(p, r, grid),
             .Replying => try replying(p, r, grid),
             .Composer => {
@@ -121,59 +125,57 @@ fn waiting(p: *paint.Painter, r: *scene.Reader, grid: Grid) Error!void {
     try right(p, &keys);
 }
 
-fn working(p: *paint.Painter, r: *scene.Reader, grid: Grid) Error!void {
-    const resident = try r.text();
-    const since = try r.word();
-    const doing = " is working";
-    const since_width = 17;
+fn activity(p: *paint.Painter, grid: Grid, tool: ?[]const u8, motion: ?*Motion) Error!void {
     try p.to(grid.mark);
-    if (p.mei and p.room() != 0) {
-        p.working_mark = .{ .row = p.row, .column = p.column };
-        try p.grayMark(paint.working_glyph, p.working_tone);
-    } else try p.fit(.accent, paint.working_glyph, 1);
+    if (motion) |slot| if (slot.visual) |pose| {
+        const area: tide.Area = .{ .rows = slot.rows, .columns = tide.fieldColumns(p.room(), "python running".len) };
+        if (area.columns != 0) slot.mark = .{ .point = .{ .row = p.row, .column = p.column }, .area = area };
+        for (0..area.rows) |row| {
+            try p.to(grid.mark);
+            try pose.drawRow(p, area, row);
+            if (row == area.labelRow()) {
+                try p.to(p.column + 2);
+                try activityLabel(p, tool, pose.phase);
+            }
+            if (row + 1 < area.rows) try p.end();
+        }
+        return;
+    };
+    try p.fit(.plain, if (tool == null) "≈" else "◇", 1);
     try p.to(grid.words);
-    const named = @min(text.width(resident), p.room() -| doing.len);
-    const timed = since != scene.no_time and p.room() >= named + doing.len + since_width;
-    try p.fit(.plain, resident, named);
-    try p.fit(.faint, doing, doing.len);
-    if (timed) {
-        var b: format.Buffer = undefined;
-        try p.fit(.faint, " · since ", 9);
-        try p.fit(.faint, format.clock(&b, since), 8);
-    }
-    try right(p, &.{ .{ .word = "esc", .style = .plain }, .{ .word = " stops it", .style = .faint } });
+    try activityLabel(p, tool, .running);
 }
 
-fn calling(p: *paint.Painter, r: *scene.Reader, grid: Grid) Error!void {
-    const name = try r.text();
-    const subject = try r.text();
-    try p.to(grid.mark);
-    try p.fit(.faint, if (p.mei) "○" else "◇", 1);
-    try p.to(grid.words);
-    try p.fit(.plain, name, 8);
-    try p.to(grid.words + 9);
-    const running = "running";
-    try p.fit(.plain, subject, grid.figures() -| (p.column + running.len + 2));
-    try p.to(grid.figures() -| running.len);
-    try p.fit(.faint, running, running.len);
+fn activityLabel(p: *paint.Painter, tool: ?[]const u8, phase: tide.Phase) Error!void {
+    if (tool) |name| {
+        const suffix = switch (phase) {
+            .done => " done",
+            .failed => " failed",
+            else => " running",
+        };
+        try p.fit(.plain, name, p.room() -| suffix.len);
+        try p.fit(.plain, suffix, p.room());
+    } else {
+        try p.fit(.plain, "thinking", p.room());
+    }
 }
 
 fn asking(p: *paint.Painter, r: *scene.Reader, grid: Grid) Error!void {
     const runs = try r.long();
     var b: format.Buffer = undefined;
-    const said = std.fmt.bufPrint(&b, "{d} {s} going", .{ runs, if (runs == 1) "run is" else "runs are" }) catch "";
+    const said = std.fmt.bufPrint(&b, "Close city · {d} active", .{runs}) catch "Close city";
+    const keys = "Enter wait · n stop · Esc back";
     try p.to(grid.mark);
     try p.fit(.alert_bold, "?", 1);
     try p.to(grid.words);
     try p.fit(.plain, said, p.room());
-    try right(p, &.{
-        .{ .word = "enter", .style = .alert_bold },
-        .{ .word = " waits", .style = .faint, .gap = 3 },
-        .{ .word = "n", .style = .alert_bold },
-        .{ .word = " stops them now", .style = .faint, .gap = 3 },
-        .{ .word = "esc", .style = .alert_bold },
-        .{ .word = " keeps serving", .style = .faint },
-    });
+    if (p.room() < text.width(keys) + 2) {
+        try p.end();
+        try p.to(grid.words);
+        try p.fit(.plain, keys, p.room());
+    } else {
+        try right(p, &.{.{ .word = keys, .style = .plain }});
+    }
 }
 
 fn replying(p: *paint.Painter, r: *scene.Reader, grid: Grid) Error!void {
@@ -301,21 +303,15 @@ fn statusRow(p: *paint.Painter, left: usize, room: []const u8, offer: []const u8
     try p.to(left);
     const avail = p.room();
     if (offer.len == 0 or avail == 0) {
-        try p.fit(.faint, room, avail);
+        try p.fit(.plain, room, avail);
         return;
     }
     const room_w = text.width(room);
-    const offer_w = text.width(offer);
-    const room_budget = @min(room_w, @max(@as(usize, 1), avail / 4));
-    const offer_budget = if (offer_w + room_budget + 2 <= avail)
-        offer_w
-    else
-        avail -| (room_budget + 2);
-    const room_fit = if (offer_budget > 0) avail -| (offer_budget + 2) else avail;
-    try p.fit(.faint, room, room_fit);
+    try p.fit(.plain, room, avail);
+    const offer_budget = @min(text.width(offer), avail -| (room_w + 2));
     if (offer_budget > 0) {
         try p.to(p.limit - offer_budget);
-        try p.fit(.faint, offer, offer_budget);
+        try p.fit(.plain, offer, offer_budget);
     }
 }
 
@@ -374,7 +370,7 @@ fn widestChoice(ahead: scene.Reader, count: u32) Error!usize {
 }
 
 test "composer status row keeps room and truncates long offer across widths" {
-    const offer = "provider/actual · effort high · Agent Step 12 · 12.34% · 123456/1048576";
+    const offer = "step 12 · in 123456 · high · provider/very-long-model-route";
     for ([_]usize{ 20, 40, 60, 80, 120, 200 }) |columns| {
         var buffer: [512]u8 = undefined;
         var out: std.Io.Writer = .fixed(&buffer);
@@ -383,8 +379,8 @@ test "composer status row keeps room and truncates long offer across widths" {
         try std.testing.expect(p.column <= columns);
         const drawn = out.buffered();
         try std.testing.expect(std.mem.indexOf(u8, drawn, "Mei") != null);
-        if (columns >= 80) {
-            try std.testing.expect(std.mem.indexOf(u8, drawn, "Agent Step") != null);
+        if (columns >= 40) {
+            try std.testing.expect(std.mem.indexOf(u8, drawn, "step 12 · in 123456") != null);
         }
         if (text.width(offer) + text.width("Mei") + 2 > columns) {
             try std.testing.expect(std.mem.indexOf(u8, drawn, "…") != null);

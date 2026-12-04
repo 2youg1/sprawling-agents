@@ -50,8 +50,7 @@ pub const Entry = union(enum) {
 };
 
 pub const Waiting = struct { what: []const u8, more: usize };
-pub const Working = struct { resident: []const u8, since: ?u32 };
-pub const Calling = struct { name: []const u8, subject: []const u8 };
+pub const Activity = union(enum) { thinking, calling: []const u8 };
 pub const Composer = struct {
     typed: []const u8,
     cursor: usize,
@@ -64,8 +63,7 @@ pub const Menu = struct { shown: []const Choice, chosen: usize, more: usize };
 
 pub const Live = struct {
     waiting: ?Waiting = null,
-    working: ?Working = null,
-    calling: []const Calling = &.{},
+    activity: ?Activity = null,
     asking: ?u64 = null,
     replying: ?[]const u8 = null,
     composer: Composer,
@@ -192,16 +190,13 @@ fn writeLive(out: *std.Io.Writer, live: Live) Error!void {
         try text(out, waiting.what);
         try count(out, waiting.more);
     }
-    if (live.working) |working| {
-        try tag(out, .Working);
-        try text(out, working.resident);
-        try time(out, working.since);
-    }
-    for (live.calling) |calling| {
-        try tag(out, .Calling);
-        try text(out, calling.name);
-        try text(out, calling.subject);
-    }
+    if (live.activity) |activity| switch (activity) {
+        .thinking => try tag(out, .Thinking),
+        .calling => |name| {
+            try tag(out, .Calling);
+            try text(out, name);
+        },
+    };
     if (live.asking) |runs| {
         try tag(out, .Asking);
         try long(out, runs);
@@ -295,8 +290,7 @@ test "inline scene round-trips tags and fields" {
     };
     const live = Live{
         .waiting = .{ .what = "approve?", .more = 1 },
-        .working = .{ .resident = "mei", .since = 5 },
-        .calling = &.{.{ .name = "c", .subject = "s" }},
+        .activity = .{ .calling = "c" },
         .asking = 7,
         .composer = .{
             .typed = "/h",
@@ -373,13 +367,8 @@ test "inline scene round-trips tags and fields" {
     try std.testing.expectEqualStrings("approve?", try r.text());
     try std.testing.expectEqual(@as(u32, 1), try r.word());
 
-    try std.testing.expectEqual(part.Part.Working, try r.tag());
-    try std.testing.expectEqualStrings("mei", try r.text());
-    try std.testing.expectEqual(@as(u32, 5), try r.word());
-
     try std.testing.expectEqual(part.Part.Calling, try r.tag());
     try std.testing.expectEqualStrings("c", try r.text());
-    try std.testing.expectEqualStrings("s", try r.text());
 
     try std.testing.expectEqual(part.Part.Asking, try r.tag());
     try std.testing.expectEqual(@as(u64, 7), try r.long());

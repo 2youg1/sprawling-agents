@@ -9,40 +9,58 @@ const write = leaf.write;
 
 pub const MAX_HZ: u64 = 360;
 pub const MIN_INTERVAL_NS: u64 = 1_000_000_000 / MAX_HZ;
-pub const MOTION_INTERVAL_MS = 40;
-pub const ARRIVAL_MS = 200;
-const tide_half_ms = 1200;
+const tide = leaf.activity;
+const motion_interval_ms = 40;
 
-pub fn tideTone(elapsed_ms: u64) u8 {
-    const phase = elapsed_ms % (tide_half_ms * 2);
-    const tide = @min(phase, tide_half_ms * 2 - phase);
-    return 117 + smooth(tide, tide_half_ms, 39);
-}
+pub const Activity = struct {
+    phase: ?tide.Phase = null,
+    began_ms: u64 = 0,
+    worked_ms: u64 = 0,
 
-pub fn arrivalTone(elapsed_ms: u64) ?u8 {
-    if (elapsed_ms >= ARRIVAL_MS) return null;
-    return 117 + smooth(elapsed_ms, ARRIVAL_MS, leaf.viewport.settled_tool_tone - 117);
-}
-
-fn smooth(position: u64, length: u64, range: u64) u8 {
-    const span = length * length * length;
-    const curve = position * position * (3 * length - 2 * position);
-    return @intCast((range * curve + span / 2) / span);
-}
-
-test "the tide eases into and out of each turning point" {
-    try std.testing.expectEqual(@as(u8, 117), tideTone(0));
-    try std.testing.expectEqual(@as(u8, 156), tideTone(1200));
-    try std.testing.expectEqual(tideTone(0), tideTone(2400));
-    try std.testing.expectEqual(tideTone(600), tideTone(1800));
-    try std.testing.expect(tideTone(40) - tideTone(0) < tideTone(640) - tideTone(600));
-    for (0..30) |sample| {
-        const a = tideTone(sample * MOTION_INTERVAL_MS);
-        const b = tideTone((sample + 1) * MOTION_INTERVAL_MS);
-        try std.testing.expect(b >= a and b - a <= 3);
+    pub fn sync(self: *Activity, next: ?tide.Phase, now: u64) bool {
+        if (self.phase == next) return false;
+        if (next != .running and self.isEnding() and now -| self.began_ms < tide.ending_ms + tide.hold_ms) return false;
+        self.phase = next;
+        self.began_ms = now;
+        return true;
     }
-    try std.testing.expect(arrivalTone(40).? < arrivalTone(160).?);
-    try std.testing.expectEqual(@as(?u8, null), arrivalTone(ARRIVAL_MS));
+
+    pub fn finish(self: *Activity, failed: bool, now: u64) void {
+        self.worked_ms = now -| self.began_ms;
+        self.phase = if (failed) .failed else .done;
+        self.began_ms = now;
+    }
+
+    pub fn visual(self: Activity, now: u64, still: bool) ?tide.Visual {
+        const phase = self.phase orelse return null;
+        return .sample(phase, now, now -| self.began_ms, self.worked_ms, still);
+    }
+
+    pub fn wakeMs(self: Activity, now: u64, animated: bool) ?i32 {
+        if (self.isEnding()) {
+            const age = now -| self.began_ms;
+            if (animated and age < tide.ending_ms) return motion_interval_ms;
+            return @intCast((tide.ending_ms + tide.hold_ms) -| age);
+        }
+        return if (self.phase != null and animated) motion_interval_ms else null;
+    }
+
+    fn isEnding(self: Activity) bool {
+        return self.phase == .done or self.phase == .failed;
+    }
+};
+
+test "a result survives an immediate reply, yields to another tool, and expires on time" {
+    var active: Activity = .{};
+    try std.testing.expect(active.sync(.running, 10));
+    active.finish(true, 1000);
+    try std.testing.expect(!active.sync(null, 1000 + tide.ending_ms));
+    try std.testing.expectEqual(@as(?i32, tide.hold_ms), active.wakeMs(1000 + tide.ending_ms, true));
+    try std.testing.expect(active.sync(.running, 2000));
+    active.finish(false, 3000);
+    try std.testing.expect(active.sync(.thinking, 3000 + tide.ending_ms + tide.hold_ms));
+    try std.testing.expectEqual(@as(?tide.Phase, .thinking), active.phase);
+    try std.testing.expectEqual(@as(?i32, null), active.wakeMs(5000, false));
 }
 
 pub const Cadence = struct {

@@ -23,18 +23,13 @@ pub const Selection = layout.Range;
 
 const Error = transcript.Error || std.mem.Allocator.Error;
 
-pub const Completion = struct { first: u16, last: u16, tone: u8 };
-pub const settled_tool_tone = paint.settled_tool_tone;
-
 pub const View = struct {
     anchor: ?Location = null,
     movement: i32 = 0,
     body_top: usize = 0,
     visible: std.ArrayList(layout.Row) = .empty,
     spans: ?std.heap.ArenaAllocator = null,
-    working_tone: u8 = 117,
-    working_mark: ?Point = null,
-    completion: ?Completion = null,
+    motion: live.Motion = .{},
     selection: ?Selection = null,
     copy: ?*std.Io.Writer = null,
     down: ?Location = null,
@@ -169,13 +164,14 @@ pub fn draw(
     hits: *std.ArrayList(Hit),
 ) Error![]u8 {
     hits.clearRetainingCapacity();
-    view.working_mark = null;
+    view.motion.mark = null;
     view.body_top = 0;
     view.visible.clearRetainingCapacity();
     if (view.spans == null) view.spans = .init(gpa);
     _ = view.spans.?.reset(.retain_capacity);
     const cols: usize = @max(@as(usize, columns), 2);
     const window: usize = @max(@as(usize, rows), 1);
+    view.motion.rows = if (columns >= 34 and rows >= 16) 3 else if (columns >= 20 and rows >= 10) 2 else 1;
     var scene_bytes = try write.Scene.inlineFrame(gpa, .{
         .columns = columns,
         .rows = rows,
@@ -213,7 +209,7 @@ pub fn draw(
     try countBody(&r, body, if (banner) .Banner else null, cols, body_items, &index);
     const body_rows = index.rows.items;
     const live_at = r;
-    const live_h = try liveHeight(live_at, cols);
+    const live_h = try liveHeight(live_at, cols, view.motion);
     if (live_h >= window) {
         const shape = live.typedShape(region.composer.typed, region.composer.cursor, cols);
         const non_text = live_h -| shape.rows;
@@ -227,10 +223,9 @@ pub fn draw(
         }
         var live_reader = live_at;
         var p = paint.Painter.meiFrame(&aw.writer, cols);
-        p.working_tone = view.working_tone;
-        const cursor = try live.regionShown(&p, &live_reader, Grid.of(&p), .{ .skip = text_skip, .rows = text_rows });
-        if (p.working_mark) |mark| if (mark.row < window) {
-            view.working_mark = mark;
+        const cursor = try live.regionShown(&p, &live_reader, Grid.of(&p), .{ .skip = text_skip, .rows = text_rows, .motion = &view.motion });
+        if (view.motion.mark) |mark| if (mark.point.row + mark.area.rows > window) {
+            view.motion.mark = null;
         };
         try place(&aw.writer, &p, cursor);
         try aw.writer.writeAll("\x1b[?25h\x1b[?2026l");
@@ -279,32 +274,16 @@ pub fn draw(
         .skip = skip,
         .take = visible,
         .origin = banner_rows,
-        .completion = view.completion,
     });
     const used = banner_rows + visible;
     const top = @max(used, window - live_h);
     if (top > used) try aw.writer.print("\x1b[{d};1H", .{top + 1});
     var lp = paint.Painter.meiFrame(&aw.writer, cols);
-    lp.working_tone = view.working_tone;
     lp.row = top;
-    const cursor = try live.region(&lp, &r, Grid.of(&lp));
-    view.working_mark = lp.working_mark;
+    const cursor = try live.regionShown(&lp, &r, Grid.of(&lp), .{ .motion = &view.motion });
     try place(&aw.writer, &lp, cursor);
     try aw.writer.writeAll("\x1b[?25h\x1b[?2026l");
     return try aw.toOwnedSlice();
-}
-
-pub fn workingPatch(out: *std.Io.Writer, mark: Point, tone: u8) paint.Error!void {
-    try out.print("\x1b[?2026h\x1b7\x1b[{d};{d}H", .{ mark.row + 1, mark.column + 1 });
-    try paint.writeGray(out, tone);
-    try out.writeAll(paint.working_glyph ++ "\x1b[39m\x1b8\x1b[?2026l");
-}
-
-test "updating the working point changes just one cell and restores the cursor" {
-    var bytes: [128]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&bytes);
-    try workingPatch(&writer, .{ .row = 19, .column = 10 }, 142);
-    try std.testing.expectEqualStrings("\x1b[?2026h\x1b7\x1b[20;11H\x1b[38;2;142;142;142m●\x1b[39m\x1b8\x1b[?2026l", writer.buffered());
 }
 
 fn countBody(r: *scene.Reader, n: usize, previous: ?part.Part, columns: usize, items: []const Item, index: *layout.Index) Error!void {
@@ -315,13 +294,14 @@ fn countBody(r: *scene.Reader, n: usize, previous: ?part.Part, columns: usize, i
     try paintBody(&p, r, n, previous, items, null);
 }
 
-fn liveHeight(r: scene.Reader, columns: usize) Error!usize {
+fn liveHeight(r: scene.Reader, columns: usize, motion: live.Motion) Error!usize {
+    var measure = motion;
     var reader = r;
     if (reader.done()) return 0;
     var hole: [1]u8 = undefined;
     var sink: std.Io.Writer.Discarding = .init(&hole);
     var p = paint.Painter.meiFrame(&sink.writer, columns);
-    _ = try live.region(&p, &reader, Grid.of(&p));
+    _ = try live.regionShown(&p, &reader, Grid.of(&p), .{ .motion = &measure });
     return p.row + 1;
 }
 
@@ -331,7 +311,6 @@ const BodyWindow = struct {
     skip: usize,
     take: usize,
     origin: usize,
-    completion: ?Completion,
 };
 
 fn paintBody(
@@ -350,12 +329,6 @@ fn paintBody(
         const tag = try r.tag();
         if (transcript.spaced(prev, tag)) try p.end();
         const before = p.row;
-        p.completion_tone = if (tag == .Tool and window != null) blk: {
-            const vis = window.?;
-            const arriving = vis.completion orelse break :blk null;
-            if (item.card == no_card or item.card < arriving.first or item.card > arriving.last) break :blk null;
-            break :blk arriving.tone;
-        } else null;
         try transcript.entry(p, r, tag, Grid.of(p));
         const after = p.row;
         if (window) |vis| {

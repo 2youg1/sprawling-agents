@@ -21,7 +21,7 @@ pub const CodeRegion = struct {
 };
 
 const primary_rows = 3;
-const open_hint = "Enter: open WebUI";
+const open_hint = "Enter WebUI · Esc CLI";
 const pairing_hint = "Hold Ctrl+G for pairing code";
 const copy_hint = "Hold Ctrl+G for code · click to copy";
 
@@ -136,7 +136,7 @@ test "a thirty-three-column quiet host explains opening and renders a code only 
     var output: std.Io.Writer = .fixed(&bytes);
     try quiet(&output, &input);
     try std.testing.expect(std.mem.indexOf(u8, output.buffered(), code) != null);
-    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "Enter: open WebUI") != null);
+    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "Enter WebUI · Esc CLI") != null);
 }
 
 test "narrow quiet host instructions leave room for the existing key" {
@@ -155,7 +155,7 @@ test "narrow quiet host instructions leave room for the existing key" {
     var bytes: [1024]u8 = undefined;
     var output: std.Io.Writer = .fixed(&bytes);
     try quiet(&output, &input);
-    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "Enter: open") != null);
+    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "Enter WebUI") != null);
     try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "test-key") != null);
 }
 
@@ -186,5 +186,5 @@ test "pairing code occupies a clickable row only when every character fits" {
     try quiet(&output, &input);
     try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "Widen for pairing code") != null);
     try std.testing.expect(std.mem.indexOf(u8, output.buffered(), code[0..16]) == null);
-    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "Enter: open WebUI") != null);
+    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "Enter WebUI · Esc CLI") != null);
 }

@@ -302,8 +302,7 @@ test "screen redraw GPA leak stress" {
         const entries = [_]write.Entry{.{ .note = note }};
         const live: ?write.Live = if (round % 3 == 0) .{
             .waiting = null,
-            .working = .{ .resident = "city", .since = @intCast(@min(round, std.math.maxInt(u32))) },
-            .calling = &.{},
+            .activity = .thinking,
             .asking = if (round % 7 == 0) @as(?u64, 2) else null,
             .composer = .{
                 .typed = "hello",

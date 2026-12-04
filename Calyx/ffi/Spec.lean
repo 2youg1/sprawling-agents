@@ -168,7 +168,8 @@ pub enum Refused { Malformed, TooLong }
 // console_ffi::scene
 pub struct TimeOfDay(u32);                             // 本地午夜以来的秒
 pub enum Entry { Banner{..}, You{..}, Head{..}, Reasoning{..}, Tool{..}, Reply{..}, Note{..}, Ended{..}, Resolved{..} }
-pub struct Live<'a> { pub waiting, pub working, pub calling, pub asking, pub replying, pub composer, pub menu }
+pub enum Activity<'a> { Thinking, Calling(&'a str) }
+pub struct Live<'a> { pub waiting, pub activity, pub asking, pub replying, pub composer, pub menu }
 pub struct Inline<'a> { pub columns: u16, pub rows: u16, pub erase: u16, pub previous: Option<Part>, pub entries: &'a [Entry], pub live: Option<Live<'a>> }
 pub struct Quiet<'a> { pub columns: u16, pub rows: u16, pub url, pub code, pub key, pub transient }
 impl Scene { pub fn inline(&Inline) -> Scene; pub fn quiet(&Quiet) -> Scene; }
@@ -179,7 +180,7 @@ pub fn seconds_since_midnight(millis: u64) -> Option<u32>; // 系统本地时区
 
 - **主屏一帧**：从上一帧光标所在的行向上 `erase` 行回到活动区第一行，清到屏底，写下新的转写行，再画活动区，把光标放回 composer。`rows` 是可见窗口的高度，活动区的位置由 D8 决定。整帧包在 `ESC [ ? 2026 h` 与 `ESC [ ? 2026 l` 之间；不认 2026 的终端忽略它，画出同样的字节。
 - **转写行只写一次**，进终端自己的回滚，搜索、选中、复制都归终端。人说的一行前写 OSC 133 `A`，记得这个标记的终端能在人说过的话之间跳。
-- **安静宿主**：备用屏中央三行，各自居中，依次为地址、Enter 开页、配对操作。第三行画操作提示或完整的可点击码，放不下码时画拉宽提示。终端壳使用同一布局计算码的命中区域。另有现铸 key 时画在三行下面，临时提示与上述内容隔一行。三行高度不足时先保留地址与开页提示。
+- **安静宿主**：备用屏中央三行，各自居中，依次为地址、Enter 开页与 Esc 回 CLI、配对操作。第三行画操作提示或完整的可点击码，放不下码时画拉宽提示。终端壳使用同一布局计算码的命中区域。另有现铸 key 时画在三行下面，临时提示与上述内容隔一行。三行高度不足时先保留地址与开页提示。
 -/
 
 /-! D1 渲染器是一片 Zig 叶子，在它自己的包里；渲染路径的 `unsafe` 只在 leaf 那一次调用
@@ -228,13 +229,13 @@ pub fn seconds_since_midnight(millis: u64) -> Option<u32>; // 系统本地时区
 
 /-! D14 活动区可含进行中的助手正文 `Replying`
 
-决定：词表增加 `Replying = 36`；`Live.replying` 是可选正文，画在 Asking/Calling 之后、
+决定：词表增加 `Replying = 36`；`Live.replying` 是可选正文，画在 Asking/Activity 之后、
 Composer 之前，排版与 `Reply` 相同（plain、折行、无时刻标记）。缺席时不写该 tag。
 Rust `scene` 与 Zig `write`/`live` 同形；`part.rs` 仍是唯一词表权威（D2）。
 
 理由：流式增量必须可擦写，只能进每帧重画的活动区；完整后再进转写 `Reply`（`Calyx/Spec.lean` D11）。
 
-被否：①复用 `Note`/`Reply` 进转写——回滚留下半句；②把草稿塞进 `Working` 行——语义是
+被否：①复用 `Note`/`Reply` 进转写——回滚留下半句；②把草稿塞进 活动状态行——语义是
 run 状态不是正文。
 -/
 
@@ -252,21 +253,36 @@ run 状态不是正文。
 
 /-! D7 composer 照 WebUI 的样子
 
-决定：字在上，下一行一条线跟着字走——实线画到字的最右端（至少两列），后面接 `╌╌╌┄┄┄` 淡出；空的时候线是淡色，有字时实线是默认前景。线下一行左边是房间，右边是平线问的模型与思考档位；斜杠菜单打开时占这一行的位置，至多五项，光标所在那项前画蓝色的 `▎`，最后一行说还有几项与哪些键。来源：`docs/frontend-method.md` §7I。
+决定：字在上，下一行一条线跟着字走——实线画到字的最右端（至少两列），后面接 `╌╌╌┄┄┄` 淡出；空的时候线是淡色，有字时实线是默认前景。线下一行左边的房间优先于右边的模型。Mei 把步数、累计输入与档位放在模型标识前，窄窗优先省略长模型名；斜杠菜单打开时占这一行的位置，至多五项，光标所在那项前画蓝色的 `▎`，最后一行说还有几项与哪些键。来源：`docs/frontend-method.md` §7I。
 -/
+
+namespace ConsoleFfi
+
+def firstLiveRow (rows height : Nat) : Nat := rows - height
+
+def transcriptCursorAfterReserve (cursor rows height : Nat) : Nat :=
+  cursor - (cursor + height - rows)
+
+theorem reservation_keeps_cursor_before_live (cursor rows height : Nat)
+    (fits : height ≤ rows) :
+    transcriptCursorAfterReserve cursor rows height ≤ firstLiveRow rows height := by
+  unfold transcriptCursorAfterReserve firstLiveRow
+  omega
+
+end ConsoleFfi
 
 /-! D8 窗口尚有空行时活动区贴底
 
-决定：写完本帧的新转写后，先算活动区完整的高度；它的第一行若能向下移而让整个活动区仍在可见窗口内，就移到能让最后一行落在窗口底行的位置，否则从转写之后继续，由终端照常滚动。
+决定：写完本帧的新转写后，先算活动区完整的高度。从终端此时的光标行向下推进所需空行，必要时由终端滚入回滚，再移到已留出的底部活动区。活动区不覆盖前一刻写下的转写；帧内相对行数不提供转写末行在屏幕上的绝对位置。
 
 理由：空城里把 composer 紧跟在横幅后面会让人以为输入区浮在上方；贴底后，人的视线与终端里常见的输入位置一致。
 
 被否：①改用全屏备用屏——会失去主屏与终端自己的回滚，违背 D1；②只在启动时补固定数量的空行——缩放、多行输入与菜单改变高度后位置就错了。`console_ffi::tests::the_composer_sits_at_the_bottom_while_the_window_has_room` 在终端模拟器里比对整屏与光标；既有逐帧测试守住后续转写与擦除。
 -/
 
-/-! D15 Mei 视口是另一次整帧绘制，主屏增量帧不变
+/-! D15 Mei 视口由整帧绘制
 
-决定：`viewport.draw` 把一帧 scene 画成可见窗口。Mei 的正文通栏、使用默认前景的明暗，转写裁成当前阅读范围，活动区锚在窗口底部。帧叶从参数取指示符的中性灰阶与阅读位置，不读时钟。它返回实际绘制的运行点坐标，壳可在两次整帧之间仅重画该格并恢复光标。`inline_frame` 的擦除、贴底与「Type /web to open the WebUI」提示保持原样，城控制台仍只走那一条。`Ending::Failed` 的线上值是 3，代表进程失败。
+决定：`viewport.draw` 把一帧 scene 画成可见窗口。Mei 的正文通栏、使用默认前景的明暗，转写裁成当前阅读范围，活动区锚在窗口底部。壳以参数传入活动阶段和取样后的笔画；帧叶画出笔画并返回实际可见的行列范围，壳可只重画该范围并恢复光标。活动笔画不进入 scene 词表或历史转写，该词表供两个终端入口共用。城的 `inline_frame` 保持主屏增量绘制。`Ending::Failed` 的线上值是 3，代表进程失败。
 
 理由：Mei 要在尺寸变化后重排整段对话，又不能改掉城已经对照过的主屏字节。同一片叶子里两条绘制，scene 词表不增加新的 part。
 
