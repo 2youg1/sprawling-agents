@@ -10,6 +10,8 @@ use serde_json::Value;
 
 const MIN_BYTES: usize = 4096;
 const FRAME_BYTES: usize = 32 * 1024;
+const REFINE_REUSES: u8 = 8;
+const REFINE_BYTES: std::ops::RangeInclusive<usize> = 1024 * 1024..=4 * 1024 * 1024;
 
 pub(super) fn compression_enabled(addresses: &[std::net::SocketAddr]) -> crate::Result<bool> {
     let setting = std::env::var_os("MEI_GATEWAY_COMPRESSION");
@@ -67,6 +69,7 @@ pub(super) struct Body<'a> {
 #[derive(Debug, Default)]
 pub(crate) struct Upload {
     consumed: usize,
+    large_reuses: u8,
     frames: Vec<u8>,
     tail: Vec<u8>,
 }
@@ -109,9 +112,19 @@ impl Upload {
     }
 
     fn encode(&mut self, [history, settings]: [&[u8]; 2]) -> io::Result<[&[u8]; 2]> {
-        let tail = history
-            .get(self.consumed..)
+        let (sealed, tail) = history
+            .split_at_checked(self.consumed)
             .ok_or_else(|| io::Error::other("encoded history shrank"))?;
+        if self.large_reuses < REFINE_REUSES && REFINE_BYTES.contains(&sealed.len()) {
+            self.large_reuses = self.large_reuses.saturating_add(1);
+            if self.large_reuses == REFINE_REUSES
+                && let Ok(refined) = zstd::bulk::compress(sealed, 19)
+                && refined.len() < self.frames.len()
+            {
+                self.frames.clear();
+                self.frames.extend_from_slice(&refined);
+            }
+        }
         let tail = if tail.len() >= FRAME_BYTES {
             encode_frame(&mut self.frames, [tail, &[]], 9)?;
             self.consumed = history.len();
@@ -250,6 +263,42 @@ mod tests {
             let decoded = zstd::stream::decode_all(prefix.chain(tail)).unwrap();
             assert_eq!(decoded, [history.as_slice(), settings].concat());
             assert_eq!(upload.consumed, sealed);
+            assert_eq!(upload.large_reuses, 0);
         }
+    }
+
+    #[test]
+    fn repeatedly_sent_history_is_refined_once_and_still_accepts_new_frames() {
+        let mut history = Vec::new();
+        for i in 0.. {
+            writeln!(history, "package-{}/feature-{}/file-{i}", i % 311, i % 478).unwrap();
+            if history.len() >= *REFINE_BYTES.start() {
+                break;
+            }
+        }
+        let mut upload = Upload::default();
+        let settings = br#"],"model":"route"}"#;
+        upload.encode([&history, settings]).unwrap();
+        let initial = upload.frames.clone();
+        for reuse in 1..=REFINE_REUSES {
+            history.push(b' ');
+            let [prefix, tail] = upload.encode([&history, settings]).unwrap();
+            if reuse < REFINE_REUSES {
+                assert_eq!(prefix, initial);
+            } else {
+                assert!(prefix.len() < initial.len());
+            }
+            let decoded = zstd::stream::decode_all(prefix.chain(tail)).unwrap();
+            assert_eq!(decoded, [history.as_slice(), settings].concat());
+        }
+        let refined = upload.frames.clone();
+        history.extend(std::iter::repeat_n(b'y', FRAME_BYTES));
+        let [prefix, tail] = upload.encode([&history, settings]).unwrap();
+        assert!(prefix.starts_with(&refined));
+        assert_eq!(
+            zstd::stream::decode_all(prefix.chain(tail)).unwrap(),
+            [history.as_slice(), settings].concat()
+        );
+        assert_eq!(upload.large_reuses, REFINE_REUSES);
     }
 }
