@@ -116,9 +116,10 @@ impl Client {
     }
 
     pub fn discover(&mut self, now: u64) -> Result<Selection> {
+        let gzip = upload::gzip_enabled(&self.addresses)?;
         let answer = self.get("/v1/models", &self.timeouts, Some(&self.key))?;
         let selection = catalog::select(&answer)?;
-        self.magpie_gzip = upload::catalog_probe(&answer, &self.addresses)?;
+        self.magpie_gzip = upload::catalog_probe(&answer, gzip);
         self.session = Some(format!("mei-{}-{now}", std::process::id()));
         Ok(selection)
     }

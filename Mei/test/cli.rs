@@ -101,6 +101,33 @@ fn invalid_gateway_configuration_precedes_doctor_side_effects() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "test fixture process")]
+fn invalid_gzip_policy_reports_the_value_and_shell_repair_before_discovery() {
+    let output = Command::new(env!("CARGO_BIN_EXE_mei"))
+        .args(["-p", "hello"])
+        .env("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
+        .env("MEI_GATEWAY_GZIP", "typo")
+        .env_remove("HARNESS_MODEL")
+        .output()
+        .unwrap();
+    let diagnostic = String::from_utf8(output.stderr).unwrap();
+    assert!(!output.status.success());
+    for detail in [
+        "E_MEI_CONFIG",
+        "path = MEI_GATEWAY_GZIP",
+        "value = ",
+        "typo",
+        if cfg!(windows) {
+            "$env:MEI_GATEWAY_GZIP = 'auto'"
+        } else {
+            "export MEI_GATEWAY_GZIP=auto"
+        },
+    ] {
+        assert!(diagnostic.contains(detail), "{diagnostic}");
+    }
+}
+
+#[test]
 fn absent_model_uses_the_magpie_route_and_reports_actual_effort() {
     use std::io::{BufReader, Write as _};
 

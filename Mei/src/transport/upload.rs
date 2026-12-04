@@ -13,32 +13,40 @@ use serde_json::Value;
 const MIN_BYTES: usize = 4096;
 const MEMBER_BYTES: usize = 32 * 1024;
 
-pub(super) fn catalog_probe(
-    catalog: &Value,
-    addresses: &[std::net::SocketAddr],
-) -> crate::Result<Option<OnceLock<bool>>> {
+pub(super) fn gzip_enabled(addresses: &[std::net::SocketAddr]) -> crate::Result<bool> {
     let setting = std::env::var_os("MEI_GATEWAY_GZIP");
-    let enabled = match setting.as_ref().map(|value| value.to_str()) {
-        None | Some(Some("auto")) => addresses
+    let mode = setting.as_deref().unwrap_or(std::ffi::OsStr::new("auto"));
+    match mode.to_str() {
+        Some("auto") => Ok(addresses
             .iter()
-            .any(|addr| !addr.ip().to_canonical().is_loopback()),
-        Some(Some("1")) => true,
-        Some(Some("0")) => false,
+            .any(|addr| !addr.ip().to_canonical().is_loopback())),
+        Some("1") => Ok(true),
+        Some("0") => Ok(false),
         _ => {
-            return Err(crate::error::Diagnostic::new(
+            let repair = if cfg!(windows) {
+                "run `$env:MEI_GATEWAY_GZIP = 'auto'` in PowerShell, then start Mei again"
+            } else {
+                "run `export MEI_GATEWAY_GZIP=auto` in the shell, then start Mei again"
+            };
+            Err(crate::error::Diagnostic::new(
                 crate::error::Code::Config,
                 "read MEI_GATEWAY_GZIP",
-                "unknown gateway compression setting",
-                "use auto, 1, or 0",
+                "the setting must be auto, 1, or 0",
+                repair,
             )
-            .into());
+            .with_path("MEI_GATEWAY_GZIP")
+            .with_value(format!("{mode:?}"))
+            .into())
         }
-    };
-    Ok((enabled
+    }
+}
+
+pub(super) fn catalog_probe(catalog: &Value, enabled: bool) -> Option<OnceLock<bool>> {
+    (enabled
         && catalog["data"]
             .as_array()
             .is_some_and(|models| models.iter().any(|m| m["magpie_label"].is_string())))
-    .then(OnceLock::new))
+    .then(OnceLock::new)
 }
 
 fn supports_gzip(hello: &Value) -> bool {
