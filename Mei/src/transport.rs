@@ -48,7 +48,7 @@ pub struct Client {
     timeouts: Timeouts,
     probe: Timeouts,
     idle: Mutex<Option<TcpStream>>,
-    magpie_gzip: Option<OnceLock<bool>>,
+    compression_probe: Option<OnceLock<bool>>,
 }
 
 impl Client {
@@ -105,7 +105,7 @@ impl Client {
             key,
             session: None,
             idle: Mutex::new(None),
-            magpie_gzip: None,
+            compression_probe: None,
             probe: Timeouts {
                 connect: timeouts.connect.min(PROBE_TIMEOUT),
                 io: timeouts.io.min(PROBE_TIMEOUT),
@@ -116,10 +116,10 @@ impl Client {
     }
 
     pub fn discover(&mut self, now: u64) -> Result<Selection> {
-        let gzip = upload::gzip_enabled(&self.addresses)?;
+        let compress = upload::compression_enabled(&self.addresses)?;
         let answer = self.get("/v1/models", &self.timeouts, Some(&self.key))?;
         let selection = catalog::select(&answer)?;
-        self.magpie_gzip = upload::catalog_probe(&answer, gzip);
+        self.compression_probe = upload::catalog_probe(&answer, compress);
         self.session = Some(format!("mei-{}-{now}", std::process::id()));
         Ok(selection)
     }

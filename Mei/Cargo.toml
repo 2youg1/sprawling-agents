@@ -46,7 +46,7 @@ harness = false
 base64 = { workspace = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 serde_json.workspace = true
-flate2.workspace = true
+zstd = { version = "0.13", default-features = false }
 httparse = "1.10.1"
 
 [target.'cfg(windows)'.dependencies]

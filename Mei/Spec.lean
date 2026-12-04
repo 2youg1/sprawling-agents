@@ -325,12 +325,12 @@ Steer：任务进行中 Face 追加的指示。不打断当前 `exec` / `post`�
 
 - 传输：HTTP/1.0 请求协商 keep-alive。HTTP/1.1 响应默认持久，HTTP/1.0 响应以 keep-alive 声明持久，close 在两者中均优先。持久响应提供唯一有效的 Content-Length 时按长度收取；关闭连接或省略长度时读至 EOF。复用响应的长度矛盾、溢出或截断均拒绝；CONNECT 10s、IO 600s；
   阻塞读期间可按固定间隔写 `mei.obs` pulse，不改 messages。自动模型路径把目录选择与路由观测作为
-  独立 GET。缺省 `MEI_GATEWAY_GZIP=auto` 时，回环地址直连发送原始 JSON，其他地址启用能力探测。
+  独立 GET。缺省 `MEI_GATEWAY_COMPRESSION=auto` 时，回环地址直连发送原始 JSON，其他地址启用能力探测。
   `1` 也为转发到远端的回环端口探测，`0` 关闭。显式模型仍不探测。
   自动选择的目录带有 Magpie 的 `magpie_label` 且允许探测时，首个至少 4 KiB 的 Messages 请求
   用短预算匿名查询一次同源 `/api/hello`。确认 Magpie 的正式版本至少为 0.1.1108 后，
-  只在 gzip 后更小时发送编码体；未知版本、探测失败和显式模型沿用原始 JSON。历史与设置解码后逐字节相同。
-  历史新增至少 32 KiB 时封存一个 gzip member，封存时使用最高压缩级别，后续只快速编码未封存尾部与设置。网关按顺序解码所有 member。
+  只在 Zstandard 编码体更小时发送。未知版本、探测失败和显式模型沿用原始 JSON。历史与设置解码后逐字节相同。
+  历史新增至少 32 KiB 时用 Zstandard 级别 9 封存帧，以后只以级别 1 编码未封存的尾部与设置。网关按顺序解码所有帧。
   不为自定义 `HARNESS_MODEL` 的旧网关增加前置目录请求；路由观测失败只写 unavailable。
   路由观测是答案到达后的辅助观测，用它自己的短预算（连接与读各不超过 2 s）：网关接受后不再发字节时，
   已到的答案不被辅助观测拖住。
@@ -383,7 +383,7 @@ inline 文件占用、spilled 跨进程读取、失败/取消 run、宿主崩溃
 
 /-! ## 13 依赖选型
 
-`serde_json` 处理网关与 JSONL；`base64` 编码工具图像，`image` 只启用 PNG/JPEG 解码以生成有界字符预览。保留原始工具结果给模型，Face 可直接显示预览，无需再实现格式解码。`httparse` 解析响应头，`flate2` 编码 Magpie 已支持的 gzip 请求，TCP、进程和回调使用标准库，有限时退出等待在 Windows 用 `wait-timeout`、Linux 用 `rustix`。被否：reqwest、clap、Model/Tool trait、
+`serde_json` 处理网关与 JSONL；`base64` 编码工具图像，`image` 只启用 PNG/JPEG 解码以生成有界字符预览。保留原始工具结果给模型，Face 可直接显示预览，无需再实现格式解码。`httparse` 解析响应头，`zstd` 编码 Magpie 已支持的 Zstandard 请求，TCP、进程和回调使用标准库，有限时退出等待在 Windows 用 `wait-timeout`、Linux 用 `rustix`。被否：reqwest、clap、Model/Tool trait、
 Mei 自更新器、为输出捕获引入异步 runtime。uv 官方 installer、`uv python install` 与
 `UV_UNMANAGED_INSTALL` / `UV_PYTHON_INSTALL_DIR` / `UV_PYTHON_BIN_DIR` 的合同见官方文档，
 跟踪关系记入 `docs/third-party.md`。

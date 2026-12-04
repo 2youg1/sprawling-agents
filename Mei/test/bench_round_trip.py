@@ -4,7 +4,6 @@
 # Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import argparse
-import gzip
 import hashlib
 import json
 import os
@@ -17,6 +16,24 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import pairwise
 from pathlib import Path
+
+try:
+    from compression import zstd
+except ImportError:
+    zstd = None
+
+try:
+    import zstandard
+except ImportError:
+    zstandard = None
+
+
+def decompress_upload(raw):
+    if zstd is not None:
+        return zstd.decompress(raw)
+    with zstandard.ZstdDecompressor().stream_reader(raw) as reader:
+        return reader.read()
+
 
 PROMPT = "Read input.txt, write its uppercase bytes to upper.txt and verify the SHA-256 digest."
 SOURCE = (b"Mei file round trip. Verify all bytes.\n" * 2048)[:65536]
@@ -86,6 +103,10 @@ def trial(
     resume=None,
     uplink=0,
 ):
+    if gateway == "tunnel" and zstd is None and zstandard is None:
+        raise RuntimeError(
+            "the tunnel benchmark needs Python 3.14+ or the zstandard package"
+        )
     magpie = gateway in ("magpie", "tunnel")
     task = file_task(source) if task is None else task
     contents = [
@@ -176,10 +197,10 @@ def trial(
             arrivals.append(arrived)
             upload_ns.append(arrived - reading)
             if self.headers.get("Content-Encoding"):
-                if not magpie or self.headers["Content-Encoding"] != "gzip":
+                if not magpie or self.headers["Content-Encoding"] != "zstd":
                     self.send_error(415)
                     return
-                raw = gzip.decompress(raw)
+                raw = decompress_upload(raw)
             json_bytes.append(len(raw))
             body_digest.update(len(raw).to_bytes(8, "big"))
             body_digest.update(raw)
@@ -230,7 +251,7 @@ def trial(
                 if not k.startswith(("HARNESS", "MEI_", "ANTHROPIC_"))
             }
             if gateway == "tunnel":
-                env["MEI_GATEWAY_GZIP"] = "1"
+                env["MEI_GATEWAY_COMPRESSION"] = "1"
             env.update(
                 ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}",
                 ANTHROPIC_API_KEY="fixture",
@@ -286,7 +307,9 @@ def trial(
         "wall_ns": wall,
         "tokens": sum(task.tokens),
         "post_wire_bytes": sum(wire_bytes),
-        "gzip_posts": sum(w < j for w, j in zip(wire_bytes, json_bytes, strict=True)),
+        "compressed_posts": sum(
+            w < j for w, j in zip(wire_bytes, json_bytes, strict=True)
+        ),
         "post_json_bytes": sum(json_bytes),
         "request_sha256": body_digest.hexdigest(),
         "upload_ns": upload_ns,

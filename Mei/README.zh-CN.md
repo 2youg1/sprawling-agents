@@ -221,7 +221,7 @@ Resume 保留旧工具名、字符串/数组内容以及图片块，不恢复 Py
 | `ANTHROPIC_API_KEY` | 默认 `magpie` |
 | `HARNESS_EXTRA` | 最后浅合并的一个 JSON 对象；默认请求 adaptive thinking 和 `high` effort；拒绝 `stream` / `tools` |
 | `MEI_BIN` | Calyx 启动核心的可选路径；同目录和 PATH 解析无需设置 |
-| `MEI_GATEWAY_GZIP` | 自动选择模型时，缺省 `auto` 对已确认支持的远端 Magpie 压缩大请求。经回环端口转发到远端时可设 `1`，设 `0` 发送原始 JSON。 |
+| `MEI_GATEWAY_COMPRESSION` | 自动选择模型时，缺省 `auto` 对已确认支持的远端 Magpie 压缩大请求。经回环端口转发到远端时可设 `1`，设 `0` 发送原始 JSON。 |
 | `MEI_DOCTOR_DIR` | 可选的隔离 doctor 缓存与私有运行目录 |
 | `MEI_CAPTURE_DIR` | Face 提供的内部单次运行捕获目录 |
 | `MEI_CAPTURE_CREATED` | 证明 Calyx 创建了空捕获目录的内部 `1` 标记 |

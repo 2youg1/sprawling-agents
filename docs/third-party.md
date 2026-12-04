@@ -27,7 +27,7 @@ Calling a face this city did not invent requires knowing the shape of the reques
 | [yetone/magpie](https://github.com/yetone/magpie) | MIT | the local Anthropic Messages gateway, its loopback address and arbitrary key, `provider/model` spellings, cross-protocol translation, and the `/v1/magpie/route` inspection face used by the standalone Mei client | `docs/reference.md` | `b1166854a78b` |
 | [yetone/magpie](https://github.com/yetone/magpie) | MIT | the `/v1/models` catalog the preferred route is selected from: `id`, `context_window`, `supported_reasoning_levels` and `reasoning_levels`, `first_id`; and `X-Magpie-Session` with the actual model and effort `/v1/magpie/route` reports for that session, the `/api/hello` identity | `docs/integrating.md` | `6bb90df8e9a0` |
 | [yetone/magpie](https://github.com/yetone/magpie) | MIT | the catalog label that identifies a candidate for a same-origin Magpie version probe | `internal/gateway/gateway.go` | `6bb90df8e9a0` |
-| [yetone/magpie](https://github.com/yetone/magpie) | MIT | gzip decoding of complete Messages requests including concatenated members, shipped in 0.1.1108 | `internal/gateway/request_bounds.go` | `b6f33753cee7` |
+| [yetone/magpie](https://github.com/yetone/magpie) | MIT | Zstandard decoding of complete Messages requests including concatenated frames, shipped in 0.1.1108 | `internal/gateway/request_bounds.go` | `b6f33753cee7` |
 | [astral-sh/uv](https://github.com/astral-sh/uv) | Apache-2.0 OR MIT | Mei's private uv installation through `UV_UNMANAGED_INSTALL`, with no shell-profile or environment modification | `docs/reference/installer.md` | `6f525f9462e7` |
 | [astral-sh/uv](https://github.com/astral-sh/uv) | Apache-2.0 OR MIT | managed Python installation, stable-version selection, project-version-file discovery and `--no-config` used by Mei's doctor | `docs/concepts/python-versions.md` | `f61b2fc87d94` |
 | [astral-sh/uv](https://github.com/astral-sh/uv) | Apache-2.0 OR MIT | the doctor's `UV_PYTHON` override removal and the `--no-project`, `--no-registry` and `--reinstall` command flags | `crates/uv-cli/src/lib.rs` | `362613dbf38f` |
@@ -195,6 +195,7 @@ Two lists exist and they answer different questions, so both are kept and neithe
 | [winx](https://crates.io/crates/winx) | Apache-2.0 with the LLVM exception |
 | [zeroize](https://crates.io/crates/zeroize) | Apache-2.0 OR MIT |
 | [zip](https://crates.io/crates/zip) | MIT |
+| [zstd](https://crates.io/crates/zstd) | BSD-3-Clause |
 
 **Every licence above is one the allowlist in `deny.toml` admits, and all but one are permissive.** The exception is `cssparser`, which is MPL-2.0, the licence of this tree itself: file-level copyleft that governs the files it ships and asks nothing of a binary that links it. That is why an MPL-2.0 binary may be built from this list. Where a crate offers a choice, the choice on `deny.toml`'s list is the one taken; the Unlicense that `globset`, `same-file` and `winapi-util` offer is not on that list, and their MIT is.
 
