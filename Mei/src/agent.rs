@@ -20,7 +20,7 @@ use crate::transport::Client;
 pub const TOOL_NAME: &str = "python";
 
 pub(crate) trait Ports {
-    fn post(&mut self, request: &dyn Transcript, pulse: &mut dyn Write) -> Result<Value>;
+    fn post(&mut self, request: &mut dyn Transcript, pulse: &mut dyn Write) -> Result<Value>;
     fn exec(&mut self, code: &str) -> Result<Execution>;
     fn steer(&mut self) -> Result<Vec<String>>;
 }
@@ -33,7 +33,7 @@ pub struct Live<'a> {
 }
 
 impl Ports for Live<'_> {
-    fn post(&mut self, request: &dyn Transcript, pulse: &mut dyn Write) -> Result<Value> {
+    fn post(&mut self, request: &mut dyn Transcript, pulse: &mut dyn Write) -> Result<Value> {
         refuse_if_cancelled(self.cancelled)?;
         request.post(self.client, pulse)
     }

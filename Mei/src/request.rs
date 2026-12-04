@@ -85,6 +85,7 @@ fn encoding(err: serde_json::Error) -> crate::Error {
 pub struct Request {
     pub(crate) history: History,
     settings: Vec<u8>,
+    upload: crate::transport::Upload,
 }
 
 impl Request {
@@ -98,16 +99,16 @@ impl Request {
             serde_json::to_writer(&mut settings, &value).map_err(encoding)?;
         }
         settings.push(b'}');
-        Ok(Self { history, settings })
-    }
-
-    pub(crate) fn parts(&self) -> [&[u8]; 2] {
-        [&self.history.bytes, &self.settings]
+        Ok(Self {
+            history,
+            settings,
+            upload: crate::transport::Upload::default(),
+        })
     }
 }
 
 pub(crate) trait Transcript {
-    fn post(&self, client: &crate::transport::Client, trace: &mut dyn Write) -> Result<Value>;
+    fn post(&mut self, client: &crate::transport::Client, trace: &mut dyn Write) -> Result<Value>;
     fn trace_prompt(&self, trace: &mut dyn Write) -> Result<()>;
     fn store(
         &mut self,
@@ -118,8 +119,12 @@ pub(crate) trait Transcript {
 }
 
 impl Transcript for Request {
-    fn post(&self, client: &crate::transport::Client, trace: &mut dyn Write) -> Result<Value> {
-        client.post_parts(self.parts(), trace)
+    fn post(&mut self, client: &crate::transport::Client, trace: &mut dyn Write) -> Result<Value> {
+        client.post_parts(
+            [&self.history.bytes, &self.settings],
+            &mut self.upload,
+            trace,
+        )
     }
 
     fn trace_prompt(&self, trace: &mut dyn Write) -> Result<()> {
@@ -140,7 +145,7 @@ impl Transcript for Request {
 }
 
 impl Transcript for Value {
-    fn post(&self, client: &crate::transport::Client, trace: &mut dyn Write) -> Result<Value> {
+    fn post(&mut self, client: &crate::transport::Client, trace: &mut dyn Write) -> Result<Value> {
         client.post(self, trace)
     }
 

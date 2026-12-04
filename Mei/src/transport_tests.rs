@@ -372,7 +372,7 @@ fn read_generation(reader: &mut BufReader<TcpStream>) -> Value {
 }
 
 #[test]
-fn a_self_delimited_gateway_serves_two_posts_on_one_socket() {
+fn a_self_delimited_gateway_serves_http_10_and_11_posts_on_one_socket() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let worker = thread::spawn(move || {
@@ -381,11 +381,13 @@ fn a_self_delimited_gateway_serves_two_posts_on_one_socket() {
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
         let mut reader = BufReader::new(stream);
-        for expected in [1, 2] {
+        for (expected, status) in [
+            (1, "HTTP/1.0 200 OK\r\nConnection: Keep-Alive"),
+            (2, "HTTP/1.1 200 OK"),
+            (3, "HTTP/1.1 200 OK"),
+        ] {
             assert_eq!(read_generation(&mut reader), Value::from(expected));
-            let answer = format!(
-                "HTTP/1.0 200 OK\r\nConnection: Keep-Alive\r\nContent-Length: 1\r\n\r\n{expected}"
-            );
+            let answer = format!("{status}\r\nContent-Length: 1\r\n\r\n{expected}");
             reader.get_mut().write_all(answer.as_bytes()).unwrap();
         }
     });
@@ -399,7 +401,7 @@ fn a_self_delimited_gateway_serves_two_posts_on_one_socket() {
         },
     )
     .unwrap();
-    for value in [1, 2] {
+    for value in [1, 2, 3] {
         let request = Value::from(value);
         assert_eq!(client.post(&request, &mut Vec::new()).unwrap(), request);
     }

@@ -125,6 +125,7 @@ module = [
   { name = "mei::observation", file = "Mei/src/observation.rs", owns = "the one mei.obs JSONL writer", shape = "adapter", since = "CS25", status = "built", spec = "Mei.Spec" },
   { name = "mei::transport", file = "Mei/src/transport.rs", owns = "the minimal Anthropic Messages HTTP/1.0 adapter and mei.obs pulse lines during blocked reads", shape = "adapter", since = "CS18", status = "built", spec = "Mei.Spec" },
   { name = "mei::transport::response", file = "Mei/src/transport/response.rs", owns = "HTTP response framing, completion and connection reuse eligibility", shape = "value", since = "CS27", status = "built", spec = "Mei.Spec" },
+  { name = "mei::transport::upload", file = "Mei/src/transport/upload.rs", owns = "Magpie request compression capability and append-only request body compression", shape = "adapter", since = "CS27", status = "built", spec = "Mei.Spec" },
   { name = "mei::python", file = "Mei/src/python.rs", owns = "the persistent Python process and path-handle effect results", shape = "adapter", since = "CS18", status = "built", spec = "Mei.Spec" },
   { name = "mei::python::process", file = "Mei/src/python/process.rs", owns = "lazy interpreter startup, control pipes and bounded shutdown", shape = "adapter", since = "CS27", status = "built", spec = "Mei.Spec" },
   { name = "mei::python::frame", file = "Mei/src/python/frame.rs", owns = "the private Python capture/image frame and tool-result content codec", shape = "value", since = "CS25", status = "built", spec = "Mei.Spec" },

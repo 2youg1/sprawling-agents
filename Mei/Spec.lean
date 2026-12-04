@@ -59,7 +59,9 @@ LLM compaction、验真门、Skills/MCP 自动暴露、Mei 自动更新、为弱
 - `spec/Agent.lean` 与 `agent::run` 闭包测试：整波预检、顺序执行、thinking 保真、
   pause、max_tokens、异常 stop、执行失败不伪造 tool_result、Steer 只在 exec 之后接到
   最新 tool_result 且不改变更早结果。
-- TCP 工装：HTTP/1.0、协商长连接、EOF、非 200 原文、chunked 拒绝、停滞返回 `E_MEI_TRANSPORT`。
+- TCP 工装覆盖 HTTP/1.0 显式和 HTTP/1.1 默认持久连接、EOF、非 200 原文、chunked 拒绝、停滞返回 `E_MEI_TRANSPORT`。
+  在支持的 Magpie 版本验证匿名探测只发一次，逐字节比较多个压缩帧解码后的请求，旧版本收到完整原文。
+- 交互 Python 预览覆盖同图重读、同一路径换图和超过缓存上限的图片。每次返回的原图均与刚读取的文件一致。
 - 真实 python：变量、imports 与 cwd 跨调用保留；异常打印 traceback 后不结束会话，
   下一调用可继续使用既有状态；表达式不自动回显；每次 `run` 的 tool_result 是完整的小型 UTF-8 捕获；
   文件字节等于该次捕获的 stdout+stderr；空输出返回空字符串；
@@ -151,7 +153,7 @@ ACP client（城 harness、编辑器或其他）spawn `mei --acp`；`acp` 不依
 
 ```rust
 pub(crate) trait Ports {
-    fn post(&mut self, request: &dyn Transcript, pulse: &mut dyn Write) -> Result<Value>;
+    fn post(&mut self, request: &mut dyn Transcript, pulse: &mut dyn Write) -> Result<Value>;
     fn exec(&mut self, code: &str) -> Result<Execution>;
     fn steer(&mut self) -> Result<Vec<String>>;
 }
@@ -323,15 +325,23 @@ Steer：任务进行中 Face 追加的指示。不打断当前 `exec` / `post`�
 
 /-! ## 10 实现逻辑
 
-- 传输：HTTP/1.0 请求协商 keep-alive。网关明确允许复用且提供唯一有效的 Content-Length 时按长度收取。关闭连接或省略长度时读至 EOF；复用响应的长度矛盾、溢出或截断均拒绝；CONNECT 10s、IO 600s；
+- 传输：HTTP/1.0 请求协商 keep-alive。HTTP/1.1 响应默认持久，HTTP/1.0 响应以 keep-alive 声明持久，close 在两者中均优先。持久响应提供唯一有效的 Content-Length 时按长度收取；关闭连接或省略长度时读至 EOF。复用响应的长度矛盾、溢出或截断均拒绝；CONNECT 10s、IO 600s；
   阻塞读期间可按固定间隔写 `mei.obs` pulse，不改 messages。自动模型路径把目录选择与路由观测作为
-  独立 GET，不为自定义 `HARNESS_MODEL` 的旧网关增加前置目录请求；路由观测失败只写 unavailable。
+  独立 GET。缺省 `MEI_GATEWAY_COMPRESSION=auto` 时，回环地址直连发送原始 JSON，其他地址启用能力探测。
+  `1` 也为转发到远端的回环端口探测，`0` 关闭。显式模型仍不探测。
+  自动选择的目录带有 Magpie 的 `magpie_label` 且允许探测时，首个至少 4 KiB 的 Messages 请求
+  用短预算匿名查询一次同源 `/api/hello`。确认 Magpie 的正式版本至少为 0.1.1108 后，
+  只在 Zstandard 编码体更小时发送。未知版本、探测失败和显式模型沿用原始 JSON。历史与设置解码后逐字节相同。
+  历史新增至少 32 KiB 时用 Zstandard 级别 9 封存帧，未封存的尾部与设置使用级别 1。
+  同一请求对象第八次复用 1 至 4 MiB 的已封存历史时，以级别 19 重编一次，结果更小才替换，失败保留原帧。网关按顺序解码所有帧。
+  不为自定义 `HARNESS_MODEL` 的旧网关增加前置目录请求；路由观测失败只写 unavailable。
   路由观测是答案到达后的辅助观测，用它自己的短预算（连接与读各不超过 2 s）：网关接受后不再发字节时，
   已到的答案不被辅助观测拖住。
 - `boot.py`：请求与响应使用 §8 的定长前缀；stdout/stderr 重定向到当前 run 内独占新建的捕获文件；同一执行命名空间保留
   变量与 imports，解释器进程保留 cwd；异常只形成 traceback 反馈，循环继续；
   `show_image` 只把图片的格式与原始字节加入本次调用。Rust 在构造模型工具结果时编码 base64，
-  交互预览直接读取原始字节。捕获结果随控制帧回传。
+  交互预览直接读取原始字节。每个解释器最多记住上一张成功预览且不超过 1 MiB 的图片，
+  格式和全部内容相同时复用字符预览；每次仍读取文件并将本次原图交给模型。捕获结果随控制帧回传。
   不改写文件、无 alarm。
   `MEI_CAPTURE_DIR`、`MEI_CAPTURE_CREATED` 与 `MEI_STEER_PATH` 在模型代码运行前由 `boot.py` 移出环境，递归子 Mei 不会误继承父 run 目录或 steer 文件。
 - 支持创建无名文件并为其建立硬链接的 Linux 捕获目录，按本次无名文件的长度从偏移零读取至多 16 KiB。
@@ -361,6 +371,7 @@ Steer：任务进行中 Face 追加的指示。不打断当前 `exec` / `post`�
 
 空/Unicode prompt、stdin EOF、重复参数、恢复残缺、缺省模型目录为空或首选失配、非法 URL、非 200、
 chunked、停滞、空工具波、未知客户端工具、重复 id、max_tokens、pause、
+Magpie 版本未知或早于 0.1.1108、回环转发、压缩封存边界、编码体增大、同路径图片字节变化、
 AGENTS 缺失/修改/删除/非 UTF-8、重复 resume、无 AGENTS 旧日志、失败首轮重试、
 doctor 缓存命中/损坏/更新/记录程序缺失或非普通文件/遗留锁文件/并发首启/安装失败、
 EOL 日期边界（与 `Mei/spec/Environment.lean` 的向量一致）、非 Unicode 可执行路径、
@@ -376,7 +387,7 @@ inline 文件占用、spilled 跨进程读取、失败/取消 run、宿主崩溃
 
 /-! ## 13 依赖选型
 
-`serde_json` 处理网关与 JSONL；`base64` 编码工具图像，`image` 只启用 PNG/JPEG 解码以生成有界字符预览。保留原始工具结果给模型，Face 可直接显示预览，无需再实现格式解码。`httparse` 解析响应头，TCP、进程和回调使用标准库，有限时退出等待在 Windows 用 `wait-timeout`、Linux 用 `rustix`。被否：reqwest、clap、Model/Tool trait、
+`serde_json` 处理网关与 JSONL；`base64` 编码工具图像，`image` 只启用 PNG/JPEG 解码以生成有界字符预览。保留原始工具结果给模型，Face 可直接显示预览，无需再实现格式解码。`httparse` 解析响应头，`zstd` 编码 Magpie 已支持的 Zstandard 请求，TCP、进程和回调使用标准库，有限时退出等待在 Windows 用 `wait-timeout`、Linux 用 `rustix`。被否：reqwest、clap、Model/Tool trait、
 Mei 自更新器、为输出捕获引入异步 runtime。uv 官方 installer、`uv python install` 与
 `UV_UNMANAGED_INSTALL` / `UV_PYTHON_INSTALL_DIR` / `UV_PYTHON_BIN_DIR` 的合同见官方文档，
 跟踪关系记入 `docs/third-party.md`。
@@ -431,7 +442,13 @@ doctor 测试用假探测/安装闭包和隔离缓存，不执行真实下载；
 Messages 接口每次接收完整历史；重新构造历史对象树会使每波的本地编码成本随旧历史增长。 -/
 /-! D28 启动时验证环境并取得捕获目录，首个通过预检的 Python 调用才启动解释器。
 纯文本回答只需交还空目录。按调用创建解释器会丢失变量，按回合预启动则让纯会话等待无用进程退出。 -/
-/-! D2 同一网关的串行请求协商连接复用，旧网关以 EOF 分隔响应。自描述长度和显式 keep-alive 同时成立才保留一个空闲连接。使用前丢弃已关闭或已有额外字节的连接；开始写入后失败即返回，避免重复执行模型请求。工具波与路由观测可共用已建立的连接，节省每轮重新握手。被否 SSE、chunked、流水线与自动重发。 -/
+/-! D29 已确认的 Magpie 远端可接收附加式 Zstandard 帧。能力探测及大小边界见 §10。
+每轮发送完整历史。复用已封存帧可同时节省上行字节和重复编码时间。每轮探测会额外往返；
+向未知网关试发压缩的 POST 再重试，可能重复执行已经被接收的请求。更高压缩级别只在历史被多次复用后使用，
+让短任务避开额外编码时间，输入上限约束单次额外工作量。 -/
+/-! D30 每个解释器至多保存上一张可缓存图片的字符预览。连续观察同一张截图时可省去重复解码与缩放，
+单项和字节上限约束会话内存。完整内容比较能识别同路径覆盖写入，路径或修改时间无法提供这一保证。 -/
+/-! D2 同一网关的串行请求协商连接复用。按 RFC 9112 §9.3，以响应的版本和 Connection 选项判断持久性。完整收到定长的持久响应后保留一个空闲连接，避免等网关的空闲期限到期才开始下一步。旧网关仍可以 EOF 分隔响应。使用前丢弃已关闭或已有额外字节的连接；开始写入后失败即返回，避免重复执行模型请求。工具波与路由观测可共用已建立的连接。Linux 在短读仍缺后续字节时请求即时 TCP 确认，以便分写响应头和正文的网关继续发送；系统拒绝该提示时沿用原读取截止时刻。 -/
 /-! D3 完整输出永远落盘；不超过 16 KiB 的 UTF-8 输出直接作为 tool_result，更大或非 UTF-8 输出只给提示与路径。理由：模型必须看见主动打印的小结果，而巨大输出会成为上下文 DoS；下一次仍用 python 读取、筛选或切片。被否：纯路径（没有观察通道）、全量内联（上下文 DoS）、头尾截断（伪造完整观察）、第二读取工具（小输出多一轮）。不加 BLAKE3：当前没有校验、缓存或内容寻址需求。 -/
 /-! D4 核不知 TUI；终端属 Calyx；被否核内 Entry 类型。 -/
 /-! D5 删除 `MEI_TOOLS`；透明服务端工具不由 Mei 声明；`pause_turn` 续跑。 -/
