@@ -46,13 +46,14 @@ harness = false
 base64 = { workspace = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 serde_json.workspace = true
+flate2.workspace = true
 httparse = "1.10.1"
 
 [target.'cfg(windows)'.dependencies]
 wait-timeout = "0.2.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "1.1.6", features = ["event", "process"] }
+rustix = { version = "1.1.6", features = ["event", "net", "process"] }
 
 [dev-dependencies]
 tempfile.workspace = true

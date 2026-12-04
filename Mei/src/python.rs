@@ -66,6 +66,7 @@ pub(crate) struct Execution {
 pub struct Py {
     interpreter: Interpreter,
     captures: CaptureStore,
+    last_preview: Option<preview::Cached>,
 }
 
 impl Py {
@@ -125,6 +126,7 @@ impl Py {
         let captures = CaptureStore::create()?;
         command.env("MEI_CAPTURE_DIR", captures.root());
         Ok(Py {
+            last_preview: None,
             interpreter: Interpreter::Ready(command),
             captures,
         })
@@ -157,12 +159,15 @@ impl Py {
             }
             frame::Capture::File(identifier) => self.captures.observe(identifier)?,
         };
-        let previews = if std::env::var_os("MEI_CAPTURE_CREATED").is_some_and(|value| value == "1")
+        let previews = if !frame.images.is_empty()
+            && std::env::var_os("MEI_CAPTURE_CREATED").is_some_and(|value| value == "1")
         {
             frame
                 .images
                 .iter()
-                .filter_map(|image| preview::thumbnail(image.media_type, &image.data))
+                .filter_map(|image| {
+                    preview::render(&mut self.last_preview, image.media_type, &image.data)
+                })
                 .collect()
         } else {
             Vec::new()

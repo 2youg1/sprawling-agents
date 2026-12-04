@@ -7,7 +7,36 @@ use std::io::Cursor;
 
 use image::{ImageFormat, ImageReader, Limits};
 
-pub(super) fn thumbnail(media: &str, data: &[u8]) -> Option<String> {
+pub(super) struct Cached {
+    media: &'static str,
+    data: Vec<u8>,
+    preview: String,
+}
+
+pub(super) fn render(
+    previous: &mut Option<Cached>,
+    media: &'static str,
+    data: &[u8],
+) -> Option<String> {
+    if let Some(entry) = previous
+        && entry.media == media
+        && entry.data == data
+    {
+        return Some(entry.preview.clone());
+    }
+    *previous = None;
+    let preview = thumbnail(media, data)?;
+    if data.len() <= 1024 * 1024 {
+        *previous = Some(Cached {
+            media,
+            data: data.to_vec(),
+            preview: preview.clone(),
+        });
+    }
+    Some(preview)
+}
+
+fn thumbnail(media: &str, data: &[u8]) -> Option<String> {
     let format = match media {
         "image/png" => ImageFormat::Png,
         "image/jpeg" => ImageFormat::Jpeg,
@@ -49,6 +78,29 @@ pub(super) fn thumbnail(media: &str, data: &[u8]) -> Option<String> {
 #[allow(clippy::unwrap_used, reason = "test code")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changed_bytes_and_format_invalidate_an_interactive_preview() {
+        let png = |light| {
+            let picture = image::GrayImage::from_pixel(4, 4, image::Luma([light]));
+            let mut bytes = Cursor::new(Vec::new());
+            picture.write_to(&mut bytes, ImageFormat::Png).unwrap();
+            bytes.into_inner()
+        };
+        let mut entry = None;
+        let white = png(255);
+        let expected = render(&mut entry, "image/png", &white).unwrap();
+        assert_eq!(
+            render(&mut entry, "image/png", &white),
+            Some(expected.clone())
+        );
+        assert_ne!(render(&mut entry, "image/png", &png(0)).unwrap(), expected);
+        assert_eq!(render(&mut entry, "image/jpeg", &white), None);
+        let mut large = white;
+        large.resize(1024 * 1024 + 1, 0);
+        assert_eq!(render(&mut entry, "image/png", &large), Some(expected));
+        assert!(entry.is_none());
+    }
 
     #[test]
     fn real_png_and_jpeg_have_a_grayscale_terminal_preview() {

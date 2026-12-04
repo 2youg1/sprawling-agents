@@ -151,7 +151,7 @@ ACP client（城 harness、编辑器或其他）spawn `mei --acp`；`acp` 不依
 
 ```rust
 pub(crate) trait Ports {
-    fn post(&mut self, request: &dyn Transcript, pulse: &mut dyn Write) -> Result<Value>;
+    fn post(&mut self, request: &mut dyn Transcript, pulse: &mut dyn Write) -> Result<Value>;
     fn exec(&mut self, code: &str) -> Result<Execution>;
     fn steer(&mut self) -> Result<Vec<String>>;
 }
@@ -325,13 +325,20 @@ Steer：任务进行中 Face 追加的指示。不打断当前 `exec` / `post`�
 
 - 传输：HTTP/1.0 请求协商 keep-alive。HTTP/1.1 响应默认持久，HTTP/1.0 响应以 keep-alive 声明持久，close 在两者中均优先。持久响应提供唯一有效的 Content-Length 时按长度收取；关闭连接或省略长度时读至 EOF。复用响应的长度矛盾、溢出或截断均拒绝；CONNECT 10s、IO 600s；
   阻塞读期间可按固定间隔写 `mei.obs` pulse，不改 messages。自动模型路径把目录选择与路由观测作为
-  独立 GET，不为自定义 `HARNESS_MODEL` 的旧网关增加前置目录请求；路由观测失败只写 unavailable。
+  独立 GET。缺省 `MEI_GATEWAY_GZIP=auto` 时，本机回环直连发送原始 JSON，其他地址启用能力探测；
+  `1` 也为转发到远端的本机端口探测，`0` 关闭。显式模型仍不探测。
+  自动选择的目录带有 Magpie 的 `magpie_label` 且允许探测时，首个至少 4 KiB 的 Messages 请求
+  用短预算匿名查询一次同源 `/api/hello`。确认 Magpie 的正式版本至少为 0.1.1108 后，
+  只在 gzip 后更小时发送编码体；未知版本、探测失败和显式模型沿用原始 JSON。历史与设置解码后逐字节相同。
+  历史新增至少 32 KiB 时封存一个 gzip member，后续只编码未封存尾部与设置。网关按顺序解码所有 member。
+  不为自定义 `HARNESS_MODEL` 的旧网关增加前置目录请求；路由观测失败只写 unavailable。
   路由观测是答案到达后的辅助观测，用它自己的短预算（连接与读各不超过 2 s）：网关接受后不再发字节时，
   已到的答案不被辅助观测拖住。
 - `boot.py`：请求与响应使用 §8 的定长前缀；stdout/stderr 重定向到当前 run 内独占新建的捕获文件；同一执行命名空间保留
   变量与 imports，解释器进程保留 cwd；异常只形成 traceback 反馈，循环继续；
   `show_image` 只把图片的格式与原始字节加入本次调用。Rust 在构造模型工具结果时编码 base64，
-  交互预览直接读取原始字节。捕获结果随控制帧回传。
+  交互预览直接读取原始字节。每个解释器最多记住上一张成功预览且不超过 1 MiB 的图片，
+  格式和全部内容相同时复用字符预览；每次仍读取文件并将本次原图交给模型。捕获结果随控制帧回传。
   不改写文件、无 alarm。
   `MEI_CAPTURE_DIR`、`MEI_CAPTURE_CREATED` 与 `MEI_STEER_PATH` 在模型代码运行前由 `boot.py` 移出环境，递归子 Mei 不会误继承父 run 目录或 steer 文件。
 - 支持创建无名文件并为其建立硬链接的 Linux 捕获目录，按本次无名文件的长度从偏移零读取至多 16 KiB。
@@ -376,7 +383,7 @@ inline 文件占用、spilled 跨进程读取、失败/取消 run、宿主崩溃
 
 /-! ## 13 依赖选型
 
-`serde_json` 处理网关与 JSONL；`base64` 编码工具图像，`image` 只启用 PNG/JPEG 解码以生成有界字符预览。保留原始工具结果给模型，Face 可直接显示预览，无需再实现格式解码。`httparse` 解析响应头，TCP、进程和回调使用标准库，有限时退出等待在 Windows 用 `wait-timeout`、Linux 用 `rustix`。被否：reqwest、clap、Model/Tool trait、
+`serde_json` 处理网关与 JSONL；`base64` 编码工具图像，`image` 只启用 PNG/JPEG 解码以生成有界字符预览。保留原始工具结果给模型，Face 可直接显示预览，无需再实现格式解码。`httparse` 解析响应头，`flate2` 编码 Magpie 已支持的 gzip 请求，TCP、进程和回调使用标准库，有限时退出等待在 Windows 用 `wait-timeout`、Linux 用 `rustix`。被否：reqwest、clap、Model/Tool trait、
 Mei 自更新器、为输出捕获引入异步 runtime。uv 官方 installer、`uv python install` 与
 `UV_UNMANAGED_INSTALL` / `UV_PYTHON_INSTALL_DIR` / `UV_PYTHON_BIN_DIR` 的合同见官方文档，
 跟踪关系记入 `docs/third-party.md`。

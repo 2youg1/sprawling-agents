@@ -11,12 +11,22 @@
 use std::error::Error;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpListener;
+use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
 use serde_json::{Value, json};
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("--preview") {
+        let missing = || io::Error::other("--preview requires two different PNG paths");
+        return previews([
+            &args.next().ok_or_else(missing)?,
+            &args.next().ok_or_else(missing)?,
+        ]);
+    }
     for size in [64, 65_536, 1_048_576] {
         for split in [false, true] {
             network(size, split, 48)?;
@@ -42,6 +52,56 @@ fn main() -> Result<(), Box<dyn Error>> {
         "{}",
         json!({"case": "python", "cold_ns": cold, "warm_ns": calls})
     );
+    Ok(())
+}
+
+fn previews(paths: [&str; 2]) -> Result<(), Box<dyn Error>> {
+    if std::env::var("MEI_CAPTURE_CREATED").as_deref() != Ok("1") {
+        return Err(io::Error::other("set MEI_CAPTURE_CREATED=1 for interactive previews").into());
+    }
+    let mut inputs = Vec::new();
+    for path in paths {
+        let path = Path::new(path).canonicalize()?;
+        let data = std::fs::read(&path)?;
+        let expected = base64::engine::general_purpose::STANDARD.encode(data);
+        inputs.push((
+            format!("show_image({})", serde_json::to_string(&path)?),
+            expected,
+        ));
+    }
+    let [first, second] = inputs.as_slice() else {
+        return Err(io::Error::other("two preview inputs required").into());
+    };
+    assert_ne!(first.1, second.1);
+    for changing in [false, true] {
+        let mut python = mei::python::Py::spawn()?;
+        let mut times = Vec::new();
+        for i in 0..=48 {
+            let (code, expected) = if changing && i % 2 == 1 {
+                second
+            } else {
+                first
+            };
+            let start = Instant::now();
+            let result = python.run(code)?;
+            let elapsed = start.elapsed().as_nanos();
+            assert_eq!(
+                result
+                    .pointer("/0/source/media_type")
+                    .and_then(Value::as_str),
+                Some("image/png")
+            );
+            assert!(result.pointer("/0/source/data").and_then(Value::as_str) == Some(expected));
+            if i > 0 {
+                times.push(elapsed);
+            }
+        }
+        python.close()?;
+        println!(
+            "{}",
+            json!({"case":"preview", "changing":changing, "round_trips_ns":times})
+        );
+    }
     Ok(())
 }
 

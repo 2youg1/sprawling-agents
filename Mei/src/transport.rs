@@ -5,11 +5,13 @@
 
 use std::io::{ErrorKind, IoSlice, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 mod response;
-use response::Response;
+mod upload;
+use response::{Response, idle_is_open};
+pub(crate) use upload::Upload;
 
 use serde_json::{Value, json};
 
@@ -46,6 +48,7 @@ pub struct Client {
     timeouts: Timeouts,
     probe: Timeouts,
     idle: Mutex<Option<TcpStream>>,
+    magpie_gzip: Option<OnceLock<bool>>,
 }
 
 impl Client {
@@ -102,6 +105,7 @@ impl Client {
             key,
             session: None,
             idle: Mutex::new(None),
+            magpie_gzip: None,
             probe: Timeouts {
                 connect: timeouts.connect.min(PROBE_TIMEOUT),
                 io: timeouts.io.min(PROBE_TIMEOUT),
@@ -112,14 +116,18 @@ impl Client {
     }
 
     pub fn discover(&mut self, now: u64) -> Result<Selection> {
-        let answer = self.get("/v1/models", &self.timeouts)?;
+        let answer = self.get("/v1/models", &self.timeouts, Some(&self.key))?;
         let selection = catalog::select(&answer)?;
+        self.magpie_gzip = upload::catalog_probe(&answer, &self.addresses)?;
         self.session = Some(format!("mei-{}-{now}", std::process::id()));
         Ok(selection)
     }
 
     pub fn describe(&self, requested: Option<&str>) -> Result<Selection> {
-        catalog::select_for(&self.get("/v1/models", &self.probe)?, requested)
+        catalog::select_for(
+            &self.get("/v1/models", &self.probe, Some(&self.key))?,
+            requested,
+        )
     }
 
     pub fn post(&self, request: &Value, pulse: &mut dyn Write) -> Result<Value> {
@@ -130,18 +138,24 @@ impl Client {
                 "use JSON-compatible values in the request",
             )
         })?;
-        self.post_parts([&body, &[]], pulse)
+        self.post_parts([&body, &[]], &mut Upload::default(), pulse)
     }
 
-    pub(crate) fn post_parts(&self, parts: [&[u8]; 2], pulse: &mut dyn Write) -> Result<Value> {
+    pub(crate) fn post_parts(
+        &self,
+        parts: [&[u8]; 2],
+        upload: &mut Upload,
+        pulse: &mut dyn Write,
+    ) -> Result<Value> {
         let path = format!("http://{}/v1/messages", self.authority);
-        let session = match &self.session {
-            Some(session) => format!("X-Magpie-Session: {session}\r\n"),
-            None => String::new(),
-        };
+        let session = self
+            .session
+            .as_ref()
+            .map_or_else(String::new, |s| format!("X-Magpie-Session: {s}\r\n"));
+        let upload::Body { parts, encoding } = upload.body(parts, self)?;
         let mut stream = self.open(&self.timeouts, &path)?;
         let head = format!(
-            "POST /v1/messages HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\nx-api-key: {}\r\nanthropic-version: 2023-06-01\r\n{}\r\n",
+            "POST /v1/messages HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\nx-api-key: {}\r\nanthropic-version: 2023-06-01\r\n{encoding}{}\r\n",
             parts.iter().map(|part| part.len()).sum::<usize>(),
             self.key,
             session,
@@ -184,7 +198,7 @@ impl Client {
             )));
         };
         let target = format!("/v1/magpie/route?session={session}");
-        let answer = self.get(&target, &self.probe)?;
+        let answer = self.get(&target, &self.probe, Some(&self.key))?;
         let route = catalog::route(&answer)?;
         let effort_source = if route.effort.is_some() {
             "actual"
@@ -201,13 +215,11 @@ impl Client {
         }))
     }
 
-    fn get(&self, target: &str, budget: &Timeouts) -> Result<Value> {
+    fn get(&self, target: &str, budget: &Timeouts, key: Option<&str>) -> Result<Value> {
         let path = format!("http://{}{}", self.authority, target);
         let mut stream = self.open(budget, &path)?;
-        let head = format!(
-            "GET {target} HTTP/1.0\r\nConnection: keep-alive\r\nx-api-key: {}\r\n\r\n",
-            self.key,
-        );
+        let auth = key.map_or_else(String::new, |key| format!("x-api-key: {key}\r\n"));
+        let head = format!("GET {target} HTTP/1.0\r\nConnection: keep-alive\r\n{auth}\r\n");
         stream.write_all(head.as_bytes()).map_err(|err| {
             Error::Diagnostic(
                 Diagnostic::new(
@@ -382,16 +394,6 @@ fn read_response(
             }
         }
     }
-}
-
-fn idle_is_open(stream: &TcpStream) -> bool {
-    if stream.set_nonblocking(true).is_err() {
-        return false;
-    }
-    let idle = stream
-        .peek(&mut [0])
-        .is_err_and(|err| err.kind() == ErrorKind::WouldBlock);
-    stream.set_nonblocking(false).is_ok() && idle
 }
 
 fn write_request(stream: &mut impl Write, buffers: [&[u8]; 3]) -> std::io::Result<()> {

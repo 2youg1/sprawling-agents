@@ -221,6 +221,7 @@ Resume preserves legacy tool names and string/array content, including image blo
 | `ANTHROPIC_API_KEY` | Default `magpie` |
 | `HARNESS_EXTRA` | One JSON object merged last; defaults request adaptive thinking and `high` effort; refuses `stream` / `tools` |
 | `MEI_BIN` | Optional path Calyx uses to spawn the core; sibling and PATH resolution need no setting |
+| `MEI_GATEWAY_GZIP` | With automatic model selection, `auto` (default) compresses large uploads to a verified remote Magpie. Use `1` for a remote gateway behind a loopback tunnel and `0` for identity encoding. |
 | `MEI_DOCTOR_DIR` | Optional isolated doctor cache and private runtime directory |
 | `MEI_CAPTURE_DIR` | Internal per-run directory supplied by a face |
 | `MEI_CAPTURE_CREATED` | Internal `1` marker proving Calyx created the empty capture directory |

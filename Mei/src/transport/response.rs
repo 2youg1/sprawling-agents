@@ -160,6 +160,26 @@ fn framing(response: &httparse::Response<'_, '_>, body: usize) -> Result<Head> {
     Ok(Head { status, body, end })
 }
 
+#[cfg(target_os = "linux")]
+pub(super) fn idle_is_open(stream: &std::net::TcpStream) -> bool {
+    use rustix::net::{RecvFlags as Flags, recv};
+    matches!(
+        recv(stream, &mut [0_u8; 1], Flags::PEEK | Flags::DONTWAIT),
+        Err(rustix::io::Errno::AGAIN)
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn idle_is_open(stream: &std::net::TcpStream) -> bool {
+    if stream.set_nonblocking(true).is_err() {
+        return false;
+    }
+    let idle = stream
+        .peek(&mut [0])
+        .is_err_and(|err| err.kind() == std::io::ErrorKind::WouldBlock);
+    stream.set_nonblocking(false).is_ok() && idle
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "test code")]
 mod tests {
