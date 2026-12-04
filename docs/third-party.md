@@ -35,6 +35,7 @@ Calling a face this city did not invent requires knowing the shape of the reques
 | [MicrosoftDocs/PowerShell-Docs](https://github.com/MicrosoftDocs/PowerShell-Docs) | CC-BY-4.0 | the single-quote and typographic-quote escaping in `about_Quoting_Rules.md`, used by Mei's displayed PowerShell repair commands | `reference/7.5/Microsoft.PowerShell.Core/About/` | `ebaa235784a6` |
 | [anthropics/anthropic-sdk-typescript](https://github.com/anthropics/anthropic-sdk-typescript) | MIT | Messages request/response blocks, string content shorthand, client tool results, opaque thinking and server-tool blocks, and `pause_turn` continuation | `src/resources/messages/messages.ts` | `a034af6729b9` |
 | [kovidgoyal/kitty](https://github.com/kovidgoyal/kitty) | GPL-3.0 | Transparent RGBA image transfer, cursor-preserving placement and deletion in the Kitty graphics protocol | `docs/graphics-protocol.rst` | `3dc4f8d5aa00` |
+
 > **Machine authority**: `.github/workflows/upstream-watch.yml` reads every
 > row above that opens with `| [` and carries a `github.com` link — the
 > repository out of the project link, and the watch path and the tracked

@@ -652,21 +652,7 @@ pub const Ui = struct {
 
     pub fn print(self: *Ui, entries: []const write.Entry) void {
         const at = nowNs(self.io) / std.time.ns_per_ms;
-        if (self.activity.phase == .running) {
-            var failed: ?bool = null;
-            for (entries) |entry| switch (entry) {
-                .tool => |tool| failed = (failed orelse false) or tool.outcome == .Failed,
-                .ended => |ended_entry| if (ended_entry.ending == .Failed) {
-                    failed = true;
-                },
-                else => {},
-            };
-            if (failed) |failure| self.activity.finish(failure, at);
-        }
-        for (entries) |entry| if (entry == .ended and entry.ended.ending == .Cancelled) {
-            self.activity = .{};
-            break;
-        };
+        self.activity.observe(entries, at);
         _ = self.activity.sync(self.activePhase(), at);
         if (self.seen.agents_loaded != self.banner_agents) self.updateBanner();
         if (entries.len > 0) {
@@ -822,10 +808,6 @@ pub const Ui = struct {
         const at = nowNs(self.io) / std.time.ns_per_ms;
         _ = self.activity.sync(self.activePhase(), at);
         const visual = self.activity.visual(at, self.reduced_motion);
-        const activity: ?write.Activity = if (visual) |pose|
-            (if (pose.phase == .thinking) .thinking else .{ .calling = "python" })
-        else
-            null;
         var menu_buf: [5]menu_mod.Choice = undefined;
         var menu_choices: [5]write.Choice = undefined;
         const menu_live: ?write.Menu = if (self.menu) |*menu| blk: {
@@ -848,7 +830,7 @@ pub const Ui = struct {
         else
             "to Mei…";
         const live: write.Live = .{
-            .activity = activity,
+            .activity = self.activity.status(),
             .composer = .{
                 .typed = typed,
                 .cursor = self.editor.cursorAt(),

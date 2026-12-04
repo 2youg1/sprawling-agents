@@ -11,26 +11,61 @@ pub const MAX_HZ: u64 = 360;
 pub const MIN_INTERVAL_NS: u64 = 1_000_000_000 / MAX_HZ;
 const tide = leaf.activity;
 const motion_interval_ms = 40;
+const Subject = enum { tool, task };
 
 pub const Activity = struct {
     phase: ?tide.Phase = null,
     began_ms: u64 = 0,
     worked_ms: u64 = 0,
     wave_ms: u64 = 0,
+    subject: Subject = .tool,
 
     pub fn sync(self: *Activity, next: ?tide.Phase, now: u64) bool {
         if (self.phase == next) return false;
-        if (next != .running and self.isEnding() and now -| self.began_ms < tide.ending_ms + tide.hold_ms) return false;
+        if (next != .running and self.isHolding(now)) return false;
         self.wave_ms = if (self.phase == .thinking and next == .running) now -| self.began_ms else 0;
         self.phase = next;
         self.began_ms = now;
         return true;
     }
 
-    pub fn finish(self: *Activity, failed: bool, now: u64) void {
-        self.worked_ms = now -| self.began_ms;
+    pub fn observe(self: *Activity, entries: []const write.Entry, now: u64) void {
+        var tool_failed: ?bool = null;
+        for (entries) |entry| switch (entry) {
+            .tool => |tool| {
+                if (self.phase == .running) tool_failed = (tool_failed orelse false) or tool.outcome == .Failed;
+            },
+            .ended => |ended| {
+                switch (ended.ending) {
+                    .Done => {
+                        if (!self.isHolding(now)) self.finish(.task, false, now);
+                    },
+                    .Failed => self.finish(.task, true, now),
+                    .Cancelled => self.* = .{},
+                    .Limit => {},
+                }
+                return;
+            },
+            else => {},
+        };
+        if (tool_failed) |failed| self.finish(.tool, failed, now);
+    }
+
+    fn finish(self: *Activity, subject: Subject, failed: bool, now: u64) void {
+        const age = now -| self.began_ms;
+        if (self.phase == .thinking) self.wave_ms = age;
+        self.worked_ms = if (self.phase == .running) age else if (self.isEnding()) self.worked_ms else 0;
+        self.subject = subject;
         self.phase = if (failed) .failed else .done;
         self.began_ms = now;
+    }
+
+    pub fn status(self: Activity) ?write.Activity {
+        return switch (self.phase orelse return null) {
+            .thinking => .thinking,
+            .running => .{ .calling = "python" },
+            .done, .failed => .{ .calling = if (self.subject == .task) "Mei" else "python" },
+        };
     }
 
     pub fn visual(self: Activity, now: u64, still: bool) ?tide.Visual {
@@ -48,6 +83,10 @@ pub const Activity = struct {
         return if (self.phase != null and animated) motion_interval_ms else null;
     }
 
+    fn isHolding(self: Activity, now: u64) bool {
+        return self.isEnding() and now -| self.began_ms < tide.ending_ms + tide.hold_ms;
+    }
+
     fn isEnding(self: Activity) bool {
         return self.phase == .done or self.phase == .failed;
     }
@@ -56,14 +95,59 @@ pub const Activity = struct {
 test "a result survives an immediate reply, yields to another tool, and expires on time" {
     var active: Activity = .{};
     try std.testing.expect(active.sync(.running, 10));
-    active.finish(true, 1000);
+    active.finish(.tool, true, 1000);
     try std.testing.expect(!active.sync(null, 1000 + tide.ending_ms));
     try std.testing.expectEqual(@as(?i32, tide.hold_ms), active.wakeMs(1000 + tide.ending_ms, true));
     try std.testing.expect(active.sync(.running, 2000));
-    active.finish(false, 3000);
+    active.finish(.tool, false, 3000);
     try std.testing.expect(active.sync(.thinking, 3000 + tide.ending_ms + tide.hold_ms));
     try std.testing.expectEqual(@as(?tide.Phase, .thinking), active.phase);
     try std.testing.expectEqual(@as(?i32, null), active.wakeMs(5000, false));
+}
+
+test "task failure overrides a tool result and completes the thinking phase" {
+    const failed: write.Entry = .{ .ended = .{ .at = null, .ending = .Failed, .took_s = null } };
+    for ([_]tide.Phase{ .thinking, .running }) |phase| {
+        var active: Activity = .{};
+        try std.testing.expect(active.sync(phase, 10));
+        if (phase == .running) {
+            active.observe(&.{.{ .tool = .{
+                .at = null,
+                .name = "python",
+                .subject = "",
+                .took_us = null,
+                .outcome = .Answered,
+            } }}, 450);
+            try std.testing.expectEqualStrings("python", active.status().?.calling);
+            try std.testing.expectEqual(@as(?tide.Phase, .done), active.phase);
+        }
+        active.observe(&.{failed}, 500);
+        try std.testing.expectEqualStrings("Mei", active.status().?.calling);
+        try std.testing.expectEqual(@as(?tide.Phase, .failed), active.phase);
+        try std.testing.expect(!active.sync(null, 700));
+    }
+}
+
+test "a turn without tools settles and a recovered turn retains its tool ending" {
+    const done: write.Entry = .{ .ended = .{ .at = null, .ending = .Done, .took_s = null } };
+    var active: Activity = .{};
+    try std.testing.expect(active.sync(.thinking, 10));
+    active.observe(&.{done}, 100);
+    try std.testing.expectEqualStrings("Mei", active.status().?.calling);
+    try std.testing.expectEqual(@as(?tide.Phase, .done), active.phase);
+
+    try std.testing.expect(active.sync(.running, 200));
+    active.finish(.tool, true, 300);
+    active.observe(&.{done}, 400);
+    try std.testing.expectEqualStrings("python", active.status().?.calling);
+    try std.testing.expectEqual(@as(?tide.Phase, .failed), active.phase);
+
+    active.observe(&.{done}, 300 + tide.ending_ms + tide.hold_ms);
+    try std.testing.expectEqualStrings("Mei", active.status().?.calling);
+    try std.testing.expectEqual(@as(?tide.Phase, .done), active.phase);
+
+    active.observe(&.{.{ .ended = .{ .at = null, .ending = .Cancelled, .took_s = null } }}, 2000);
+    try std.testing.expect(active.status() == null);
 }
 
 pub const Cadence = struct {

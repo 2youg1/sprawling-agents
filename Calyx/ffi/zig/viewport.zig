@@ -226,9 +226,7 @@ pub fn draw(
         var live_reader = live_at;
         var p = paint.Painter.meiFrame(&aw.writer, cols);
         const cursor = try live.regionShown(&p, &live_reader, Grid.of(&p), .{ .skip = text_skip, .rows = text_rows, .motion = &view.motion });
-        if (view.motion.mark) |mark| if (mark.point.row + mark.area.rows > window) {
-            view.motion.mark = null;
-        };
+        if (p.row >= window) view.motion.mark = null;
         try place(&aw.writer, &p, cursor);
         try drawActivityImage(&aw.writer, view.motion);
         try aw.writer.writeAll("\x1b[?25h\x1b[?2026l");
@@ -397,6 +395,30 @@ test "mei viewport clears, anchors the composer, and omits the web hint" {
     try std.testing.expect(std.mem.indexOf(u8, bytes, "to Mei…") != null);
     try std.testing.expect(std.mem.indexOf(u8, bytes, "/web") == null);
     try std.testing.expect(std.mem.indexOf(u8, bytes, "\x1b[21;1H") != null);
+}
+
+test "a scrolling live region does not export a patch position" {
+    const activity = @import("activity.zig");
+    const gpa = std.testing.allocator;
+    const choices = [_]write.Choice{
+        .{ .spelling = "/new", .takes = "", .summary = "new session" },
+        .{ .spelling = "/help", .takes = "", .summary = "help" },
+    };
+    const region: write.Live = .{
+        .activity = .thinking,
+        .composer = .{ .typed = "/", .cursor = 1, .placeholder = "", .room = "Mei", .offer = "" },
+        .menu = .{ .shown = &choices, .chosen = 0, .more = 0 },
+    };
+    var view: View = .{ .motion = .{ .visual = activity.Visual.sample(.thinking, 0, 0, 0, false) } };
+    defer view.deinit(gpa);
+    var hits: std.ArrayList(Hit) = .empty;
+    defer hits.deinit(gpa);
+    const short = try draw(gpa, &.{}, &.{}, region, 80, 4, false, &view, &hits);
+    defer gpa.free(short);
+    try std.testing.expect(view.motion.mark == null);
+    const tall = try draw(gpa, &.{}, &.{}, region, 80, 16, false, &view, &hits);
+    defer gpa.free(tall);
+    try std.testing.expect(view.motion.mark != null);
 }
 
 test "the city hint stays available to a viewport that asks for it" {
