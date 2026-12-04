@@ -115,7 +115,7 @@ impl Upload {
             .get(self.consumed..)
             .ok_or_else(|| io::Error::other("encoded history shrank"))?;
         let tail = if tail.len() >= MEMBER_BYTES {
-            member(&mut self.members, [tail, &[]], Compression::default())?;
+            member(&mut self.members, [tail, &[]], Compression::best())?;
             self.consumed = history.len();
             &[]
         } else {
