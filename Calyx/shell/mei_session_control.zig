@@ -188,7 +188,7 @@ const Fake = struct {
 
 fn commit(ui: *Fake, line: []const u8) !void {
     const session = if (ui.session) |*session| session else return error.TestUnexpectedResult;
-    switch (session.append(&.{line})) {
+    switch (session.append(&.{ "{\"role\":\"user\",\"content\":\"prompt\"}", line })) {
         .ok => {},
         else => return error.TestUnexpectedResult,
     }
@@ -223,12 +223,12 @@ fn resumeSwitch(gpa: std.mem.Allocator, io: std.Io, dir: []const u8) !void {
     try std.testing.expectEqual(Action.handled, dispatch(&ui, "/new"));
     const first = try gpa.dupe(u8, ui.session.?.pathSlice());
     defer gpa.free(first);
-    try commit(&ui, "{\"role\":\"assistant\",\"content\":\"one\"}");
+    try commit(&ui, "{\"role\":\"assistant\",\"content\":\"one\",\"stop_reason\":\"end_turn\"}");
 
     try std.testing.expectEqual(Action.handled, dispatch(&ui, "/new"));
     const second = try gpa.dupe(u8, ui.session.?.pathSlice());
     defer gpa.free(second);
-    try commit(&ui, "{\"role\":\"assistant\",\"content\":\"two\"}");
+    try commit(&ui, "{\"role\":\"assistant\",\"content\":\"two\",\"stop_reason\":\"end_turn\"}");
 
     try std.testing.expectEqual(Action.handled, dispatch(&ui, "/resume"));
     try std.testing.expectEqualStrings(first, ui.session.?.pathSlice());

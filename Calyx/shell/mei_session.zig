@@ -147,6 +147,7 @@ pub const Session = struct {
         var buf: [8192]u8 = undefined;
         var reader = file.readerStreaming(io, &buf);
         var line_number: u64 = 0;
+        var shape: ResumeShape = .{};
         while (true) {
             const line = (mei_line.read(gpa, &reader.interface, mei_line.MAX_BYTES) catch |err| {
                 freeHistory(gpa, &history);
@@ -158,18 +159,10 @@ pub const Session = struct {
                 return .{ .err = diag };
             }) orelse break;
             line_number += 1;
-            if (!resumeLineIsObject(gpa, line)) {
+            if (shape.accept(gpa, line, line_number)) |issue| {
                 gpa.free(line);
                 freeHistory(gpa, &history);
-                const where = std.fmt.allocPrint(gpa, "{s}:{d}", .{ path, line_number }) catch {
-                    gpa.free(path);
-                    return .{ .err = dupeOrStatic(gpa, "parse a Mei resume log line") };
-                };
-                defer gpa.free(where);
-                const diag = formatFailure(gpa, "parse a Mei resume log line", "each line must be one JSON object", where) catch {
-                    gpa.free(path);
-                    return .{ .err = dupeOrStatic(gpa, "parse a Mei resume log line") };
-                };
+                const diag = resumeDiagnostic(gpa, path, line_number, issue);
                 gpa.free(path);
                 return .{ .err = diag };
             }
@@ -181,12 +174,13 @@ pub const Session = struct {
             };
         }
 
-        if (history.items.len == 0) {
+        if (shape.tail != .complete) {
             freeHistory(gpa, &history);
-            const diag = formatFailure(gpa, "validate the Mei resume log", "the resume log is empty", path) catch {
-                gpa.free(path);
-                return .{ .err = dupeOrStatic(gpa, "validate the Mei resume log") };
-            };
+            const issue: ResumeIssue = if (shape.tail == .empty)
+                .{ .action = "validate the Mei resume log", .subject = "the resume log is empty" }
+            else
+                .{ .action = "validate the final Mei message", .subject = "the last message must be an assistant with stop_reason=end_turn" };
+            const diag = resumeDiagnostic(gpa, path, if (shape.tail == .empty) null else shape.last_message, issue);
             gpa.free(path);
             return .{ .err = diag };
         }
@@ -328,10 +322,53 @@ fn freeHistory(gpa: std.mem.Allocator, history: *std.ArrayList([]u8)) void {
     history.deinit(gpa);
 }
 
-fn resumeLineIsObject(gpa: std.mem.Allocator, line: []const u8) bool {
-    var parsed = std.json.parseFromSlice(std.json.Value, gpa, line, .{}) catch return false;
-    defer parsed.deinit();
-    return parsed.value == .object;
+const ResumeIssue = struct { action: []const u8, subject: []const u8 };
+
+const ResumeShape = struct {
+    tail: enum { empty, incomplete, complete } = .empty,
+    last_message: u64 = 0,
+
+    fn accept(self: *ResumeShape, gpa: std.mem.Allocator, line: []const u8, number: u64) ?ResumeIssue {
+        const invalid_json: ResumeIssue = .{
+            .action = "parse a Mei resume log line",
+            .subject = "each line must be one JSON object",
+        };
+        var parsed = std.json.parseFromSlice(std.json.Value, gpa, line, .{}) catch return invalid_json;
+        defer parsed.deinit();
+        if (parsed.value != .object) return invalid_json;
+        const object = parsed.value.object;
+        if (isString(object.get("type"), "mei.obs")) return null;
+
+        const role = object.get("role");
+        const user = isString(role, "user");
+        if (!user and !isString(role, "assistant")) return .{
+            .action = "validate a Mei resume log line",
+            .subject = "role must be user or assistant",
+        };
+        if (self.tail == .empty and !user) return .{
+            .action = "validate the initial Mei prompt",
+            .subject = "the first message must be from the user",
+        };
+        const content = object.get("content") orelse .null;
+        if (content != .string and content != .array) return .{
+            .action = "validate a Mei resume log line",
+            .subject = "content must be a string or an array",
+        };
+        self.tail = if (!user and isString(object.get("stop_reason"), "end_turn")) .complete else .incomplete;
+        self.last_message = number;
+        return null;
+    }
+};
+
+fn isString(value: ?std.json.Value, expected: []const u8) bool {
+    const field = value orelse return false;
+    return field == .string and std.mem.eql(u8, field.string, expected);
+}
+
+fn resumeDiagnostic(gpa: std.mem.Allocator, path: []const u8, line: ?u64, issue: ResumeIssue) []u8 {
+    const located = if (line) |n| std.fmt.allocPrint(gpa, "{s}:{d}", .{ path, n }) catch null else null;
+    defer if (located) |owned| gpa.free(owned);
+    return formatFailure(gpa, issue.action, issue.subject, located orelse path) catch dupeOrStatic(gpa, issue.action);
 }
 
 fn outOfMemory() Diagnostic {
@@ -592,6 +629,31 @@ test "import refuses a corrupt resume line with E_MEI_SESSION" {
     }
 }
 
+test "import refuses a log that ends in an incomplete turn" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrint(gpa, ".zig-cache/tmp/{s}/incomplete.jsonl", .{tmp.sub_path});
+    defer gpa.free(path);
+    try std.Io.Dir.cwd().writeFile(io, .{
+        .sub_path = path,
+        .data = "{\"role\":\"user\",\"content\":\"first\"}\n{\"role\":\"assistant\",\"content\":\"partial\"}\n",
+    });
+    switch (Session.import(gpa, io, path)) {
+        .ok => |opened| {
+            var session = opened;
+            session.deinit();
+            return error.TestUnexpectedResult;
+        },
+        .err => |diag| {
+            defer freeDiag(gpa, diag);
+            try std.testing.expect(std.mem.indexOf(u8, diag, "E_MEI_SESSION") != null);
+            try std.testing.expect(std.mem.indexOf(u8, diag, "end_turn") != null);
+        },
+    }
+}
+
 test "a stale session cannot append over another instance's commit" {
     const io = std.testing.io;
     const gpa = std.testing.allocator;
@@ -601,7 +663,7 @@ test "a stale session cannot append over another instance's commit" {
     defer gpa.free(root);
     const path = try std.fs.path.join(gpa, &.{ root, "session.jsonl" });
     defer gpa.free(path);
-    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = "{\"role\":\"user\",\"content\":\"first\"}\n" });
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = "{\"role\":\"user\",\"content\":\"first\"}\n{\"role\":\"assistant\",\"content\":\"ready\",\"stop_reason\":\"end_turn\"}\n" });
     var first = switch (Session.import(gpa, io, path)) {
         .ok => |s| s,
         .err => |e| {
@@ -652,7 +714,7 @@ test "capture directories are unique across instances of one session path" {
     defer gpa.free(root);
     const path = try std.fs.path.join(gpa, &.{ root, "session.jsonl" });
     defer gpa.free(path);
-    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = "{\"role\":\"user\",\"content\":\"first\"}\n" });
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = "{\"role\":\"user\",\"content\":\"first\"}\n{\"role\":\"assistant\",\"content\":\"ready\",\"stop_reason\":\"end_turn\"}\n" });
     var first = switch (Session.import(gpa, io, path)) {
         .ok => |s| s,
         .err => |e| {

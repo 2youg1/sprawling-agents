@@ -67,8 +67,8 @@ pub const Editor = struct {
             if (i + len > pasted.len) return error.InvalidUtf8;
             const ch = try std.unicode.utf8Decode(pasted[i..][0..len]);
             i += len;
-            if (ch == '\r') continue;
-            try self.insert(ch);
+            if (ch == '\r' and i < pasted.len and pasted[i] == '\n') continue;
+            try self.insert(if (ch == '\r') '\n' else ch);
         }
     }
 
@@ -467,4 +467,14 @@ test "editor GPA leak stress" {
         if (round % 61 == 0) try ed.apply(.newer);
         if (round % 67 == 0) try ed.apply(.clear);
     }
+}
+
+test "terminal paste keeps paragraphs with CR CRLF and LF" {
+    const gpa = std.testing.allocator;
+    var ed = Editor.init(gpa);
+    defer ed.deinit();
+    try ed.paste("第一行\r第二行\r\n\n第四行");
+    const submitted = (try ed.enter()).?;
+    defer gpa.free(submitted);
+    try std.testing.expectEqualStrings("第一行\n第二行\n\n第四行", submitted);
 }

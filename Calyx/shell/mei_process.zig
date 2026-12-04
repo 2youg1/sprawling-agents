@@ -432,6 +432,8 @@ fn driveOutput(ctx: *DriverCtx, child: *std.process.Child) !Result {
 
     const stdout_file = child.stdout orelse return error.OpenStdout;
     const stderr_file = child.stderr orelse return error.OpenStderr;
+    child.stdout = null;
+    defer stdout_file.close(io);
 
     const StdoutCtx = struct {
         gpa: std.mem.Allocator,
@@ -464,10 +466,6 @@ fn driveOutput(ctx: *DriverCtx, child: *std.process.Child) !Result {
         if (!waited) {
             _ = child.wait(io) catch {};
             waited = true;
-        }
-        if (child.stdout) |file| {
-            file.close(io);
-            child.stdout = null;
         }
     }
 
@@ -505,9 +503,6 @@ fn driveOutput(ctx: *DriverCtx, child: *std.process.Child) !Result {
         thread.join();
         stdout_thread = null;
     }
-    stdout_file.close(io);
-    child.stdout = null;
-
     if (stdout_ctx.err) |e| return e;
     const answer = stdout_ctx.out orelse try gpa.dupe(u8, "");
 

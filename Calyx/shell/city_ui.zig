@@ -586,12 +586,6 @@ const Ui = struct {
         const typed = self.editor.textOwned() catch return;
         defer self.gpa.free(typed);
         const placeholder: []const u8 = "to the city…";
-        var calling_buf: [1]write.Calling = undefined;
-        const calling: []const write.Calling = if (self.live.calling_name.len > 0) blk: {
-            calling_buf[0] = .{ .name = self.live.calling_name, .subject = self.live.calling_subject };
-            break :blk calling_buf[0..1];
-        } else &.{};
-
         var menu_buf: [5]menu_mod.Choice = undefined;
         var menu_choices: [5]write.Choice = undefined;
         const menu_live: ?write.Menu = if (self.menu) |*m| blk: {
@@ -610,15 +604,11 @@ const Ui = struct {
 
         const live: ?write.Live = switch (self.shown) {
             .cli, .stopping => .{
-                .waiting = if (self.live.waiting.len > 0) .{
+                .waiting = if (self.asking == null and self.live.waiting.len > 0) .{
                     .what = self.live.waiting,
                     .more = self.live.waiting_more,
                 } else null,
-                .working = if (self.live.working_since) |since| .{
-                    .resident = if (self.live.room.len > 0) self.live.room else "city",
-                    .since = since,
-                } else null,
-                .calling = calling,
+                .activity = if (self.asking == null and self.live.waiting.len == 0) self.live.activity else null,
                 .asking = self.asking,
                 .composer = .{
                     .typed = typed,

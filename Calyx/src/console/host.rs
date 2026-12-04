@@ -223,19 +223,12 @@ impl Bridge {
             .map(|w| w.what.as_str())
             .unwrap_or("");
         let waiting_more = session.seen.waiting.len().saturating_sub(1);
-        let working_since = session
-            .seen
-            .since()
-            .and_then(local_time::local)
-            .map(|t| u64::from(t.seconds()))
-            .unwrap_or(u64::MAX);
-        let (call_name, call_subject) = session
-            .seen
-            .calls
-            .last()
-            .map(|c| (c.name.as_str(), c.subject.as_str()))
-            .unwrap_or(("", ""));
-        let calling_count: u32 = u32::from(!call_name.is_empty());
+        let calling = session.seen.calls.last();
+        let activity = if calling.is_some() {
+            2
+        } else {
+            u8::from(session.seen.since().is_some())
+        };
 
         let mut bytes = Vec::new();
         bytes.extend_from_slice(
@@ -243,8 +236,7 @@ impl Bridge {
                 .unwrap_or(u32::MAX)
                 .to_le_bytes(),
         );
-        bytes.extend_from_slice(&working_since.to_le_bytes());
-        bytes.extend_from_slice(&calling_count.to_le_bytes());
+        bytes.push(activity);
         bytes.extend_from_slice(&u32::try_from(room.len()).unwrap_or(u32::MAX).to_le_bytes());
         bytes.extend_from_slice(&u32::try_from(offer.len()).unwrap_or(u32::MAX).to_le_bytes());
         bytes.extend_from_slice(
@@ -255,13 +247,13 @@ impl Bridge {
         bytes.extend_from_slice(room.as_bytes());
         bytes.extend_from_slice(offer.as_bytes());
         bytes.extend_from_slice(waiting.as_bytes());
-        if calling_count > 0 {
-            for field in [call_name, call_subject] {
-                bytes.extend_from_slice(
-                    &u32::try_from(field.len()).unwrap_or(u32::MAX).to_le_bytes(),
-                );
-                bytes.extend_from_slice(field.as_bytes());
-            }
+        if let Some(call) = calling {
+            bytes.extend_from_slice(
+                &u32::try_from(call.name.len())
+                    .unwrap_or(u32::MAX)
+                    .to_le_bytes(),
+            );
+            bytes.extend_from_slice(call.name.as_bytes());
         }
         self.push(HostEventKind::LiveMeta, bytes);
     }
@@ -336,9 +328,6 @@ impl CityHost for Bridge {
                 .inside
                 .tell(Event::Quit(Asker::Console, CloseMode::Drain)),
             Next::AskBeforeQuit(going) => {
-                (self.say)(format!(
-                    "  {going} run(s) still working; Enter drains, n interrupts, Esc keeps serving"
-                ));
                 self.push(HostEventKind::Asking, going.to_le_bytes().to_vec());
             }
         }

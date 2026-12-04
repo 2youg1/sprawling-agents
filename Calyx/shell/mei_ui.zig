@@ -5,6 +5,8 @@
 
 const std = @import("std");
 const leaf = @import("leaf");
+const tide = leaf.activity;
+const activity_image = leaf.activity_image;
 const write = leaf.write;
 const argv = @import("argv.zig");
 const mei_path = @import("mei_path.zig");
@@ -67,7 +69,8 @@ pub const Ui = struct {
     columns: u16 = 0,
     rows: u16 = 0,
     view: mei_view.View = .{},
-    tool_arrived_ms: u64 = 0,
+    activity: present.Activity = .{},
+    reduced_motion: bool,
     press: ?Press = null,
     hinted: bool = false,
     seen: observation.Seen,
@@ -145,8 +148,15 @@ pub const Ui = struct {
                 return error.ReplayOpen;
             };
         }
+        var image_id: ?u32 = null;
+        if (activity_image.supported(environ)) {
+            var chosen: u32 = 0;
+            io.random(std.mem.asBytes(&chosen));
+            image_id = @max(1, chosen);
+        }
         return .{
             .gpa = gpa,
+            .view = .{ .motion = .{ .image_id = image_id } },
             .io = io,
             .environ = environ,
             .editor = editor_mod.Editor.init(gpa),
@@ -158,6 +168,7 @@ pub const Ui = struct {
             .replay_file = replay_file,
             .replay_done = replay_done,
             .reporting = program_status.Reporting.deciding(environ.get("SPRAWLING_PROGRAM_STATUS")),
+            .reduced_motion = std.mem.eql(u8, environ.get("CALYX_REDUCED_MOTION") orelse "", "1"),
             .mei_program = mei_program,
             .frame_arena = .init(gpa),
             .log_arena = .init(gpa),
@@ -231,6 +242,12 @@ pub const Ui = struct {
         termio.untrackPointer() catch {};
         termio.plainKeyboard() catch {};
         termio.writeAll("\x1b[?25h") catch {};
+        if (self.view.motion.image_id) |id| {
+            var bytes: [80]u8 = undefined;
+            var out: std.Io.Writer = .fixed(&bytes);
+            activity_image.clear(&out, id) catch unreachable;
+            termio.writeAll(out.buffered()) catch {};
+        }
         termio.leaveAlternate() catch {};
         termio.disableRaw() catch {};
         self.screen.cut();
@@ -240,41 +257,63 @@ pub const Ui = struct {
         const at = nowNs(self.io);
         if (self.cadence.due(at, false)) return 0;
         if (self.cadence.dirty) return self.cadence.waitMs(at);
-        if (self.seen.since != null or self.view.completion != null) return present.MOTION_INTERVAL_MS;
-        if (!self.replay_done or (self.bus.notification == null and (self.process != null or self.git_probe != null))) return 50;
-        if (!termio.resizeArmed()) return 1000;
-        return -1;
+        var timeout: i32 = if (!self.replay_done or (self.bus.notification == null and (self.process != null or self.git_probe != null)))
+            50
+        else if (!termio.resizeArmed())
+            1000
+        else
+            -1;
+        if (self.activity.wakeMs(at / std.time.ns_per_ms, !self.reduced_motion and self.view.motion.mark != null)) |wait| {
+            timeout = if (timeout < 0) wait else @min(timeout, wait);
+        }
+        return timeout;
     }
 
     fn tick(self: *Ui) void {
-        const motion_ms = nowNs(self.io) / std.time.ns_per_ms;
-        if (self.view.completion) |*completion| {
-            const tone = present.arrivalTone(motion_ms -| self.tool_arrived_ms);
-            if (tone != @as(?u8, completion.tone)) {
-                if (tone) |next| completion.tone = next else self.view.completion = null;
-                self.cadence.mark();
-            }
-        }
         if (!termio.resizeArmed()) {
             const size = termio.size();
             if (size.columns != self.columns or size.rows != self.rows) self.noteResize();
         }
-        if (self.seen.since != null) self.advanceTide(present.tideTone(motion_ms));
-    }
-
-    fn advanceTide(self: *Ui, tone: u8) void {
-        if (self.view.working_tone == tone) return;
-        self.view.working_tone = tone;
+        const at = nowNs(self.io) / std.time.ns_per_ms;
+        if (self.activity.sync(self.activePhase(), at)) self.cadence.mark();
         if (self.cadence.dirty) return;
-        const mark = self.view.working_mark orelse return;
+        const mark = self.view.motion.mark orelse return;
+        const pose = self.activity.visual(at, self.reduced_motion) orelse return;
         const size = termio.size();
         if (size.columns != self.columns or size.rows != self.rows) return;
-        var bytes: [128]u8 = undefined;
-        var patch: std.Io.Writer = .fixed(&bytes);
-        mei_view.workingPatch(&patch, mark, tone) catch unreachable;
-        termio.writeAll(patch.buffered()) catch {
+        if (mark.image) {
+            if (!self.reduced_motion) self.patchActivityImage(mark, pose);
+        } else {
+            var bytes: [1024]u8 = undefined;
+            var patch: std.Io.Writer = .fixed(&bytes);
+            if (!(pose.patch(&patch, mark, self.view.motion.visual.?) catch unreachable)) return;
+            termio.writeAll(patch.buffered()) catch {
+                self.lost = true;
+                return;
+            };
+        }
+        self.view.motion.visual = pose;
+    }
+
+    fn patchActivityImage(self: *Ui, mark: tide.Mark, pose: tide.Visual) void {
+        const previous = self.view.motion.visual.?;
+        if ((pose.phase == .done or pose.phase == .failed) and
+            pose.time.age >= tide.ending_ms and previous.time.age >= tide.ending_ms) return;
+        var bytes: [activity_image.patch_capacity]u8 = undefined;
+        var out: std.Io.Writer = .fixed(&bytes);
+        out.writeAll("\x1b[?2026h") catch unreachable;
+        const id = self.view.motion.image_id.?;
+        activity_image.clear(&out, id) catch unreachable;
+        activity_image.draw(&out, id, mark, pose) catch unreachable;
+        out.writeAll("\x1b[?2026l") catch unreachable;
+        termio.writeAll(out.buffered()) catch {
             self.lost = true;
         };
+    }
+
+    fn activePhase(self: *const Ui) ?tide.Phase {
+        if (self.seen.since == null) return null;
+        return if (self.seen.calling) .running else .thinking;
     }
 
     fn handleEvent(self: *Ui, event: termio.Event) ?u8 {
@@ -552,8 +591,10 @@ pub const Ui = struct {
             .task => {
                 if (self.session == null and !session_control.createSession(self)) return;
                 self.refreshGit();
+                self.activity = .{};
                 self.showYou(typed, at);
                 runtime.submit(self, typed, at);
+                self.touch(true);
             },
         }
     }
@@ -610,6 +651,9 @@ pub const Ui = struct {
     }
 
     pub fn print(self: *Ui, entries: []const write.Entry) void {
+        const at = nowNs(self.io) / std.time.ns_per_ms;
+        self.activity.observe(entries, at);
+        _ = self.activity.sync(self.activePhase(), at);
         if (self.seen.agents_loaded != self.banner_agents) self.updateBanner();
         if (entries.len > 0) {
             self.absorb(entries);
@@ -622,7 +666,7 @@ pub const Ui = struct {
     pub fn clearConversation(self: *Ui) void {
         self.view.follow();
         self.view.trackDraft(null);
-        self.view.completion = null;
+        self.activity = .{};
         self.view.selection = null;
         self.view.down = null;
         self.press = null;
@@ -690,7 +734,6 @@ pub const Ui = struct {
             if (allocated) self.gpa.free(bodies);
         }
         const before = self.cards.items.len;
-        var first_result: ?u16 = null;
         for (entries) |entry| {
             const paired = entry == .tool and std.mem.eql(u8, entry.tool.name, "python") and next < bodies.len;
             const thought = entry == .reasoning and entry.reasoning.body.len != 0;
@@ -703,13 +746,6 @@ pub const Ui = struct {
                     .code = bodies[next].code,
                     .output = bodies[next].output,
                 } });
-                const card = self.cards.items.len - 1;
-                if (self.process != null and card < std.math.maxInt(u16)) {
-                    const last: u16 = @intCast(card);
-                    first_result = first_result orelse last;
-                    self.tool_arrived_ms = nowNs(self.io) / std.time.ns_per_ms;
-                    self.view.completion = .{ .first = first_result.?, .last = last, .tone = present.arrivalTone(0).? };
-                }
                 next += 1;
             } else if (thought) {
                 self.cards.appendAssumeCapacity(.{ .reasoning = false });
@@ -769,12 +805,9 @@ pub const Ui = struct {
         defer self.gpa.free(typed);
         var offer_buf: [512]u8 = undefined;
         const offer = self.seen.offer(&offer_buf);
-        const working: ?write.Working = if (self.seen.since) |since| .{ .resident = "Mei", .since = observation.tod(since) } else null;
-        var calling_buf: [1]write.Calling = undefined;
-        const calling: []const write.Calling = if (self.seen.calling) blk: {
-            calling_buf[0] = .{ .name = "python", .subject = "" };
-            break :blk calling_buf[0..1];
-        } else &.{};
+        const at = nowNs(self.io) / std.time.ns_per_ms;
+        _ = self.activity.sync(self.activePhase(), at);
+        const visual = self.activity.visual(at, self.reduced_motion);
         var menu_buf: [5]menu_mod.Choice = undefined;
         var menu_choices: [5]write.Choice = undefined;
         const menu_live: ?write.Menu = if (self.menu) |*menu| blk: {
@@ -795,10 +828,9 @@ pub const Ui = struct {
         else if (self.process != null)
             "steer…"
         else
-            "to Mei…   / commands";
+            "to Mei…";
         const live: write.Live = .{
-            .working = working,
-            .calling = calling,
+            .activity = self.activity.status(),
             .composer = .{
                 .typed = typed,
                 .cursor = self.editor.cursorAt(),
@@ -808,6 +840,7 @@ pub const Ui = struct {
             },
             .menu = menu_live,
         };
+        self.view.motion.visual = visual;
         const bytes = mei_view.render(
             self.gpa,
             self.log.items,

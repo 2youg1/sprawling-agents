@@ -14,7 +14,6 @@ pub const View = viewport.View;
 pub const Point = viewport.Point;
 pub const Location = viewport.Location;
 pub const Selection = viewport.Selection;
-pub const workingPatch = viewport.workingPatch;
 
 pub const Fold = enum(u2) { time, source, output, both };
 
@@ -68,7 +67,8 @@ pub fn commands(allocator: std.mem.Allocator, typed: []const u8) ![]menu_mod.Fit
     }
     for (verbs) |verb| {
         if (!matches(verb.spelling, typed)) continue;
-        const line = if (verb.takes.len == 0)
+        const exact_resume = verb.then == .wait and (std.mem.eql(u8, typed, "/resume") or std.mem.eql(u8, typed, "/r"));
+        const line = if (verb.takes.len == 0 or exact_resume)
             try allocator.dupe(u8, verb.spelling)
         else
             try std.fmt.allocPrint(allocator, "{s} ", .{verb.spelling});
@@ -77,7 +77,7 @@ pub fn commands(allocator: std.mem.Allocator, typed: []const u8) ![]menu_mod.Fit
             .spelling = verb.spelling,
             .takes = verb.takes,
             .summary = verb.summary,
-            .then = verb.then,
+            .then = if (exact_resume) .carry else verb.then,
         });
     }
     return try out.toOwnedSlice(allocator);
@@ -202,6 +202,10 @@ test "slash menu lists mei commands and filters aliases" {
     defer menu_mod.freeVerbs(std.testing.allocator, fits);
     try std.testing.expectEqual(@as(usize, 4), fits.len);
     try std.testing.expectEqualStrings("/new", fits[0].spelling);
+    try std.testing.expectEqual(menu_mod.Then.wait, fits[1].then);
+    const resume_fits = try commands(std.testing.allocator, "/r");
+    defer menu_mod.freeVerbs(std.testing.allocator, resume_fits);
+    try std.testing.expectEqual(menu_mod.Then.carry, resume_fits[0].then);
     try std.testing.expect(wantsMenu("/"));
     try std.testing.expect(wantsMenu("/r"));
     try std.testing.expect(wantsMenu("/resume "));
@@ -344,7 +348,7 @@ test "widening and opening cards above the viewport preserve its reading place" 
     try std.testing.expect(std.mem.indexOf(u8, open[0..std.mem.indexOfScalar(u8, open, '\n').?], word) != null);
 }
 
-test "a result wave animates both failure and success without moving their names" {
+test "settled results remain in the transcript with distinct marks" {
     const gpa = std.testing.allocator;
     const log = [_]LogEntry{
         .{ .item = .{ .tool = .{ .at = null, .name = "python", .subject = "", .took_us = null, .outcome = .Failed } }, .card = 0 },
@@ -354,18 +358,13 @@ test "a result wave animates both failure and success without moving their names
     const cards = [_]Card{ card, card };
     var hits: std.ArrayList(Hit) = .empty;
     defer hits.deinit(gpa);
-    var view: View = .{ .completion = .{ .first = 0, .last = 1, .tone = 142 } };
+    var view: View = .{};
     defer view.deinit(gpa);
     const region: write.Live = .{ .composer = .{ .typed = "", .cursor = 0, .placeholder = "Mei", .room = "Mei", .offer = "" } };
-    const arriving = try render(gpa, &log, &cards, 0, "", region, 80, 24, &view, &hits);
-    defer gpa.free(arriving);
-    try std.testing.expect(std.mem.indexOf(u8, arriving, "\x1b[38;2;142;142;142m×\x1b[39m python") != null);
-    try std.testing.expect(std.mem.indexOf(u8, arriving, "\x1b[38;2;142;142;142m✓\x1b[39m python") != null);
-    view.completion = null;
-    const settled = try render(gpa, &log, &cards, 0, "", region, 80, 24, &view, &hits);
-    defer gpa.free(settled);
-    try std.testing.expect(std.mem.indexOf(u8, settled, "\x1b[38;2;172;172;172m×\x1b[39m python") != null);
-    try std.testing.expect(std.mem.indexOf(u8, settled, "\x1b[38;2;172;172;172m✓\x1b[39m python") != null);
+    const bytes = try render(gpa, &log, &cards, 0, "", region, 80, 24, &view, &hits);
+    defer gpa.free(bytes);
+    try std.testing.expect(std.mem.indexOf(u8, bytes, "! python") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bytes, "✓ python") != null);
 }
 
 test "a windowed transcript agrees with full layout across scroll, resize and selection" {

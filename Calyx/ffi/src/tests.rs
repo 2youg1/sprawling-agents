@@ -16,7 +16,7 @@ use std::num::NonZeroU16;
 
 use crate::part::{Ending, Outcome, Part, Verdict};
 use crate::scene::{
-    Calling, Choice, Composer, Entry, Inline, Live, Menu, Quiet, Scene, TimeOfDay, Waiting, Working,
+    Activity, Choice, Composer, Entry, Inline, Live, Menu, Quiet, Scene, TimeOfDay, Waiting,
 };
 
 fn at(h: u32, m: u32, s: u32) -> Option<TimeOfDay> {
@@ -107,14 +107,7 @@ fn live<'a>(typed: &'a str, cursor: usize, menu: Option<Menu<'a>>) -> Live<'a> {
             what: "exec  cargo test -p report",
             more: 0,
         }),
-        working: Some(Working {
-            resident: "mayor",
-            since: at(1, 25, 20),
-        }),
-        calling: vec![Calling {
-            name: "exec",
-            subject: "cargo test -p report",
-        }],
+        activity: Some(Activity::Calling("exec")),
         asking: None,
         replying: None,
         composer: Composer {
@@ -164,9 +157,9 @@ fn a_session_reads_as_one_left_edge_with_times_beside_it() {
         "01:24:50  ✓ approved  exec  python scripts/summary.py --month 08",
         "01:25:15  ■ done · 44 s",
         "",
+        "",
         "          ? exec  cargo test -p report                       y approve   n deny",
-        "          ● mayor is working · since 01:25:20                      esc stops it",
-        "          ◇ exec     cargo test -p report                       running",
+        "          ◇ exec running",
         "",
         "          make the August total a test too",
         "          ────────────────────────────────╌╌╌┄┄┄",
@@ -176,7 +169,7 @@ fn a_session_reads_as_one_left_edge_with_times_beside_it() {
     println!("{shown}");
     assert_eq!(shown, wanted);
     assert_eq!(cursor, (21, 42));
-    assert_eq!(frame.cursor_row, 5);
+    assert_eq!(frame.cursor_row, 4);
 }
 
 #[test]
@@ -188,8 +181,7 @@ fn the_composer_sits_at_the_bottom_while_the_window_has_room() {
     }];
     let mut resting = live("", 0, None);
     resting.waiting = None;
-    resting.working = None;
-    resting.calling = Vec::new();
+    resting.activity = None;
     let scene = Scene::inline(&Inline {
         columns: 80,
         rows: 12,
@@ -243,8 +235,7 @@ fn the_next_frame_erases_the_live_region_and_writes_under_the_transcript() {
         entries: &more,
         live: Some(Live {
             waiting: None,
-            working: None,
-            calling: Vec::new(),
+            activity: None,
             asking: None,
             replying: None,
             composer: Composer {
@@ -267,8 +258,8 @@ fn the_next_frame_erases_the_live_region_and_writes_under_the_transcript() {
         "",
         "",
         "",
-        "",
         "            plain lines go to lab/report",
+        "",
         "01:25:15  ■ done · 44 s",
     ];
     println!("{shown}");
@@ -301,8 +292,7 @@ fn the_slash_menu_takes_the_place_of_the_settings_row() {
         entries: &[],
         live: Some(Live {
             waiting: None,
-            working: None,
-            calling: Vec::new(),
+            activity: None,
             asking: None,
             replying: None,
             composer: Composer {
@@ -362,11 +352,7 @@ fn a_replying_draft_sits_above_the_composer() {
         entries: &[],
         live: Some(Live {
             waiting: None,
-            working: Some(Working {
-                resident: "Mei",
-                since: at(1, 0, 0),
-            }),
-            calling: Vec::new(),
+            activity: Some(Activity::Thinking),
             asking: None,
             replying: Some("streaming hello"),
             composer: Composer {
@@ -410,7 +396,7 @@ fn the_quiet_host_centers_each_line_and_keeps_enter_visible_while_revealed() {
             String::new(),
             String::new(),
             centered("http://127.0.0.1:7341/"),
-            centered("Enter: open WebUI"),
+            centered("Enter WebUI · Esc CLI"),
             centered(third),
             String::new(),
             centered("Copy requested"),
@@ -422,7 +408,7 @@ fn the_quiet_host_centers_each_line_and_keeps_enter_visible_while_revealed() {
 
 #[test]
 fn composer_status_line_renders_across_the_install_width_matrix() {
-    let offer = "provider/actual · effort high · Agent Step 12 · 12.34% · 123456/1048576";
+    let offer = "step 12 · in 123456 · high · provider/very-long-model-route";
     for columns in [20_u16, 40, 60, 80, 120, 200] {
         let scene = Scene::inline(&Inline {
             columns,
@@ -432,8 +418,7 @@ fn composer_status_line_renders_across_the_install_width_matrix() {
             entries: &[],
             live: Some(Live {
                 waiting: None,
-                working: None,
-                calling: Vec::new(),
+                activity: None,
                 asking: None,
                 replying: None,
                 composer: Composer {
@@ -463,9 +448,9 @@ fn composer_status_line_renders_across_the_install_width_matrix() {
                 "cols={columns} overflows: {row}"
             );
         }
-        if columns >= 80 {
+        if columns >= 40 {
             assert!(
-                status.contains("Agent Step"),
+                status.contains("step 12 · in 123456"),
                 "cols={columns} status missing offer: {status:?}\n{shown}"
             );
         }

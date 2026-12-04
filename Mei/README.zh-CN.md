@@ -177,13 +177,15 @@ Mei 会把工作区顶层普通文件 `AGENTS.md` 注入新会话的首条消息
 
 ### 3. 查看状态栏
 
+活动行用叠浪表示模型思考，用两道短笔画表示 Python 正在执行。勾号表示成功，感叹号表示失败。直连 Ghostty 或 Kitty 时用透明图层绘制细纹，其他终端使用线条字符。设置 `CALYX_REDUCED_MOTION=1` 可使用静态标记。
+
 composer 示例：
 
 ```text
-actual-model · effort high · Agent Step 2 · Input 487
+step 2 · in 487 · high · actual-model
 ```
 
-Magpie 尚未确认路由时，模型和思考强度标记为 `requested`。`Agent Step` 统计全会话的模型响应数。`Input` 累加全会话的输入、缓存创建和缓存读取 token。旧记录缺少用量时，`—` 表示未知，`≥` 表示已有读数的下界。
+Magpie 尚未确认路由时，模型和思考强度标记为 `req.`。`step` 统计全会话的模型响应数。`in` 累加全会话的输入、缓存创建和缓存读取 token。旧记录缺少用量时，`—` 表示未知，`≥` 表示已有读数的下界。
 
 ### 4. 进行中追加（Steer）与关闭
 

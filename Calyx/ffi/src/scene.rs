@@ -85,15 +85,9 @@ pub struct Waiting<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Working<'a> {
-    pub resident: &'a str,
-    pub since: Option<TimeOfDay>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Calling<'a> {
-    pub name: &'a str,
-    pub subject: &'a str,
+pub enum Activity<'a> {
+    Thinking,
+    Calling(&'a str),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,8 +116,7 @@ pub struct Menu<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Live<'a> {
     pub waiting: Option<Waiting<'a>>,
-    pub working: Option<Working<'a>>,
-    pub calling: Vec<Calling<'a>>,
+    pub activity: Option<Activity<'a>>,
     pub asking: Option<u64>,
     pub replying: Option<&'a str>,
     pub composer: Composer<'a>,
@@ -254,15 +247,13 @@ impl Scene {
             self.text(waiting.what);
             self.count(waiting.more);
         }
-        if let Some(working) = live.working {
-            self.tag(Part::Working);
-            self.text(working.resident);
-            self.time(working.since);
-        }
-        for calling in &live.calling {
-            self.tag(Part::Calling);
-            self.text(calling.name);
-            self.text(calling.subject);
+        match live.activity {
+            Some(Activity::Thinking) => self.tag(Part::Thinking),
+            Some(Activity::Calling(name)) => {
+                self.tag(Part::Calling);
+                self.text(name);
+            }
+            None => {}
         }
         if let Some(runs) = live.asking {
             self.tag(Part::Asking);

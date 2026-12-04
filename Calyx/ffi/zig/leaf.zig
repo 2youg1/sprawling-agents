@@ -8,6 +8,8 @@ pub const part = @import("part.zig");
 pub const write = @import("write.zig");
 pub const scene = @import("scene.zig");
 pub const text = @import("text.zig");
+pub const activity = @import("activity.zig");
+pub const activity_image = @import("activity_image.zig");
 pub const viewport = @import("viewport.zig");
 const frame = @import("frame.zig");
 pub const quiet = @import("quiet.zig");
@@ -37,13 +39,15 @@ fn draw(out: *std.Io.Writer, r: *scene.Reader) frame.Error!frame.Left {
             try quiet.quiet(out, r);
             break :blk .{ .cursor_row = 0 };
         },
-        .Banner, .You, .Head, .Reasoning, .Tool, .Reply, .Note, .Ended, .Resolved, .Waiting, .Working, .Calling, .Asking, .Composer, .Menu, .Replying => error.Malformed,
+        .Banner, .You, .Head, .Reasoning, .Tool, .Reply, .Note, .Ended, .Resolved, .Waiting, .Thinking, .Calling, .Asking, .Composer, .Menu, .Replying => error.Malformed,
     };
 }
 
 test {
     _ = @import("scene.zig");
     _ = write;
+    _ = activity;
+    _ = activity_image;
     _ = quiet;
     _ = @import("text.zig");
     _ = @import("paint.zig");

@@ -148,19 +148,20 @@ pub const Seen = struct {
     }
 
     pub fn offer(self: *Seen, buf: []u8) []const u8 {
-        const source = if (self.effort_actual) "effort" else "requested";
+        const request = if (self.effort_actual) "" else "req. ";
         var input_buf: [30]u8 = undefined;
         const input = if (self.missing_usage > 0 and self.missing_usage == self.step)
             "—"
         else
             std.fmt.bufPrint(&input_buf, "{s}{d}", .{ if (self.missing_usage == 0) "" else "≥", self.session_input }) catch unreachable;
-        return std.fmt.bufPrint(buf, "{s} · {s} {s} · Agent Step {d} · Input {s}", .{
-            self.model,
-            source,
-            self.effort,
+        const summary = std.fmt.bufPrint(buf, "step {d} · in {s} · {s}{s}", .{
             self.step,
             input,
-        }) catch self.model;
+            request,
+            self.effort,
+        }) catch return self.model;
+        const model = std.fmt.bufPrint(buf[summary.len..], " · {s}", .{self.model}) catch return summary;
+        return buf[0 .. summary.len + model.len];
     }
 
     pub fn sessionUsage(self: *const Seen, buf: []u8) ![]const u8 {
@@ -365,7 +366,6 @@ pub const Seen = struct {
                 }
             } else if (std.mem.eql(u8, ty, "tool_use")) {
                 self.noteCall(block, at);
-                self.calling = true;
             }
         }
         const said = try text.toOwnedSlice(arena);
@@ -662,7 +662,7 @@ test "session totals span runs, restore a checkpoint and mark missing usage" {
     _ = try seen.line(arena, saved, 9);
     const offer = seen.offer(&offer_buf);
     try std.testing.expect(std.mem.indexOf(u8, offer, "provider/actual") != null);
-    try std.testing.expect(std.mem.indexOf(u8, offer, "Agent Step 3 · Input ≥500") != null);
+    try std.testing.expect(std.mem.indexOf(u8, offer, "step 3 · in ≥500") != null);
 }
 
 test "image results never print base64" {
@@ -693,9 +693,12 @@ test "a user prompt is shown once and a python call keeps code output and elapse
     try std.testing.expectEqualStrings("再次", again[0].you.said);
     const assistant = try seen.line(arena, "{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"running\"},{\"type\":\"tool_use\",\"id\":\"a\",\"name\":\"python\",\"input\":{\"code\":\"print(1)\"}}]}", 1000);
     try std.testing.expectEqualStrings("running", assistant[assistant.len - 1].reply);
+    try std.testing.expect(!seen.calling);
+    _ = try seen.line(arena, "{\"type\":\"mei.obs\",\"kind\":\"tool_start\",\"id\":\"a\"}", 1000);
     try std.testing.expect(seen.calling);
     const result = try seen.line(arena, "{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"a\",\"content\":\"1\\n\"}]}", 2500);
     try std.testing.expectEqual(@as(usize, 1), result.len);
+    try std.testing.expect(!seen.calling);
     try std.testing.expectEqual(@as(?u64, 1_500_000), result[0].tool.took_us);
     try std.testing.expectEqualStrings("print(1)", seen.bodies.items[seen.bodies.items.len - 1].code);
     try std.testing.expectEqualStrings("1\n", seen.bodies.items[seen.bodies.items.len - 1].output);

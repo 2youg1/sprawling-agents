@@ -63,7 +63,7 @@ pub(crate) fn step(face: Face, event: Event) -> (Face, Option<Cause>);
 - 斜杠词表是 `wire::Slash`（§8-21），控制台不再有自己的一份；`/wire <verb> [<json>]` 收起其余 wire 动词，它们是 `wire::COMMAND_NAMES` 与 `QUERY_NAMES` 的投影，JSON 体缺 `idem` 时由控制台补上这一行的键。
 - **每一行一把幂等键，由控制台铸**：`LineKeys::drawn` 取 16 字节 OS 熵作 `origin`，`next` 按行计数，键 = `IdemKey::derive(RunId::CITY, 行号, origin)`。城把见过的键连同第一次的答复跨重启记住，所以只由文字派生的键会吞掉第二次敲的同一行。熵取不到时控制台说出原因并关闭，城照跑。
 
-**安静宿主（`QuietHost`）**：备用屏、raw 模式，分别居中显示地址、Enter 开页和配对操作。按住 Ctrl+G 签发并显示一次性开页码，点击码复制全文，松开即擦除。Enter 在码可见时照常开页，Esc 回到 `Cli`。监听超出这台电脑、城为这次 serve 现铸了 key 时（`Terminal.token`），key 单独画在三行下面。临时行在下方报告远程门确认码、收口进度、签发失败或复制结果。备用屏是码与 key 唯一的终端显示位置。退出前先擦屏再恢复主屏，避免把码加到主屏回滚。终端记录器仍可能捕获屏幕内容，配对码的寿命由本地门限制。窗口标题写「sprawling · closing this window stops it」。安静宿主不印事件流，显示期间进转写的行最多保留 512 行，返回 CLI 时一并写入回滚。
+**安静宿主（`QuietHost`）**：备用屏、raw 模式，分别居中显示地址、Enter 开页与 Esc 回 CLI、配对操作。按住 Ctrl+G 签发并显示一次性开页码，点击码复制全文，松开即擦除。Enter 在码可见时照常开页，Esc 回到 `Cli`。监听超出这台电脑、城为这次 serve 现铸了 key 时（`Terminal.token`），key 单独画在三行下面。临时行在下方报告远程门确认码、收口进度、签发失败或复制结果。备用屏是码与 key 唯一的终端显示位置。退出前先擦屏再恢复主屏，避免把码加到主屏回滚。终端记录器仍可能捕获屏幕内容，配对码的寿命由本地门限制。窗口标题写「sprawling · closing this window stops it」。安静宿主不印事件流，显示期间进转写的行最多保留 512 行，返回 CLI 时一并写入回滚。
 
 **程序状态**（`Calyx/shell/program_status.zig`，模型、性质与取舍见 `Console/ProgramStatus.lean` D77）：CLI 与安静宿主两个面以 Program Status Protocol（OSC 7501）向终端报告整座城一条根记录：有请求待批是 `blocked`，有 run 在跑是 `working`，都没有时由最后一个结束的 run 决定 `done`、`error` 或 `idle`。壳在开控制台、换面、读到 `run_started`、`run_frozen`、`approval_requested`、`approval_resolved` 时问一次 `Query::Metrics`（经宿主），与终端存着的那条相同就不写，交还终端之前写 `state=clear`。报告只带计数，记录里的字到不了终端。`SPRAWLING_PROGRAM_STATUS=never` 关掉它；`Headless` 没有终端，不报告。
 
@@ -154,14 +154,13 @@ pub(crate) fn verb(replay: Option<&str>) -> ExitCode;
   采样 `TimeMs`；刚提交的文本画 `Entry::You`；首个 assistant 画 `Entry::Head`。
   没有核心 run id、初始 prompt 事件、时间戳、精确工具计时或递归进程树。
 - **同一投影**：带 `role/content` 的 JSON object 按消息处理；assistant 的 thinking 变成
-  `Reasoning`，text 变成 `Reply`，客户端工具波把 live state 标成
-  `Calling { name: "python", subject: "工具波执行中" }`。user/tool_result 变成
-  `Outcome::Answered` 的 `Tool`，其字符串内容（含多行和截断标记）变成 `Note`；
-  `Answered` 只表示工具已返回，不断言代码没有异常。非 JSON 行逐行成为 `Note`。
+  `Reasoning`，text 变成 `Reply`。活动行跟随模型等待与工具开始观测，绘制规则见
+  `Calyx/Spec.lean` D18。user/tool_result 投影为 `Tool`，按 `is_error` 区分
+  `Outcome::Failed` 与 `Outcome::Answered`，结果正文可展开。非 JSON 行逐行成为 `Note`。
   `{"type":"mei.stream","kind":"delta","text"}` 追加活动区草稿（`Replying`），不进转写、
   不进会话 `pending`；`kind":"commit"` 把草稿写成一次 `Reply`。完整 assistant 行若遇未提交
   草稿则丢弃草稿再投影。呈现节拍见 `Calyx/Spec.lean` D11。
-- **结束**：进程退出状态更新 `Ended` 与 OSC 7501；成功是 Done，非零是 Limit/error，
+- **结束**：进程退出状态更新 `Ended` 与 OSC 7501；成功是 Done，非零是 Failed/error，
   Esc 是 Cancelled。最终 stdout 只用于最终答复核对，若与最后一条 assistant text 相同，
   不重复画一份。每次只有一个本地任务在途；结束后可以提交下一项任务。
   有当前会话文件时下一项继承其消息；`/new` 换文件并切断历史，`/resume` 导入指定文件。

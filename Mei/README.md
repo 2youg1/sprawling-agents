@@ -177,13 +177,15 @@ Model routing stays in Magpie; there is no separate `/model` command.
 
 ### 3. Read the status line
 
+The activity line uses soft waves while the model thinks and two strokes while Python runs. A check marks success, and an exclamation mark signals failure. Direct Kitty and Ghostty sessions render the strokes with transparency. Other terminals use line glyphs. Set `CALYX_REDUCED_MOTION=1` for still indicators.
+
 The composer shows:
 
 ```text
-actual-model · effort high · Agent Step 2 · Input 487
+step 2 · in 487 · high · actual-model
 ```
 
-Before Magpie confirms a route, the model and effort are marked `requested`. `Agent Step` counts model responses over the session. `Input` totals the session's input, cache creation and cache read tokens. With incomplete historic usage, `—` means unknown and `≥` shows the lower bound.
+Before Magpie confirms a route, the model and effort are marked `req.`. `step` counts model responses over the session. `in` totals the session's input, cache creation and cache read tokens. With incomplete historic usage, `—` means unknown and `≥` shows the lower bound.
 
 ### 4. Steer mid-task and close safely
 
