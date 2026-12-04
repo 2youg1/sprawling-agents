@@ -303,7 +303,10 @@ fn read_response(
     let mut last_pulse = Instant::now();
     let deadline = last_pulse + timeouts.io;
     let mut response = Response::default();
-    let mut chunk = [0_u8; 8192];
+    let mut chunk = [0_u8; 32 * 1024];
+    let mut read_timeout = None;
+    #[cfg(target_os = "linux")]
+    let mut quick_ack = true;
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -317,18 +320,21 @@ fn read_response(
                 .with_path(path),
             ));
         }
-        let slice = remaining.min(timeouts.pulse);
-        stream.set_read_timeout(Some(slice)).map_err(|err| {
-            Error::Diagnostic(
-                Diagnostic::new(
-                    Code::Transport,
-                    "arm the Messages socket timeouts",
-                    err.to_string(),
-                    "retry the request against the same gateway; no retry was attempted",
+        let slice = Some(remaining.min(timeouts.pulse));
+        if read_timeout != slice {
+            stream.set_read_timeout(slice).map_err(|err| {
+                Error::Diagnostic(
+                    Diagnostic::new(
+                        Code::Transport,
+                        "arm the Messages socket timeouts",
+                        err.to_string(),
+                        "retry the request against the same gateway; no retry was attempted",
+                    )
+                    .with_path(path),
                 )
-                .with_path(path),
-            )
-        })?;
+            })?;
+            read_timeout = slice;
+        }
         match read(stream, &mut chunk) {
             Ok(0) => return response.finish(),
             Ok(count) => {
@@ -341,6 +347,11 @@ fn read_response(
                 })?;
                 if response.extend(bytes)? {
                     return response.finish();
+                }
+                #[cfg(target_os = "linux")]
+                if quick_ack && count < chunk.len() {
+                    use std::os::linux::net::TcpStreamExt as _;
+                    quick_ack = stream.set_quickack(true).is_ok();
                 }
             }
             Err(err) if cfg!(windows) && err.raw_os_error() == Some(WSA_IO_PENDING) => {

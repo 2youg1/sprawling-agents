@@ -98,15 +98,15 @@ fn parse_head(bytes: &[u8]) -> Result<Head> {
         }
         _ => return Err(invalid("invalid HTTP response headers")),
     }
-    framing(
-        parsed.code.ok_or_else(|| invalid("missing HTTP status"))?,
-        parsed.headers,
-        bytes.len(),
-    )
+    framing(&parsed, bytes.len())
 }
 
-fn framing(status: u16, headers: &[httparse::Header<'_>], body: usize) -> Result<Head> {
-    let mut keep = false;
+fn framing(response: &httparse::Response<'_, '_>, body: usize) -> Result<Head> {
+    let status = response
+        .code
+        .ok_or_else(|| invalid("missing HTTP status"))?;
+    let headers = &*response.headers;
+    let mut keep = response.version == Some(1);
     let mut close = false;
     for header in headers {
         if header.name.eq_ignore_ascii_case("transfer-encoding") {
@@ -189,19 +189,40 @@ mod tests {
             ("Content-Length: 18446744073709551616", "1"),
             ("Content-Length: 1\r\nTransfer-Encoding: chunked", "1"),
         ] {
-            let wire =
-                format!("HTTP/1.0 200 OK\r\nConnection: keep-alive\r\n{headers}\r\n\r\n{body}");
-            let mut response = Response::default();
-            assert!(
-                response
-                    .extend(wire.as_bytes())
-                    .and_then(|_| response.finish())
-                    .is_err(),
-                "{headers} {body}"
-            );
+            for status in [
+                "HTTP/1.0 200 OK\r\nConnection: keep-alive",
+                "HTTP/1.1 200 OK",
+            ] {
+                let mut response = Response::default();
+                let wire = format!("{status}\r\n{headers}\r\n\r\n{body}");
+                assert!(
+                    response
+                        .extend(wire.as_bytes())
+                        .and_then(|_| response.finish())
+                        .is_err(),
+                    "{headers} {body}"
+                );
+            }
         }
         let mut response = Response::default();
         assert!(!response.extend(b"HTTP/1.0 200 OK\r\nConnection: keep-alive, close\r\nContent-Length: 1\r\n\r\n1").unwrap());
         assert_eq!(response.finish().unwrap(), (Value::from(1), false));
+    }
+
+    #[test]
+    fn close_and_eof_delimited_responses_release_the_connection() {
+        for head in [
+            "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2",
+            "HTTP/1.1 200 OK",
+            "HTTP/1.0 200 OK\r\nContent-Length: 2",
+        ] {
+            let mut response = Response::default();
+            assert!(
+                !response
+                    .extend(format!("{head}\r\n\r\n42").as_bytes())
+                    .unwrap()
+            );
+            assert_eq!(response.finish().unwrap(), (Value::from(42), false));
+        }
     }
 }
