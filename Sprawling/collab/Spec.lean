@@ -257,7 +257,7 @@ D2 没有草稿退回机制。房间没有版本，发言不带「作者所见�
 
 /-! ## 13 依赖选型
 
-拓扑硬约束：`kernel` 与 `storage`（ARCHITECTURE.md §3 的 depmap 块）。新外部依赖逐次论证，无论证即不引。规格的分部不 import 任何别的 crate 的规格：本 crate 要的 kernel 概念（Signal 的种类、Artifact 的 digest）在模型里写成参数或最小的归纳类型。
+拓扑硬约束：`kernel` 与 `storage`（`architecture.toml` 的 `[topology.crates]`）。新外部依赖逐次论证，无论证即不引。规格的分部不 import 任何别的 crate 的规格：本 crate 要的 kernel 概念（Signal 的种类、Artifact 的 digest）在模型里写成参数或最小的归纳类型。
 -/
 
 /-! ## 14 硬编码声明
@@ -281,7 +281,7 @@ D2 没有草稿退回机制。房间没有版本，发言不带「作者所见�
 
 /-! ## 17 文档关系
 
-- ARCHITECTURE.md 的模块表（`architecture.toml` 里 collab 各行，锚点指向本文件与分部）与 §4 缝清单。
+- `architecture.toml` 的 collab 模块与 `[topology].seams`。
 - `docs/glossary.md` 的 Signal、Inbox、Workshop 等词条：词条改名时本文件与分部一起改。
 - `Sprawling/kernel/Spec.lean` 的 goal、repair、delegation 各节（§8-15、§8-16、§8-17）与 §8-4（Signal 的线上形状）；`Sprawling/city/Spec.lean` §8-2 的 `review` 规则（D4）；`Sprawling/app/Spec.lean` §8-42-8（记账线程是 `Booking` 与 `GoalBooking` 的权威）与 §8-73（安全点怎么处理 `take_steer` 的拒绝）。这些节改了，重读本文件 §8 的对应条目。
 -/

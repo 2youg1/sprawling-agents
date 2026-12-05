@@ -147,7 +147,7 @@ kernel 是纯判定函数层：只吃入参吐 verdict，零内部 crate 依赖�
 | OpenAI Chat Completions 请求与响应 | <https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/> |
 | OpenAI `reasoning.effort` | <https://developers.openai.com/api/docs/guides/reasoning> |
 
-Address；Ledger／EventRecord／IdemKey／BLAKE3；Locator；乐观并发；AxError／AxCode／carrier；reserved prefix；常量三源；类型加固十项；确定性七条；`docs/glossary.md`（词汇）；ARCHITECTURE.md §4（缝清单）、§9（七形状）、§10（确定性与硬化）；`architecture.toml`（kernel 的模块图）。
+Address；Ledger／EventRecord／IdemKey／BLAKE3；Locator；乐观并发；AxError／AxCode／carrier；reserved prefix；常量三源；类型加固十项；确定性七条；`docs/glossary.md`（词汇）；ARCHITECTURE.md §9（七形状）、§10（确定性与硬化）；`architecture.toml`（kernel 的模块图）。
 -/
 
 /-! ## 6 命名统一
@@ -431,7 +431,7 @@ gate ──▶ 上述全部（组合面）＋idem
 
 `serde`＋`serde_json`（规范字节与载荷）；`thiserror`（Display/Error derive）；`blake3`（唯一哈希）；`uuid`（v7 仅解析/格式化＋serde 特性，恒不启用生成特性——kernel 禁随机）；`url`（WHATWG URL 解析，只在 `gate::host_of` 一处，D59）；`secrecy`＋`zeroize`（Sealed）。版本由根 `Cargo.toml` 与 `Cargo.lock` 给出。dev：`proptest`、`insta`、`trybuild`。不引：hex、rand、chrono/time（时间是入参）、regex（C12：熵与形状判定手写定点算法）。
 
-规格本身不加依赖：分部只 import 工具链的库与本 crate 的分部；kernel 是 ARCHITECTURE.md §3 `depmap` 块的根，它的分部不 import 任何别的 crate 的分部。
+规格本身不加依赖：分部只 import 工具链的库与本 crate 的分部；kernel 是 `architecture.toml` 的 `[topology.crates]`的根，它的分部不 import 任何别的 crate 的分部。
 -/
 
 /-! ## 14 硬编码声明
@@ -488,7 +488,7 @@ storage::jsonl／storage::cas／runtime::replay／runtime::fork／citysim 全部
 
 /-! ## 17 文档关系
 
-- `pub trait` 只能声明在 seam 清单文件里（ARCHITECTURE §4；kernel 的是 `ledger.rs`、`tool.rs`、`model.rs`），由 `xtask depmap` 检查；所以这些模块拆成目录时，trait 留在原路径。
+- `pub trait` 只能声明在 seam 清单文件里（`architecture.toml` 的 `[topology].seams`；kernel 的是 `ledger.rs`、`tool.rs`、`model.rs`），由 `xtask depmap` 检查；所以这些模块拆成目录时，trait 留在原路径。
 - `spec/Event/Kind.lean` 与 `spec/Error.lean` 的两张表是 `xtask specalign` 的数据面：改 enum 必同集改表（§15）。
 - ARCHITECTURE.md §11「Specifications in Lean」：本规格的布局；它改了，分部的路径与 `architecture.toml` 里 kernel 各行的 `spec` 锚点一起重看。
 - `architecture.toml` 的模块图：kernel 每一行的 `spec` 指向规定它的分部，`cargo xtask gates specalign` 检查锚点在盘上。

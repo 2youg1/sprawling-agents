@@ -56,7 +56,7 @@ Four requests are refused rather than attempted. A base URL carrying a key befor
 
 ## Who uses it
 
-`cargo tree --workspace -i sprawling-gateway -e normal --depth 1` prints `sprawling-accounting`, `sprawling-agent-protocols`, `sprawling` and, outside the product, `citysim`. What each may name is the `depmap` block in [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §3.
+`cargo tree --workspace -i sprawling-gateway -e normal --depth 1` prints `sprawling-accounting`, `sprawling-agent-protocols`, `sprawling` and, outside the product, `citysim`. What each may name is the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml).
 
 ## Specification
 

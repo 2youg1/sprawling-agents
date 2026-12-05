@@ -443,7 +443,7 @@ D36 至 D39 与本版其他改形同一次 `WIRE_V` 进位（D22）：51 → 52�
 
 **决定**：`steer_received.source` 里 User 与城市的两个拼法是 kernel 的 `SteerReceived::PERSON_SOURCE`（`user`）与 `SteerReceived::CITY_SOURCE`（`city`）。`runtime::conversation::Speaker::recorded` 写它们、`from_recorded` 读回它们，`wire::note_of` 也读它们，三处都不再写字面量；wire 没有自己的常量。`Speaker` 因此是三臂：`User`、`City`、`Resident`，城市的话不再算作一个叫 `city` 的居民。
 
-**理由**：wire 只依赖 kernel 与 documents（ARCHITECTURE.md 的 depmap），读不到 runtime；原先 wire 里抄了一份 `"user"`，runtime 改拼法时 wire 照旧编译、照旧通过，只是此后每一句 User 的话都被画成居民的。两边都依赖 kernel，而这两个拼法是账本行 `steer_received` 的一部分，所以出处放在定义这一行的 kernel 记录上。
+**理由**：wire 只依赖 kernel 与 documents（`architecture.toml` 的 `[topology.crates]`），读不到 runtime；原先 wire 里抄了一份 `"user"`，runtime 改拼法时 wire 照旧编译、照旧通过，只是此后每一句 User 的话都被画成居民的。两边都依赖 kernel，而这两个拼法是账本行 `steer_received` 的一部分，所以出处放在定义这一行的 kernel 记录上。
 
 **被否**：①让 wire 依赖 runtime：把整个 runtime 拉进一个浏览器与服务端共用的线协议 crate，只为两个字符串；②在 accounting 折叠时把说话人算好再交给 wire：`note_of` 的另一个调用者（wire 自己的测试与客户端的同一条规则）就拿不到它。
 

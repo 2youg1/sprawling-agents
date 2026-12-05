@@ -54,7 +54,7 @@ pub fn lineage_of(ledger_dir: &Path) -> Result<Lineage, AxError>;
 - **ACP 页的两问不碰这台电脑。** `Query::AgentCatalog` 答 `AgentCatalogAnswer`：`catalog` 是 `agent_protocols::Catalog::bundled` 的每一项，`added` 是城 `CONFIG.toml` 的 `[[agent]]` 行（`city::agent_rows`），`seated_in` 是今天就能读到的那一部分：城层或楼层的 `[resident] harness` 点名它的地址；`snapshot` 是快照的 `Date` 与 `ETag`；`detected` 是 `agent_protocols::detected` 的答案，读的路径经 `Views.places` 交进来（`look_for_agents_through`，D13），没人 serve 的 `Views` 答空表，不碰这台电脑。每个 offer 的 `spec_digest` 是 `Launch::digest`，`AddAgent` 把它带回来作同意。`Query::ParseAgentSpec { text }` 答 `agent_protocols::pasted` 读出的那一个 offer，读不出的整问以它的拒词作答（`AskOutcome::Refusal`）。两问都在快照放开之后作答，不经 `Views` 的五个入口。**答出去的 offer 记在 `accounting::offered::Offered`**：serve 的城经 `Views::remember_offers_in` 交进来一份，`detected` 的每一项与 `ParseAgentSpec` 读出的那一项各记一次（按启动说明的摘要，最多 64 项，满了丢最旧的），因为 `AddAgent` 只带回摘要，粘贴的原文与这台电脑上的线索都不在命令里；注册表的条目不记，同意时从附带的快照重取。`Offered::consented` 按摘要与来源取回那一项，没有就以 `E_CONFIG_INVALID` 拒，恢复语让人重开 ACP 页、从此刻的卡片再加一次。没人 serve 的 `Views` 不记。
 - **对 `sprawling` 公开的是这一节列出的面。** 模块在 `sprawling` 里时 `pub(crate)` 的条目，搬过来以后是 `pub`：装配根、服务面与二进制照原样读它们。`Views::answer` 仍只在本 crate 的测试里存在；`sprawling` 的测试写 `prepare(&query).finish()`，那是生产走的同一条路。
 - **`lineage` 与 `views` 同住本 crate，因为读者跨两处。** `sprawling view` 的 run 列表在二进制里，playback 的共享投影在本 crate 的读面里；二进制够得到本 crate，本 crate 够不到二进制。
-- **依赖**：`views` 折叠 `storage::HotView`、`storage::Attribution` 与 `storage::LedgerIndex`，快照起步经 `runtime::replay::fold_ledger_dir`，所以本 crate 依赖 `storage` 与 `runtime`（ARCHITECTURE.md §3 的 `depmap`，D14）。
+- **依赖**：`views` 折叠 `storage::HotView`、`storage::Attribution` 与 `storage::LedgerIndex`，快照起步经 `runtime::replay::fold_ledger_dir`，所以本 crate 依赖 `storage` 与 `runtime`（`architecture.toml` 的 `[topology.crates]`，D14）。
 -/
 
 /-!

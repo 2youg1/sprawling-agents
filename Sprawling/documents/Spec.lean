@@ -266,7 +266,7 @@ comrak（BSD-2-Clause）关掉默认 feature 取用：默认的是它的命令�
 
 /-! ## 17 文档关系
 
-- `architecture.toml` 里 documents 各行（锚点指向本文件与分部），ARCHITECTURE.md §3 的 `depmap`（`documents: kernel`，`wire` 与 `accounting` 两行各有它）。
+- `architecture.toml` 里 documents 各行（锚点指向本文件与分部），`architecture.toml` 的 `[topology.crates]`（`documents` 可依赖 `kernel`，`wire` 与 `accounting` 可依赖 `documents`）。
 - `docs/glossary.md` 的 **document version**、**document window**、**draft**、**preview**、**proposal**、**review slice**。
 - `Sprawling/wire/Spec.lean` §8-74、§12.11（`Query::Preview`）；`Sprawling/accounting/Spec.lean` §8-23、accounting D35（谁从内容库读、谁作答）；RefRain/Spec.lean §4-26、client D14（页面怎样画这棵树，为什么在城里读）。
 - `Sprawling/accounting/Spec.lean` §8-30、accounting D42（`proposal` 工具：在哪一版上提、怎样找出原文、怎样写行，D35、D36）。

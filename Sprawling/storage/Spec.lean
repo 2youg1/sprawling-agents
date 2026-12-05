@@ -310,7 +310,7 @@ kernel（workspace 内层）；`thiserror`；`blake3`（经 kernel 的 chain_has
 形状 7 的重建骨架住 `tests/derived_views.rs`（`tests/` 不受 modmap 辖，与 kernel/runtime 既有集成测试同例），一次定义两次实例化（index／hot）。
 `git2`（checkpoint、worktree 与读仓库的各模块；libgit2 vendored，链接例外在 `deny.toml` 登记；版本由根 `Cargo.toml` 与 `Cargo.lock` 给出）。git2 不入缝：崩溃安全委托它的事务，只测重建与孤儿清扫。
 
-规格本身只 import 工具链的库、本 crate 的分部与 kernel 的分部（`spec/Jsonl/Verify.lean` import `Sprawling/kernel/spec/Ledger.lean`，ARCHITECTURE.md §3 的 `depmap` 允许 storage 依赖 kernel）。
+规格本身只 import 工具链的库、本 crate 的分部与 kernel 的分部（`spec/Jsonl/Verify.lean` import `Sprawling/kernel/spec/Ledger.lean`，`architecture.toml` 的 `[topology.crates]` 允许 storage 依赖 kernel）。
 -/
 
 /-! ## 14 硬编码声明

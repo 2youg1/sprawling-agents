@@ -32,7 +32,7 @@ See [Served PDF acceptance](maintain/verification.md#served-pdf-acceptance).
 
 ### Render gate with a served client
 
-See [Render gate with a served client](maintain/verification.md#render-gate-with-a-served-client).
+See [Render gate and screenshots](maintain/verification.md#render-gate-and-screenshots).
 
 ## What CI skips, and what it will not run
 

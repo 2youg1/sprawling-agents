@@ -48,8 +48,7 @@ the seven: given the accounts a provider has and the failures so far, it answers
 goes out again on the same account, moves to another, or stops.
 
 The three seams declared here are `kernel::ledger` in `Sprawling/kernel/src/ledger.rs`, `kernel::tool`
-in `Sprawling/kernel/src/tool.rs` and `kernel::model` in `Sprawling/kernel/src/model.rs`; the seam table
-in `docs/ARCHITECTURE.md` section 4 names the production adapter and the second adapter of each. A
+in `Sprawling/kernel/src/tool.rs` and `kernel::model` in `Sprawling/kernel/src/model.rs`; [`architecture.toml`](../../architecture.toml) lists these files in `[topology].seams`. A
 `pub trait` outside those files is refused by the `depmap` gate. The `Ledger` trait owns `seq` and
 `prev`, and `EventRecord::canonical_line` is the only producer of canonical ledger bytes: an adapter
 writes what it returns and hashes nothing of its own, because the chain hashes exactly those bytes.
@@ -105,8 +104,7 @@ is no rollback verb — going back is a branch in the conversation or a git rest
 package. `kernel D8`: `kernel::address` is the only home of the protected-metadata names, so no
 caller keeps its own list.
 
-It depends on no other crate of the workspace; the `kernel` row of the `depmap` block in
-`docs/ARCHITECTURE.md` section 3 is empty, and the `depmap` gate holds it to that. Nothing above it
+It depends on no other crate of the workspace; the `kernel` row of the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml) is empty, and the `depmap` gate holds it to that. Nothing above it
 may be named from here.
 
 ## Who uses it

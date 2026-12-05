@@ -4,6 +4,8 @@
 
 # Benchmarks
 
+The [repository instruction ablation](agent-context/README.md) compares three context conditions on a maintenance task and includes an offline verification bundle.
+
 The cross-agent benchmark measures sprawling against other agent harnesses on one machine class and one build. This directory holds its method and one directory per round.
 
 | File | What it is |

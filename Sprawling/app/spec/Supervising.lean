@@ -226,7 +226,7 @@ pub(in crate::assembly) struct Flight {
 
 反方向是组装点应有的方向，保留：装配根用 serving 的 `open_vault`、`Serving`、`folding`、`output_ring::OutputRing`、`standing::monotonic_now`，用 doctor 的 `ThisMachine`、`Platform`、`PATIENCE`、`host`、`recipe_for`，用 `accounting::worker` 的 `RunWorker`、`CommandDesk`、`Hands`、`genesis::form` 与 `folds::start_served_views`。
 
-**方向由门守。** ARCHITECTURE.md 的 `directions` 块逐个模块写下它的产品代码永不写出的路径，`cargo xtask depmap` 读它（Tools/xtask/Spec.lean §8-33）。块里有三行：`accounting` 的 views 不写出 `crate::worker`；doctor 与 serving 不写出 `crate::assembly` 与 `accounting::worker`。读面与写者同住 `accounting` 之后，「写者知道读面、读面不知道写者」由第一行守；`accounting` 不依赖 `sprawling`，读面与写者指回装配根由编译器拒绝。城有没有历史由 `city::has_history` 回答（`Sprawling/city/Spec.lean` §8-30），doctor 与写者都从那里取用。
+**方向由门守。** `architecture.toml` 的 `[topology.directions]` 逐个模块写下它的产品代码永不写出的路径，`cargo xtask depmap` 读它（Tools/xtask/Spec.lean §8-33）。这张表规定：`accounting` 的 views 不写出 `crate::worker`；doctor 与 serving 不写出 `crate::assembly` 与 `accounting::worker`。读面与写者同住 `accounting` 之后，「写者知道读面、读面不知道写者」由第一行守；`accounting` 不依赖 `sprawling`，读面与写者指回装配根由编译器拒绝。城有没有历史由 `city::has_history` 回答（`Sprawling/city/Spec.lean` §8-30），doctor 与写者都从那里取用。
 
 读面用到的五样东西各归其主，worker 从那里取用：
 

@@ -64,7 +64,7 @@ Because of that, the package writes out a lint table of its own: the workspace's
 
 ## Who uses it
 
-One workspace package depends on it: `sprawling-calyx`, where `Calyx/src/console/screen.rs` draws every frame through `console_ffi::draw`. `cargo tree --workspace -i sprawling-console-ffi -e normal --depth 1` prints the current list, which is that one package. Its line in the `depmap` block of [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 3 allows it no workspace package at all.
+One workspace package depends on it: `sprawling-calyx`, where `Calyx/src/console/screen.rs` draws every frame through `console_ffi::draw`. `cargo tree --workspace -i sprawling-console-ffi -e normal --depth 1` prints the current list, which is that one package. Its line in the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml) allows it no workspace package at all.
 
 ## The specification
 

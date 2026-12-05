@@ -53,12 +53,12 @@ Every refusal is a `kernel::AxError`: the action that failed, the subject, and a
 - The writer is handed this machine as one `Hands` value (`accounting D20`), made in one place, `Sprawling/app/src/assembly/production.rs`. The worker's own tests build theirs from a fixture confined to test builds, in `worker::fixture`.
 - It starts two kinds of thread, both of them named in [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 10 rule 3: one lane per run in flight in `worker::pool`, and one thread per provider request handed off in `worker::errand`. The accounting thread and the view fold are started by the assembly root.
 - `unsafe_code` is forbidden by the workspace lint table, and no Zig leaf sits below this crate.
-- Of this workspace it may name only what the `depmap` block allows: `agent_protocols`, `city`, `collab`, `documents`, `gateway`, `kernel`, `runtime`, `storage`, `wire`.
+- Its allowed crate edges are listed under `accounting` in `[topology.crates]` in [`architecture.toml`](../../architecture.toml).
 - The interface sections of the modules that moved here from the assembly root still live in `Sprawling/app/Spec.lean`; `accounting D15` records how and when they move (`Sprawling/accounting/Spec.lean` §3).
 
 ## Who uses it
 
-Two workspace packages depend on it, as `cargo tree --workspace -i sprawling-accounting -e normal --depth 1` prints: `sprawling`, the assembly root, and `citysim`, the scenario runner in `Tools/citysim`. What it may name is its line in the `depmap` block of [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 3.
+Two workspace packages depend on it, as `cargo tree --workspace -i sprawling-accounting -e normal --depth 1` prints: `sprawling`, the assembly root, and `citysim`, the scenario runner in `Tools/citysim`. What it may name is its line in the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml).
 
 ## The specification
 

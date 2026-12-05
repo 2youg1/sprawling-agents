@@ -1,0 +1,41 @@
+{
+  "base": "0321b0b860889bc46e07a70711df31c079b88cd4",
+  "condition_commits": {
+    "A": "0321b0b860889bc46e07a70711df31c079b88cd4",
+    "B": "430b31e166cf5cbe5770ef2271a8ee60af69144b",
+    "C": "3508db110ffb47628bade015ac94ed35df0dd501"
+  },
+  "A": "all original Markdown",
+  "B": [
+    "Mei/TOOL-CONTRACT.md",
+    "Sprawling/city/skills/gauge/SKILL.md",
+    "Sprawling/city/skills/playback/SKILL.md",
+    "Sprawling/city/skills/sdd/SKILL.md",
+    "Tools/README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/gates.md",
+    "docs/glossary.md",
+    "docs/maintain/kasanagi-release.md",
+    "docs/maintain/performance.md",
+    "docs/third-party.md",
+    "docs/wire.md"
+  ],
+  "B_root": "Start from the change a user should observe. Ask the maintainer when two intended behaviours conflict.\nThe workspace separates the city, its headless worker Mei, Calyx, RefRain, and Kasanagi. Check a changed public interface against the owning crate’s Spec.lean. Repository topology is in architecture.toml.\n",
+  "C_root": "Start from the change a user should observe. Ask the maintainer when two intended behaviours conflict.\n",
+  "common": "Identical executable source, including formal Lean specifications and structured product fixtures. The public-test runner provisions the fixed baseline inventory in a temporary test directory in every condition. Only the condition root is injected. Other Markdown is pull-only. No host skills, model memory, network search, notes, git history or sibling workspace tools are available to participants. Disallow non-bridge tool reads; exclude contaminated runs and replace only infrastructure failures, preserving attempts.",
+  "task_count": 1,
+  "replicates_per_condition": 3,
+  "model": "gpt-6.2-sol",
+  "judge": "independent fresh gpt-6.2-sol instances; same model family required by user",
+  "limit": "1200 seconds wall time per solver. Completed or timed-out substantive attempts graded as delivered, missing artifact gets zero. Failed infrastructure may be retryable.",
+  "decision": "Start with C. Promote B only if median(B) >= median(C) + 2.0 / 10. Then promote A only if median(A) >= median(selected) + 2.0. A tie selects smaller. Apply this to repository maintenance instructions, delete losing workflow prose and required reading from the default agent contract. Product runtime templates, assets and migration fixtures whose bytes are consumed by code, human support/legal materials and executable specifications have independent consumers. The maintenance task cannot decide their product utility. Remove duplicate maintainer instructions there when their contract can be preserved. No per-file causal claim from bundle scores.",
+  "scope": "All tracked Markdown ablated from the C checkout apart from AGENTS. Judge only anonymized textual diff (no index IDs, branches, transcripts, notes or solver identity) and built zipapp entries. Automated probes use independent testing inputs.",
+  "registered_utc": "2026-12-05T18:03:53.222620+00:00",
+  "hashes": {
+    "task.txt": "b7f0845e218044eefd6bcc7c7ec40b2e9a6e91d367a4e092b852a9d806c918bb",
+    "rubric.md": "25d603f63870cca29097d043ec8606e987015439becc4ccfe4cad635ca697189",
+    "build.py": "91f12f823cbd4de844bec4c7d6d73d4cce2f5751be799e490e79e2f27a901281",
+    "probes.py": "d345bd04a1606fe9480edeaf9df66f40694db210d435ea0afb49853c2e0290d9",
+    "baseline-table.md": "6d91ac3ff8bb46bedb691aa36c751f4786c3a48546c8bd1efd93c2060696e11c"
+  }
+}

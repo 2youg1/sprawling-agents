@@ -56,7 +56,7 @@ Refused rather than attempted: opening a Ledger a newer version wrote, truncatin
 
 ## Who uses it
 
-`cargo tree --workspace -i sprawling-storage -e normal --depth 1` prints five dependents: the product's `sprawling-accounting`, `sprawling-collab`, `sprawling-runtime` and assembly root `sprawling`, and `citysim`, the scenario runner that sits outside the product graph. The fuzz package under `Tools/fuzz` names it too, and is a workspace of its own. What each may name is the `depmap` block of [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 3.
+`cargo tree --workspace -i sprawling-storage -e normal --depth 1` prints five dependents: the product's `sprawling-accounting`, `sprawling-collab`, `sprawling-runtime` and assembly root `sprawling`, and `citysim`, the scenario runner that sits outside the product graph. The fuzz package under `Tools/fuzz` names it too, and is a workspace of its own. What each may name is the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml).
 
 ## Specification
 

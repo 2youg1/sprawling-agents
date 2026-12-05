@@ -129,7 +129,7 @@ import Sprawling.accounting.spec.Worker.Workbench.Tools
 
 /-! ## 5 权威信源
 
-ARCHITECTURE.md §3（依赖律与 `depmap`）、§4（端口表）、§11（V6 缺口）；`gateway::adapter_for`（一个 `Chosen` 怎样变成一个适配器）。
+`architecture.toml` 的 `[topology.crates]` 与 `[topology].seams`；ARCHITECTURE.md §11（V6 缺口）；`gateway::adapter_for`（一个 `Chosen` 怎样变成一个适配器）。
 -/
 
 /-! ## 6 命名统一
@@ -174,7 +174,7 @@ Lean 里的名字与 Rust 的对应：
 | `assembly` 的 `production`（`SystemClock`、`hands`、`init_city`、`form_city`）、`listening`、`attending` 的起线程那一半（`spawn_worker`）、`chain_watch` 的起审计线程那一半、`dropping` | 留在装配根 | — | 起线程、绑端口、造生产的手：D17、D18 |
 | `models::GatewayModels`、`mcp::Residents` | 随 worker 搬进本 crate | 新 worker 默认的模型工厂与 MCP 连接表 | 它们只经 `gateway` 与 `agent_protocols` 伸手，而 worker 本来就经这两个 crate 探端点、读 MCP 健康（D18） |
 
-workspace 内的依赖由 ARCHITECTURE.md §3 的 `depmap` 定；规格只 import 工具链的库与本 crate 的分部。
+workspace 内的依赖由 `architecture.toml` 的 `[topology.crates]` 定；规格只 import 工具链的库与本 crate 的分部。
 -/
 
 /-! D9 worker 的决定与读面搬进本 crate，通往主机、网络或终端的做法留在 `sprawling`、经端口交进来（§7 归属表）
@@ -321,7 +321,7 @@ workspace 内的依赖由 ARCHITECTURE.md §3 的 `depmap` 定；规格只 impor
 
 /-! ## 13 依赖选型
 
-workspace 内的依赖由 ARCHITECTURE.md §3 的 `depmap` 定，每一条边的理由写在用到它的那一节：`gateway`（§8-1）、`agent_protocols`（§8-2）、`wire`（§8-4）、`city` 与 `collab`（§8-5）、`storage` 与 `runtime`（§8-10、D14）。外部依赖都在 workspace 钉版：`html5ever` 与 `cssparser`（D25 (a)、(b)），`git2`（D25 (h)、D34 (b)），`blake3` 经 `kernel::B3Hash`。
+workspace 内的依赖由 `architecture.toml` 的 `[topology.crates]` 定，每一条边的理由写在用到它的那一节：`gateway`（§8-1）、`agent_protocols`（§8-2）、`wire`（§8-4）、`city` 与 `collab`（§8-5）、`storage` 与 `runtime`（§8-10、D14）。外部依赖都在 workspace 钉版：`html5ever` 与 `cssparser`（D25 (a)、(b)），`git2`（D25 (h)、D34 (b)），`blake3` 经 `kernel::B3Hash`。
 
 规格本身只 import 工具链的库与本 crate 的分部。
 -/
@@ -351,7 +351,7 @@ workspace 内的依赖由 ARCHITECTURE.md §3 的 `depmap` 定，每一条边的
 
 /-! ## 17 文档关系
 
-- ARCHITECTURE.md §11「Specifications in Lean」：本规格的布局；§3 的 `depmap` 与 §4 的端口表：本 crate 的依赖与端口。它们改了，分部的路径、`architecture.toml` 里 accounting 各行的 `spec` 锚点与 §7 一起重看。
+- ARCHITECTURE.md §11「Specifications in Lean」：本规格的布局；`architecture.toml` 的 `[topology.crates]` 与 `[topology].seams`：本 crate 的依赖与端口。它们改了，分部的路径、`architecture.toml` 里 accounting 各行的 `spec` 锚点与 §7 一起重看。
 - `architecture.toml` 的模块图：accounting 每一行的 `spec` 指向规定它的分部，`cargo xtask gates specalign` 检查锚点在盘上。
 - `docs/glossary.md`：本规格用的词（accounting thread、Ledger、playback bundle 等），`cargo xtask gates lexicon` 检查。
 - sprawling 的规格（`Sprawling/app/Spec.lean`）：装配根、CLI 与服务面怎样调本 crate，以及 §3 那一百九十五个模块的接口；D15 说那些节怎样搬进来。

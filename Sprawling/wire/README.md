@@ -96,8 +96,7 @@ refusal, and the connection stays open.
 - **`unsafe`.** There is none in this crate. The socket and the HTTP routes come
   through `axum` and `tokio`, and the Ed25519 signature a paired browser answers
   a session challenge with is verified by `aws-lc-rs`.
-- **What it may name.** The `depmap` block in
-  [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 3 allows `kernel` and
+- **What it may name.** the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml) allows `kernel` and
   `documents`, and `cargo xtask gates depmap` holds the subset. The kernel types
   on this crate's own signatures are re-exported from `lib.rs`, because a crate
   that hands out frames owes its caller the words to read them.

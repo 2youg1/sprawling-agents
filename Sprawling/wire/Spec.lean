@@ -177,7 +177,7 @@ server（tokio＋axum）┤
 aggregate ──▶ 上游 City 的 WS 连接（发送面类型上只收 Query）
 ```
 
-**不做什么**：不执行 Command（只解码并交给装配层注入的处理器）；不求值 Query（同上）；不产 Event（Event 载荷即 `EventRecord`，产地在各效果模块）；不做业务鉴权之外的策略；不声明 `pub` trait（不在 ARCHITECTURE §3 缝清单内——**处理器以函数指针或具体类型注入，不是端口**）；不内置任何穿透或中继（明拒：「内置一种就是替用户做了一个安全决定」）。
+**不做什么**：不执行 Command（只解码并交给装配层注入的处理器）；不求值 Query（同上）；不产 Event（Event 载荷即 `EventRecord`，产地在各效果模块）；不做业务鉴权之外的策略；不声明 `pub` trait（不在 `architecture.toml` 的 `[topology].seams`内——**处理器以函数指针或具体类型注入，不是端口**）；不内置任何穿透或中继（明拒：「内置一种就是替用户做了一个安全决定」）。
 -/
 
 /-! ## 8 接口先行
@@ -427,7 +427,7 @@ aggregate ──▶ 上游 City 的 WS 连接（发送面类型上只收 Query�
 
 **不引**：任何通用 RPC 框架（wire 是一组具名 variant，不是一个可扩展的服务定义）；任何 session 中间件（鉴权面是native key加会话令牌两件，都在 `reception` 里判）；任何穿透／中继库。**WebTransport／QUIC 同此**：重开条件写在 §8-41 末节（城真的在回环之外且实测有队头阻塞，两条都成立才重开），此前它不因「需要第二种协议」而回来。
 
-规格本身只 import 工具链的库与本 crate 的分部：ARCHITECTURE.md §3 的 `depmap` 允许 wire 依赖 kernel，今天的模型不需要 kernel 的分部。
+规格本身只 import 工具链的库与本 crate 的分部：`architecture.toml` 的 `[topology.crates]` 允许 wire 依赖 kernel，今天的模型不需要 kernel 的分部。
 -/
 
 /-! ## 14 硬编码声明
