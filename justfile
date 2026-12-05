@@ -658,6 +658,7 @@ check-client: build-web client-checks
 # Bun checks the installed Solid JSX types and TypeScript sources.
 client-checks:
     bun Sprawling/city/skills/playback/assemble.js --check
+    bun test Sprawling/city/tests/translation-skill.test.ts
     cd RefRain && bun run lint && bun check && bun run test
 
 # The gate that opens the gallery in a real engine, on its own: roles,
