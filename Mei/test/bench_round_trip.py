@@ -103,11 +103,12 @@ def trial(
     resume=None,
     uplink=0,
 ):
-    if gateway == "tunnel" and zstd is None and zstandard is None:
+    explicit_compression = gateway in ("tunnel", "shared")
+    if explicit_compression and zstd is None and zstandard is None:
         raise RuntimeError(
-            "the tunnel benchmark needs Python 3.14+ or the zstandard package"
+            "the compression benchmark needs Python 3.14+ or the zstandard package"
         )
-    magpie = gateway in ("magpie", "tunnel")
+    magpie = gateway == "magpie" or explicit_compression
     task = file_task(source) if task is None else task
     contents = [
         [
@@ -163,12 +164,16 @@ def trial(
         def do_GET(self):
             if self.path == "/v1/models":
                 model = {"id": "fixture"}
-                if magpie:
+                if magpie and gateway != "shared":
                     model["magpie_label"] = "fixture"
                 self.reply({"first_id": "fixture", "data": [model]})
             elif magpie and self.path == "/api/hello":
-                if "X-Api-Key" in self.headers:
-                    self.send_error(400, "unexpected credential on public probe")
+                key = self.headers.get("X-Api-Key")
+                if gateway == "shared" and key != "fixture":
+                    self.send_error(401, "shared gateway requires its key")
+                    return
+                if key is not None and (not explicit_compression or key != "fixture"):
+                    self.send_error(400, "unexpected credential on gateway probe")
                     return
                 self.reply({"name": "magpie", "version": "0.1.4591"})
             elif self.path.startswith("/v1/magpie/route?session=mei-"):
@@ -250,7 +255,7 @@ def trial(
                 for k, v in os.environ.items()
                 if not k.startswith(("HARNESS", "MEI_", "ANTHROPIC_"))
             }
-            if gateway == "tunnel":
+            if explicit_compression:
                 env["MEI_GATEWAY_COMPRESSION"] = "1"
             env.update(
                 ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}",
@@ -349,9 +354,9 @@ def main():
     )
     parser.add_argument(
         "--gateway",
-        choices=("generic", "magpie", "tunnel"),
+        choices=("generic", "magpie", "tunnel", "shared"),
         default="generic",
-        help="serve a generic gateway, direct Magpie, or Magpie reached through a loopback tunnel",
+        help="serve a generic gateway, direct Magpie, a loopback tunnel, or a keyed shared Magpie",
     )
     parser.add_argument(
         "--no-warmup", action="store_true", help="measure the first pair too"

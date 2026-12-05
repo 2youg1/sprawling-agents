@@ -1634,11 +1634,9 @@ validate.py 只替换 aur/PKGBUILD 与 aur/.SRCINFO 的下载基址为回环 HTT
 
 /-! ### 8-54 `upstream`：被监视的上游表一行一个项目、一个路径、一个水位（形状 1 判定）
 
-`docs/third-party.md` §1 的表不是散文：`upstream-watch.yml` 自己拆它——项目取行里的
-`github.com/<owner>/<repo>`，路径列删掉反引号与空格后原样交给 commits API，水位列与返回的
-head 做前缀比较。于是「一行能拆成一次监视」这条规则不在工作流里，也不在任何门里，两次真实
-失效都从这里来：一格写两个路径时，API 对一个不存在的路径回 `[]`，`python3` 取 `[0]` 抛错，
-`set -euo pipefail` 结束整步，其后 85 行一次也没查过。
+`docs/third-party.md` §1 的表由 `.github/workflows/upstream_watch.py` 读取。项目取
+`github.com/<owner>/<repo>`，路径列解开反引号后交给 commits API，水位列与返回的 head
+做前缀比较。一格写两个路径会把无效路径送给 API，所以门在提交前判行形状。
 
 `upstream::check(root: &Path) -> Result<Vec<Violation>, XtaskError>`（`Tools/xtask/src/upstream.rs`）
 读同一份文档，判工作流真会动手的行：以 `| [` 开头且含 `github.com/` 链接的行。§3 的

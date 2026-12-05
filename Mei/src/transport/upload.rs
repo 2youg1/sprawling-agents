@@ -13,40 +13,84 @@ const FRAME_BYTES: usize = 32 * 1024;
 const REFINE_REUSES: u8 = 8;
 const REFINE_BYTES: std::ops::RangeInclusive<usize> = 1024 * 1024..=4 * 1024 * 1024;
 
-pub(super) fn compression_enabled(addresses: &[std::net::SocketAddr]) -> crate::Result<bool> {
-    let setting = std::env::var_os("MEI_GATEWAY_COMPRESSION");
-    let mode = setting.as_deref().unwrap_or(std::ffi::OsStr::new("auto"));
-    match mode.to_str() {
-        Some("auto") => Ok(addresses
-            .iter()
-            .any(|addr| !addr.ip().to_canonical().is_loopback())),
-        Some("1") => Ok(true),
-        Some("0") => Ok(false),
-        _ => {
-            let repair = if cfg!(windows) {
-                "run `$env:MEI_GATEWAY_COMPRESSION = 'auto'` in PowerShell, then start Mei again"
-            } else {
-                "run `export MEI_GATEWAY_COMPRESSION=auto` in the shell, then start Mei again"
-            };
-            Err(crate::error::Diagnostic::new(
-                crate::error::Code::Config,
-                "read MEI_GATEWAY_COMPRESSION",
-                "the setting must be auto, 1, or 0",
-                repair,
-            )
-            .with_path("MEI_GATEWAY_COMPRESSION")
-            .with_value(format!("{mode:?}"))
-            .into())
+pub(super) enum Compression {
+    Disabled,
+    Automatic,
+    Explicit,
+}
+
+impl Compression {
+    pub(super) fn from_env(addresses: &[std::net::SocketAddr]) -> crate::Result<Self> {
+        let setting = std::env::var_os("MEI_GATEWAY_COMPRESSION");
+        let mode = setting.as_deref().unwrap_or(std::ffi::OsStr::new("auto"));
+        match mode.to_str() {
+            Some("auto") => Ok(
+                if addresses
+                    .iter()
+                    .any(|addr| !addr.ip().to_canonical().is_loopback())
+                {
+                    Self::Automatic
+                } else {
+                    Self::Disabled
+                },
+            ),
+            Some("1") => Ok(Self::Explicit),
+            Some("0") => Ok(Self::Disabled),
+            _ => {
+                let repair = if cfg!(windows) {
+                    "run `$env:MEI_GATEWAY_COMPRESSION = 'auto'` in PowerShell, then start Mei again"
+                } else {
+                    "run `export MEI_GATEWAY_COMPRESSION=auto` in the shell, then start Mei again"
+                };
+                Err(crate::error::Diagnostic::new(
+                    crate::error::Code::Config,
+                    "read MEI_GATEWAY_COMPRESSION",
+                    "the setting must be auto, 1, or 0",
+                    repair,
+                )
+                .with_path("MEI_GATEWAY_COMPRESSION")
+                .with_value(format!("{mode:?}"))
+                .into())
+            }
         }
+    }
+
+    pub(super) fn probe(self, catalog: &Value) -> Option<Probe> {
+        let keyed = match self {
+            Self::Explicit => true,
+            Self::Automatic
+                if catalog["data"]
+                    .as_array()
+                    .is_some_and(|models| models.iter().any(|m| m["magpie_label"].is_string())) =>
+            {
+                false
+            }
+            Self::Disabled | Self::Automatic => return None,
+        };
+        Some(Probe {
+            keyed,
+            supported: OnceLock::new(),
+        })
     }
 }
 
-pub(super) fn catalog_probe(catalog: &Value, enabled: bool) -> Option<OnceLock<bool>> {
-    (enabled
-        && catalog["data"]
-            .as_array()
-            .is_some_and(|models| models.iter().any(|m| m["magpie_label"].is_string())))
-    .then(OnceLock::new)
+pub(super) struct Probe {
+    keyed: bool,
+    supported: OnceLock<bool>,
+}
+
+impl Probe {
+    fn supports_zstd(&self, client: &super::Client) -> bool {
+        *self.supported.get_or_init(|| {
+            client
+                .get(
+                    "/api/hello",
+                    &client.probe,
+                    self.keyed.then_some(client.key.as_str()),
+                )
+                .is_ok_and(|hello| supports_zstd(&hello))
+        })
+    }
 }
 
 fn supports_zstd(hello: &Value) -> bool {
@@ -83,13 +127,10 @@ impl Upload {
         let [history, settings] = parts;
         let length = history.len().saturating_add(settings.len());
         if length >= MIN_BYTES
-            && client.compression_probe.as_ref().is_some_and(|known| {
-                *known.get_or_init(|| {
-                    client
-                        .get("/api/hello", &client.probe, None)
-                        .is_ok_and(|hello| supports_zstd(&hello))
-                })
-            })
+            && client
+                .compression_probe
+                .as_ref()
+                .is_some_and(|probe| probe.supports_zstd(client))
         {
             let [frames, tail] = self.encode(parts).map_err(|err| {
                 crate::error::protocol(
@@ -236,7 +277,8 @@ mod tests {
                 }
             });
             let mut client = super::super::Client::new(&base, "fixture-key".into()).unwrap();
-            client.compression_probe = Some(OnceLock::new());
+            client.compression_probe =
+                Compression::Automatic.probe(&json!({"data": [{"magpie_label": "Magpie"}]}));
             assert_eq!(client.post(&value, &mut io::sink()).unwrap(), 42);
             assert!(
                 matches!(client.post(&value, &mut io::sink()), Err(crate::Error::Body(body)) if body == "refused")
