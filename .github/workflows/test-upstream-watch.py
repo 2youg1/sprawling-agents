@@ -52,11 +52,12 @@ class UpstreamWatchTest(unittest.TestCase):
 
         active_head = HEAD
 
-        def public(path):
+        def public(path, *, accept=None):
             if "/commits?" in path:
                 return [{"sha": active_head}]
             self.assertTrue(path.endswith(f"docs/face.md?ref={active_head}"))
-            return {"type": "file"}
+            self.assertEqual(accept, "application/vnd.github.object+json")
+            return {"type": "file", "size": 4_473_979, "content": "", "encoding": "none"}
 
         github = Mock()
         github.request.side_effect = local

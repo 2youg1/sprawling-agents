@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 LABEL = "upstream-watch"
 MARKER = "<!-- upstream-watch -->"
 BOT = "github-actions[bot]"
+CONTENTS_MEDIA_TYPE = "application/vnd.github.object+json"
 PROJECT = re.compile(r"\[[^\]]+\]\(https://github\.com/([\w.-]+/[\w.-]+)\)")
 WATERMARK = re.compile(r"[0-9a-fA-F]{12,40}")
 COMMIT = re.compile(r"[\da-f]{40}")
@@ -33,12 +34,12 @@ class Github:
     def __init__(self, token=None):
         self.token = token
 
-    def request(self, path, method="GET", body=None):
+    def request(self, path, method="GET", body=None, *, accept="application/vnd.github+json"):
         request = Request(
             "https://api.github.com/" + path,
             data=json.dumps(body).encode() if body is not None else None,
             headers={
-                "Accept": "application/vnd.github+json",
+                "Accept": accept,
                 "Content-Type": "application/json",
                 "User-Agent": "sprawling-upstream-watch",
                 "X-GitHub-Api-Version": "2022-11-28",
@@ -98,7 +99,7 @@ def observe(upstream, watch):
     if head:
         contents += f"?ref={head}"
     try:
-        upstream.request(contents)
+        upstream.request(contents, accept=CONTENTS_MEDIA_TYPE)
     except ApiError as error:
         if error.status != 404:
             raise
