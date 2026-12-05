@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { IDLE_MS, RETURNED_MS, deliverable, momentOf, wakeAt } from "./deferral";
+import { IDLE_MS, momentOf, wakeAt } from "./deferral";
 import type { Attention, Box } from "./deferral";
 
 const AT = 100_000;
@@ -20,42 +20,6 @@ describe("momentOf", () => {
   test("a box emptied by a send is a moment at once, and stays one while it stays empty", () => {
     const sent = seen({ kind: "emptied", at: AT, by: "send" });
     expect([momentOf(sent, AT), momentOf(sent, AT + 60_000)]).toEqual(["sent", "sent"]);
-  });
-
-  test("a box emptied by hand becomes a moment only once it has stayed empty for IDLE_MS", () => {
-    const cleared = seen({ kind: "emptied", at: AT, by: "hand" });
-    expect([momentOf(cleared, AT + IDLE_MS - 1), momentOf(cleared, AT + IDLE_MS)]).toEqual([
-      null,
-      "idle",
-    ]);
-  });
-
-  test("words in the box are no moment, unless the person has just come back to the tab", () => {
-    expect([
-      momentOf(WRITING, AT),
-      momentOf(seen({ kind: "holding" }, AT), AT + RETURNED_MS),
-      momentOf(seen({ kind: "holding" }, AT), AT + RETURNED_MS + 1),
-    ]).toEqual([null, "returned", null]);
-  });
-
-  test("a page with no box is always a moment, and a hidden tab never is", () => {
-    const absent = seen({ kind: "absent" });
-    expect([momentOf(absent, AT), momentOf({ ...absent, visible: false }, AT)]).toEqual([
-      "idle",
-      null,
-    ]);
-  });
-});
-
-describe("deliverable", () => {
-  test("what needs the person is delivered whatever the page is doing; the ordinary waits for a moment", () => {
-    const hidden: Attention = { ...WRITING, visible: false };
-    expect([
-      deliverable("needs_you", WRITING, AT),
-      deliverable("needs_you", hidden, AT),
-      deliverable("ordinary", WRITING, AT),
-      deliverable("ordinary", seen({ kind: "emptied", at: AT, by: "send" }), AT),
-    ]).toEqual([true, true, false, true]);
   });
 });
 

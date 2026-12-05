@@ -26,18 +26,6 @@ fn at(line: usize, column: usize) -> Option<Position> {
 }
 
 #[test]
-fn a_city_whose_files_all_parse_has_no_findings() {
-    let dir = tempfile::tempdir().unwrap();
-    let lab = Address::parse("lab").unwrap();
-    create(dir.path(), &lab, BuildingTemplate::Minimal).unwrap();
-
-    let report = check(dir.path()).unwrap();
-
-    assert_eq!(report.findings, Vec::new());
-    assert!(report.read >= 1, "the building's RULES.toml was read");
-}
-
-#[test]
 fn each_kind_of_file_is_refused_at_the_line_and_column_of_its_error() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

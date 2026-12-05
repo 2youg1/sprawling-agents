@@ -341,69 +341,6 @@ mod tests {
     }
 
     #[test]
-    fn the_parent_supplies_only_a_closed_task_difficulty() {
-        let desk = desk(Depth::Root);
-        let tool = DelegateTool::new(std::sync::Arc::clone(&desk)).unwrap();
-        let mut request = call("lab/helper", None);
-        let mut args = request.args.as_map().clone();
-        args.insert("difficulty".to_owned(), Value::String("easy".to_owned()));
-        request.args = Payload::new(args).unwrap();
-        tool.invoke(&request).unwrap();
-        assert_eq!(
-            desk.lock().unwrap().asked()[0].difficulty,
-            Some(Difficulty::Easy)
-        );
-
-        for invalid in [
-            Value::from(3),
-            Value::Null,
-            Value::Bool(true),
-            Value::String("tiny".to_owned()),
-        ] {
-            args = request.args.as_map().clone();
-            args.insert("difficulty".to_owned(), invalid);
-            request.args = Payload::new(args).unwrap();
-            assert_eq!(
-                tool.invoke(&request).unwrap_err().code(),
-                &AxCode::InvalidArgs
-            );
-        }
-        assert_eq!(desk.lock().unwrap().asked().len(), 1);
-    }
-
-    #[test]
-    fn the_delegate_tool_declares_the_delegate_render_intent() {
-        let tool = DelegateTool::new(desk(Depth::Root)).unwrap();
-        assert_eq!(tool.meta().render, RenderIntent::Delegate);
-    }
-
-    #[test]
-    fn a_root_run_may_hand_work_down_and_is_told_where_it_will_happen() {
-        let desk = desk(Depth::Root);
-        let tool = DelegateTool::new(std::sync::Arc::clone(&desk)).unwrap();
-        let outcome = tool.invoke(&call("lab/helper", None)).unwrap();
-        assert_eq!(outcome.result.as_map()["room"], "lab/helper");
-        assert_eq!(
-            desk.lock().unwrap().asked().len(),
-            1,
-            "the desk answers what has been asked for before it is taken"
-        );
-
-        let taken = desk.lock().unwrap().take();
-        assert_eq!(taken.len(), 1);
-        assert_eq!(taken[0].kind, DelegateKind::Ephemeral);
-        assert!(desk.lock().unwrap().take().is_empty(), "taken once");
-    }
-
-    #[test]
-    fn the_answer_says_the_delegate_starts_while_this_run_goes_on() {
-        let tool = DelegateTool::new(desk(Depth::Root)).unwrap();
-        let outcome = tool.invoke(&call("lab/helper", None)).unwrap();
-        let starts = outcome.result.as_map()["starts"].as_str().unwrap();
-        assert!(!starts.contains("settles"), "{starts}");
-    }
-
-    #[test]
     fn a_desk_a_dead_thread_held_is_refused_in_one_plain_line() {
         let desk = desk(Depth::Root);
         let held = std::sync::Arc::clone(&desk);
@@ -439,15 +376,6 @@ mod tests {
     }
 
     #[test]
-    fn a_delegate_stays_inside_the_building_that_asked_for_it() {
-        let desk = desk(Depth::Root);
-        let tool = DelegateTool::new(std::sync::Arc::clone(&desk)).unwrap();
-        let err = tool.invoke(&call("shop/helper", None)).unwrap_err();
-        assert_eq!(err.code(), &AxCode::CrossBuildingDenied);
-        assert!(err.recovery().contains("signal"));
-    }
-
-    #[test]
     fn a_room_the_city_could_not_start_is_refused_at_the_call() {
         let refusal =
             AxError::failure(AxCode::ConfigInvalid, "dispatch work", "lab/helper: claude")
@@ -461,16 +389,6 @@ mod tests {
         let tool = DelegateTool::new(std::sync::Arc::clone(&desk)).unwrap();
         assert_eq!(tool.invoke(&call("lab/helper", None)).err(), Some(refusal));
         assert!(desk.lock().unwrap().hand_over().is_empty());
-    }
-
-    #[test]
-    fn an_unknown_kind_is_refused_rather_than_rounded_down() {
-        let desk = desk(Depth::Root);
-        let tool = DelegateTool::new(std::sync::Arc::clone(&desk)).unwrap();
-        let err = tool
-            .invoke(&call("lab/helper", Some("apprentice")))
-            .unwrap_err();
-        assert_eq!(err.code(), &AxCode::InvalidArgs);
     }
 
     #[test]

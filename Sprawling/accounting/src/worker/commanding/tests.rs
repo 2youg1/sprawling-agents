@@ -3,14 +3,16 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-mod answering;
 mod clockwork;
 mod configuring;
 mod entrance;
 mod guide;
 mod prompting;
-mod restoring;
 mod revealing;
 mod saving;
 mod sessions;
 mod shedding;
+
+mod answering;
+
+mod restoring;

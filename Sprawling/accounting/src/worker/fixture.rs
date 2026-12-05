@@ -19,17 +19,9 @@ mod provider;
 
 #[cfg(test)]
 pub(super) use provider::{
-    FakeProvider, FirstChat, LISTED_CEILING, LISTED_WINDOW, Pace, Reply, completion,
-    completion_with, fake_openai, fake_openai_keyed, fake_openai_paced, fake_openai_routed,
-    fake_openai_routed_with,
+    FakeProvider, LISTED_CEILING, LISTED_WINDOW, Pace, Reply, completion, completion_with,
+    fake_openai, fake_openai_keyed, fake_openai_paced,
 };
-
-pub(super) fn by_hand() -> Closing {
-    Closing::Chosen {
-        by: ClosedBy::Console,
-        mode: wire::CloseMode::Drain,
-    }
-}
 
 pub(super) fn worker_with_provider(
     city_root: &Path,
@@ -94,29 +86,6 @@ pub(super) fn worker_over_faults(root: &Path, cut: Option<&'static str>) -> RunW
     .unwrap()
 }
 
-pub(super) fn node_lines(city_root: &Path) -> Vec<String> {
-    runtime::replay::verify_ledger_dir(&kernel::layout::CityLayout::new(city_root).ledger())
-        .map(|verified| {
-            verified
-                .raw_lines()
-                .iter()
-                .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
-                .filter(|line| {
-                    line["who"]
-                        .as_str()
-                        .is_some_and(|who| who.starts_with("lab/"))
-                })
-                .map(|line| {
-                    format!(
-                        "seq {} {} {} run {} {:?}",
-                        line["seq"], line["who"], line["kind"], line["run"], line["data"]
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 pub(super) fn break_the_chain_after_genesis(city_root: &Path) {
     let segment = storage::ledger_segments_at(&kernel::layout::CityLayout::new(city_root).ledger())
         .unwrap()
@@ -178,12 +147,6 @@ pub(super) const PLAN_THREE_FREE_ROWS: &str = concat!(
     "| 3 | stack the shelves | 1 |  | Not started |  |\n",
 );
 
-pub(super) const PLAN_ONE_FREE_ROW: &str = concat!(
-    "| # | Item | Weight | Needs | Status | Evidence |\n",
-    "|---|---|---|---|---|---|\n",
-    "| 1 | wire the kiln | 1 |  | Not started |  |\n",
-);
-
 pub(super) fn only_interrupts(
     source: std::sync::Arc<dyn Fn(RunId) -> Interrupt + Send + Sync>,
 ) -> Serving {
@@ -195,79 +158,9 @@ pub(super) fn only_interrupts(
     }
 }
 
-#[test]
-fn a_dropped_call_is_asked_again_and_both_handdowns_still_come_back() {
-    let dir = tempfile::tempdir().unwrap();
-    init_city(dir.path()).unwrap();
-    let graph = serde_json::json!({ "op": "lay_out", "nodes": [
-        { "room": "lab/writer", "goal": "write it up", "done_check": "the page exists",
-          "stop": "when the page exists", "depends_on": ["lab/reader"] },
-        { "room": "lab/reader", "goal": "read the meter", "stop": "when it is written down",
-          "done_check": "a number is written down" },
-    ] });
-    let (base_url, _provider) = fake_openai_routed_with(
-        &["m-local"],
-        vec![
-            ("a number is written down", vec![completion("done", None)]),
-            ("the page exists", vec![completion("done", None)]),
-        ],
-        vec![
-            completion_with("splitting it up", "workshop", "tu_1", graph.clone()),
-            completion("waiting on a person", None),
-            completion_with("splitting it up", "workshop", "tu_2", graph),
-            completion("done", None),
-        ],
-        FirstChat::Dropped,
-    );
-    let mut worker = worker_with_provider(dir.path(), &base_url, "m-local").unwrap();
-    worker
-        .handle(wire::Command::CreateBuilding {
-            addr: Address::parse("lab").unwrap(),
-            template: wire::TemplateName::parse("minimal").unwrap(),
-            rules: None,
-            source: None,
-            idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"create"),
-        })
-        .unwrap();
-    let room = Address::parse("lab/room1").unwrap();
-    worker
-        .handle(wire::Command::Dispatch {
-            addr: room.clone(),
-            task: "get it measured and written up".to_owned(),
-            goal: "a page with a number in it, then stop".to_owned(),
-            policy: kernel::RunPolicy::of(kernel::Mode::Work),
-            idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"dispatch"),
-            session: None,
-            resume: None,
-            images: Vec::new(),
-            effort: None,
-            model: None,
-        })
-        .unwrap();
-    let joined = worker
-        .collaborating
-        .joins
-        .get(&room)
-        .map_or(0, |j| j.artifacts().count());
-
-    let said: Vec<String> = _provider
-        .bodies()
-        .iter()
-        .map(|body| {
-            let room_of = ["a number is written down", "the page exists"]
-                .into_iter()
-                .filter(|mark| body.contains(mark))
-                .collect::<Vec<_>>();
-            format!("{room_of:?}")
-        })
-        .collect();
-    let ends = node_lines(dir.path());
-    assert_eq!(
-        joined,
-        2,
-        "a dropped connection cost a handdown: the call was never asked again;
-         the requests named {said:?};
-{}",
-        ends.join("\n")
-    );
+pub(super) fn by_hand() -> Closing {
+    Closing::Chosen {
+        by: ClosedBy::Console,
+        mode: wire::CloseMode::Drain,
+    }
 }

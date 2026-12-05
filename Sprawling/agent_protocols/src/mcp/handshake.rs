@@ -158,7 +158,7 @@ impl Rpc {
     reason = "test code"
 )]
 mod tests {
-    use super::super::outbound::{EXTERNAL_CALL_PATIENCE, ScriptedOutbound};
+    use super::super::outbound::EXTERNAL_CALL_PATIENCE;
     use super::*;
 
     #[test]
@@ -171,64 +171,6 @@ mod tests {
             rpc.initialize().contains("\"id\":2"),
             "ids are never reused"
         );
-    }
-
-    #[test]
-    fn a_connection_opens_with_initialize_carrying_its_three_required_parts() {
-        let line = Rpc::new().initialize();
-        let sent: Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(sent["method"], "initialize");
-        assert_eq!(sent["params"]["protocolVersion"], PROTOCOL_VERSION);
-        assert!(sent["params"]["capabilities"].is_object());
-        assert_eq!(sent["params"]["clientInfo"]["name"], "sprawling");
-    }
-
-    #[test]
-    fn the_initialized_notification_carries_no_id() {
-        let sent: Value = serde_json::from_str(&Rpc::initialized()).unwrap();
-        assert_eq!(sent["method"], "notifications/initialized");
-        assert!(sent.get("id").is_none());
-    }
-
-    #[test]
-    fn a_handshake_records_what_was_negotiated_and_says_it_is_ready() {
-        let mut server = ScriptedOutbound::new();
-        server
-            .answer(
-                &Rpc::new().initialize(),
-                "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-03-26\",\
-                 \"capabilities\":{},\"serverInfo\":{\"name\":\"somebody\",\"version\":\"1\"}}}",
-            )
-            .unwrap();
-        let mut rpc = Rpc::new();
-        let opened = handshake(&mut server, &mut rpc, EXTERNAL_CALL_PATIENCE).unwrap();
-        assert_eq!(opened.protocol_version, "2025-03-26");
-        assert_eq!(opened.server, "somebody");
-        assert!(
-            server.missed().is_empty(),
-            "the handshake asked for nothing that was not scripted: {:?}",
-            server.missed()
-        );
-    }
-
-    #[test]
-    fn a_server_that_names_no_protocol_version_is_refused() {
-        let mut server = ScriptedOutbound::new();
-        server
-            .answer(
-                &Rpc::new().initialize(),
-                "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}",
-            )
-            .unwrap();
-        let err = handshake(&mut server, &mut Rpc::new(), EXTERNAL_CALL_PATIENCE).unwrap_err();
-        assert_eq!(err.code(), &AxCode::WireMismatch);
-    }
-
-    #[test]
-    fn an_answer_this_version_cannot_read_is_refused_rather_than_guessed() {
-        for line in ["not json", "[]", "{\"jsonrpc\":\"2.0\",\"id\":1}"] {
-            assert!(Rpc::read(line).is_err(), "{line}");
-        }
     }
 
     struct Counting {

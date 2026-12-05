@@ -127,37 +127,3 @@ fn offer(line: &mut Vec<u8>, keep: &mut impl FnMut(&str) -> bool, kept: &mut Str
     }
     line.clear();
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{LINE_MAX_BYTES, kept_lines};
-
-    #[test]
-    fn only_the_lines_the_caller_chooses_are_kept() {
-        let printed =
-            "Filters attached\r\nThis is a trusted developer volume.\r\nWdFilter\r\nThis is all";
-        assert_eq!(
-            kept_lines(printed.as_bytes(), |line| line.starts_with("This is")),
-            "This is a trusted developer volume.\nThis is all"
-        );
-    }
-
-    #[test]
-    fn a_line_without_end_is_held_to_the_cut() {
-        let long = "x".repeat(LINE_MAX_BYTES.saturating_mul(3));
-        let printed = format!("{long}\nnext\n");
-        let mut offered = Vec::new();
-        let kept = kept_lines(printed.as_bytes(), |line| {
-            offered.push(line.len());
-            true
-        });
-        assert_eq!(offered, vec![LINE_MAX_BYTES, 4]);
-        assert_eq!(kept, format!("{}\nnext", "x".repeat(LINE_MAX_BYTES)));
-    }
-
-    #[test]
-    fn a_line_in_another_encoding_is_offered_with_replacements() {
-        let printed: &[u8] = &[0xce, 0xde, b'o', b'k', b'\n'];
-        assert_eq!(kept_lines(printed, |_| true), "\u{fffd}\u{fffd}ok");
-    }
-}

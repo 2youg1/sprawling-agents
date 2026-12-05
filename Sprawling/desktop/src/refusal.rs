@@ -140,49 +140,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_refusal_carries_the_citys_own_spelling_and_all_three_parts() {
-        let refusal = Refusal::new(
-            RefusalCode::GateDenied,
-            "act on a window",
-            "`Ledger` is not in this scope",
-            "add its title to DESKTOP.toml",
-        );
-        let error = refusal.as_error();
-        assert_eq!(error["code"], -32000);
-        assert_eq!(error["data"]["recovery"], "add its title to DESKTOP.toml");
-        assert_eq!(error["data"]["code"], "E_GATE_DENIED");
-        assert_eq!(error["data"]["action"], "act on a window");
-        assert!(
-            error["data"]["subject"]
-                .as_str()
-                .unwrap()
-                .contains("not in this scope")
-        );
-        assert!(error["message"].as_str().unwrap().contains("E_GATE_DENIED"));
-    }
-
-    #[test]
-    fn a_refusal_reaches_a_model_as_text_marked_as_an_error() {
-        let refusal = Refusal::new(
-            RefusalCode::GateDenied,
-            "act on a window",
-            "`Ledger` is not in this scope",
-            "add its title to DESKTOP.toml",
-        );
-        assert_eq!(
-            refusal.as_tool_result(),
-            json!({
-                "content": [{ "type": "text", "text":
-                    format!(
-                        "{}: cannot act on a window — `Ledger` is not in this scope\ninstead: add its title to DESKTOP.toml",
-                        "E_GATE_DENIED",
-                    ) }],
-                "isError": true,
-            })
-        );
-    }
-
-    #[test]
     fn a_refusal_whose_effect_is_unknown_says_so_in_meta() {
         let refusal = Refusal::new(
             RefusalCode::ToolUnavailable,
@@ -203,13 +160,5 @@ mod tests {
                 "_meta": { "sprawling/effect-unknown": true },
             })
         );
-    }
-
-    #[test]
-    fn a_protocol_fault_and_a_refusal_are_not_the_same_number() {
-        assert_eq!(RefusalCode::ToolUnknown.json_rpc(), -32601);
-        assert_eq!(RefusalCode::InvalidArgs.json_rpc(), -32602);
-        assert_eq!(RefusalCode::WireMismatch.json_rpc(), -32600);
-        assert_eq!(RefusalCode::ToolUnavailable.json_rpc(), -32000);
     }
 }

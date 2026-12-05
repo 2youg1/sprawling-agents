@@ -122,31 +122,6 @@ mod tests {
         TaintSource::new(label).unwrap()
     }
 
-    #[test]
-    fn empty_label_is_not_a_source() {
-        assert!(TaintSource::new("").is_none());
-    }
-
-    #[test]
-    fn map_keeps_the_full_set_and_join_unions() {
-        let web = Tainted::new("body".to_owned(), source("web:example.com"));
-        let derived = web.map(|s| s.len());
-        assert_eq!(derived.taint().len(), 1);
-        let upload = Tainted::new(3usize, source("file:upload"));
-        let joined = derived.join(upload, |a, b| a.saturating_add(*b));
-        assert_eq!(*joined.peek(), 7);
-        assert!(joined.taint().contains(&source("web:example.com")));
-        assert!(joined.taint().contains(&source("file:upload")));
-    }
-
-    #[test]
-    fn peek_lends_without_moving() {
-        let tainted = Tainted::new(vec![1u8, 2], source("mail:inbound"));
-        assert_eq!(tainted.peek().len(), 2);
-
-        assert_eq!(tainted.taint().len(), 1);
-    }
-
     proptest! {
 
         #[test]

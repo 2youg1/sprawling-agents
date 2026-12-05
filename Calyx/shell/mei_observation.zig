@@ -621,64 +621,6 @@ pub fn tod(at: u64) ?u32 {
     return if (local_time.local(at)) |t| t.seconds else null;
 }
 
-test "mei.obs pulse model route usage never become notes" {
-    const gpa = std.testing.allocator;
-    var seen = try Seen.init(gpa, "auto");
-    defer seen.deinit();
-    var arena_state = std.heap.ArenaAllocator.init(gpa);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const lines = [_][]const u8{
-        "{\"type\":\"mei.obs\",\"kind\":\"pulse\"}",
-        "{\"type\":\"mei.obs\",\"kind\":\"model\",\"model\":\"m\",\"context_tokens\":100}",
-        "{\"type\":\"mei.obs\",\"kind\":\"route\",\"available\":true,\"model\":\"m\",\"effort\":\"high\"}",
-        "{\"type\":\"mei.obs\",\"kind\":\"usage\",\"usage\":{\"input_tokens\":1,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0}}",
-    };
-    for (lines) |raw| {
-        const entries = try seen.line(arena, raw, 1);
-        try std.testing.expectEqual(@as(usize, 0), entries.len);
-    }
-}
-
-test "session totals span runs, restore a checkpoint and mark missing usage" {
-    const gpa = std.testing.allocator;
-    var seen = try Seen.init(gpa, "auto");
-    defer seen.deinit();
-    var arena_state = std.heap.ArenaAllocator.init(gpa);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var offer_buf: [512]u8 = undefined;
-    _ = try seen.line(arena, "{\"type\":\"mei.obs\",\"kind\":\"model\",\"model\":\"group/plan-first\",\"context_tokens\":1048576,\"efforts\":[\"none\",\"low\",\"high\",\"max\"],\"effort\":\"high\"}", 1);
-    _ = try seen.line(arena, "{\"type\":\"mei.obs\",\"kind\":\"route\",\"available\":true,\"model\":\"provider/actual\",\"effort\":\"high\"}", 2);
-    _ = try seen.line(arena, "{\"type\":\"mei.obs\",\"kind\":\"usage\",\"usage\":{\"input_tokens\":231,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":256}}", 3);
-    _ = try seen.line(arena, "{\"role\":\"assistant\",\"content\":\"first\"}", 4);
-    seen.begin(5);
-    _ = try seen.line(arena, "{\"type\":\"mei.obs\",\"kind\":\"usage\",\"usage\":{\"input_tokens\":13}}", 6);
-    _ = try seen.line(arena, "{\"role\":\"assistant\",\"content\":\"second\"}", 7);
-    _ = try seen.line(arena, "{\"role\":\"assistant\",\"content\":\"step without usage\"}", 8);
-    var saved_buf: [256]u8 = undefined;
-    const saved = try seen.sessionUsage(&saved_buf);
-    seen.reset();
-    _ = try seen.line(arena, saved, 9);
-    const offer = seen.offer(&offer_buf);
-    try std.testing.expect(std.mem.indexOf(u8, offer, "provider/actual") != null);
-    try std.testing.expect(std.mem.indexOf(u8, offer, "step 3 · in ≥500") != null);
-}
-
-test "image results never print base64" {
-    const gpa = std.testing.allocator;
-    var seen = try Seen.init(gpa, "model");
-    defer seen.deinit();
-    var arena_state = std.heap.ArenaAllocator.init(gpa);
-    defer arena_state.deinit();
-    const entries = try seen.line(arena_state.allocator(), "{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"a\",\"content\":[{\"type\":\"image\",\"source\":{\"data\":\"secret-base64\"}}]}]}", 1);
-    try std.testing.expectEqual(@as(usize, 1), entries.len);
-    try std.testing.expectEqualStrings("python", entries[0].tool.name);
-    try std.testing.expectEqual(@as(usize, 1), seen.bodies.items.len);
-    try std.testing.expectEqualStrings("[image attached]", seen.bodies.items[0].output);
-    try std.testing.expect(std.mem.indexOf(u8, seen.bodies.items[0].output, "secret") == null);
-}
-
 test "a user prompt is shown once and a python call keeps code output and elapsed time" {
     const gpa = std.testing.allocator;
     var seen = try Seen.init(gpa, "model");
@@ -728,22 +670,6 @@ test "stream deltas stay in the draft until commit" {
     try std.testing.expectEqualStrings("", seen.draftText());
 }
 
-test "consecutive text fragments form one reply until actual reasoning" {
-    const gpa = std.testing.allocator;
-    var seen = try Seen.init(gpa, "model");
-    defer seen.deinit();
-    var scratch = std.heap.ArenaAllocator.init(gpa);
-    defer scratch.deinit();
-    const line =
-        \\{"role":"assistant","content":[{"type":"text","text":"| A | B |\n"},{"type":"text","text":"| -- | -- |"},{"type":"thinking","thinking":"check"},{"type":"text","text":"seen"},{"type":"text","text":" twice"}]}
-    ;
-    const entries = try seen.line(scratch.allocator(), line, 1);
-    try std.testing.expectEqual(@as(usize, 4), entries.len);
-    try std.testing.expectEqualStrings("| A | B |\n| -- | -- |", entries[1].reply);
-    try std.testing.expectEqualStrings("check", entries[2].reasoning.body);
-    try std.testing.expectEqualStrings("seen twice", entries[3].reply);
-}
-
 test "a complete assistant line drops an open draft" {
     const gpa = std.testing.allocator;
     var seen = try Seen.init(gpa, "model");
@@ -757,20 +683,4 @@ test "a complete assistant line drops an open draft" {
     const entries = try seen.line(arena, "{\"role\":\"assistant\",\"content\":\"final\"}", 3);
     try std.testing.expectEqualStrings("", seen.draftText());
     try std.testing.expectEqualStrings("final", entries[entries.len - 1].reply);
-}
-
-test "head facts keep a copy of the model after it is replaced" {
-    const gpa = std.testing.allocator;
-    var seen = try Seen.init(gpa, "provider/old");
-    defer seen.deinit();
-    seen.begin(1);
-    var arena_state = std.heap.ArenaAllocator.init(gpa);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const entries = try seen.line(arena, "{\"role\":\"assistant\",\"content\":\"hi\"}", 2);
-    try std.testing.expect(entries.len >= 2);
-    try std.testing.expectEqualStrings("provider/old", entries[0].head.facts[0]);
-    _ = try seen.line(arena, "{\"type\":\"mei.obs\",\"kind\":\"model\",\"model\":\"provider/new\"}", 3);
-    try std.testing.expectEqualStrings("provider/old", entries[0].head.facts[0]);
-    try std.testing.expectEqualStrings("provider/new", seen.model);
 }

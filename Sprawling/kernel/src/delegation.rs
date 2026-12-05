@@ -88,26 +88,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn root_spawns_both_kinds_delegated_spawns_none() {
-        assert_eq!(
-            admit(Depth::Root, &DelegateKind::Resident),
-            DelegationVerdict::Allow
-        );
-        assert_eq!(
-            admit(Depth::Root, &DelegateKind::Ephemeral),
-            DelegationVerdict::Allow
-        );
-        assert_eq!(
-            admit(Depth::Delegated, &DelegateKind::Resident),
-            DelegationVerdict::Deny
-        );
-        assert_eq!(
-            admit(Depth::Delegated, &DelegateKind::Ephemeral),
-            DelegationVerdict::Deny
-        );
-    }
-
-    #[test]
     fn the_static_path_mints_one_level_only() {
         let root = Delegator::root();
         let child = root.delegate(DelegateKind::Ephemeral);

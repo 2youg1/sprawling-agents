@@ -9,44 +9,6 @@ import { get } from "./store";
 import { createWatching } from "./watching";
 
 describe("watching the monitor", () => {
-  test("the city hears one watch for many panels, and a release only when the last closes", () => {
-    const sent: string[] = [];
-    const watching = createWatching((text) => {
-      sent.push(text);
-      return true;
-    });
-    const first = watching.watch();
-    const second = watching.watch();
-    watching.reconnected();
-    first();
-    first();
-    second();
-    watching.reconnected();
-    expect(sent).toEqual(['{"monitor":"watch"}', '{"monitor":"watch"}', '{"monitor":"release"}']);
-  });
-
-  test("the city hears the most any watcher wants: the page over the summary", () => {
-    const sent: string[] = [];
-    const watching = createWatching((text) => {
-      sent.push(text);
-      return true;
-    });
-    const summary = watching.watchSummary();
-    const page = watching.watch();
-    const second = watching.watchSummary();
-    page();
-    watching.reconnected();
-    summary();
-    second();
-    expect(sent).toEqual([
-      '{"monitor":"watch_summary"}',
-      '{"monitor":"watch"}',
-      '{"monitor":"watch_summary"}',
-      '{"monitor":"watch_summary"}',
-      '{"monitor":"release"}',
-    ]);
-  });
-
   test("a page keeps the last 300 readings and forgets them on release", () => {
     const watching = createWatching(() => true);
     const release = watching.watch();

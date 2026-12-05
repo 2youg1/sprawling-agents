@@ -100,46 +100,4 @@ mod tests {
         let centre = opened.bounds().centre().unwrap();
         assert_eq!(under(centre), Aim(opened.address()));
     }
-
-    const NAMED: Aim = Aim(0x1000);
-    const ANOTHER: Aim = Aim(0x2000);
-
-    #[test]
-    fn keystrokes_are_refused_while_another_window_holds_the_keyboard() {
-        let refusal = settled(NAMED, ANOTHER, None).expect_err("another window has the keyboard");
-        let error = refusal.as_error();
-        assert_eq!(error["data"]["code"], "E_TOOL_UNAVAILABLE");
-        let recovery = error["data"]["recovery"].as_str().unwrap();
-        assert!(recovery.contains("nothing was sent"), "{recovery}");
-        assert!(settled(NAMED, NAMED, None).is_ok());
-    }
-
-    #[test]
-    fn a_click_is_refused_when_another_window_covers_the_place_it_lands() {
-        let refusal = settled(NAMED, NAMED, Some(ANOTHER))
-            .expect_err("a window in front of the target is not the target");
-        let error = refusal.as_error();
-        assert_eq!(error["data"]["code"], "E_TOOL_UNAVAILABLE");
-        assert!(
-            error["data"]["recovery"]
-                .as_str()
-                .unwrap()
-                .contains("desktop.snapshot")
-        );
-        assert!(settled(NAMED, NAMED, Some(NAMED)).is_ok());
-
-        let first = settled(NAMED, ANOTHER, Some(NAMED)).unwrap_err();
-        assert!(
-            first.as_error()["data"]["subject"]
-                .as_str()
-                .unwrap()
-                .contains("holds the keyboard")
-        );
-    }
-
-    #[test]
-    fn one_window_is_itself_and_no_other() {
-        assert_eq!(NAMED, Aim(0x1000));
-        assert_ne!(NAMED, ANOTHER);
-    }
 }

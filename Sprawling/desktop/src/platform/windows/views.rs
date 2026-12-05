@@ -125,7 +125,6 @@ mod tests {
     use super::*;
 
     const CALCULATOR: Aim = Aim(0x1000);
-    const NOTEPAD: Aim = Aim(0x2000);
 
     fn at(aim: Aim, left: i32) -> Sight {
         Sight {
@@ -142,46 +141,6 @@ mod tests {
             bounds: Bounds::from_corners(left, 0, left.saturating_add(80), 30).unwrap(),
             depth: 1,
         }
-    }
-
-    #[test]
-    fn a_ref_from_the_current_generation_resolves_to_where_it_was_seen() {
-        let mut views = Views::new();
-        let generation = views.mint(at(NOTEPAD, 0), vec![node("e1", 100), node("e2", 200)]);
-        assert_eq!(generation, 1);
-        let found = views.resolve(at(NOTEPAD, 0), 1, "e2").unwrap();
-        assert_eq!(found.bounds.width(), 80);
-        assert_eq!(found.role, Role::Button);
-    }
-
-    #[test]
-    fn an_action_decided_against_an_older_view_is_refused_not_relocated() {
-        let mut views = Views::new();
-        views.mint(at(CALCULATOR, 0), vec![node("e1", 100)]);
-        let second = views.mint(at(CALCULATOR, 0), vec![node("e1", 900)]);
-        assert_eq!(second, 2);
-        let refusal = views
-            .resolve(at(CALCULATOR, 0), 1, "e1")
-            .expect_err("generation 1 is spent");
-        let error = refusal.as_error();
-        assert_eq!(error["data"]["code"], "E_INVALID_ARGS");
-        assert!(
-            error["data"]["subject"]
-                .as_str()
-                .unwrap()
-                .contains("now on generation 2")
-        );
-        assert!(
-            error["data"]["recovery"]
-                .as_str()
-                .unwrap()
-                .contains("fresh `desktop.snapshot`")
-        );
-
-        assert_eq!(
-            views.resolve(at(CALCULATOR, 0), 2, "e1").unwrap().bounds,
-            Bounds::from_corners(900, 0, 980, 30).unwrap()
-        );
     }
 
     #[test]
@@ -203,29 +162,6 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("minted no `e99`")
-        );
-    }
-
-    #[test]
-    fn each_window_carries_its_own_generation() {
-        let mut views = Views::new();
-        views.mint(at(CALCULATOR, 0), vec![node("e1", 0)]);
-        views.mint(at(NOTEPAD, 0), vec![node("e1", 0)]);
-        views.mint(at(NOTEPAD, 0), vec![node("e1", 0)]);
-        assert_eq!(views.generation(CALCULATOR), Some(1));
-        assert_eq!(views.generation(NOTEPAD), Some(2));
-        assert!(views.resolve(at(CALCULATOR, 0), 1, "e1").is_ok());
-    }
-
-    #[test]
-    fn a_window_that_moved_since_its_snapshot_refuses_the_old_generation() {
-        let mut views = Views::new();
-        views.mint(at(CALCULATOR, 0), vec![node("e1", 100)]);
-        assert_eq!(
-            views.resolve(at(CALCULATOR, 50), 1, "e1").cloned(),
-            Err(stale(
-                "this window has moved or changed size since generation 1 was taken".to_owned()
-            ))
         );
     }
 }

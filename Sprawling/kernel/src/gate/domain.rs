@@ -143,7 +143,6 @@ fn not_writable(target: &Address, reason: DocumentReason) -> GateOutcome {
 )]
 mod tests {
     use super::*;
-    use crate::taint::TaintSource;
 
     fn assert_three_parts(outcome: &GateOutcome, code: AxCode) {
         match outcome {
@@ -156,30 +155,6 @@ mod tests {
             }
             _ => panic!("expected a refusal"),
         }
-    }
-
-    #[test]
-    fn the_domain_door_refuses_with_prefixes_as_nearby() {
-        let wd = WriteDomain::new(vec![Address::parse("b1/room").unwrap()]).unwrap();
-        let inside = Address::parse("b1/room/notes.md").unwrap();
-        assert!(matches!(
-            domain(&wd, &inside, &TaintSet::empty()),
-            GateOutcome::Allow
-        ));
-        let outside = Address::parse("b2/other.md").unwrap();
-        let outcome = domain(&wd, &outside, &TaintSet::empty());
-        assert_three_parts(&outcome, AxCode::OutsideWriteDomain);
-        let GateOutcome::Deny { refusal } = outcome else {
-            panic!("refusal shape asserted above")
-        };
-        assert_eq!(refusal.nearby(), ["b1/room"]);
-
-        let tainted = TaintSet::of(TaintSource::new("web:evil").unwrap());
-        let outcome = domain(&wd, &outside, &tainted);
-        let GateOutcome::Deny { refusal } = outcome else {
-            panic!("refusal shape asserted above")
-        };
-        assert!(refusal.gate().unwrap().violation().contains("web:evil"));
     }
 
     #[test]

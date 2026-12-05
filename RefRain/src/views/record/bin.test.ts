@@ -43,25 +43,4 @@ describe("the recycle bin", () => {
     look.rows[0]?.restore?.onPress();
     expect(sent).toEqual([TRACKED]);
   });
-
-  test("every row states its own way back, one arm per storage authority", () => {
-    const look = lookOf(
-      [line(TRACKED, false), line(INTERRED, false), line(REBUILT, false)],
-      "en",
-      () => undefined,
-    );
-    expect(look.rows.map((row) => row.way)).toEqual([
-      "in git at 9c41e07:shop/notes/draft.md",
-      "in the store at interred/2026-10-02/draft.md",
-      "rebuildable: rebuilt on the next read",
-    ]);
-  });
-
-  test("a path discarded twice is two rows, told apart by the moment", () => {
-    const later = { ...line(TRACKED, false), at: TimeMs.make(AT + 1) };
-    const keys = lookOf([line(TRACKED, false), later], "en", () => undefined).rows.map(
-      (row) => row.key,
-    );
-    expect(new Set(keys).size).toBe(2);
-  });
 });

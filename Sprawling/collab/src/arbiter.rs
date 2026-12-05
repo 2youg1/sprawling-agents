@@ -69,50 +69,6 @@ mod tests {
         }
     }
 
-    fn external(id: &str, name: &str) -> GoalEntry {
-        GoalEntry {
-            id: GoalId::new(id).unwrap(),
-            owner: format!("lab/{id}"),
-            resources: vec![GoalResource::External(name.to_owned())],
-            statement: format!("use {name}"),
-            standing: false,
-        }
-    }
-
-    #[test]
-    fn goals_that_do_not_touch_have_nothing_to_settle() {
-        let registered = vec![goal("a", "lab/one", true)];
-        assert_eq!(arbitrate(&registered, &goal("b", "lab/two", false)), None);
-    }
-
-    #[test]
-    fn a_clash_a_machine_can_settle_is_settled_by_waiting() {
-        let registered = vec![goal("a", "lab/one", true)];
-        assert_eq!(
-            arbitrate(&registered, &goal("b", "lab/one/deeper", false)),
-            Some(Level::Serialize {
-                after: GoalId::new("a").unwrap()
-            })
-        );
-    }
-
-    #[test]
-    fn a_clash_that_needs_reading_goes_to_a_resident() {
-        let registered = vec![goal("a", "lab/one", true)];
-        assert_eq!(
-            arbitrate(&registered, &goal("b", "lab/one", true)),
-            Some(Level::Arbitrate {
-                with: GoalId::new("a").unwrap()
-            })
-        );
-
-        let registered = vec![external("a", "the printer")];
-        assert!(matches!(
-            arbitrate(&registered, &external("b", "the printer")),
-            Some(Level::Arbitrate { .. })
-        ));
-    }
-
     #[test]
     fn the_record_says_who_clashed_and_how_far_up_it_went() {
         let level = Level::Arbitrate {

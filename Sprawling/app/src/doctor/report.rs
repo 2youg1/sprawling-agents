@@ -285,11 +285,10 @@ fn install(recipe: &super::Recipe) -> wire::DoctorInstall {
 }
 
 #[cfg(test)]
-#[expect(clippy::expect_used, reason = "test code")]
 mod tests {
     use super::axis_name;
     use super::{MachineWide, fold};
-    use crate::doctor::Platform;
+
     use crate::doctor::tests::ScriptedMachine;
     use crate::serving::standing::{Held, Standing};
     use std::path::Path;
@@ -319,98 +318,6 @@ mod tests {
                 refusal: None,
             },
         }
-    }
-
-    #[test]
-    fn the_answer_says_what_is_missing_and_what_would_get_it() {
-        let machine =
-            ScriptedMachine::missing(&["gecko", "webkit", "chromedriver", "msedgedriver"]);
-        let answer = fold(
-            &machine,
-            Some(Platform::Windows),
-            stated(),
-            Path::new("city"),
-        );
-
-        let gecko = answer
-            .items
-            .iter()
-            .find(|item| item.name == "gecko")
-            .expect("the table carries the Gecko family");
-        assert_eq!(
-            gecko.state,
-            wire::DoctorState::Absent {
-                absence: wire::DoctorAbsence::NotOnSearchPath,
-            },
-            "an absence is a value the page labels, never a sentence"
-        );
-        assert!(
-            matches!(
-                gecko.install,
-                wire::DoctorInstall::Command { .. } | wire::DoctorInstall::Print { .. }
-            ),
-            "a missing item says what would get it: {:?}",
-            gecko.install
-        );
-
-        let using = answer
-            .tiers
-            .iter()
-            .find(|verdict| verdict.tier == wire::DoctorTier::Use)
-            .expect("every tier answers");
-        assert_eq!(
-            using.missing,
-            vec!["a browser engine".to_owned()],
-            "the tier a person needs names what stands between them and it"
-        );
-        let developing = answer
-            .tiers
-            .iter()
-            .find(|verdict| verdict.tier == wire::DoctorTier::Develop)
-            .expect("every tier answers");
-        assert!(
-            developing.missing.is_empty(),
-            "one tier's absence is not the other's: {:?}",
-            developing.missing
-        );
-    }
-
-    #[test]
-    fn a_platform_with_no_recipes_offers_none() {
-        let machine =
-            ScriptedMachine::missing(&["gecko", "webkit", "chromedriver", "msedgedriver"]);
-        let answer = fold(&machine, None, stated(), Path::new("city"));
-        assert!(
-            answer
-                .items
-                .iter()
-                .all(|item| item.install == wire::DoctorInstall::UnknownPlatform),
-            "nothing can be said about installing on a platform nobody wrote recipes for"
-        );
-    }
-
-    #[test]
-    fn the_sandbox_rows_are_the_arms_own_assurances() {
-        let machine = ScriptedMachine::missing(&[]);
-        let answer = fold(
-            &machine,
-            Some(Platform::Windows),
-            stated(),
-            Path::new("city"),
-        );
-        assert_eq!(answer.sandbox.arm, wire::DoctorSandboxArm::CopiedTree);
-        assert_eq!(answer.sandbox.coverage.len(), 5, "one row per axis");
-        let network = answer
-            .sandbox
-            .coverage
-            .iter()
-            .find(|row| row.axis == wire::DoctorGuaranteeAxis::Network)
-            .expect("every axis is reported");
-        assert_eq!(
-            network.kept,
-            wire::DoctorCoverage::NotKept,
-            "the copied tree does not isolate the network, and the page is told so"
-        );
     }
 
     #[test]

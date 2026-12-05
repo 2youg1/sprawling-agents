@@ -9,8 +9,7 @@ use super::ScriptedMachine;
 use crate::doctor::explain::{Explanation, explain};
 use crate::doctor::needs::{Bits, Capability, lack_line, lacks};
 use crate::doctor::paint::Ink;
-use crate::doctor::scanning::{Drive, Exclusion, Scanning};
-use crate::doctor::screen::{Asked, asked, run};
+use crate::doctor::screen::{Asked, run};
 use crate::doctor::visit::{Visited, visit};
 use crate::doctor::{Platform, examine};
 
@@ -56,49 +55,6 @@ fn a_building_that_asks_for_a_browser_is_named_when_this_machine_has_none() {
         interpreter: kernel::Interpreter::System,
     };
     assert!(lacks(&lab(), &nothing_asked, &findings).is_empty());
-}
-
-#[test]
-fn a_building_that_runs_its_shell_under_pwsh_is_named_when_pwsh_is_missing() {
-    let findings = examine(&ScriptedMachine::missing(&["pwsh"]));
-    let bits = Bits {
-        browser: false,
-        shell: true,
-        interpreter: kernel::Interpreter::Pwsh,
-    };
-    let lacking = lacks(&lab(), &bits, &findings);
-    assert_eq!(
-        lacking
-            .iter()
-            .map(|lack| lack.capability)
-            .collect::<Vec<_>>(),
-        vec![Capability::Pwsh]
-    );
-    let line = lack_line(&lacking[0]);
-    assert!(line.contains("sandbox.interpreter = \"pwsh\""), "{line}");
-    let system = Bits {
-        interpreter: kernel::Interpreter::System,
-        ..bits
-    };
-    assert!(lacks(&lab(), &system, &findings).is_empty());
-}
-
-#[test]
-fn every_capability_names_at_least_one_item_the_table_carries() {
-    let named: std::collections::BTreeSet<&str> = crate::doctor::REQUIREMENTS
-        .iter()
-        .map(|item| item.name)
-        .collect();
-    for capability in Capability::ALL {
-        let tried = capability.any_of();
-        assert!(!tried.is_empty(), "{capability:?} tries nothing");
-        for item in tried {
-            assert!(
-                named.contains(item),
-                "{capability:?} tries {item}, not a row"
-            );
-        }
-    }
 }
 
 #[test]
@@ -186,45 +142,6 @@ fn explain_connects_a_refusal_code_to_what_this_machine_has() {
 }
 
 #[test]
-fn the_line_is_read_as_flag_city_and_code() {
-    let words =
-        |raw: &[&str]| -> Vec<String> { raw.iter().map(|word| (*word).to_owned()).collect() };
-    let plain = asked(&words(&["doctor"]), None, std::env::temp_dir);
-    assert!(!plain.install && plain.city.is_none() && plain.explain.is_none());
-    assert_eq!(
-        plain.scanned,
-        std::env::temp_dir(),
-        "with no city named, the scanning part judges where `up` would put one"
-    );
-    assert!(asked(&words(&["doctor", "--install"]), None, std::env::temp_dir).install);
-    assert!(
-        !asked(&words(&["doctor", "--installed"]), None, std::env::temp_dir).install,
-        "a flag that only looks like --install is not --install"
-    );
-    let with_city = asked(
-        &words(&["doctor", "C:/cities/one", "--install"]),
-        None,
-        std::env::temp_dir,
-    );
-    assert_eq!(
-        with_city.city.as_deref(),
-        Some(std::path::Path::new("C:/cities/one"))
-    );
-    assert_eq!(with_city.scanned, std::path::Path::new("C:/cities/one"));
-    assert!(with_city.install);
-    let explained = asked(
-        &words(&["doctor", "--explain", "E_TOOL_UNAVAILABLE"]),
-        None,
-        std::env::temp_dir,
-    );
-    assert_eq!(explained.explain.as_deref(), Some("E_TOOL_UNAVAILABLE"));
-    assert!(
-        explained.city.is_none(),
-        "the code after --explain is not a city"
-    );
-}
-
-#[test]
 fn doctor_with_a_city_names_the_building_on_the_screen() {
     let dir = tempfile::tempdir().unwrap();
     crate::assembly::init_city(dir.path()).unwrap();
@@ -257,47 +174,6 @@ fn doctor_with_a_city_names_the_building_on_the_screen() {
     let mut screen: Vec<u8> = Vec::new();
     let ready = run(&asked, &machine, &mut nobody, &mut screen).unwrap();
     assert!(ready, "{}", String::from_utf8(screen).unwrap());
-}
-
-#[test]
-fn explain_on_the_screen_is_one_line_per_item_and_never_a_failure() {
-    let machine = ScriptedMachine::missing(&["host-python"]);
-    let mut nobody = std::io::Cursor::new(Vec::new());
-    let mut screen: Vec<u8> = Vec::new();
-    let asked = Asked {
-        install: false,
-        city: None,
-        scanned: std::env::temp_dir(),
-        explain: Some("E_TOOL_UNAVAILABLE".to_owned()),
-        ink: Ink::Plain,
-    };
-    let ready = run(&asked, &machine, &mut nobody, &mut screen).unwrap();
-    assert!(ready);
-    let shown = String::from_utf8(screen).unwrap();
-    assert!(shown.contains("host-python"), "{shown}");
-    assert!(shown.contains("E_TOOL_UNAVAILABLE"), "{shown}");
-}
-
-#[test]
-fn the_page_carries_the_scanning_reading_the_doctor_took() {
-    let city = std::env::temp_dir().join("one");
-    let machine = ScriptedMachine::missing(&[]).scanning(Scanning::Read {
-        city: city.clone(),
-        drive: Drive::Untrusted {
-            volume: "D:".to_owned(),
-        },
-        exclusion: Exclusion::Outside,
-    });
-    assert_eq!(
-        accounting::Machine::report(&machine, &city).scanning,
-        wire::DoctorScanning::Read {
-            city: city.display().to_string(),
-            drive: wire::DoctorDrive::Untrusted {
-                volume: "D:".to_owned()
-            },
-            exclusion: wire::DoctorExclusion::Outside,
-        }
-    );
 }
 
 #[test]

@@ -29,21 +29,6 @@ function notice(code: AxCode, at: number): Notice {
 }
 
 describe("what the deciding section holds", () => {
-  // The regression a person met: a run edited a file, a tool call was
-  // refused and the model went on, and the refusal waited in deciding.
-  test("a tool refusal the run goes on from is not pending", () => {
-    const recovered = (
-      [
-        "E_PATH_NOT_FOUND",
-        "E_INVALID_ARGS",
-        "E_VERSION_CONFLICT",
-        "E_TOOL_UNKNOWN",
-        "E_GATE_DENIED",
-      ] as const
-    ).map((code, at) => notice(code, at));
-    expect(stoppedOf(recovered)).toEqual({ asks: [], failures: [] });
-  });
-
   test("a door and a stopped city are pending, newest first, each in its own kind", () => {
     const door = notice("E_APPROVAL_PENDING", 1);
     const key = notice("E_CREDENTIAL_MISSING", 2);

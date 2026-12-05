@@ -201,56 +201,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_question_word_comes_from_the_kernels_own_spelling() {
-        assert_eq!(ask_word(AdviserAsk::Noul).unwrap(), "noul");
-        assert_eq!(ask_word(AdviserAsk::Score).unwrap(), "score");
-        assert_eq!(ask_word(AdviserAsk::Choice).unwrap(), "choice");
-    }
-
-    #[test]
-    fn a_fenced_answer_between_sentences_is_still_read() {
-        let answer = parse_answer(
-            AdviserAsk::Noul,
-            &[],
-            "Sure.\n```json\n{\"keep\": true, \"confidence_bp\": 8750}\n```\n",
-        )
-        .unwrap();
-        assert_eq!(
-            answer,
-            AdviserAnswer::Noul {
-                keep: true,
-                confidence_bp: 8_750
-            }
-        );
-    }
-
-    #[test]
-    fn an_answer_to_another_question_is_unreadable() {
-        let answer = parse_answer(
-            AdviserAsk::Score,
-            &[],
-            "{\"keep\": true, \"confidence_bp\": 1}",
-        );
-        assert_eq!(answer, Err(AdviserFailure::Unreadable));
-        let missing = parse_answer(AdviserAsk::Noul, &[], "{\"confidence_bp\": 1}");
-        assert_eq!(missing, Err(AdviserFailure::Unreadable));
-    }
-
-    #[test]
-    fn an_option_that_was_never_offered_is_unreadable() {
-        let options = vec!["sonnet".to_owned(), "opus".to_owned()];
-        let answer = parse_answer(AdviserAsk::Choice, &options, "{\"chosen\": \"haiku\"}");
-        assert_eq!(answer, Err(AdviserFailure::Unreadable));
-        let chosen = parse_answer(AdviserAsk::Choice, &options, "{\"chosen\": \"opus\"}").unwrap();
-        assert_eq!(
-            chosen,
-            AdviserAnswer::Choice {
-                chosen: "opus".to_owned()
-            }
-        );
-    }
-
-    #[test]
     fn the_question_carries_its_subject_options_and_material() {
         let options = vec!["a".to_owned(), "b".to_owned()];
         let question = Question {

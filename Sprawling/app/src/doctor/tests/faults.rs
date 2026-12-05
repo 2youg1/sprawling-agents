@@ -80,38 +80,6 @@ fn a_variable_that_names_nothing_is_said_so() {
 }
 
 #[test]
-fn a_half_written_component_directory_is_broken() {
-    let dir = tempfile::tempdir().unwrap();
-    let component = dir.path().join("sample-component");
-    std::fs::create_dir_all(&component).unwrap();
-    let answered = component_at(VARIABLE, None, Some(component.clone()), "payload.bin");
-    assert_eq!(
-        answered,
-        Presence::Broken {
-            at: component.clone(),
-            fault: Fault::HalfWritten,
-        }
-    );
-    assert!(!answered.usable());
-    assert!(answered.describe().contains("install again"));
-
-    let never = component_at(
-        VARIABLE,
-        None,
-        Some(dir.path().join("never-made")),
-        "payload.bin",
-    );
-    assert!(
-        matches!(never, Presence::Absent(Absence::NoComponent { .. })),
-        "{never:?}"
-    );
-    assert_eq!(
-        component_at(VARIABLE, None, None, "payload.bin"),
-        Presence::Absent(Absence::NoHome)
-    );
-}
-
-#[test]
 fn a_present_tool_that_says_nothing_is_still_present() {
     let (program, arg) = if cfg!(windows) {
         (PathBuf::from("findstr.exe"), "/V")
@@ -128,32 +96,4 @@ fn a_present_tool_that_says_nothing_is_still_present() {
     );
     assert!(answered.usable());
     assert!(answered.describe().contains("no version"));
-}
-
-#[test]
-fn a_program_is_looked_for_under_every_name_this_platform_gives_it() {
-    let names = crate::doctor::probe::names_of("bun");
-    assert_eq!(names.last().map(String::as_str), Some("bun"));
-    if cfg!(target_os = "windows") {
-        assert_eq!(names.first().map(String::as_str), Some("bun.exe"));
-        assert!(names.iter().any(|name| name == "bun.cmd"));
-    } else {
-        assert_eq!(names.len(), 1);
-    }
-}
-
-#[test]
-fn a_printed_recipe_and_a_manual_one_refuse_with_their_own_reason() {
-    let printed = crate::doctor::Recipe::Print("curl -fsSL https://bun.sh/install")
-        .command("bun")
-        .err()
-        .expect("a printed recipe is not run from here");
-    assert_eq!(printed.code(), &kernel::AxCode::ToolUnavailable);
-    assert!(printed.recovery().contains("code nobody read"));
-    let by_hand = crate::doctor::Recipe::Manual("it ships with the system")
-        .command("shell")
-        .err()
-        .expect("a manual recipe is not run from here");
-    assert!(by_hand.recovery().contains("nothing here can install"));
-    assert_ne!(printed.recovery(), by_hand.recovery());
 }

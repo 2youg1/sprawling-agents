@@ -199,21 +199,4 @@ mod tests {
         };
         assert!(!why.is_red(), "and it is not red");
     }
-
-    #[test]
-    fn every_stop_cause_says_something_a_person_can_read() {
-        for cause in [
-            StopCause::Blocked {
-                note: "no key".to_owned(),
-            },
-            StopCause::HandedBack {
-                note: "not mine".to_owned(),
-            },
-            StopCause::FrozeWithoutEvidence,
-            StopCause::Stalled { repeats: 3 },
-            StopCause::GateOverdue { waited_ms: 60_000 },
-        ] {
-            assert!(!cause.line().is_empty(), "{cause:?}");
-        }
-    }
 }

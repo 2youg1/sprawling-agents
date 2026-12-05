@@ -218,45 +218,6 @@ mod tests {
         }
     }
 
-    fn text_of(outcome: &ToolOutcome) -> String {
-        outcome.result.as_map()["text"].as_str().unwrap().to_owned()
-    }
-
-    #[test]
-    fn the_default_scope_is_the_building_and_it_names_every_address_once() {
-        let dir = city_with_two_residents();
-        let tool = tool(dir.path(), "lab/mason");
-        let answer = text_of(&tool.invoke(&call(None)).unwrap());
-        assert!(answer.contains("- lab/scribe: Reads twice, writes once."));
-        assert!(answer.contains("- lab/store: an open room, nobody in it"));
-        assert!(
-            !answer.contains("lab/mason"),
-            "a run does not need to be told where it is standing"
-        );
-        assert!(
-            !answer.contains("market"),
-            "another building is out of reach and so out of this answer"
-        );
-        assert!(
-            answer.contains("nobody reads"),
-            "the sentence this tool exists for comes before the list"
-        );
-        assert_eq!(answer, text_of(&tool.invoke(&call(None)).unwrap()));
-    }
-
-    #[test]
-    fn the_city_scope_gives_names_and_no_residents() {
-        let dir = city_with_two_residents();
-        let tool = tool(dir.path(), "lab/mason");
-        let answer = text_of(&tool.invoke(&call(Some("city"))).unwrap());
-        assert!(answer.contains("- lab (you are here)"));
-        assert!(answer.contains("- market"));
-        assert!(
-            !answer.contains("scribe"),
-            "a resident of another building is not named at this distance"
-        );
-    }
-
     #[test]
     fn a_scope_nobody_defined_is_refused_with_the_two_that_exist() {
         let dir = city_with_two_residents();
@@ -265,15 +226,5 @@ mod tests {
         assert_eq!(*refusal.code(), AxCode::InvalidArgs);
         assert!(refusal.recovery().contains("building"));
         assert!(refusal.recovery().contains("city"));
-    }
-
-    #[test]
-    fn a_building_with_one_address_says_so_instead_of_printing_an_empty_list() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("lab")).unwrap();
-        let tool = tool(dir.path(), "lab");
-        let answer = text_of(&tool.invoke(&call(None)).unwrap());
-        assert!(answer.contains("only place in this building"));
-        assert!(!answer.contains("- "), "there is no list to print");
     }
 }

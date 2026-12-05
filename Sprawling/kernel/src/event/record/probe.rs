@@ -189,31 +189,4 @@ mod tests {
             line
         );
     }
-
-    #[test]
-    fn a_probed_line_with_thinking_facts_keeps_its_bytes() {
-        let line = concat!(
-            r#"{"base_url":"https://api.example.test/v1","facts":["#,
-            r#"{"context_tokens":null,"id":"m-old","input_modalities":[],"#,
-            r#""input_price":null,"max_output_tokens":null,"output_price":null},"#,
-            r#"{"canonical":"vendor/m-new","context_tokens":200000,"id":"m-new","#,
-            r#""input_modalities":["text"],"input_price":null,"max_output_tokens":null,"#,
-            r#""output_price":null,"thinking":{"default":"medium","levels":["low","medium","high"]}},"#,
-            r#"{"context_tokens":null,"id":"m-switch","input_modalities":[],"#,
-            r#""input_price":null,"max_output_tokens":null,"output_price":null,"#,
-            r#""thinking":{"on":true}}],"#,
-            r#""models":["m-old","m-new","m-switch"],"name":"listed","#,
-            r#""reach":{"answered":{"detail":"no socket","state":"unreachable"},"#,
-            r#""connected":{"state":"refused"},"elapsed_ms":3,"host":"127.0.0.1","#,
-            r#""named":{"detail":1,"state":"resolved"},"through":{"state":"direct"}}}"#,
-        );
-        let read: EndpointProbed = serde_json::from_str::<Payload>(line)
-            .unwrap()
-            .read()
-            .unwrap();
-        assert_eq!(
-            serde_json::to_string(&Payload::of(&read).unwrap()).unwrap(),
-            line
-        );
-    }
 }

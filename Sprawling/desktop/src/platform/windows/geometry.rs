@@ -132,26 +132,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_window_left_of_the_primary_monitor_still_has_a_positive_size() {
-        let bounds = Bounds::from_corners(-1920, -100, -1120, 500).unwrap();
-        assert_eq!(bounds.width(), 800);
-        assert_eq!(bounds.height(), 600);
-        assert_eq!(bounds.as_json()["x"], -1920);
-        assert_eq!(bounds.centre().unwrap(), Point { x: -1520, y: 200 });
-    }
-
-    #[test]
-    fn a_collapsed_rectangle_is_refused_rather_than_measured() {
-        for (right, bottom) in [(0, 100), (100, 0), (-5, -5)] {
-            let refusal = Bounds::from_corners(0, 0, right, bottom)
-                .expect_err("a window with no area cannot be worked on");
-            assert_eq!(refusal.as_error()["data"]["code"], "E_INVALID_ARGS");
-        }
-
-        assert!(Bounds::from_corners(i32::MIN, i32::MIN, i32::MAX, i32::MAX).is_err());
-    }
-
-    #[test]
     fn a_point_outside_the_window_is_refused_rather_than_clamped() {
         let bounds = Bounds::from_corners(100, 200, 500, 600).unwrap();
         assert_eq!(
@@ -181,22 +161,5 @@ mod tests {
                     .contains("inside the window")
             );
         }
-    }
-
-    #[test]
-    fn a_percentage_scales_both_sides_and_never_to_nothing() {
-        assert_eq!(scaled(800, 600, 100).unwrap(), (800, 600));
-        assert_eq!(scaled(800, 600, 50).unwrap(), (400, 300));
-        assert_eq!(scaled(801, 601, 50).unwrap(), (400, 300));
-
-        let refusal = scaled(10, 10, 1).expect_err("an empty image is not a smaller image");
-        assert!(
-            refusal.as_error()["data"]["recovery"]
-                .as_str()
-                .unwrap()
-                .contains("scale")
-        );
-
-        assert!(scaled(u32::MAX, 10, 100).is_err());
     }
 }

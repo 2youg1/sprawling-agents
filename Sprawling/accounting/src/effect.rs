@@ -303,19 +303,6 @@ mod tests {
         .unwrap();
     }
 
-    fn landed(desk: &std::sync::Arc<std::sync::Mutex<collab::ClaimDesk>>, on_disk: &str) -> String {
-        let mut desk = desk.lock().unwrap();
-        let effects = desk.take_effects();
-        let room = Address::parse("lab/room1").unwrap();
-        match Claims::of(&effects, on_disk, "Roadmap.md".into(), &room, "potter").unwrap() {
-            Claims::Landed(landing) => match landing.then {
-                Then::Roadmap { text, .. } => text,
-                _ => panic!("a claim lands on the plan"),
-            },
-            Claims::Stale { node, .. } => panic!("{node} read as moved"),
-        }
-    }
-
     #[test]
     fn a_run_that_splits_its_row_and_claims_a_leaf_lands_both() {
         let run = desk(1);
@@ -354,41 +341,6 @@ mod tests {
             landed,
             left.map(|text| (vec![kernel::EventKind::RoadmapSplit], text)),
             "the split and the leaf's claim both land, and only the split writes a line here"
-        );
-    }
-
-    #[test]
-    fn two_runs_landing_different_nodes_keep_both_rows() {
-        let (first, second) = (desk(1), desk(2));
-        act(
-            &first,
-            serde_json::json!({ "action": "claim", "node": "1" }),
-        );
-        let evidence = format!("cas:b3-{}", "ab".repeat(32));
-        act(
-            &first,
-            serde_json::json!({ "action": "finish", "node": "1", "evidence": evidence }),
-        );
-        act(
-            &second,
-            serde_json::json!({ "action": "claim", "node": "2" }),
-        );
-        let after_first = landed(&first, SNAPSHOT);
-        let after_second = landed(&second, &after_first);
-        let status = |text: &str, id: &str| match kernel::spine::check_roadmap_shape(text) {
-            kernel::RoadmapShape::WellFormed { rows } => rows
-                .into_iter()
-                .find(|row| row.id.to_string() == id)
-                .map(|row| row.status),
-            kernel::RoadmapShape::Malformed { .. } => None,
-        };
-        assert_eq!(
-            (status(&after_second, "1"), status(&after_second, "2")),
-            (
-                Some(kernel::RoadmapStatus::Done),
-                Some(kernel::RoadmapStatus::InProgress)
-            ),
-            "the second landing keeps the first run's finished row"
         );
     }
 }

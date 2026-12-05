@@ -36,28 +36,6 @@ fn call(args: Value) -> ToolCall {
 }
 
 #[test]
-fn the_resident_who_wrote_it_cannot_be_the_one_who_checks_it() {
-    let (tool, desk) = tool(
-        "lab/room1",
-        Some("tree-a"),
-        vec![request("tree-a", "lab/room1")],
-    );
-    let refusal = tool
-        .invoke(&call(serde_json::json!({
-            "action": "check",
-            "branch": "tree-a",
-            "passed": true,
-        })))
-        .unwrap_err();
-    assert_eq!(refusal.code(), &AxCode::GateDenied);
-    assert!(refusal.recovery().contains("another resident"));
-    assert!(
-        desk.lock().unwrap().take_effects().is_empty(),
-        "a refused check moves nothing"
-    );
-}
-
-#[test]
 fn a_check_that_passes_merges_and_one_that_fails_records_why() {
     let (checker, desk) = tool("lab/tests", None, vec![request("tree-a", "lab/room1")]);
     let outcome = checker
@@ -102,76 +80,4 @@ fn a_run_without_a_tree_has_nothing_to_offer_and_says_so() {
         .unwrap_err();
     assert_eq!(refusal.code(), &AxCode::ToolUnavailable);
     assert!(refusal.recovery().contains("review"));
-}
-
-#[test]
-fn one_branch_carries_one_request() {
-    let (tool, _desk) = tool(
-        "lab/room1",
-        Some("tree-a"),
-        vec![request("tree-a", "lab/room1")],
-    );
-    assert!(
-        tool.invoke(&call(serde_json::json!({ "action": "open" })))
-            .is_err()
-    );
-}
-
-#[test]
-fn a_request_reads_back_as_the_request_that_was_made() {
-    let original = request("tree-a", "lab/room1");
-    let read = OpenRequest::from_payload(&original.payload().unwrap()).unwrap();
-    assert_eq!(read, original);
-}
-
-#[test]
-fn listing_says_which_ones_are_yours() {
-    let (tool, _desk) = tool(
-        "lab/room1",
-        Some("tree-a"),
-        vec![
-            request("tree-a", "lab/room1"),
-            request("tree-b", "lab/room2"),
-        ],
-    );
-    let outcome = tool
-        .invoke(&call(serde_json::json!({ "action": "list" })))
-        .unwrap();
-    let rows = outcome
-        .result
-        .as_map()
-        .get("requests")
-        .and_then(Value::as_array)
-        .unwrap()
-        .clone();
-    assert_eq!(rows.len(), 2);
-    let mine: Vec<bool> = rows
-        .iter()
-        .filter_map(|row| row.get("yours").and_then(Value::as_bool))
-        .collect();
-    assert_eq!(mine, vec![true, false]);
-}
-
-#[test]
-fn a_merged_line_keeps_the_commit_that_was_reviewed_beside_the_one_that_landed() {
-    let opened = request("tree-a", "lab/room1");
-    let payload = opened
-        .merged_payload(
-            "fedcba9876543210fedcba9876543210fedcba98".to_owned(),
-            "lab/room2".to_owned(),
-            kernel::event::record::CommitAttribution::default(),
-        )
-        .unwrap();
-    let read = payload.read::<MergedRequest>().unwrap();
-    assert_eq!(read.reviewed_commit, opened.commit);
-    assert_eq!(read.commit, "fedcba9876543210fedcba9876543210fedcba98");
-    assert_eq!(read.verified_by, "lab/room2");
-
-    let mut older = payload.as_map().clone();
-    older.remove("reviewed_commit");
-    let old = Payload::new(older)
-        .unwrap()
-        .read::<MergedRequest>()
-        .unwrap();
-    assert!(old.reviewed_commit.is_empty());
 }

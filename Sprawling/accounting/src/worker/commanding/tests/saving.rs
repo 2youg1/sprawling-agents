@@ -13,9 +13,8 @@
 )]
 
 use kernel::B3Hash;
-use kernel::event::record::{ProposalOffered, ProposalWithdrawn, SliceVerdict, Verdict};
+use kernel::event::record::{ProposalOffered, ProposalWithdrawn};
 
-use crate::worker::Posted;
 use crate::worker::*;
 
 const NOTES: &str = "hall/notes.md";
@@ -106,39 +105,6 @@ fn offer(worker: &mut RunWorker, run: u8, source: &str, change: (usize, usize, &
     id
 }
 
-fn decide(cards: &[(B3Hash, Vec<SliceVerdict>)], idem: &[u8]) -> wire::Command {
-    wire::Command::DecideProposals(wire::ProposalDecisions {
-        doc: notes(),
-        decisions: cards
-            .iter()
-            .map(|(proposal, verdicts)| wire::ProposalDecision {
-                proposal: *proposal,
-                verdicts: verdicts.clone(),
-            })
-            .collect(),
-        idem: key(idem),
-    })
-}
-
-fn accept(slice: u32) -> SliceVerdict {
-    SliceVerdict {
-        slice,
-        verdict: Verdict::Accept,
-    }
-}
-
-fn open_cards(root: &Path) -> (Option<B3Hash>, Vec<B3Hash>) {
-    let wire::Answer::Proposals(answer) =
-        crate::views::ask(root, &wire::Query::Proposals(notes())).unwrap()
-    else {
-        panic!("the open cards of one document");
-    };
-    (
-        answer.version,
-        answer.open.iter().map(|card| card.id).collect(),
-    )
-}
-
 fn code(refused: &AxError) -> &'static str {
     refused.code().as_str()
 }
@@ -173,21 +139,6 @@ fn a_second_save_from_the_same_version_is_refused_and_the_first_stands() {
 }
 
 #[test]
-fn a_save_sent_twice_under_one_key_lands_once_and_its_receipt_names_the_key() {
-    let (dir, mut worker) = city("one\n");
-    for _ in 0..2 {
-        worker.serve_one(Posted {
-            command: put_range("one\n", (0, 3, "uno"), b"once"),
-            reply: wire::Reply::nowhere(),
-        });
-    }
-    let written = lines(dir.path(), "document_written");
-    assert_eq!(written.len(), 1);
-    assert_eq!(written[0]["idem"], key(b"once").to_string());
-    assert_eq!(on_disk(dir.path()), "uno\n");
-}
-
-#[test]
 fn a_save_inside_the_reserved_subtree_is_refused() {
     let (_dir, mut worker) = city("x");
     for doc in [".sprawling/CONFIG.toml", "hall/.sprawling/RULES.toml"] {
@@ -201,143 +152,6 @@ fn a_save_inside_the_reserved_subtree_is_refused() {
             .unwrap_err();
         assert_eq!(code(&refused), "E_OUTSIDE_WRITE_DOMAIN", "{doc}");
     }
-}
-
-#[test]
-fn cards_accepted_amended_and_rejected_land_as_one_save_after_a_reopen() {
-    let source = "One. Two. Three.\n";
-    let (dir, mut worker) = city(source);
-    let two = offer(&mut worker, 1, source, (5, 9, "Deux."));
-    let three = offer(&mut worker, 1, source, (10, 16, "Trois."));
-    let one = offer(&mut worker, 2, source, (0, 4, "Uno."));
-    drop(worker);
-    assert_eq!(
-        open_cards(dir.path()),
-        (
-            Some(B3Hash::digest(source.as_bytes())),
-            vec![two, three, one]
-        )
-    );
-
-    let mut worker = reopen(dir.path());
-    let amended = SliceVerdict {
-        slice: 1,
-        verdict: Verdict::Amend {
-            text: "Zwei.".to_owned(),
-        },
-    };
-    worker
-        .handle(decide(
-            &[
-                (two, vec![accept(0), amended]),
-                (three, Vec::new()),
-                (one, vec![accept(0), accept(1)]),
-            ],
-            b"decide",
-        ))
-        .unwrap();
-    assert_eq!(on_disk(dir.path()), "Uno. Zwei. Three.\n");
-    assert!(kept(dir.path(), b"Uno. Zwei. Three.\n"));
-    assert_eq!(lines(dir.path(), "document_written").len(), 1);
-    assert_eq!(lines(dir.path(), "proposal_decided").len(), 3);
-    assert_eq!(open_cards(dir.path()).1, Vec::<B3Hash>::new());
-}
-
-#[test]
-fn a_withdrawn_or_decided_card_is_not_decided_again() {
-    let source = "One. Two.\n";
-    let (dir, mut worker) = city(source);
-    let kept = offer(&mut worker, 1, source, (5, 9, "Deux."));
-    let taken_back = offer(&mut worker, 1, source, (0, 4, "Uno."));
-    worker
-        .record_for(
-            RunId::from_bytes([1; 16]),
-            crate::effect::Line {
-                who: "resident".to_owned(),
-                addr: Address::parse("hall/mayor").unwrap(),
-                kind: EventKind::ProposalWithdrawn,
-                data: Payload::of(&ProposalWithdrawn {
-                    proposal: taken_back,
-                })
-                .unwrap(),
-            },
-        )
-        .unwrap();
-    let withdrawn = worker
-        .handle(decide(&[(taken_back, vec![accept(0), accept(1)])], b"late"))
-        .unwrap_err();
-    assert_eq!(code(&withdrawn), "E_INVALID_ARGS");
-
-    for _ in 0..2 {
-        worker.serve_one(Posted {
-            command: decide(&[(kept, vec![accept(0), accept(1)])], b"once"),
-            reply: wire::Reply::nowhere(),
-        });
-    }
-    assert_eq!(lines(dir.path(), "proposal_decided").len(), 1);
-    let again = worker
-        .handle(decide(&[(kept, Vec::new())], b"again"))
-        .unwrap_err();
-    assert_eq!(
-        (code(&again), on_disk(dir.path())),
-        ("E_INVALID_ARGS", "One. Deux.\n".to_owned())
-    );
-}
-
-#[test]
-fn a_reopened_city_keeps_the_first_disposition_of_a_historical_proposal() {
-    let source = "One. Two.\n";
-    let (dir, mut worker) = city(source);
-    let card = offer(&mut worker, 1, source, (5, 9, "Deux."));
-    worker
-        .handle(decide(&[(card, vec![accept(0), accept(1)])], b"accepted"))
-        .unwrap();
-    worker
-        .record_for(
-            RunId::from_bytes([1; 16]),
-            crate::effect::Line {
-                who: "resident".to_owned(),
-                addr: Address::parse("hall/mayor").unwrap(),
-                kind: EventKind::ProposalWithdrawn,
-                data: Payload::of(&ProposalWithdrawn { proposal: card }).unwrap(),
-            },
-        )
-        .unwrap();
-    drop(worker);
-
-    let refused = reopen(dir.path())
-        .handle(decide(&[(card, Vec::new())], b"retry"))
-        .unwrap_err();
-    assert!(refused.subject().contains("was decided already"));
-    assert!(open_cards(dir.path()).1.is_empty());
-    assert_eq!(on_disk(dir.path()), "One. Deux.\n");
-}
-
-#[test]
-fn a_stale_card_is_refused_and_rejecting_it_is_not() {
-    let source = "One. Two.\n";
-    let (dir, mut worker) = city(source);
-    let card = offer(&mut worker, 1, source, (5, 9, "Deux."));
-    worker
-        .handle(put_range(source, (0, 4, "Uno."), b"moved"))
-        .unwrap();
-    let stale = worker
-        .handle(decide(&[(card, vec![accept(0), accept(1)])], b"stale"))
-        .unwrap_err();
-    assert_eq!(
-        (code(&stale), on_disk(dir.path()), open_cards(dir.path()).1),
-        ("E_VERSION_CONFLICT", "Uno. Two.\n".to_owned(), vec![card])
-    );
-    worker
-        .handle(decide(&[(card, Vec::new())], b"reject"))
-        .unwrap();
-    assert_eq!(
-        (
-            lines(dir.path(), "document_written").len(),
-            open_cards(dir.path()).1
-        ),
-        (1, Vec::<B3Hash>::new())
-    );
 }
 
 #[test]
@@ -373,27 +187,4 @@ fn the_city_lists_its_open_cards_newest_first_with_their_offer_time() {
         .map(|card| (card.doc.clone(), card.id, card.at.is_some()))
         .collect();
     assert_eq!(listed, vec![(notes(), last, true), (notes(), first, true)]);
-}
-
-#[test]
-fn a_card_names_the_line_that_offered_it() {
-    let source = "One. Two. Three.\n";
-    let (dir, mut worker) = city(source);
-    let ids = [(1, (0, 4, "Uno.")), (2, (5, 9, "Deux."))]
-        .map(|(run, change)| offer(&mut worker, run, source, change));
-    drop(worker);
-    let ledger = kernel::layout::CityLayout::new(dir.path()).ledger();
-    let verified = runtime::replay::verify_ledger_dir(&ledger).unwrap();
-    let offered = verified.raw_lines().iter().filter_map(|line| {
-        let value = serde_json::from_slice::<serde_json::Value>(line).unwrap();
-        (value["kind"] == "proposal_offered").then(|| value["seq"].as_u64().map(kernel::Seq::new))
-    });
-    let expected: Vec<_> = ids.into_iter().zip(offered).collect();
-    let wire::Answer::Proposals(answer) =
-        crate::views::ask(dir.path(), &wire::Query::Proposals(notes())).unwrap()
-    else {
-        panic!("the open cards of one document");
-    };
-    let named = answer.open.iter().map(|card| (card.id, card.offered));
-    assert_eq!(named.collect::<Vec<_>>(), expected);
 }

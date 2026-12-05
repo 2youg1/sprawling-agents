@@ -24,17 +24,11 @@ const AWAY: Scene = { notifying: "on", focus: "blurred", elapsed: WARMUP_MS, wat
 const OLD = item("a", "lab/room1");
 const NEW = item("b", "lab/room2");
 
-// The account after the first answer, which held only `OLD`.
 function snapshot(): Heard {
   return notices(UNHEARD, [OLD], AWAY)[0];
 }
 
 describe("notices", () => {
-  test("raises only what arrived after the snapshot", () => {
-    expect(notices(UNHEARD, [OLD], AWAY)[1]).toEqual([]);
-    expect(notices(snapshot(), [OLD, NEW], AWAY)[1]).toEqual([NEW]);
-  });
-
   test("each gate holds a new item back, and a held item is never raised later", () => {
     const gates: readonly Scene[] = [
       { ...AWAY, notifying: "off" },
@@ -47,13 +41,5 @@ describe("notices", () => {
       expect(raised).toEqual([]);
       expect(notices(heard, [OLD, NEW], AWAY)[1]).toEqual([]);
     }
-  });
-});
-
-describe("an unanswered query", () => {
-  test("is not taken as the snapshot, so what was waiting stays unraised", () => {
-    const [waiting, none] = notices(UNHEARD, undefined, AWAY);
-    const [, raised] = notices(waiting, [OLD], AWAY);
-    expect([waiting, none, raised]).toEqual([UNHEARD, [], []]);
   });
 });

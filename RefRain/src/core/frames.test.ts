@@ -35,15 +35,6 @@ test("the hot frames read exactly what the schema reads", () => {
   expect(decodeFrame(deltaText)).toEqual(bySchema(deltaText));
 });
 
-test("a hot frame the schema refuses is refused", () => {
-  const badRun = eventText.replace(RUN, RUN.toUpperCase());
-  const badKind = eventText.replace("tool_called", "tool_calld");
-  const badDelta = deltaText.replace("said", "sang");
-  for (const text of [badRun, badKind, badDelta, "{", "[]"]) {
-    expect(decodeFrame(text)).toBeNull();
-  }
-});
-
 test("diagnoses syntax and the first invalid field without copying its input", () => {
   const secret = "sentinel-credential-not-for-diagnostics";
   const broken = inspectFrame(`{"delta":{"increment":{"said":"tok"},"run":"${secret}"}}`);

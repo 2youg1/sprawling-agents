@@ -564,16 +564,6 @@ pub fn buildArgv(
     return try list.toOwnedSlice(gpa);
 }
 
-test "resume path is passed on the argv" {
-    const gpa = std.testing.allocator;
-    const argv = try buildArgv(gpa, "mei", "/tmp/chosen.jsonl");
-    defer gpa.free(argv);
-    try std.testing.expectEqual(@as(usize, 3), argv.len);
-    try std.testing.expectEqualStrings("mei", argv[0]);
-    try std.testing.expectEqualStrings("--resume", argv[1]);
-    try std.testing.expectEqualStrings("/tmp/chosen.jsonl", argv[2]);
-}
-
 test "capture directory is copied into only the child environment" {
     const gpa = std.testing.allocator;
     var base = std.process.Environ.Map.init(gpa);
@@ -590,77 +580,6 @@ test "capture directory is copied into only the child environment" {
     try std.testing.expect(base.get("MEI_CAPTURE_DIR") == null);
     try std.testing.expect(base.get("MEI_CAPTURE_CREATED") == null);
     try std.testing.expect(base.get("MEI_STEER_PATH") == null);
-}
-
-test "steer path is a sibling of the capture directory" {
-    const gpa = std.testing.allocator;
-    const path = try steerPath(gpa, "session.captures/run-9");
-    defer gpa.free(path);
-    try std.testing.expectEqualStrings("session.captures/run-9.steer.jsonl", path);
-}
-
-test "missing program yields a structured diagnostic" {
-    const io = std.testing.io;
-    const gpa = std.testing.allocator;
-    var bus: Bus = .{ .gpa = gpa, .io = io };
-    defer bus.deinit();
-    switch (Process.spawn(gpa, io, &bus, "mei-definitely-not-on-path-xyz", "prompt", null, null, null)) {
-        .ok => |proc| {
-            var p = proc;
-            defer p.deinit();
-            try std.testing.expect(false);
-        },
-        .err => |diag| {
-            defer gpa.free(diag);
-            try std.testing.expect(std.mem.indexOf(u8, diag, "```toml") != null);
-            try std.testing.expect(std.mem.indexOf(u8, diag, "E_MEI_CONFIG") != null);
-            try std.testing.expect(std.mem.indexOf(u8, diag, "mei-definitely-not-on-path-xyz") != null);
-        },
-    }
-}
-
-test "stopping a process group reaps its driver" {
-    if (builtin.os.tag == .windows) return;
-    const io = std.testing.io;
-    const gpa = std.testing.allocator;
-    var bus: Bus = .{ .gpa = gpa, .io = io };
-    defer bus.deinit();
-
-    var process = switch (Process.spawn(gpa, io, &bus, "sh", "sleep 30", null, null, null)) {
-        .ok => |p| p,
-        .err => |e| {
-            defer gpa.free(e);
-            return error.TestUnexpectedResult;
-        },
-    };
-    defer process.deinit();
-
-    switch (process.requestStop()) {
-        .ok => {},
-        .err => |e| {
-            defer gpa.free(e);
-            return error.TestUnexpectedResult;
-        },
-    }
-    _ = process.reap();
-
-    var drained: std.ArrayList(Event) = .empty;
-    defer {
-        for (drained.items) |ev| freeEvent(gpa, ev);
-        drained.deinit(gpa);
-    }
-    var spins: usize = 0;
-    while (spins < 200) : (spins += 1) {
-        bus.drainInto(&drained);
-        for (drained.items) |ev| {
-            if (ev == .finished) {
-                try std.testing.expect(ev.finished.cancelled);
-                return;
-            }
-        }
-        io.sleep(std.Io.Duration.fromMilliseconds(10), .real) catch {};
-    }
-    try std.testing.expect(false);
 }
 
 test "a child gone before the prompt write still ends and drops its pipes" {

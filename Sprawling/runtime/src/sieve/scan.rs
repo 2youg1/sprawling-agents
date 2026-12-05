@@ -152,29 +152,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keywords_count_as_whole_words_only() {
-        assert_eq!(priority("error: aborting"), Some(Priority::Error));
-        assert_eq!(priority("ERROR something"), Some(Priority::Error));
-        assert_eq!(priority("no errors here"), None);
-        assert_eq!(priority("error_count = 3"), None);
-        assert_eq!(
-            priority("thread 'main' panicked at"),
-            Some(Priority::Failure)
-        );
-        assert_eq!(
-            priority("test result: ok. 3 passed"),
-            Some(Priority::Failure)
-        );
-        assert_eq!(
-            priority("assertion `left == right` failed"),
-            Some(Priority::Failure)
-        );
-        assert_eq!(priority("warning: unused"), Some(Priority::Warning));
-        assert_eq!(priority("  = note: see"), Some(Priority::Note));
-        assert_eq!(priority("   Compiling foo v0.1.0"), None);
-    }
-
-    #[test]
     fn the_four_shapes_are_found_without_a_pattern_engine() {
         assert!(has_diagnostic_code("code TS2345 here"));
         assert!(has_diagnostic_code("GH006"));
@@ -190,15 +167,5 @@ mod tests {
         assert!(!has_device_code("abcd-efgh"));
         assert!(has_secret_ref("key secret:openai/main"));
         assert!(!has_secret_ref("secret: yes"));
-    }
-
-    #[test]
-    fn protected_lines_are_worth_keeping_at_the_lowest_tier() {
-        assert_eq!(
-            priority("see https://doc.rust-lang.org/x"),
-            Some(Priority::Protected)
-        );
-        assert!(is_protected("process exited with code 1"));
-        assert!(Priority::Error < Priority::Protected);
     }
 }

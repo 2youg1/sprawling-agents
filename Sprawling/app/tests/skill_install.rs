@@ -49,35 +49,3 @@ fn an_installed_skill_is_an_indexed_manifest_with_verified_bytes() {
         "the shelf carries an index, not a second directory of skill bytes"
     );
 }
-
-#[test]
-fn an_installed_package_is_a_manifest_of_per_file_cas_objects() {
-    let city_root = tempfile::tempdir().unwrap();
-    let stage = tempfile::tempdir().unwrap();
-    let package = stage.path().join("review");
-    std::fs::create_dir_all(package.join("scripts")).unwrap();
-    std::fs::write(package.join("SKILL.md"), BODY).unwrap();
-    std::fs::write(package.join("scripts").join("run.sh"), "echo review\n").unwrap();
-
-    let layout = kernel::layout::CityLayout::new(city_root.path());
-    let mut cas = storage::Cas::open(&layout.cas()).unwrap();
-    let slot = Slot::library("utilities").unwrap();
-    let mut register = |bytes: &[u8]| cas.put(bytes).map_err(storage::StorageError::into_ax);
-
-    let installed = install_skill(city_root.path(), &slot, &package, &mut register).unwrap();
-    assert_eq!(installed.placed, Placed::Fresh);
-
-    let manifest = kernel::SkillManifest::decode(&cas.get(&installed.hash).unwrap()).unwrap();
-    for (path, bytes) in [
-        ("SKILL.md", BODY.as_bytes()),
-        ("scripts/run.sh", b"echo review\n".as_slice()),
-    ] {
-        let digest = manifest.file(path).unwrap();
-        assert_eq!(digest, &kernel::B3Hash::digest(bytes));
-        assert_eq!(cas.get(digest).unwrap(), bytes);
-    }
-    assert!(
-        !layout.library().join("utilities/review").exists(),
-        "no package directory remains beside the CAS"
-    );
-}

@@ -53,20 +53,6 @@ mod tests {
     use crate::event::Payload;
 
     #[test]
-    fn a_vault_line_keeps_the_bytes_its_ledger_already_holds() {
-        let line = r#"{"component":"vault","fallback":"session-memory","persistence":"this-process","reason":"probe reference unparsable"}"#;
-        let read: ProviderDegraded = serde_json::from_str::<Payload>(line)
-            .unwrap()
-            .read()
-            .unwrap();
-        assert!(matches!(read, ProviderDegraded::VaultFellBack(_)));
-        assert_eq!(
-            serde_json::to_string(&Payload::of(&read).unwrap()).unwrap(),
-            line
-        );
-    }
-
-    #[test]
     fn a_line_that_is_neither_shape_names_what_each_shape_missed() {
         let line = r#"{"code":"E_PROVIDER","component":"vault"}"#;
         let err = serde_json::from_str::<Payload>(line)

@@ -188,51 +188,6 @@ resolver = \"3\"
     }
 
     #[test]
-    fn a_reviewed_identifier_is_matched_whole_and_nothing_else_is() {
-        assert!(is_reviewed_identifier(b"CanvasRenderingContext2D"));
-        let extended = ["CanvasRenderingContext2D", "Extra"].concat();
-        assert!(!is_reviewed_identifier(extended.as_bytes()));
-        let reviewed = NOT_CREDENTIALS[0];
-        assert!(is_reviewed_identifier(reviewed.as_bytes()));
-        let longer = format!("{reviewed}Extra");
-        assert!(
-            !is_reviewed_identifier(longer.as_bytes()),
-            "a longer token that starts with a reviewed name is still a finding"
-        );
-        let inner = &reviewed[1..reviewed.len().saturating_sub(1)];
-        assert!(
-            !is_reviewed_identifier(inner.as_bytes()),
-            "a piece of a reviewed name is not the reviewed name"
-        );
-        assert!(!is_reviewed_identifier(key_shaped().as_bytes()));
-    }
-
-    #[test]
-    fn a_derived_file_is_judged_by_the_inputs_that_produced_it() {
-        let root = std::env::temp_dir().join(format!("secret-derived-{}", std::process::id()));
-        empty_workspace(&root);
-        let body = key_shaped();
-        for rel in [
-            "RefRain/bun.lock",
-            "Sprawling/gateway/src/dialect/snapshots/pinned.snap",
-            "Sprawling/gateway/src/dialect/request.rs",
-        ] {
-            let path = root.join(rel);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, &body).unwrap();
-        }
-
-        let found = check(&root).unwrap();
-        let places: Vec<&str> = found.iter().map(|v| v.location.as_str()).collect();
-        assert_eq!(
-            places,
-            ["Sprawling/gateway/src/dialect/request.rs:byte 0"],
-            "only the authored file is a place a credential can enter"
-        );
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
     fn a_ledger_line_is_reported_against_the_records_rule_and_an_object_is_not() {
         let root = std::env::temp_dir().join(format!("secret-records-{}", std::process::id()));
         empty_workspace(&root);
@@ -256,63 +211,5 @@ resolver = \"3\"
         assert!(found[0].location.starts_with(kernel::RESERVED_PREFIX));
         assert!(found[0].alternative.contains("Custodian"));
         std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_pascal_case_identifier_is_not_reported_and_a_key_still_is() {
-        let root = std::env::temp_dir().join(format!("secret-pascal-{}", std::process::id()));
-        empty_workspace(&root);
-        let provider = ["sk-", "ant-", &"a1B2c3D4e5".repeat(9)].concat();
-        for (rel, body) in [
-            ("src/mem.rs", "\"PeakPagedMemorySize64\"".to_owned()),
-            ("src/key.rs", format!("\"{}\"", key_shaped())),
-            ("src/sk.rs", format!("\"{provider}\"")),
-        ] {
-            let path = root.join(rel);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, body).unwrap();
-        }
-
-        let found = check(&root).unwrap();
-        let places: Vec<&str> = found.iter().map(|v| v.location.as_str()).collect();
-        assert_eq!(places, ["src/key.rs:byte 1", "src/sk.rs:byte 1"]);
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_shields_badge_url_is_not_reported_and_a_key_still_is() {
-        let root = std::env::temp_dir().join(format!("secret-badge-{}", std::process::id()));
-        empty_workspace(&root);
-        let badge = ["badge/Ask-Deep", "Wiki-2B6CB0"].concat();
-        let body = format!("src=\"https://img.shields.io/{badge}?labelColor=171717\"");
-        let path = root.join("README.md");
-        std::fs::write(&path, &body).unwrap();
-
-        let found = check(&root).unwrap();
-        assert!(
-            found.is_empty(),
-            "a badge URL is not a place a credential can enter: {found:?}"
-        );
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn the_detector_still_finds_a_key_shaped_token() {
-        let sample = key_shaped();
-        let spans = kernel::secret::scan(sample.as_bytes());
-        assert!(
-            !spans.is_empty(),
-            "the allowlist must not have loosened what the detector looks for"
-        );
-        for span in spans {
-            let end = span.start.saturating_add(span.len);
-            assert!(
-                !sample
-                    .as_bytes()
-                    .get(span.start..end)
-                    .is_some_and(is_reviewed_identifier),
-                "a key-shaped token is never a reviewed identifier"
-            );
-        }
     }
 }

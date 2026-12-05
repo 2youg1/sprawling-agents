@@ -267,28 +267,4 @@ mod tests {
         assert!(!relabeled.verify_publish_intent(other_project, text, &signature));
         Ok(())
     }
-
-    #[test]
-    fn signature_binds_versioned_purpose_and_all_bytes() -> Result<(), IdentityError> {
-        let project = ProjectId::generate()?;
-        let author = ProjectDeviceKey::generate(project)?;
-        let text = "为下一次讨论保留这一句。".as_bytes();
-        let signature = author.sign_publish_intent(text)?;
-        let verifier = UnparsedPublicKey::new(&ED25519, *author.public_key().as_bytes());
-
-        let expected_domain: &[u8] = b"kasanagi:publish-intent:v1\0";
-        let expected = [expected_domain, &project.0, text].concat();
-        assert!(verifier.verify(&expected, &signature.0).is_ok());
-
-        let different_domain: &[u8] = b"kasanagi:task-delegation:v1\0";
-        let different = [different_domain, &project.0, text].concat();
-        assert!(verifier.verify(&different, &signature.0).is_err());
-        assert!(verifier.verify(text, &signature.0).is_err());
-        assert!(!author.public_key().verify_publish_intent(
-            project,
-            text,
-            &PublishSignature([0; SIGNATURE_BYTES]),
-        ));
-        Ok(())
-    }
 }

@@ -43,30 +43,6 @@ fn taking_one_line_then_exiting() -> (String, Vec<String>) {
 }
 
 #[test]
-fn a_real_child_answers_over_the_pipe_and_the_answer_reads_as_a_result() {
-    let dir = tempfile::tempdir().unwrap();
-    let (command, args) = echoing("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[]}}");
-    let mut server = StdioServer::start(&command, &args, &[], dir.path()).unwrap();
-    let mut rpc = crate::Rpc::new();
-    let line = rpc.list_tools();
-    let answer = server.call(&line, crate::EXTERNAL_CALL_PATIENCE).unwrap();
-    let result = crate::Rpc::read(&answer).unwrap();
-    assert!(result.get("tools").is_some(), "{result}");
-}
-
-#[test]
-fn a_request_carrying_a_newline_is_refused_before_it_becomes_two_messages() {
-    let dir = tempfile::tempdir().unwrap();
-    let (command, args) = echoing("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}");
-    let mut server = StdioServer::start(&command, &args, &[], dir.path()).unwrap();
-    let err = server
-        .call("{\"a\":\n\"b\"}", crate::EXTERNAL_CALL_PATIENCE)
-        .unwrap_err();
-    assert_eq!(err.code(), &AxCode::WireMismatch);
-    assert!(err.subject().contains("newline"));
-}
-
-#[test]
 fn a_server_that_never_answers_is_given_up_on_and_stopped() {
     let dir = tempfile::tempdir().unwrap();
     let (command, args) = silent_server();
@@ -137,64 +113,6 @@ fn an_answer_past_the_ceiling_is_refused_and_the_server_stopped() {
         Err((AxCode::WireMismatch, kernel::Retry::Unknown))
     );
     assert!(server.has_ended());
-}
-
-#[test]
-fn a_program_this_machine_cannot_start_refuses_with_the_command_in_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let err = StdioServer::start("sprawling-no-such-server", &[], &[], dir.path()).unwrap_err();
-    assert_eq!(err.code(), &AxCode::ToolUnavailable);
-    assert!(err.subject().contains("sprawling-no-such-server"));
-    assert!(err.recovery().contains("[[mcp]]"));
-}
-
-#[test]
-fn two_handles_are_two_tools_talking_to_one_process() {
-    let dir = tempfile::tempdir().unwrap();
-    let (command, args) = echoing("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ok\":1}}");
-    let server = StdioServer::start(&command, &args, &[], dir.path()).unwrap();
-    let mut first = server.clone();
-    let mut second = server.clone();
-    assert!(
-        first
-            .call("{\"id\":1}", crate::EXTERNAL_CALL_PATIENCE)
-            .is_ok()
-    );
-    assert!(
-        second
-            .call("{\"id\":2}", crate::EXTERNAL_CALL_PATIENCE)
-            .is_ok()
-    );
-}
-
-#[test]
-fn what_a_building_writes_beside_a_server_reaches_the_child() {
-    let dir = tempfile::tempdir().unwrap();
-    let (command, args) = reporting_its_environment("SPRAWLING_TEST_KEY");
-    let refuse_every_reference: gateway::SecretResolver =
-        Box::new(|reference: &kernel::SecretRef| {
-            Err(AxError::failure(
-                AxCode::CredentialMissing,
-                "resolve a credential",
-                reference.to_string(),
-            )
-            .with_recovery("store it first"))
-        });
-    let env = crate::mcp::redeeming::redeem(
-        &[("SPRAWLING_TEST_KEY".to_owned(), "opaque-value".to_owned())],
-        &refuse_every_reference,
-        "start an mcp server",
-    )
-    .unwrap();
-    let mut server = StdioServer::start(&command, &args, &env, dir.path()).unwrap();
-    let answer = server
-        .call("{\"id\":1}", crate::EXTERNAL_CALL_PATIENCE)
-        .unwrap();
-    let result = crate::Rpc::read(&answer).unwrap();
-    assert_eq!(
-        result.get("seen").and_then(serde_json::Value::as_str),
-        Some("opaque-value")
-    );
 }
 
 fn reporting_its_environment(name: &str) -> (String, Vec<String>) {

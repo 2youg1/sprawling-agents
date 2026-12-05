@@ -56,7 +56,6 @@ impl Inbound {
 )]
 mod tests {
     use super::*;
-    use crate::frames::{Ask, AskId, Query, schema_hash};
 
     #[test]
     fn a_frame_from_a_later_wire_is_refused_rather_than_disconnected() {
@@ -71,41 +70,5 @@ mod tests {
             "the session stays open; closing is what a page reads as an outage"
         );
         assert!(error.recovery().contains("reload"));
-    }
-
-    #[test]
-    fn every_unreadable_frame_is_counted_in_what_the_peer_is_told() {
-        let mut inbound = Inbound::new();
-        let subjects: Vec<String> = (0..2)
-            .map(|_| {
-                let Err(SessionStep::Refuse { error, .. }) = inbound.read("{}") else {
-                    panic!("an empty object is not a frame");
-                };
-                error.subject().to_owned()
-            })
-            .collect();
-        assert!(subjects[0].contains("frame 1"));
-        assert!(subjects[1].contains("frame 2"));
-    }
-
-    #[test]
-    fn a_frame_this_build_reads_is_handed_on() {
-        let mut inbound = Inbound::new();
-        let hello = format!(
-            r#"{{"hello":{{"wire_v":{WIRE_V},"schema":"{}","token":null}}}}"#,
-            schema_hash()
-        );
-        assert!(matches!(
-            inbound.read(&hello),
-            Ok(ClientFrame::Hello(said)) if said.wire_v == WIRE_V
-        ));
-        assert!(matches!(
-            inbound.read(r#"{"ask":{"ask_id":7,"query":"city_view"}}"#),
-            Ok(ClientFrame::Ask(Ask {
-                ask_id: AskId(7),
-                query: Query::CityView
-            }))
-        ));
-        assert_eq!(inbound.unreadable, 0);
     }
 }

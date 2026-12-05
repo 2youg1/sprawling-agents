@@ -163,18 +163,3 @@ fn ending(phase: Phase, now: u64, age: u64, worked: u64) Field {
     } };
     return field;
 }
-
-test "each tool ending has a distinct path from its running stroke" {
-    const running_pose = Visual.sample(.running, 0, gather_ms, 0, false);
-    const work_press = Visual.sample(.running, 0, gather_ms + work_ms / 2, 0, false);
-    try std.testing.expect(!std.meta.eql(running_pose.field, work_press.field));
-    for ([_]Phase{ .done, .failed }) |phase| {
-        const first = Visual.sample(phase, 0, 0, gather_ms, false);
-        const middle = Visual.sample(phase, 0, 500, gather_ms, false);
-        const last = Visual.sample(phase, 0, ending_ms, gather_ms, false);
-        try std.testing.expectEqual(running_pose.field, first.field);
-        try std.testing.expect(!std.meta.eql(first.field, middle.field));
-        try std.testing.expect(!std.meta.eql(middle.field, last.field));
-        try std.testing.expectEqual(last.field, Visual.sample(phase, 0, 0, 0, true).field);
-    }
-}

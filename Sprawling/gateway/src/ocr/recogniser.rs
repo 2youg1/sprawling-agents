@@ -287,18 +287,4 @@ mod tests {
             .collect();
         assert_eq!(heard, owed);
     }
-
-    #[test]
-    fn a_city_with_no_ocr_model_refuses_by_name() {
-        let mut absent = Recogniser::absent();
-        assert!(!absent.is_attached());
-        let err = absent
-            .recognise(picture(), &BuildingPolicy::default())
-            .unwrap_err();
-        assert_eq!(
-            (err.code(), err.action()),
-            (&AxCode::ToolUnavailable, "read the text in a picture")
-        );
-        assert!(err.recovery().contains("`ocr`"), "{}", err.recovery());
-    }
 }

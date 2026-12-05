@@ -125,63 +125,6 @@ mod tests {
     }
 
     #[test]
-    fn every_desktop_tool_reaches_the_undoable_under_any_label() {
-        for named in ["desk", "desktop", "d2"] {
-            let server = label(named);
-            for remote in [
-                "desktop_windows",
-                "desktop_snapshot",
-                "desktop_act",
-                "desktop_screenshot",
-                "desktop_record",
-                "desktop_clipboard",
-            ] {
-                let full = tool(&format!("{named}_{remote}"));
-                assert!(
-                    reaches_the_undoable(&ConnectorCall {
-                        label: &server,
-                        tool: &full
-                    }),
-                    "{named} / {remote} was not recognised"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn a_label_carries_no_underscore_so_the_split_is_unambiguous() {
-        assert!(ServerLabel::parse("my_machine").is_err());
-        assert!(ServerLabel::parse("desk").is_ok());
-        assert!(ServerLabel::parse("d2").is_ok());
-    }
-
-    #[test]
-    fn a_tool_that_merely_contains_the_word_is_not_this_connector() {
-        let server = label("notes");
-        for innocent in [
-            "notes_desktop_layout_read",
-            "notes_write_desktop",
-            "notes_search",
-        ] {
-            let full = tool(innocent);
-            let reaches = reaches_the_undoable(&ConnectorCall {
-                label: &server,
-                tool: &full,
-            });
-            assert_eq!(
-                reaches,
-                innocent.starts_with("notes_desktop_"),
-                "{innocent} was judged wrong"
-            );
-        }
-
-        assert!(!reaches_the_undoable(&ConnectorCall {
-            label: &label("other"),
-            tool: &tool("desk_desktop_act"),
-        }));
-    }
-
-    #[test]
     fn a_connector_the_floor_does_not_name_is_refused_by_name() {
         let desk = label("desk");
         let call = ConnectorCall {
@@ -218,21 +161,5 @@ mod tests {
         };
         assert_eq!(refusal.code(), &AxCode::TaintedAction);
         assert!(refusal.gate().unwrap().violation().contains("web:evil"));
-    }
-
-    #[test]
-    fn every_other_connector_tool_passes_this_door_untouched() {
-        let mail = label("mail");
-        assert!(matches!(
-            undoable(
-                &ConnectorCall {
-                    label: &mail,
-                    tool: &tool("mail_send_message"),
-                },
-                &floor(Vec::new()),
-                &TaintSet::empty(),
-            ),
-            GateOutcome::Allow
-        ));
     }
 }

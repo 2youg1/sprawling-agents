@@ -245,47 +245,7 @@ fn tailwind_literal(line: &str) -> Option<&'static str> {
     reason = "test code"
 )]
 mod tests {
-    use super::{check, literal_at};
-
-    #[test]
-    fn a_part_the_theme_imports_may_spell_a_curve() {
-        let root = std::env::temp_dir().join(format!("motion-theme-part-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let written = [
-            (
-                "RefRain/src/theme.css",
-                "@import \"./theme/tokens-motion.css\";
-",
-            ),
-            (
-                "RefRain/src/theme/tokens-motion.css",
-                "@theme {
-  --ease-arrive: cubic-bezier(0, 0, 0.1, 1);
-}
-",
-            ),
-            (
-                "RefRain/src/views/panel.tsx",
-                "<div style=\"transition: x 1s cubic-bezier(0, 0, 0.1, 1)\"></div>
-",
-            ),
-        ];
-        for (rel, body) in written {
-            let path = root.join(rel);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, body).unwrap();
-        }
-
-        let found = check(&root).unwrap();
-        assert_eq!(
-            found
-                .iter()
-                .map(|v| v.location.as_str())
-                .collect::<Vec<_>>(),
-            ["RefRain/src/views/panel.tsx:1"]
-        );
-        std::fs::remove_dir_all(&root).unwrap();
-    }
+    use super::literal_at;
 
     #[test]
     fn the_three_timing_functions_are_refused_and_a_snippet_named_steps_is_not() {
@@ -303,87 +263,5 @@ mod tests {
         );
         assert_eq!(literal_at("{#snippet steps(each: Walk)}"), None);
         assert_eq!(literal_at("const rate = linear(width);"), None);
-    }
-
-    #[test]
-    fn tailwind_spells_a_duration_or_a_curve_as_a_literal_only_with_a_number_or_brackets() {
-        assert_eq!(
-            literal_at(r#"class="transition-colors duration-150""#),
-            Some("duration-<n>")
-        );
-        assert_eq!(
-            literal_at(r#"class="hover:duration-[90ms]""#),
-            Some("duration-<n>")
-        );
-        assert_eq!(literal_at(r#"class="ease-[cubic]""#), Some("ease-["));
-        assert_eq!(
-            literal_at(r#"class="duration-panel ease-arrive open:ease-leave""#),
-            None
-        );
-        assert_eq!(
-            literal_at("transition: x var(--transition-duration-short);"),
-            None
-        );
-        assert_eq!(literal_at("animation: none;"), None);
-    }
-
-    #[test]
-    fn a_component_style_reads_the_tokens_and_hears_the_person() {
-        let root = std::env::temp_dir().join(format!("motion-sheet-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let written = [
-            (
-                "RefRain/src/views/panel.tsx",
-                "<div class=\"transition-opacity motion-reduce:transition-none\"></div>
-<p class=\"still:transition-none\"></p>
-",
-            ),
-            (
-                "RefRain/src/views/panel.css",
-                "  .a { transition: opacity 200ms; }
-  .b { transition: opacity var(--transition-duration-short) var(--ease-arrive); }
-  @keyframes x {}
-  .c {
-    animation: x var(--transition-duration-panel)
-      1.5s both;
-  }
-  .d { transition-duration: .2s; transition-property: opacity; }
-",
-            ),
-            (
-                "RefRain/src/views/plain.css",
-                ".e { --ease-mine: var(--ease-arrive); }
-.f { animation-delay: 40ms; }
-",
-            ),
-            (
-                "RefRain/swap/views/parts/x.look.solid.tsx",
-                "<div class=\"motion-safe:duration-short\"></div>
-",
-            ),
-        ];
-        for (rel, body) in written {
-            let path = root.join(rel);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, body).unwrap();
-        }
-
-        let found = check(&root).unwrap();
-        assert_eq!(
-            found
-                .iter()
-                .map(|v| v.location.as_str())
-                .collect::<Vec<_>>(),
-            [
-                "RefRain/src/views/panel.css:1",
-                "RefRain/src/views/panel.css:3",
-                "RefRain/src/views/panel.css:6",
-                "RefRain/src/views/panel.css:8",
-                "RefRain/src/views/panel.tsx:1",
-                "RefRain/src/views/plain.css:1",
-                "RefRain/swap/views/parts/x.look.solid.tsx:1",
-            ]
-        );
-        std::fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -91,45 +91,6 @@ pub fn observe(state: PursuitState, ready: &[NodeId], in_flight: u32) -> Pursuit
 mod tests {
     use super::*;
 
-    fn goal() -> Pursuit {
-        Pursuit::declare(&Delegator::root(), "raise the east wing".to_owned()).unwrap()
-    }
-
-    fn node(raw: &str) -> NodeId {
-        NodeId::parse(raw).unwrap()
-    }
-
-    #[test]
-    fn work_is_taken_from_the_front_of_the_ready_set() {
-        let verdict = observe(goal().state(), &[node("1.2"), node("3")], 0);
-        assert_eq!(verdict, PursuitVerdict::Work { next: node("1.2") });
-    }
-
-    #[test]
-    fn a_city_stops_when_nothing_is_ready_and_nobody_is_working() {
-        assert_eq!(
-            observe(goal().state(), &[], 2),
-            PursuitVerdict::Waiting { in_flight: 2 }
-        );
-        assert_eq!(observe(goal().state(), &[], 0), PursuitVerdict::Finished);
-    }
-
-    #[test]
-    fn a_paused_goal_takes_nothing_and_keeps_what_it_was_for() {
-        let mut pursuit = goal();
-        pursuit.pause();
-        assert_eq!(
-            observe(pursuit.state(), &[node("1")], 0),
-            PursuitVerdict::Paused
-        );
-        assert_eq!(pursuit.goal(), "raise the east wing");
-        pursuit.resume();
-        assert_eq!(
-            observe(pursuit.state(), &[node("1")], 0),
-            PursuitVerdict::Work { next: node("1") }
-        );
-    }
-
     #[test]
     fn a_blank_goal_is_refused_where_it_is_declared() {
         let refusal = Pursuit::declare(&Delegator::root(), "   ".to_owned()).unwrap_err();

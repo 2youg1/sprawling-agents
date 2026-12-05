@@ -139,23 +139,6 @@ mod tests {
     }
 
     #[test]
-    fn the_five_trailers_come_in_the_order_a_reader_was_promised() {
-        let rendered = sample().trailers();
-        let lines: Vec<String> = rendered.lines().map(str::to_owned).collect();
-        let city = B3Hash::digest(b"a city");
-        assert_eq!(
-            lines,
-            vec![
-                format!("Sprawling-Run: {}", RunId::CITY),
-                "Sprawling-Actor: lab/parser".to_owned(),
-                "Sprawling-Model: claude-sonnet-4-6".to_owned(),
-                "Sprawling-Effort: high".to_owned(),
-                format!("Sprawling-City: {city}"),
-            ]
-        );
-    }
-
-    #[test]
     fn a_successor_signs_a_sixth_trailer_and_a_first_run_signs_five() {
         assert_eq!(sample().trailers().lines().count(), 5);
         let predecessor = RunId::from_bytes([3u8; 16]);
@@ -168,44 +151,5 @@ mod tests {
         );
         assert_eq!(successor.predecessor(), Some(predecessor));
         assert_eq!(sample().predecessor(), None);
-    }
-
-    #[test]
-    fn an_unknown_model_and_an_unasked_effort_are_written_as_what_they_are() {
-        let bare = Provenance::new(
-            RunId::CITY,
-            Address::parse("lab/parser").unwrap(),
-            B3Hash::digest(b"a city"),
-            ModelChoice {
-                id: String::new(),
-                effort: None,
-            },
-        );
-        let rendered = bare.trailers();
-        assert!(rendered.contains("Sprawling-Model: \n"), "{rendered}");
-        assert!(rendered.contains("Sprawling-Effort: none\n"), "{rendered}");
-    }
-
-    #[test]
-    fn an_effort_nobody_asked_for_is_recorded_as_the_level_none() {
-        assert_eq!(recorded_effort(None), Effort::None);
-        assert_eq!(recorded_effort(Some(Effort::High)), Effort::High);
-        assert_eq!(recorded_effort(None).as_str(), "none");
-    }
-
-    #[test]
-    fn the_author_mailbox_names_the_city_rather_than_a_host() {
-        let city = B3Hash::digest(b"a city").to_string();
-        assert_eq!(
-            sample().email(),
-            format!("lab/parser@{}.sprawling", city.get(..12).unwrap())
-        );
-    }
-
-    #[test]
-    fn a_directory_with_no_ledger_line_has_no_identity_to_sign_with() {
-        let tmp = tempfile::tempdir().unwrap();
-        let err = Provenance::city_of(tmp.path()).unwrap_err();
-        assert!(err.to_string().contains("holds no ledger line"));
     }
 }

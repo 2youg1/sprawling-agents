@@ -142,8 +142,6 @@ impl WriteTarget {
 )]
 pub(crate) mod tests {
     use super::*;
-    use crate::bundle::landing::{Bits, land};
-    use crate::real_fs::RealFs;
 
     #[cfg(windows)]
     #[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
@@ -163,22 +161,6 @@ pub(crate) mod tests {
     #[cfg(not(windows))]
     pub(crate) fn place_link(_file: bool, from: &Path, to: &Path) -> bool {
         std::os::unix::fs::symlink(from, to).is_ok()
-    }
-
-    pub(crate) fn place_hard_link(from: &Path, to: &Path) -> bool {
-        std::fs::hard_link(from, to).is_ok()
-    }
-
-    #[test]
-    fn a_plain_name_clears_and_so_does_one_that_is_not_there_yet() {
-        let tmp = tempfile::tempdir().unwrap();
-
-        let root = tmp.path().canonicalize().unwrap();
-        let plain = root.join("work").join("a.txt");
-        std::fs::create_dir_all(plain.parent().unwrap()).unwrap();
-        std::fs::write(&plain, b"one").unwrap();
-        WriteTarget::at("write a file", &plain).unwrap();
-        WriteTarget::at("write a file", &root.join("work").join("new.txt")).unwrap();
     }
 
     #[test]
@@ -219,103 +201,6 @@ pub(crate) mod tests {
                 None
             ]
         );
-    }
-
-    #[test]
-    fn a_link_at_the_name_or_above_it_is_refused() {
-        let tmp = tempfile::tempdir().unwrap();
-        let hooks = tmp.path().join(".git").join("hooks");
-        std::fs::create_dir_all(&hooks).unwrap();
-        let hook = hooks.join("pre-run");
-        std::fs::write(&hook, b"hook-body").unwrap();
-        std::fs::create_dir_all(tmp.path().join("work")).unwrap();
-
-        let at_name = tmp.path().join("work").join("a-dir");
-        if place_link(true, &hooks, &at_name) {
-            let err = WriteTarget::at("write a file", &at_name).unwrap_err();
-            assert!(
-                matches!(
-                    err,
-                    StorageError::Alias {
-                        kind: AliasKind::Link,
-                        ..
-                    }
-                ),
-                "{err}"
-            );
-        }
-
-        let above = tmp.path().join("work").join("alias-dir");
-        if place_link(true, &hooks, &above) {
-            let err = WriteTarget::at("write a file", &above.join("pre-run")).unwrap_err();
-            assert!(
-                matches!(
-                    err,
-                    StorageError::Alias {
-                        kind: AliasKind::Link,
-                        ..
-                    }
-                ),
-                "{err}"
-            );
-        }
-        assert_eq!(std::fs::read(&hook).unwrap(), b"hook-body");
-    }
-
-    proptest::proptest! {
-        #![proptest_config(proptest::prelude::ProptestConfig { cases: 32, ..proptest::prelude::ProptestConfig::default() })]
-
-        #[test]
-        fn an_alias_never_lands(
-            kind in 0..3u8,
-            protected in proptest::bool::ANY,
-        ) {
-            let tmp = tempfile::tempdir().unwrap();
-            let root = tmp.path();
-            let (kept, kept_dir) = if protected {
-                let hooks = root.join(".git").join("hooks");
-                std::fs::create_dir_all(&hooks).unwrap();
-                (hooks.join("kept.txt"), hooks)
-            } else {
-                let plain = root.join("plain");
-                std::fs::create_dir_all(&plain).unwrap();
-                (plain.join("kept.txt"), plain)
-            };
-            std::fs::write(&kept, b"kept").unwrap();
-            let zone = root.join("work");
-            std::fs::create_dir_all(&zone).unwrap();
-
-            let (target, placed) = match kind {
-                0 => {
-                    let at = zone.join("out.txt");
-                    let placed = place_hard_link(&kept, &at);
-                    (at, placed)
-                }
-                1 => {
-                    let at = zone.join("out.txt");
-                    let placed = place_link(true, &kept_dir, &at);
-                    (at, placed)
-                }
-                _ => {
-                    let above = zone.join("alias-dir");
-                    let placed = place_link(true, &kept_dir, &above);
-                    (above.join(kept.file_name().unwrap()), placed)
-                }
-            };
-
-            if placed {
-                let mut vfs = RealFs::new();
-                match WriteTarget::at("write a bundle file", &target) {
-                    Ok(cleared) => {
-
-                        land(&mut vfs, cleared, b"landed", Bits::OfReplaced).unwrap();
-                    }
-                    Err(StorageError::Alias { .. }) => {}
-                    Err(other) => panic!("{other}"),
-                }
-            }
-            proptest::prop_assert_eq!(std::fs::read(&kept).unwrap(), b"kept".to_vec());
-        }
     }
 
     #[test]

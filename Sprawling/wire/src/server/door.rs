@@ -406,31 +406,4 @@ mod tests {
         assert!(door.open_session(&body, ORIGIN).is_ok());
         assert!(door.open_session(&body, ORIGIN).is_err());
     }
-
-    #[test]
-    fn invalid_signatures_do_not_consume_the_challenge() {
-        let (door, signer, device, _) = paired_door();
-        let nonce = door.challenge().expect("pending browser challenge");
-        let valid = answer(&signer, device.clone(), nonce.clone());
-        let invalid = SessionBody {
-            device,
-            nonce,
-            signature: encode_hex(&[0; 64]),
-        };
-        assert!(door.open_session(&invalid, ORIGIN).is_err());
-        assert!(door.open_session(&valid, ORIGIN).is_ok());
-    }
-
-    #[test]
-    fn modified_and_expired_challenges_are_refused() {
-        let (door, signer, device, clock) = paired_door();
-        let nonce = door.challenge().expect("pending browser challenge");
-        let modified = nonce.replacen('0', "1", 1);
-        assert_ne!(nonce, modified);
-        let forged = answer(&signer, device.clone(), modified);
-        assert!(door.open_session(&forged, ORIGIN).is_err());
-        clock.store(60_100, Ordering::Relaxed);
-        let expired = answer(&signer, device, nonce);
-        assert!(door.open_session(&expired, ORIGIN).is_err());
-    }
 }

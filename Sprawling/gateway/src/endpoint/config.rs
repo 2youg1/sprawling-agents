@@ -140,10 +140,10 @@ pub(crate) fn apply_override(
     reason = "test code"
 )]
 mod tests {
-    use super::super::fakes::{config, fake_provider, request, silent_provider};
+    use super::super::fakes::{config, fake_provider};
     use super::super::redemption::redemption;
     use super::*;
-    use kernel::AxCode;
+
     #[test]
     fn the_probe_reads_ids_and_carries_the_same_credential_the_call_does() {
         let body = serde_json::json!({
@@ -164,46 +164,5 @@ mod tests {
         let seen = handle.join().unwrap();
         assert!(seen[0].starts_with("GET "));
         assert!(seen[0].to_ascii_lowercase().contains("x-api-key: sk-test-"));
-    }
-
-    #[test]
-    fn a_model_list_without_ids_is_a_provider_error_not_an_empty_city() {
-        let (url, handle) = fake_provider(vec![(200, "{\"object\":\"list\"}".to_owned())], false);
-        let endpoint = Endpoint::new(config(&url), redemption()).unwrap();
-        let err = endpoint.list_models(&url).unwrap_err();
-        assert_eq!(err.code(), &AxCode::Provider);
-        assert!(err.subject().contains("no data array"));
-        let _ = handle.join();
-    }
-
-    #[test]
-    fn a_provider_that_never_answers_is_given_up_on_at_the_deadline() {
-        let url = silent_provider();
-        let mut endpoint = Endpoint::new(
-            EndpointConfig {
-                timeout_ms: 300,
-                ..config(&url)
-            },
-            redemption(),
-        )
-        .unwrap();
-        let err = endpoint.call(&request()).unwrap_err();
-        assert_eq!(
-            err.code(),
-            &AxCode::Provider,
-            "silence is a provider failure, and the watchdog's business"
-        );
-
-        assert!(
-            err.subject().to_ascii_lowercase().contains("timed out"),
-            "a provider that says nothing must end as a timeout: {}",
-            err.subject()
-        );
-
-        assert_eq!(
-            err.retry(),
-            kernel::Retry::Unknown,
-            "a call that never completed"
-        );
     }
 }

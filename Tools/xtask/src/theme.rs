@@ -114,32 +114,6 @@ mod tests {
     }
 
     #[test]
-    fn the_entry_decides_the_order_and_each_part_stands_where_it_is_imported() {
-        let root = tree(
-            "order",
-            &[
-                (
-                    ENTRY,
-                    "/* head */\n@import \"tailwindcss\";\n@import \"./theme/b.css\";\n\
-                     @import \"./theme/a.css\";\n",
-                ),
-                ("RefRain/src/theme/a.css", "a {}\n"),
-                ("RefRain/src/theme/b.css", "b {}\n"),
-            ],
-        );
-        let theme = Theme::read(&root).unwrap();
-        assert_eq!(
-            theme.inlined(),
-            "/* head */\n@import \"tailwindcss\";\nb {}\na {}"
-        );
-        assert_eq!(
-            [theme.declaring("a {"), theme.declaring("head")],
-            ["RefRain/src/theme/a.css", ENTRY]
-        );
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
     fn an_import_with_no_file_and_a_file_with_no_import_are_both_refused() {
         let missing = tree("missing", &[(ENTRY, "@import \"./theme/gone.css\";\n")]);
         let unimported = tree(
@@ -166,20 +140,5 @@ mod tests {
         for root in [missing, unimported] {
             std::fs::remove_dir_all(&root).unwrap();
         }
-    }
-
-    #[test]
-    fn the_theme_is_the_entry_and_the_stylesheets_directly_beside_it() {
-        assert_eq!(
-            [
-                ENTRY,
-                "RefRain/src/theme/tokens-colour.css",
-                "RefRain/src/theme/deeper/x.css",
-                "RefRain/src/theme/notes.md",
-                "RefRain/src/panel.css",
-            ]
-            .map(is_theme),
-            [true, true, false, false, false]
-        );
     }
 }

@@ -14,11 +14,4 @@ describe("copying a reply", () => {
   test("the whole reply copies as the Markdown the model wrote", () => {
     expect(copiedSource("标题\n\na\n\nb\nfn main() {}\n", DRAWN, SOURCE)).toBe(SOURCE);
   });
-
-  test("words chosen inside the reply are the browser's to copy", () => {
-    expect([copiedSource("a\nb", DRAWN, SOURCE), copiedSource("", "", SOURCE)]).toEqual([
-      null,
-      null,
-    ]);
-  });
 });

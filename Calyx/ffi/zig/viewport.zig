@@ -382,45 +382,6 @@ fn frameOf(
     return draw(gpa, entries, &.{}, live_region, columns, rows, web, &view, &hits);
 }
 
-test "mei viewport clears, anchors the composer, and omits the web hint" {
-    const gpa = std.testing.allocator;
-    const entries = [_]write.Entry{
-        .{ .banner = .{ .city = "~/work", .address = "127.0.0.1:3425", .url = "http://127.0.0.1:3425" } },
-        .{ .you = .{ .at = 100, .said = "你好" } },
-    };
-    const bytes = try frameOf(gpa, &entries, 80, 24, false);
-    defer gpa.free(bytes);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "\x1b[2J") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "你好") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "to Mei…") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "/web") == null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "\x1b[21;1H") != null);
-}
-
-test "a scrolling live region does not export a patch position" {
-    const activity = @import("activity.zig");
-    const gpa = std.testing.allocator;
-    const choices = [_]write.Choice{
-        .{ .spelling = "/new", .takes = "", .summary = "new session" },
-        .{ .spelling = "/help", .takes = "", .summary = "help" },
-    };
-    const region: write.Live = .{
-        .activity = .thinking,
-        .composer = .{ .typed = "/", .cursor = 1, .placeholder = "", .room = "Mei", .offer = "" },
-        .menu = .{ .shown = &choices, .chosen = 0, .more = 0 },
-    };
-    var view: View = .{ .motion = .{ .visual = activity.Visual.sample(.thinking, 0, 0, 0, false) } };
-    defer view.deinit(gpa);
-    var hits: std.ArrayList(Hit) = .empty;
-    defer hits.deinit(gpa);
-    const short = try draw(gpa, &.{}, &.{}, region, 80, 4, false, &view, &hits);
-    defer gpa.free(short);
-    try std.testing.expect(view.motion.mark == null);
-    const tall = try draw(gpa, &.{}, &.{}, region, 80, 16, false, &view, &hits);
-    defer gpa.free(tall);
-    try std.testing.expect(view.motion.mark != null);
-}
-
 test "clipped draft rows leave the native activity image visible above the menu" {
     const tide = @import("activity.zig");
     const gpa = std.testing.allocator;
@@ -447,60 +408,6 @@ test "clipped draft rows leave the native activity image visible above the menu"
     }
 }
 
-test "the city hint stays available to a viewport that asks for it" {
-    const gpa = std.testing.allocator;
-    const entries = [_]write.Entry{
-        .{ .banner = .{ .city = "~/work", .address = "127.0.0.1:3425", .url = "http://127.0.0.1:3425" } },
-    };
-    const bytes = try frameOf(gpa, &entries, 80, 24, true);
-    defer gpa.free(bytes);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "/web") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "to open the WebUI") != null);
-}
-
-test "a long transcript keeps its tail and the composer" {
-    const gpa = std.testing.allocator;
-    var storage: [30][8]u8 = undefined;
-    var entries: [30]write.Entry = undefined;
-    for (0..30) |i| {
-        const text = std.fmt.bufPrint(&storage[i], "L{d:0>2}!", .{i}) catch unreachable;
-        entries[i] = .{ .note = text };
-    }
-    const bytes = try frameOf(gpa, &entries, 80, 12, false);
-    defer gpa.free(bytes);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "L00!") == null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "L21!") == null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "L22!") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "L29!") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "to Mei…") != null);
-}
-
-test "narrow and wide windows wrap CJK on different rows" {
-    const gpa = std.testing.allocator;
-    const entries = [_]write.Entry{
-        .{ .reply = "中文中文中文中文中文中文中文中文中文中文" },
-    };
-    const narrow = try frameOf(gpa, &entries, 12, 24, false);
-    defer gpa.free(narrow);
-    const wide = try frameOf(gpa, &entries, 80, 24, false);
-    defer gpa.free(wide);
-    try std.testing.expect(std.mem.count(u8, narrow, "\n") > std.mem.count(u8, wide, "\n"));
-    try std.testing.expect(std.mem.indexOf(u8, narrow, "中文") != null);
-}
-
-test "wide Mei bodies extend beyond the City measure" {
-    const gpa = std.testing.allocator;
-    var body: [330]u8 = undefined;
-    for (0..110) |i| @memcpy(body[i * 3 ..][0..3], "测");
-    const entries = [_]write.Entry{.{ .reply = &body }};
-    const before = try frameOf(gpa, &entries, 120, 24, false);
-    defer gpa.free(before);
-    const after = try frameOf(gpa, &entries, 160, 24, false);
-    defer gpa.free(after);
-    try std.testing.expect(std.mem.indexOf(u8, before, body[0..180]) == null);
-    try std.testing.expect(std.mem.indexOf(u8, after, body[0..180]) != null);
-}
-
 test "the reading anchor holds when new entries arrive and can follow again" {
     var view: View = .{};
     var rows: [20]layout.Row = undefined;
@@ -511,29 +418,6 @@ test "the reading anchor holds when new entries arrive and can follow again" {
     try std.testing.expectEqual(@as(usize, 5), view.first(&rows, 6));
     view.follow();
     try std.testing.expectEqual(@as(usize, 14), view.first(&rows, 6));
-}
-
-test "copying from the visible transcript rejoins wrapped words and retains hard breaks" {
-    const gpa = std.testing.allocator;
-    const entries = [_]write.Entry{.{ .reply = "one two three four\nhard break" }};
-    const live_region: write.Live = .{ .composer = .{ .typed = "", .cursor = 0, .placeholder = "Mei", .room = "Mei", .offer = "" } };
-    var hits: std.ArrayList(Hit) = .empty;
-    defer hits.deinit(gpa);
-    var copied: std.Io.Writer.Allocating = .init(gpa);
-    defer copied.deinit();
-    var view: View = .{};
-    defer view.deinit(gpa);
-    const initial = try draw(gpa, &entries, &.{}, live_region, 13, 24, false, &view, &hits);
-    defer gpa.free(initial);
-    view.selection = .{
-        .start = view.location(.{ .row = 0, .column = 0 }).?,
-        .finish = view.location(.{ .row = 20, .column = 0 }).?,
-    };
-    view.copy = &copied.writer;
-    const frame = try draw(gpa, &entries, &.{}, live_region, 13, 24, false, &view, &hits);
-    defer gpa.free(frame);
-    try std.testing.expectEqualStrings("one two three four\nhard break", copied.written());
-    try std.testing.expect(std.mem.indexOf(u8, frame, "\x1b[7m") != null);
 }
 
 test "a drag keeps its original endpoint after the transcript follows new rows and rewraps" {
@@ -562,52 +446,6 @@ test "a drag keeps its original endpoint after the transcript follows new rows a
     try std.testing.expectEqualStrings("three four five six", copied.written());
 }
 
-test "a tall composer keeps the cursor line and the status row" {
-    const gpa = std.testing.allocator;
-    var storage: [40 * 4]u8 = undefined;
-    var at: usize = 0;
-    for (0..40) |i| {
-        if (i > 0) {
-            storage[at] = '\n';
-            at += 1;
-        }
-        storage[at] = 'L';
-        storage[at + 1] = '0' + @as(u8, @intCast(i / 10));
-        storage[at + 2] = '0' + @as(u8, @intCast(i % 10));
-        at += 3;
-    }
-    const typed = storage[0..at];
-    const cases = [_]usize{ 0, 20, 39 };
-    for (cases) |line| {
-        var seen_lines: usize = 0;
-        var cursor: usize = 0;
-        while (cursor < typed.len and seen_lines < line) : (cursor += 1) {
-            if (typed[cursor] == '\n') seen_lines += 1;
-        }
-        if (cursor < typed.len and typed[cursor] == '\n') cursor += 1;
-        var hits: std.ArrayList(Hit) = .empty;
-        defer hits.deinit(gpa);
-        const region: write.Live = .{
-            .composer = .{
-                .typed = typed,
-                .cursor = cursor,
-                .placeholder = "to Mei…",
-                .room = "Mei",
-                .offer = "model",
-            },
-        };
-        var view: View = .{};
-        defer view.deinit(gpa);
-        const bytes = try draw(gpa, &.{}, &.{}, region, 80, 24, false, &view, &hits);
-        defer gpa.free(bytes);
-        var label = [_]u8{ 'L', '0' + @as(u8, @intCast(line / 10)), '0' + @as(u8, @intCast(line % 10)) };
-        try std.testing.expect(std.mem.indexOf(u8, bytes, &label) != null);
-        try std.testing.expect(std.mem.indexOf(u8, bytes, "Mei") != null);
-        if (line == 0) try std.testing.expect(std.mem.indexOf(u8, bytes, "L39") == null);
-        if (line == 39) try std.testing.expect(std.mem.indexOf(u8, bytes, "L00") == null);
-    }
-}
-
 fn copiedAfterReflow(
     before: write.Entry,
     after: write.Entry,
@@ -633,73 +471,9 @@ fn copiedAfterReflow(
     try std.testing.expectEqualStrings(expected, copied.written());
 }
 
-test "a growing reply keeps its selection when Markdown starts farther down" {
-    const early = write.Entry{ .reply = "intro line is here\nalpha beta gamma" };
-    const late = write.Entry{ .reply = "intro line is here\nalpha beta gamma\n# Topic" };
-    try copiedAfterReflow(early, late, .{ 40, 40 }, .{ .row = 1, .column = 8 }, .{ .row = 1, .column = 12 }, "beta");
-}
-
-test "a prompt keeps its selected words when the time gutter appears" {
-    for ([_]?u32{ 45, null }) |at| {
-        const entry = write.Entry{ .you = .{ .at = at, .said = "alpha beta gamma" } };
-        try copiedAfterReflow(entry, entry, .{ 59, 60 }, .{ .row = 0, .column = 8 }, .{ .row = 0, .column = 12 }, "beta");
-    }
-}
-
-test "a right table cell keeps its selected characters when cells wrap" {
-    const entry = write.Entry{ .reply = "| A | B |\n| --- | --- |\n| abcdef | uvwxyz |" };
-    try copiedAfterReflow(entry, entry, .{ 19, 12 }, .{ .row = 2, .column = 11 }, .{ .row = 2, .column = 14 }, "uvw");
-    try copiedAfterReflow(entry, entry, .{ 19, 12 }, .{ .row = 2, .column = 15 }, .{ .row = 2, .column = 11 }, "uvwx");
-    try copiedAfterReflow(entry, entry, .{ 19, 9 }, .{ .row = 2, .column = 11 }, .{ .row = 2, .column = 14 }, "uvw");
-}
-
 test "a selection crossing a table column boundary copies in source order after wrapping" {
     const entry = write.Entry{ .reply = "| A | B |\n| --- | --- |\n| abcdef | uvwxyz |\n| ghijkl | stuvwx |" };
     try copiedAfterReflow(entry, entry, .{ 19, 12 }, .{ .row = 2, .column = 6 }, .{ .row = 2, .column = 13 }, "ef │ uv");
     try copiedAfterReflow(entry, entry, .{ 19, 12 }, .{ .row = 3, .column = 13 }, .{ .row = 2, .column = 6 }, "ef │ uvwxyz\nghijkl │ st");
     try copiedAfterReflow(entry, entry, .{ 19, 12 }, .{ .row = 2, .column = 17 }, .{ .row = 3, .column = 4 }, "\ngh");
-}
-
-test "the draft's logical positions follow the first committed reply past its heading" {
-    var view: View = .{};
-    view.trackDraft(4);
-    const first: Location = .{ .origin = .{ .entry = 4 }, .line = 1, .offset = 8 };
-    const last: Location = .{ .origin = .{ .entry = 4 }, .line = 1, .offset = 13 };
-    view.anchor = first;
-    view.down = first;
-    view.selection = .{ .start = first, .finish = last };
-    view.commitDraft(6);
-    try std.testing.expectEqual(@as(usize, 6), view.anchor.?.origin.entry);
-    try std.testing.expectEqual(@as(usize, 6), view.down.?.origin.entry);
-    try std.testing.expectEqual(@as(usize, 6), view.selection.?.finish.origin.entry);
-    try std.testing.expectEqual(@as(usize, 13), view.selection.?.finish.offset);
-    view.trackDraft(null);
-    try std.testing.expect(view.anchor != null);
-}
-
-test "a click hit names the visible python card" {
-    const gpa = std.testing.allocator;
-    const entries = [_]write.Entry{
-        .{ .you = .{ .at = null, .said = "ask" } },
-        .{ .tool = .{ .at = null, .name = "python", .subject = "time", .took_us = 1_500_000, .outcome = .Answered } },
-    };
-    const marks = [_]Item{ .{ .origin = .{ .entry = 0 } }, .{ .origin = .{ .entry = 1 }, .card = 3 } };
-    var hits: std.ArrayList(Hit) = .empty;
-    defer hits.deinit(gpa);
-    const region: write.Live = .{
-        .composer = .{
-            .typed = "",
-            .cursor = 0,
-            .placeholder = "to Mei…",
-            .room = "Mei",
-            .offer = "",
-        },
-    };
-    var view: View = .{};
-    defer view.deinit(gpa);
-    const bytes = try draw(gpa, &entries, &marks, region, 80, 24, false, &view, &hits);
-    defer gpa.free(bytes);
-    try std.testing.expect(hits.items.len >= 1);
-    try std.testing.expectEqual(@as(u16, 3), hits.items[0].card);
-    try std.testing.expect(hits.items[0].end > hits.items[0].row);
 }

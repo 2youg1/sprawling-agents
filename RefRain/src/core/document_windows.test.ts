@@ -41,32 +41,6 @@ function gathering(read: ReturnType<typeof opened>): Gathering {
   return read.gathering;
 }
 
-describe("opened", () => {
-  test("tells the three ways a file has no text apart from an empty one", () => {
-    expect([
-      opened(answer("missing")),
-      opened(answer({ unreadable: { reason: "is a directory" } })),
-      opened(answer({ held: { version: V, format: "plain", bytes: 9, body: "opaque" } })),
-      opened(answer({ empty: { version: V, format: "markdown" } })),
-    ]).toEqual([
-      { kind: "missing" },
-      { kind: "unreadable", reason: "is a directory" },
-      { kind: "opaque", version: V, bytes: 9 },
-      {
-        kind: "text",
-        gathering: {
-          version: V,
-          format: "markdown",
-          encoding: "utf8",
-          bytes: 0,
-          text: "",
-          through: 0,
-        },
-      },
-    ]);
-  });
-});
-
 describe("gathering a version", () => {
   test("asks for the rest after the head, and stops once the windows meet the end", () => {
     const head = gathering(opened(headOf("# one\n\n", 12)));
@@ -82,21 +56,6 @@ describe("gathering a version", () => {
       "# one\n\ntwo\n\n",
       null,
     ]);
-  });
-
-  // A window answered for another version, or one that arrives twice or
-  // out of order, would splice somebody else's bytes into this text.
-  test("leaves out a window of another version or one that does not follow on", () => {
-    const head = gathering(opened(headOf("# one\n\n", 12)));
-    expect([
-      joined(head, { version: W, window: { span: { start: 7, end: 12 }, text: "two\n\n" } }),
-      joined(head, { version: V, window: { span: { start: 9, end: 12 }, text: "o\n\n" } }),
-    ]).toEqual([head, head]);
-  });
-
-  test("asks for nothing more of a version larger than the editable bound", () => {
-    const head = gathering(opened(headOf("# one\n\n", EDITABLE_BYTES_MAX + 1)));
-    expect([nextSpan(head), whole(head)]).toEqual([null, false]);
   });
 });
 

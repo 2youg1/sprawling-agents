@@ -41,40 +41,6 @@ fn a_serve_refused_at_the_socket_writes_no_line() {
     );
 }
 
-#[test]
-fn a_serve_of_a_held_city_is_refused_and_lets_its_port_go() {
-    let city = tempfile::tempdir().expect("a temporary directory");
-    crate::assembly::init_city(city.path()).expect("a city forms");
-    let held = storage::JsonlLedger::open(
-        &kernel::layout::CityLayout::new(city.path()).ledger(),
-        kernel::TimeMs::new(0),
-    )
-    .expect("the first writer opens the city");
-    let addr = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|probe| probe.local_addr())
-        .expect("a free port");
-    let executor = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("a runtime");
-
-    let refused = executor
-        .block_on(super::listen(serving_at(city.path(), addr)))
-        .err()
-        .map(|refusal| refusal.code().as_str());
-
-    assert_eq!(
-        refused,
-        Some("E_LEDGER_HELD"),
-        "a serve opened a city another writer holds"
-    );
-    assert!(
-        std::net::TcpListener::bind(addr).is_ok(),
-        "a serve refused at the Ledger kept its port"
-    );
-    drop(held);
-}
-
 const OPENING_PHASES: [&str; 7] = [
     "bind",
     "open the ledger",

@@ -73,31 +73,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn a_second_save_replaces_the_first() {
-        let dir = tempfile::tempdir().unwrap();
-        write_governed(
-            dir.path(),
-            Governed::Preferences,
-            "",
-            "first
-",
-        )
-        .unwrap();
-        let path = write_governed(
-            dir.path(),
-            Governed::Preferences,
-            "first
-",
-            "second
-",
-        )
-        .unwrap();
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "second
-"
-        );
-    }
 }

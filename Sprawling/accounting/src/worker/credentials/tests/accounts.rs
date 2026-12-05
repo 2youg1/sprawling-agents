@@ -4,7 +4,6 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 mod affinity;
-mod forgetting;
 mod readback;
 mod recovery;
 
@@ -22,13 +21,6 @@ const ROOM: &str = "lab/room1";
 
 fn answer() -> Reply {
     Reply::answered(completion("answered", None))
-}
-
-fn busy() -> Reply {
-    Reply::refused(
-        429,
-        &serde_json::json!({ "code": "rate_limit_exceeded", "type": "requests" }),
-    )
 }
 
 fn rejected() -> Reply {
@@ -128,28 +120,6 @@ impl Rig {
             effort: None,
             model: None,
         });
-    }
-
-    fn reopened_without_snapshot(self) -> Rig {
-        let Rig {
-            dir,
-            worker,
-            provider,
-            base_url,
-            sent,
-        } = self;
-        drop(worker);
-        let snapshot = kernel::layout::CityLayout::new(dir.path()).snapshot();
-        assert!(snapshot.exists(), "the city wrote no snapshot to remove");
-        std::fs::remove_dir_all(&snapshot).unwrap();
-        let worker = opened(dir.path());
-        Rig {
-            dir,
-            worker,
-            provider,
-            base_url,
-            sent,
-        }
     }
 
     fn wire_accounts(&self) -> Vec<&'static str> {
@@ -258,3 +228,5 @@ fn opened(root: &std::path::Path) -> RunWorker {
     }
     worker
 }
+
+mod forgetting;

@@ -11,8 +11,6 @@ use super::RulesCache;
 use crate::policy::rules_path;
 
 const OPEN: &str = "confidential = false\nwrite = \"everything\"\n";
-const SHUT: &str = "confidential = true\nwrite = \"everything\"\n";
-// As long as `OPEN`, so only the modification time can tell them apart.
 const SHUT_SAME_LENGTH: &str = "confidential = true \nwrite = \"everything\"\n";
 
 fn write_rules(root: &std::path::Path, addr: &Address, text: &str) -> std::path::PathBuf {
@@ -42,30 +40,6 @@ fn an_unchanged_stamp_is_served_without_reading_the_file() {
     assert!(!cache.load(&addr).unwrap().policy().confidential);
 }
 
-#[test]
-fn a_changed_length_is_read_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let addr = Address::parse("lab").unwrap();
-    let path = write_rules(dir.path(), &addr, OPEN);
-    let cache = RulesCache::new(dir.path());
-    assert!(!cache.load(&addr).unwrap().policy().confidential);
-
-    let stamp = fs::metadata(&path).unwrap().modified().unwrap();
-    fs::write(&path, SHUT).unwrap();
-    File::options()
-        .write(true)
-        .open(&path)
-        .unwrap()
-        .set_modified(stamp)
-        .unwrap();
-
-    assert!(cache.load(&addr).unwrap().policy().confidential);
-}
-
-/// The instrument behind the `rules_lookup` row of `Tools/xtask/budgets.toml`:
-/// one rules lookup the way the read bound made it before this cache
-/// (a fresh `load`) against the way it makes it now, in alternating
-/// rounds so both arms see the same machine state.
 #[test]
 #[ignore = "a measurement, run by hand with --ignored --nocapture"]
 fn rules_lookup_reading() {

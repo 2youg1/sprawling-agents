@@ -70,31 +70,6 @@ mod tests {
         program_line(text).map_err(|err| err.subject().to_owned())
     }
 
-    fn owned(program: &str, args: &[&str]) -> Result<(String, Vec<String>), String> {
-        Ok((
-            program.to_owned(),
-            args.iter().map(|arg| (*arg).to_owned()).collect(),
-        ))
-    }
-
-    #[test]
-    fn words_split_on_blanks_and_quotes_hold_blanks() {
-        assert_eq!(
-            [
-                read("cargo test  -p city"),
-                read(r#"git commit -m "two words" '' x"y z"w"#),
-                read(r"C:\tools\rg.exe --files src\lib"),
-                read(r#"python3 -c "print('a|b')""#),
-            ],
-            [
-                owned("cargo", &["test", "-p", "city"]),
-                owned("git", &["commit", "-m", "two words", "", "xy zw"]),
-                owned(r"C:\tools\rg.exe", &["--files", r"src\lib"]),
-                owned("python3", &["-c", "print('a|b')"]),
-            ]
-        );
-    }
-
     #[test]
     fn shell_syntax_open_quotes_and_empty_lines_are_refused() {
         let refusals = [

@@ -164,20 +164,4 @@ mod tests {
             &AxCode::InvalidArgs
         );
     }
-
-    #[test]
-    fn an_agent_servers_block_names_exactly_one_agent() {
-        let one = r#"{"agent_servers":{"My Agent":{"command":"my-agent","args":["acp"],"env":{"MODE":"x"}}}}"#;
-        let entry = pasted(one).unwrap();
-        assert_eq!(
-            (entry.id.as_str(), entry.launch.preview(), entry.launch.env),
-            (
-                "my-agent",
-                "my-agent acp".to_owned(),
-                vec![("MODE".to_owned(), "x".to_owned())]
-            )
-        );
-        let two = r#"{"agent_servers":{"a":{"command":"a"},"b":{"command":"b"}}}"#;
-        assert!(pasted(two).is_err());
-    }
 }

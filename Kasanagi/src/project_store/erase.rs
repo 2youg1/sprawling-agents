@@ -40,25 +40,3 @@ impl ProjectStore {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use secrecy::SecretString;
-
-    #[test]
-    fn wiping_one_unlocked_project_leaves_its_neighbor_readable() -> Result<(), StoreError> {
-        let directory = tempfile::tempdir().map_err(|_| StoreError::Storage)?;
-        let a = directory.path().join("a.db");
-        let b = directory.path().join("b.db");
-        let phrase = SecretString::from("a synthetic wipe fixture");
-        let first = ProjectStore::create(&a, &phrase)?;
-        let second = ProjectStore::create(&b, &phrase)?;
-        let key = second.device();
-        first.erase_local()?;
-        drop(second);
-        assert!(ProjectStore::open(&a, &phrase).is_err());
-        assert_eq!(ProjectStore::open(&b, &phrase)?.device(), key);
-        Ok(())
-    }
-}

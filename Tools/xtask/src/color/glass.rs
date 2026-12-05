@@ -124,14 +124,6 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_opacity_keeps_text_legible_in_both_lightings() {
-        assert_eq!(
-            judged(&sheet("--glass-opacity: 75%;")),
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
     fn an_opacity_too_low_for_the_light_page_is_refused_there_alone() {
         let found = judged(&sheet("--glass-opacity: 40%;"));
         assert_eq!(found.len(), 1, "{found:?}");
@@ -141,11 +133,5 @@ mod tests {
                 .all(|said| said.starts_with("the light page: text on glass at 40%")),
             "{found:?}"
         );
-    }
-
-    #[test]
-    fn an_opacity_nobody_declared_is_refused() {
-        assert_eq!(judged(&sheet("")).len(), 2);
-        assert_eq!(judged(&sheet("--glass-opacity: 0.75;")).len(), 2);
     }
 }

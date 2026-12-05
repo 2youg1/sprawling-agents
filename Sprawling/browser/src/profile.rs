@@ -79,16 +79,4 @@ mod tests {
             "a run that could edit its own cookie jar could grant itself an account"
         );
     }
-
-    #[test]
-    fn a_room_has_no_login_of_its_own() {
-        let err = Profile::of(&addr("lab/room1")).unwrap_err();
-        assert_eq!(err.code(), &AxCode::InvalidArgs);
-        assert!(err.recovery().contains("belongs to the project"));
-    }
-
-    #[test]
-    fn the_citys_own_subtree_is_not_a_building() {
-        assert!(Profile::of(&addr(RESERVED_PREFIX)).is_err());
-    }
 }

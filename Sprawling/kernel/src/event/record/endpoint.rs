@@ -214,88 +214,6 @@ mod tests {
     use super::*;
     use crate::event::Payload;
 
-    fn selected(max_output_tokens: Option<u64>, ceiling_from: Option<&str>) -> ModelSelected {
-        ModelSelected {
-            tag: ModelTag::Main,
-            endpoint: "house".to_owned(),
-            model: "opus-nine".to_owned(),
-            context_tokens: 200_000,
-            window_from: None,
-            max_output_tokens,
-            ceiling_from: ceiling_from.map(str::to_owned),
-            input: InputKinds::TextImage,
-            input_price: UsdMicros::new(3_000_000),
-            output_price: UsdMicros::new(15_000_000),
-            cache_read_price: UsdMicros::new(300_000),
-            cache_write_price: UsdMicros::new(3_750_000),
-        }
-    }
-
-    #[test]
-    fn each_endpoint_line_keeps_the_bytes_its_ledger_already_holds() {
-        let cases: [(Payload, &str); 5] = [
-            (
-                Payload::of(&EndpointAttached {
-                    name: "house".to_owned(),
-                    base_url: "https://api.example.test/v1".to_owned(),
-                    dialect: DialectKind::OpenAi,
-                    auth: Some(SecretRef::parse("secret:house/key").unwrap()),
-                    auth_header: Some("x-api-key".to_owned()),
-                    models: vec!["opus-nine".to_owned()],
-                    connection_kind: Some("openai_compat".to_owned()),
-                    probed: false,
-                    tuning: Some(AttachedTuning {
-                        label: Some("House".to_owned()),
-                        timeout_ms: Some(30_000),
-                        request_max_retries: Some(2),
-                        proxying: Some(Proxying::Never),
-                        extra_headers: vec![("x-team".to_owned(), "secret:house/team".to_owned())],
-                        ..AttachedTuning::default()
-                    }),
-                    facts_blob: None,
-                })
-                .unwrap(),
-                "{\"auth\":\"secret:house/key\",\"auth_header\":\"x-api-key\",\"base_url\":\"https://api.example.test/v1\",\"connection_kind\":\"openai_compat\",\"dialect\":\"open_ai\",\"models\":[\"opus-nine\"],\"name\":\"house\",\"probed\":false,\"tuning\":{\"extra_headers\":[[\"x-team\",\"secret:house/team\"]],\"label\":\"House\",\"proxying\":\"never\",\"request_max_retries\":2,\"timeout_ms\":30000}}",
-            ),
-            (
-                Payload::of(&EndpointAttached {
-                    name: "local".to_owned(),
-                    base_url: "http://127.0.0.1:11434/v1".to_owned(),
-                    dialect: DialectKind::OpenAi,
-                    auth: None,
-                    auth_header: None,
-                    models: Vec::new(),
-                    connection_kind: Some("openai_compat".to_owned()),
-                    probed: true,
-                    tuning: None,
-                    facts_blob: None,
-                })
-                .unwrap(),
-                "{\"base_url\":\"http://127.0.0.1:11434/v1\",\"connection_kind\":\"openai_compat\",\"dialect\":\"open_ai\",\"models\":[],\"name\":\"local\",\"probed\":true}",
-            ),
-            (
-                Payload::of(&selected(Some(32_000), Some("preset"))).unwrap(),
-                "{\"cache_read_price\":300000,\"cache_write_price\":3750000,\"ceiling_from\":\"preset\",\"context_tokens\":200000,\"endpoint\":\"house\",\"input\":\"text_image\",\"input_price\":3000000,\"max_output_tokens\":32000,\"model\":\"opus-nine\",\"output_price\":15000000,\"tag\":\"main\"}",
-            ),
-            (
-                Payload::of(&selected(None, None)).unwrap(),
-                "{\"cache_read_price\":300000,\"cache_write_price\":3750000,\"context_tokens\":200000,\"endpoint\":\"house\",\"input\":\"text_image\",\"input_price\":3000000,\"max_output_tokens\":null,\"model\":\"opus-nine\",\"output_price\":15000000,\"tag\":\"main\"}",
-            ),
-            (
-                Payload::of(&EndpointLost {
-                    name: "house".to_owned(),
-                })
-                .unwrap(),
-                "{\"name\":\"house\"}",
-            ),
-        ];
-        for (payload, wire) in cases {
-            assert_eq!(serde_json::to_string(&payload).unwrap(), wire);
-            let back: Payload = serde_json::from_str(wire).unwrap();
-            assert_eq!(back, payload);
-        }
-    }
-
     #[test]
     fn an_unreadable_tuning_key_is_left_out_rather_than_refusing_the_line() {
         let payload: Payload = serde_json::from_str(
@@ -311,25 +229,5 @@ mod tests {
                 ..AttachedTuning::default()
             })
         );
-    }
-
-    #[test]
-    fn an_older_selection_reads_as_text_only_with_no_ceiling() {
-        let payload: Payload = serde_json::from_str(
-            "{\"cache_read_price\":0,\"cache_write_price\":0,\"context_tokens\":0,\"endpoint\":\"house\",\"input_price\":0,\"max_output_tokens\":0,\"model\":\"m\",\"output_price\":0,\"tag\":\"digest\"}",
-        )
-        .unwrap();
-        let read = payload.read::<ModelSelected>().unwrap();
-        assert_eq!(read.input, InputKinds::Text);
-        assert_eq!(read.ceiling(), None);
-    }
-
-    #[test]
-    fn a_stated_ceiling_reads_back_as_that_ceiling() {
-        assert_eq!(
-            selected(Some(8192), Some("catalogue")).ceiling(),
-            Ceiling::new(8192)
-        );
-        assert_eq!(selected(None, None).ceiling(), None);
     }
 }

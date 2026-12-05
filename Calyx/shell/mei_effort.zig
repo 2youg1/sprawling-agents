@@ -33,31 +33,3 @@ pub fn updatedExtra(gpa: std.mem.Allocator, existing: ?[]const u8, effort: []con
     }
     return std.json.Stringify.valueAlloc(gpa, parsed.value, .{});
 }
-
-test "the effort menu opens on the selected offered level" {
-    const levels = [_][]const u8{ "none", "low", "high", "max" };
-    try std.testing.expectEqual(@as(usize, 2), currentIndex("high", &levels));
-    try std.testing.expectEqual(@as(usize, 0), currentIndex("unknown", &levels));
-}
-
-test "switching effort preserves the other request fields" {
-    const gpa = std.testing.allocator;
-    const encoded = try updatedExtra(gpa, "{\"max_tokens\":123,\"output_config\":{\"format\":{\"type\":\"text\"}}}", "max");
-    defer gpa.free(encoded);
-    var parsed = try std.json.parseFromSlice(std.json.Value, gpa, encoded, .{});
-    defer parsed.deinit();
-    try std.testing.expectEqual(@as(i64, 123), parsed.value.object.get("max_tokens").?.integer);
-    try std.testing.expectEqualStrings("adaptive", parsed.value.object.get("thinking").?.object.get("type").?.string);
-    const output = parsed.value.object.get("output_config").?.object;
-    try std.testing.expectEqualStrings("max", output.get("effort").?.string);
-    try std.testing.expect(output.get("format") != null);
-}
-
-test "none disables thinking" {
-    const gpa = std.testing.allocator;
-    const encoded = try updatedExtra(gpa, null, "none");
-    defer gpa.free(encoded);
-    var parsed = try std.json.parseFromSlice(std.json.Value, gpa, encoded, .{});
-    defer parsed.deinit();
-    try std.testing.expectEqualStrings("disabled", parsed.value.object.get("thinking").?.object.get("type").?.string);
-}

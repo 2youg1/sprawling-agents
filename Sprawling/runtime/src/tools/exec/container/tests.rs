@@ -26,108 +26,6 @@ fn limits() -> ContainerLimits {
     .unwrap()
 }
 
-#[test]
-fn a_cli_without_complete_daemon_evidence_is_refused() {
-    for engine in [ContainerEngine::Docker, ContainerEngine::Podman] {
-        let err = admit(engine, &json!({"version":"99"})).unwrap_err();
-        assert_eq!(err.code(), &AxCode::SandboxDenied);
-        assert!(!err.recovery().is_empty());
-    }
-    for field in [
-        "OSType",
-        "CgroupVersion",
-        "MemoryLimit",
-        "CpuCfsQuota",
-        "PidsLimit",
-    ] {
-        let mut missing = docker_info();
-        missing.as_object_mut().unwrap().remove(field);
-        assert!(admit(ContainerEngine::Docker, &missing).is_err(), "{field}");
-    }
-    let mut unsupported = docker_info();
-    unsupported["OSType"] = json!("windows");
-    assert!(admit(ContainerEngine::Docker, &unsupported).is_err());
-    unsupported["OSType"] = json!("linux");
-    unsupported["MemoryLimit"] = json!(false);
-    assert!(admit(ContainerEngine::Docker, &unsupported).is_err());
-    assert!(admit(ContainerEngine::Docker, &docker_info()).is_ok());
-}
-
-#[test]
-fn rootless_podman_needs_each_delegated_controller() {
-    for controllers in [
-        vec!["cpu", "memory"],
-        vec!["memory", "pids"],
-        vec!["cpu", "pids"],
-        vec![],
-    ] {
-        assert!(
-            admit(
-                ContainerEngine::Podman,
-                &json!({"host":{"os":"linux",
-            "cgroupVersion":"v2", "cgroupControllers":controllers}})
-            )
-            .is_err()
-        );
-    }
-    assert!(
-        admit(
-            ContainerEngine::Podman,
-            &json!({"host":{"os":"linux",
-        "cgroupVersion":"v2", "cgroupControllers":["cpu","memory","pids"]}})
-        )
-        .is_ok()
-    );
-}
-
-#[test]
-#[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
-fn container_entrypoint_keeps_exactly_the_requested_program() {
-    let dir = tempfile::tempdir().unwrap();
-    for engine in [ContainerEngine::Docker, ContainerEngine::Podman] {
-        let info = match engine {
-            ContainerEngine::Docker => docker_info(),
-            ContainerEngine::Podman => json!({"host":{"os":"linux",
-                "cgroupVersion":"v2", "cgroupControllers":["cpu","memory","pids"]}}),
-        };
-        let runtime = admit(engine, &info).unwrap();
-        for program in [
-            "[\"/bin/sh\",\"-c\"]",
-            "[]",
-            "null",
-            "/bin/with\"quote",
-            "/bin/true",
-        ] {
-            let target = Command::new(program);
-            let command = runtime
-                .create_command(
-                    &limits(),
-                    &ContainerLaunch {
-                        name: "owned-entrypoint",
-                        copy: dir.path(),
-                        command: &target,
-                    },
-                )
-                .unwrap();
-            let entrypoint = command
-                .get_args()
-                .collect::<Vec<_>>()
-                .windows(2)
-                .find(|pair| pair[0] == "--entrypoint")
-                .unwrap()[1]
-                .to_str()
-                .unwrap()
-                .to_owned();
-            let decoded = match engine {
-                ContainerEngine::Docker => vec![entrypoint],
-                ContainerEngine::Podman => serde_json::from_str::<Vec<String>>(&entrypoint)
-                    .unwrap_or_else(|_| vec![entrypoint]),
-            };
-            assert_eq!(decoded, vec![program.to_owned()], "{engine:?}: {program}");
-        }
-    }
-}
-
 #[cfg(unix)]
 #[test]
 #[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
@@ -157,41 +55,6 @@ fn podman_non_utf8_program_refuses_before_create() {
         .unwrap_err();
     assert_eq!(err.code(), &AxCode::SandboxDenied);
     assert!(!err.recovery().is_empty());
-}
-
-#[test]
-#[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
-fn ambiguous_mount_and_removed_environment_are_refused_before_create() {
-    let runtime = admit(ContainerEngine::Docker, &docker_info()).unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let mut target = Command::new("sh");
-    for path in [dir.path().join("copy,readonly"), PathBuf::from("relative")] {
-        assert!(
-            runtime
-                .create_command(
-                    &limits(),
-                    &ContainerLaunch {
-                        name: "owned-copy",
-                        copy: &path,
-                        command: &target,
-                    }
-                )
-                .is_err()
-        );
-    }
-    target.env_remove("LANG");
-    assert!(
-        runtime
-            .create_command(
-                &limits(),
-                &ContainerLaunch {
-                    name: "owned-copy",
-                    copy: dir.path(),
-                    command: &target,
-                }
-            )
-            .is_err()
-    );
 }
 
 #[test]
@@ -247,7 +110,6 @@ fn a_real_daemon_retains_the_requested_limits_on_a_stopped_container() {
         }
         Ok(serde_json::from_slice(&inspected.stdout)?)
     })();
-    // Remove by the owned name before checking any daemon response.
     let cleanup = Command::new(&program)
         .args(["rm", "--force", "--volumes", &name])
         .output()

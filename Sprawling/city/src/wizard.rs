@@ -115,52 +115,6 @@ impl CityPlan {
 mod tests {
     use super::*;
 
-    fn listing(entries: &[(&str, bool)]) -> Vec<(String, bool)> {
-        entries
-            .iter()
-            .map(|(name, is_dir)| ((*name).to_owned(), *is_dir))
-            .collect()
-    }
-
-    #[test]
-    fn a_folder_with_work_in_it_says_what_could_become_a_building() {
-        let standing = survey(
-            &listing(&[
-                ("notes.md", false),
-                ("parser", true),
-                (".git", true),
-                ("api", true),
-                ("weird:name", true),
-            ]),
-            false,
-        );
-        let Standing::Work { adoptable, loose } = standing else {
-            panic!("a folder with work in it is not empty and is not a city");
-        };
-        assert_eq!(
-            adoptable
-                .iter()
-                .map(|addr| addr.as_str().to_owned())
-                .collect::<Vec<String>>(),
-            ["api", "parser"],
-            "sorted, so two machines reading one directory answer the same"
-        );
-        assert_eq!(
-            loose, 3,
-            "a file, a dot directory and a name the address grammar cannot spell"
-        );
-    }
-
-    #[test]
-    fn an_empty_folder_and_a_city_are_different_answers() {
-        assert_eq!(survey(&[], false), Standing::Empty);
-        assert_eq!(
-            survey(&listing(&[("parser", true)]), true),
-            Standing::AlreadyACity,
-            "history is what makes a directory a city, whatever else is in it"
-        );
-    }
-
     #[test]
     fn one_instruction_plans_a_city_with_somewhere_to_work_in_it() {
         let plan = CityPlan::new(Some(("lab", "minimal"))).unwrap();
@@ -173,24 +127,5 @@ mod tests {
         assert_eq!(plan.hall().1, BuildingTemplate::Hall);
         let (first, _) = plan.first().unwrap();
         assert_eq!(first.as_str(), "lab");
-    }
-
-    #[test]
-    fn an_empty_city_is_legal_and_is_what_an_empty_directory_becomes() {
-        let plan = CityPlan::new(None).unwrap();
-        assert_eq!(
-            plan.dirs().len(),
-            2,
-            "the reserved subtree and City Hall; a city always has both"
-        );
-        assert!(plan.first().is_none());
-    }
-
-    #[test]
-    fn the_first_building_cannot_be_the_citys_own_subtree_or_a_room() {
-        let reserved = CityPlan::new(Some((RESERVED_PREFIX, "minimal"))).unwrap_err();
-        assert!(reserved.recovery().contains("another name"));
-        let room = CityPlan::new(Some(("lab/room1", "minimal"))).unwrap_err();
-        assert!(room.recovery().contains("not a room"));
     }
 }

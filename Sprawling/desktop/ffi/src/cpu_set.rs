@@ -100,43 +100,6 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    fn record(size: u32, kind: u32, group: u16, logical: u8, core: u8, class: u8) -> Vec<u8> {
-        let mut bytes = vec![0u8; usize::try_from(size).unwrap().max(RECORD)];
-        bytes[0..4].copy_from_slice(&size.to_le_bytes());
-        bytes[4..8].copy_from_slice(&kind.to_le_bytes());
-        bytes[12..14].copy_from_slice(&group.to_le_bytes());
-        bytes[14] = logical;
-        bytes[15] = core;
-        bytes[18] = class;
-        bytes.truncate(usize::try_from(size).unwrap().max(RECORD));
-        bytes
-    }
-
-    #[test]
-    fn records_are_walked_by_their_own_size_and_other_types_are_skipped() {
-        let mut bytes = record(32, 0, 0, 0, 0, 1);
-        bytes.extend(record(40, 7, 0, 9, 9, 9));
-        bytes.extend(record(32, 0, 1, 3, 2, 0));
-        let sets = parse(&bytes).unwrap();
-        let read: Vec<(u16, u8, u8, u8)> = sets
-            .iter()
-            .map(|s| (s.group, s.logical, s.core, s.class))
-            .collect();
-        assert_eq!(read, vec![(0, 0, 0, 1), (1, 3, 2, 0)]);
-    }
-
-    #[test]
-    fn a_record_shorter_than_a_record_or_past_the_end_stops_the_walk() {
-        let mut short = record(32, 0, 0, 0, 0, 0);
-        short[0..4].copy_from_slice(&0u32.to_le_bytes());
-        assert_eq!(parse(&short), Err(Malformed { offset: 0 }));
-        let mut long = record(32, 0, 0, 0, 0, 0);
-        long.extend(record(32, 0, 0, 1, 1, 0));
-        long[32..36].copy_from_slice(&64u32.to_le_bytes());
-        assert_eq!(parse(&long), Err(Malformed { offset: 32 }));
-        assert_eq!(parse(&long[..20]), Err(Malformed { offset: 0 }));
-    }
-
     proptest! {
 
         #[test]

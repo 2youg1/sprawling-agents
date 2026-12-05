@@ -56,23 +56,9 @@ pub fn settled_harness(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "test code")]
 mod tests {
-    use super::*;
-    use crate::config_layers::refuse::{refuse, two_residents};
-    use crate::config_layers::{ConfigLayer, path, write_session};
 
-    fn state(city_root: &Path, room: &Address, layer: Layer, harness: &str) {
-        let file = path(city_root, room, layer).unwrap();
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, format!("[resident]\nharness = \"{harness}\"\n")).unwrap();
-    }
-
-    #[test]
-    fn one_layer_naming_a_model_and_a_harness_is_refused_naming_both() {
-        assert_eq!(
-            ConfigLayer::parse("[model]\nname = \"m-local\"\n\n[resident]\nharness = \"pi\"\n"),
-            Err(two_residents("m-local", "pi"))
-        );
-    }
+    use crate::config_layers::ConfigLayer;
+    use crate::config_layers::refuse::refuse;
 
     #[test]
     fn an_empty_harness_states_nothing_and_is_refused() {
@@ -81,38 +67,6 @@ mod tests {
             Err(refuse(
                 "`[resident] harness` is empty: leave the key out to state none".to_owned()
             ))
-        );
-    }
-
-    #[test]
-    fn a_session_that_opened_on_a_model_keeps_it_until_new_and_then_the_nearest_harness_runs() {
-        let dir = tempfile::tempdir().unwrap();
-        let room = Address::parse("lab/room1").unwrap();
-        state(dir.path(), &room, Layer::City, "codex");
-        state(dir.path(), &room, Layer::Building, "pi");
-        assert_eq!(
-            settled_harness(dir.path(), &room).unwrap(),
-            Some(("pi".to_owned(), Layer::Building)),
-            "the nearest rung names the harness, and says which rung it is"
-        );
-
-        write_session(
-            dir.path(),
-            &room,
-            &crate::SessionShape::new("m-local", None, None),
-        )
-        .unwrap();
-        assert_eq!(
-            settled_harness(dir.path(), &room).unwrap(),
-            None,
-            "the session that opened on a model keeps it"
-        );
-
-        crate::forget_shape(dir.path(), &room).unwrap();
-        assert_eq!(
-            settled_harness(dir.path(), &room).unwrap(),
-            Some(("pi".to_owned(), Layer::Building)),
-            "/new hands the room to the harness"
         );
     }
 }

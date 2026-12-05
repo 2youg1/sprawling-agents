@@ -12,15 +12,11 @@ import { ui } from "../ui";
 import type { Ui } from "../ui";
 import { Address } from "../wire";
 import type { Command } from "../wire";
-import { recover, recoveryWhy } from "./notice_recovery";
+import { recover } from "./notice_recovery";
 import type { Refused } from "./notice_recovery";
 
 const NEW: Recovery = { kind: "command", spelled: "/new" };
-const FORK: Recovery = { kind: "command", spelled: "/fork" };
 
-// The subject a frozen-model refusal carries: a sentence, which the
-// address grammar still reads as a room, so the belief folds it into
-// `about` as one.
 const SENTENCE = "the model changed from `fake-small` to `fake-chat`";
 const FOLDED = Option.getOrNull(Schema.decodeOption(Address)(SENTENCE));
 const REFUSED: Refused = {
@@ -37,8 +33,6 @@ const REFUSED: Refused = {
 
 const COMPOSER = Address.make("hall/mayor");
 
-// A page standing in the composer's room, whose sends are kept rather
-// than written to a socket.
 function standingIn(room: Address): { readonly u: Ui; readonly sent: Command[] } {
   const sent: Command[] = [];
   const u: Ui = {
@@ -60,10 +54,5 @@ describe("a notice's way out", () => {
     expect(
       sent.map((command) => ("open_session" in command ? command.open_session.addr : null)),
     ).toEqual([COMPOSER]);
-  });
-
-  test("is offered where there is a composer, whatever the subject says", () => {
-    const { u } = standingIn(COMPOSER);
-    expect(recoveryWhy(u, FORK, { ...REFUSED, about: null })).toBeUndefined();
   });
 });

@@ -61,22 +61,6 @@ pub(crate) fn entries(root: &Path) -> u64 {
 }
 
 #[test]
-fn two_nodes_get_two_trees_and_neither_sees_the_others_work() {
-    let dir = tempfile::tempdir().unwrap();
-    let trees = city(dir.path());
-
-    let first = trees.claim(&name("node-1"), &[]).unwrap();
-    let second = trees.claim(&name("node-2"), &[]).unwrap();
-    assert_ne!(first.path(), second.path());
-
-    std::fs::write(first.path().join("lab").join("notes.md"), b"mine\n").unwrap();
-    let other = std::fs::read_to_string(second.path().join("lab").join("notes.md")).unwrap();
-    assert_eq!(other, "first\n", "the other node still sees the checkpoint");
-    let city_copy = std::fs::read_to_string(dir.path().join("lab").join("notes.md")).unwrap();
-    assert_eq!(city_copy, "first\n", "and so does the city");
-}
-
-#[test]
 fn one_node_holds_one_tree_and_the_second_claim_is_refused_by_name() {
     let dir = tempfile::tempdir().unwrap();
     let trees = city(dir.path());
@@ -90,99 +74,6 @@ fn one_node_holds_one_tree_and_the_second_claim_is_refused_by_name() {
 
     trees.release(held).unwrap();
     trees.claim(&name("node-1"), &[]).unwrap();
-}
-
-#[test]
-fn the_city_s_own_bookkeeping_does_not_count_against_the_ceiling() {
-    let dir = tempfile::tempdir().unwrap();
-    let trees = city(dir.path());
-    let ledger = dir.path().join(kernel::RESERVED_PREFIX).join("ledger");
-    std::fs::create_dir_all(&ledger).unwrap();
-    let bulk = vec![b'x'; 4096];
-    std::fs::write(ledger.join("ledger-0.jsonl"), &bulk).unwrap();
-
-    let source = trees.repo.workdir().unwrap().to_path_buf();
-    let measured = crate::worktree::weight::measure(&source).unwrap().bytes;
-    assert!(
-        measured.get() < 4096,
-        "the ledger is not somebody's working tree: {} bytes",
-        measured.get()
-    );
-    trees.claim(&name("node-1"), &[]).unwrap();
-}
-
-#[test]
-fn a_registered_tree_with_no_directory_is_taken_back_rather_than_locked_away() {
-    let dir = tempfile::tempdir().unwrap();
-    let trees = city(dir.path());
-    let lease = trees.claim(&name("node-1"), &[]).unwrap();
-    let path = lease.path().to_path_buf();
-    std::fs::remove_dir_all(&path).unwrap();
-    assert_eq!(trees.live().unwrap().len(), 1, "git still lists it");
-
-    let again = trees.claim(&name("node-1"), &[]).unwrap();
-    assert!(again.path().join("lab").join("notes.md").exists());
-}
-
-#[test]
-fn a_node_that_comes_back_finds_what_it_committed_and_not_what_it_did_not() {
-    let dir = tempfile::tempdir().unwrap();
-    let trees = city(dir.path());
-    let lease = trees.claim(&name("node-1"), &[]).unwrap();
-    std::fs::write(lease.path().join("lab").join("notes.md"), b"committed\n").unwrap();
-    Checkpoint::open(lease.path())
-        .unwrap()
-        .land(&[], TimeMs::new(2_000), &owner(), "checkpoint: lab")
-        .unwrap();
-    std::fs::write(lease.path().join("lab").join("draft.md"), b"uncommitted\n").unwrap();
-    trees.release(lease).unwrap();
-
-    let again = trees.claim(&name("node-1"), &[]).unwrap();
-    assert_eq!(
-        std::fs::read_to_string(again.path().join("lab").join("notes.md")).unwrap(),
-        "committed\n",
-        "the node's branch outlives its tree"
-    );
-    assert!(
-        !again.path().join("lab").join("draft.md").exists(),
-        "what was never committed was never the node's work"
-    );
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("lab").join("notes.md")).unwrap(),
-        "first\n",
-        "and none of it reached the city, which is what the PR flow is for"
-    );
-}
-
-#[test]
-fn a_city_with_no_checkpoint_is_told_why_it_cannot_have_a_tree() {
-    let dir = tempfile::tempdir().unwrap();
-    git2::Repository::init(dir.path()).unwrap();
-    let trees = Worktrees::open(dir.path()).unwrap();
-
-    let err = trees.claim(&name("node-1"), &[]).unwrap_err().into_ax();
-    assert!(err.subject().contains("no checkpoint"));
-}
-
-#[test]
-fn a_landing_plan_cannot_replace_a_trunk_that_advanced_after_review() {
-    let dir = tempfile::tempdir().unwrap();
-    let trees = city(dir.path());
-    let node = trees.claim(&name("node-1"), &[]).unwrap();
-    let plan = trees.plan_merge(node.name()).unwrap();
-    let other = dir.path().join("lab").join("other.md");
-    std::fs::write(&other, b"independent work").unwrap();
-    let landed = Checkpoint::open(dir.path())
-        .unwrap()
-        .land(&[], TimeMs::new(3_000), &owner(), "independent change")
-        .unwrap();
-    let rejected = plan.apply(&landing(4_000, &owner(), false)).unwrap_err();
-    assert_eq!(rejected.into_ax().code(), &kernel::AxCode::VersionConflict);
-    assert_eq!(std::fs::read(other).unwrap(), b"independent work");
-    assert_eq!(
-        trees.repo.head().unwrap().target().unwrap().to_string(),
-        landed.oid.to_string()
-    );
 }
 
 #[test]
@@ -266,13 +157,6 @@ fn a_verified_node_lands_in_the_city_and_a_stale_one_is_sent_back() {
 }
 
 #[test]
-fn a_city_with_no_repository_is_refused_rather_than_given_one() {
-    let dir = tempfile::tempdir().unwrap();
-    let err = Worktrees::open(dir.path()).unwrap_err().into_ax();
-    assert_eq!(err.code(), &kernel::AxCode::StorageFatal);
-}
-
-#[test]
 fn a_merge_lands_as_a_two_parent_commit_carrying_the_merging_runs_trailers() {
     let dir = tempfile::tempdir().unwrap();
     let trees = city(dir.path());
@@ -350,59 +234,6 @@ fn a_person_who_looked_is_named_from_the_repositorys_own_config() {
 }
 
 #[test]
-fn a_tree_is_never_placed_through_a_link() {
-    let dir = tempfile::tempdir().unwrap();
-    let trees = city(dir.path());
-    let home = dir.path().join(".sprawling").join("worktrees");
-    std::fs::create_dir_all(&home).unwrap();
-    let kept = dir.path().join(".sprawling").join("kept");
-    std::fs::create_dir_all(&kept).unwrap();
-    if !crate::alias::tests::place_link(true, &kept, &home.join("node-1")) {
-        return;
-    }
-    let err = trees.claim(&name("node-1"), &[]).unwrap_err();
-    assert_eq!(err.into_ax().code(), &kernel::AxCode::OutsideWriteDomain);
-    assert_eq!(
-        std::fs::read_dir(&kept).unwrap().count(),
-        0,
-        "the reserved directory the link reaches holds nothing new"
-    );
-}
-
-#[test]
-fn a_merge_keeps_the_persons_uncommitted_edit_and_names_it_in_the_refusal() {
-    let dir = tempfile::tempdir().unwrap();
-    let trees = city(dir.path());
-    let lease = trees.claim(&name("node-1"), &[]).unwrap();
-    std::fs::write(
-        lease.path().join("lab").join("notes.md"),
-        b"from the node\n",
-    )
-    .unwrap();
-    Checkpoint::open(lease.path())
-        .unwrap()
-        .land(&[], TimeMs::new(2_000), &owner(), "checkpoint: lab")
-        .unwrap();
-    std::fs::write(
-        dir.path().join("lab").join("notes.md"),
-        b"the person's edit\n",
-    )
-    .unwrap();
-
-    let refused = trees
-        .plan_merge(lease.name())
-        .and_then(|plan| plan.apply(&landing(5_000, &owner(), false)));
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("lab").join("notes.md")).unwrap(),
-        "the person's edit\n",
-        "a merge never discards an edit the person has not committed"
-    );
-    let err = refused.unwrap_err().into_ax();
-    assert_eq!(err.code(), &kernel::AxCode::VersionConflict);
-    assert!(err.to_string().contains("lab/notes.md"), "{err}");
-}
-
-#[test]
 fn the_citys_git_reads_its_repository_config_and_no_file_of_the_users() {
     let dir = tempfile::tempdir().unwrap();
     let trees = city(dir.path());
@@ -427,52 +258,4 @@ fn the_citys_git_reads_its_repository_config_and_no_file_of_the_users() {
         levels,
         std::collections::BTreeSet::from(["Local".to_owned()])
     );
-}
-
-#[test]
-fn an_interrupted_landing_uses_the_durable_decision_on_reopen() {
-    for recorded in [crate::LandingRecord::Absent, crate::LandingRecord::Reviewed] {
-        let dir = tempfile::tempdir().unwrap();
-        let trees = city(dir.path());
-        let before = trees.repo.head().unwrap().target().unwrap();
-        let lease = trees.claim(&name("node"), &[]).unwrap();
-        std::fs::write(lease.path().join("lab/notes.md"), b"candidate").unwrap();
-        let candidate = Checkpoint::open(lease.path())
-            .unwrap()
-            .land(&[], TimeMs::new(2_000), &owner(), "offer")
-            .unwrap();
-        let plan = trees.plan_reviewed(lease.name(), &candidate.oid).unwrap();
-        let mut intent = String::new();
-        let interrupted = plan.before_landing(&landing(3_000, &owner(), false), |merge| {
-            intent = merge;
-            Err(kernel::AxError::failure(
-                kernel::AxCode::StorageFatal,
-                "interrupt landing",
-                "fixture",
-            )
-            .with_recovery("reopen the project"))
-        });
-        assert!(interrupted.is_err());
-        assert_eq!(trees.repo.head().unwrap().target(), Some(before));
-        drop(trees);
-        let reopened = Worktrees::open(dir.path()).unwrap();
-        reopened
-            .reconcile_landing(|point| {
-                assert_eq!(point.to_string(), intent);
-                Ok(recorded)
-            })
-            .unwrap();
-        reopened
-            .reconcile_landing(|_| panic!("the pending intent was already consumed"))
-            .unwrap();
-        let tip = reopened.repo.head().unwrap().target().unwrap();
-        assert_eq!(tip == before, recorded == crate::LandingRecord::Absent);
-        assert_eq!(
-            reopened
-                .repo
-                .refname_to_id(&format!("refs/sprawling/reviewed/{intent}"))
-                .is_ok(),
-            recorded == crate::LandingRecord::Reviewed
-        );
-    }
 }

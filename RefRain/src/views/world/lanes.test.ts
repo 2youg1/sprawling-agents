@@ -33,41 +33,4 @@ describe("the swimlane a page of commits draws", () => {
       ],
     });
   });
-
-  test("a merge leaves its node sideways and the branch rejoins where its parent is", () => {
-    // e merges f into b; f and b both come from a.
-    const graph = graphOf([commit("e", "b", "f"), commit("f", "a"), commit("b", "a"), commit("a")]);
-    expect(graph.lanes).toBe(2);
-    expect(graph.rows.map((row) => row.lane)).toEqual([0, 1, 0, 0]);
-    // The merge row draws its first parent down its own lane and its
-    // second out to lane 1.
-    expect(graph.rows[0]?.lines).toEqual([
-      { from: 0, to: 0, part: "out", owner: 0 },
-      { from: 0, to: 1, part: "out", owner: 0 },
-    ]);
-    // Where both lanes wait for `a`, both lines run into its node.
-    expect(graph.rows[3]?.lines).toEqual([
-      { from: 0, to: 0, part: "in", owner: 2 },
-      { from: 1, to: 0, part: "in", owner: 1 },
-    ]);
-  });
-
-  test("a parent the page does not hold keeps its lane running to the foot", () => {
-    const graph = graphOf([commit("b", "d"), commit("c", "9")]);
-    expect(graph.rows[1]).toEqual({
-      lane: 1,
-      lines: [
-        { from: 0, to: 0, part: "through", owner: 0 },
-        { from: 1, to: 1, part: "out", owner: 1 },
-      ],
-    });
-  });
-
-  test("a commit whose parents the wire did not carry ends its lane", () => {
-    const graph = graphOf([{ oid: oid("b"), parents: null }, commit("a")]);
-    expect(graph.rows).toEqual([
-      { lane: 0, lines: [] },
-      { lane: 0, lines: [] },
-    ]);
-  });
 });

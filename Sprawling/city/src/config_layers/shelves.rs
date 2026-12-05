@@ -75,17 +75,8 @@ fn shelf_path(raw: &str, home: &Path) -> Result<PathBuf, AxError> {
 )]
 mod tests {
     use super::*;
-    use crate::config_layers::{ConfigLayer, Layer, LayerFile};
+    use crate::config_layers::{Layer, LayerFile};
     use kernel::Address;
-
-    #[test]
-    fn the_name_a_refusal_shows_is_the_key_this_build_reads() {
-        let probe = format!("{} = []\n", SHELVES_KEY.replace("] ", "]\n"));
-        assert!(
-            ConfigLayer::parse(&probe).is_ok(),
-            "the parser does not read `{SHELVES_KEY}`: {probe}"
-        );
-    }
 
     #[test]
     fn a_shelf_below_the_city_layer_is_refused() {

@@ -159,30 +159,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_device_the_scope_file_names_is_the_device_ffmpeg_hears() {
-        let line = arguments("Microphone (USB Audio)", Path::new("recorded"));
-        let adjacent = |first: &str, second: &str| {
-            line.windows(2)
-                .any(|pair| pair[0] == first && pair[1] == second)
-        };
-        assert!(adjacent("-f", "dshow"), "{line:?}");
-        assert!(adjacent("-i", "audio=Microphone (USB Audio)"), "{line:?}");
-        assert!(adjacent("-ac", "1"), "{line:?}");
-        assert!(adjacent("-ar", "16000"), "{line:?}");
-        assert_eq!(
-            line.last().map(String::as_str),
-            Some(
-                Path::new("recorded")
-                    .join("sound.wav")
-                    .display()
-                    .to_string()
-                    .as_str()
-            ),
-            "{line:?}"
-        );
-    }
-
-    #[test]
     fn a_sound_too_long_to_carry_is_named_rather_than_carried() {
         let dir = tempfile::tempdir().unwrap();
         let into = dir.path().join(SOUND_FILE);

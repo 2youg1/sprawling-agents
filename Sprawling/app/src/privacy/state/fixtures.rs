@@ -3,8 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! History lines for the tests of this module and of its readers.
-
 use super::*;
 use crate::privacy::target::RawValue;
 
@@ -40,7 +38,6 @@ pub(in crate::privacy) fn apply(
     }
 }
 
-/// The restore that reverses `owned`.
 pub(in crate::privacy) fn restore(id: u64, owned: &Intent) -> Intent {
     Intent {
         operation: operation(id),
@@ -66,16 +63,6 @@ pub(in crate::privacy) fn finished(intent: &Intent, outcome: Outcome) -> Line {
         event: Event::Finished {
             operation: intent.operation,
             outcome,
-        },
-    }
-}
-
-pub(in crate::privacy) fn reconciled(intent: &Intent, settlement: PrivacySettlement) -> Line {
-    Line {
-        schema: SCHEMA,
-        event: Event::Reconciled {
-            operation: intent.operation,
-            settlement,
         },
     }
 }

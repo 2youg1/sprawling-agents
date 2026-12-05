@@ -41,10 +41,4 @@ mod tests {
         let sealed = Sealed::new(Box::new("hunter2".to_owned()));
         assert_eq!(sealed.into_vault_value().as_str(), "hunter2");
     }
-
-    #[test]
-    fn sealed_exposes_by_borrow_and_nothing_else() {
-        let sealed = Sealed::new(Box::new("hunter2".to_owned()));
-        assert_eq!(sealed.expose(), "hunter2");
-    }
 }

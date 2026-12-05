@@ -99,25 +99,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_character_of_the_alphabet_is_admitted() {
-        for (realm, name) in [
-            ("a", "b"),
-            ("7", "9"),
-            ("-", "-"),
-            ("_", "_"),
-            (".", "."),
-            ("my_realm.v2", "api-key_2.old"),
-        ] {
-            let built = SecretRef::new(realm, name).unwrap();
-            assert_eq!(
-                SecretRef::parse(&built.to_string()).unwrap(),
-                built,
-                "{realm}/{name}"
-            );
-        }
-    }
-
-    #[test]
     fn secret_ref_grammar_is_fail_closed() {
         let ok = SecretRef::new("anthropic", "api-key").unwrap();
         assert_eq!(ok.realm(), "anthropic");

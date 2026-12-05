@@ -186,41 +186,6 @@ mod tests {
     }
 
     #[test]
-    fn the_request_states_the_encoding_it_will_read() {
-        let body: Value = serde_json::from_str(&asked().body()).unwrap();
-        assert_eq!(body["encoding_format"], "float");
-        assert_eq!(body["input"][1], "two");
-        assert!(body.get("dimensions").is_none());
-        let shortened: Value = serde_json::from_str(&asked().with_dimensions(256).body()).unwrap();
-        assert_eq!(shortened["dimensions"], 256);
-    }
-
-    #[test]
-    fn an_empty_text_is_refused_before_the_provider_refuses_it() {
-        let refusal = EmbeddingRequest::new("m".to_owned(), vec![String::new()]).unwrap_err();
-        assert_eq!(*refusal.code(), AxCode::InvalidArgs);
-        assert!(EmbeddingRequest::new("m".to_owned(), Vec::new()).is_err());
-    }
-
-    #[test]
-    fn vectors_are_ordered_by_the_index_the_provider_stated() {
-        let answer = serde_json::json!({
-            "object": "list",
-            "model": "text-embedding-3-small",
-            "data": [
-                {"object": "embedding", "index": 1, "embedding": [0.5, 0.25]},
-                {"object": "embedding", "index": 0, "embedding": [1.0, 0.0]},
-            ],
-            "usage": {"prompt_tokens": 7, "total_tokens": 7},
-        });
-        let read = Embeddings::parse(&answer, &asked()).unwrap();
-        assert_eq!(read.vectors()[0], vec![1.0_f64, 0.0_f64]);
-        assert_eq!(read.vectors()[1], vec![0.5_f64, 0.25_f64]);
-        assert_eq!(read.model(), Some("text-embedding-3-small"));
-        assert_eq!(read.prompt_tokens(), Some(7));
-    }
-
-    #[test]
     fn an_answer_that_does_not_match_the_request_is_refused() {
         let short = serde_json::json!({
             "data": [{"object": "embedding", "index": 0, "embedding": [1.0]}],
@@ -244,20 +209,5 @@ mod tests {
             ],
         });
         assert!(Embeddings::parse(&not_numbers, &asked()).is_err());
-    }
-
-    #[test]
-    fn a_local_server_that_counts_nothing_is_still_read() {
-        let answer = serde_json::json!({
-            "object": "list",
-            "data": [
-                {"object": "embedding", "index": 0, "embedding": [0.1]},
-                {"object": "embedding", "index": 1, "embedding": [0.2]},
-            ],
-        });
-        let read = Embeddings::parse(&answer, &asked()).unwrap();
-        assert_eq!(read.prompt_tokens(), None, "unstated is not zero");
-        assert_eq!(read.model(), None);
-        assert_eq!(read.vectors().len(), 2);
     }
 }

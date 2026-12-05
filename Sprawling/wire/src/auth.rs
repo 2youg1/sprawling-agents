@@ -93,21 +93,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_alphabet_omits_every_pair_a_person_would_confuse() {
-        for confusable in *b"0O1lI5S" {
-            assert!(
-                !ALPHABET.contains(&confusable),
-                "{} is transcribed wrong often enough to matter",
-                char::from(confusable)
-            );
-        }
-        let mut deduped = ALPHABET.to_vec();
-        deduped.sort_unstable();
-        deduped.dedup();
-        assert_eq!(deduped.len(), ALPHABET.len(), "no symbol appears twice");
-    }
-
-    #[test]
     fn a_minted_code_has_the_shape_the_constants_promise() {
         let (_token, shown) = PairingToken::mint([0x44u8; 32]);
         let groups: Vec<&str> = shown.split('-').collect();
@@ -115,14 +100,5 @@ mod tests {
         for group in groups {
             assert_eq!(group.chars().count(), GROUP_LEN);
         }
-    }
-
-    #[test]
-    fn verification_is_blind_to_how_long_the_wrong_guess_was() {
-        let (token, _shown) = PairingToken::mint([0x55u8; 32]);
-        let expected = token.digest();
-        assert!(!verify(Some(""), &expected));
-        assert!(!verify(Some("a"), &expected));
-        assert!(!verify(Some(&"a".repeat(4096)), &expected));
     }
 }

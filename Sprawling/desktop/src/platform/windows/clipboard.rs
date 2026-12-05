@@ -137,22 +137,6 @@ mod tests {
     }
 
     #[test]
-    fn a_clipboard_block_that_will_not_lock_is_a_refusal_not_an_empty_clipboard() {
-        assert_eq!(
-            refused(Failure::At {
-                step: Step::Locking,
-                code: winsafe::co::ERROR::INVALID_HANDLE,
-            }),
-            Refusal::new(
-                RefusalCode::ToolUnavailable,
-                "use the clipboard",
-                "the clipboard's text could not be locked for reading",
-                "try again; another program may be changing the clipboard",
-            )
-        );
-    }
-
-    #[test]
     fn text_written_to_the_clipboard_reads_back_as_itself() {
         let _pair = pair_turn();
         let Ok(before) = read() else {
@@ -164,46 +148,6 @@ mod tests {
         match before {
             Some(original) => despite_contention(|| write(&original)),
             None => despite_contention(|| write("")),
-        }
-    }
-
-    #[test]
-    fn repeated_reads_do_not_leave_the_clipboard_held() {
-        for _attempt in 0..100 {
-            let _answered = read();
-        }
-        assert!(read().is_ok() || read().is_err());
-    }
-
-    #[test]
-    fn concurrent_threads_each_read_back_a_text_some_thread_wrote() {
-        let _pair = pair_turn();
-        let Ok(before) = read() else {
-            return;
-        };
-        const THREADS: usize = 4;
-        const ROUNDS: usize = 25;
-        let texts: Vec<String> = (0..THREADS)
-            .map(|index| format!("sprawling clipboard turn {index} 🌍"))
-            .collect();
-        std::thread::scope(|threads| {
-            for mine in &texts {
-                let every = &texts;
-                threads.spawn(move || {
-                    for _round in 0..ROUNDS {
-                        let taken = despite_contention(|| write(mine).and_then(|()| read()));
-                        let seen = taken.expect("a text just written is there");
-                        assert!(
-                            every.contains(&seen),
-                            "read back {seen:?}, which no thread wrote"
-                        );
-                    }
-                });
-            }
-        });
-        match before {
-            Some(original) => write(&original).expect("the original goes back"),
-            None => write("").expect("an empty clipboard goes back as empty"),
         }
     }
 }

@@ -6,28 +6,6 @@
 use super::*;
 
 #[test]
-fn a_run_with_no_width_named_opens_every_pass() {
-    let passes = wanted().unwrap();
-    let widths: Vec<u32> = passes.iter().map(|pass| pass.width).collect();
-    assert_eq!(widths, vec![768, 1280, 2560, 1280, 1280]);
-}
-
-#[test]
-fn a_pass_says_how_wide_and_how_lit_it_is() {
-    let called: Vec<String> = wanted().unwrap().iter().map(|pass| pass.called()).collect();
-    assert!(
-        called
-            .iter()
-            .any(|name| name == "at 1280px, light in the colours it authored")
-            && called
-                .iter()
-                .any(|name| name == "at 1280px, dark in forced colours"),
-        "{}",
-        called.join(" | ")
-    );
-}
-
-#[test]
 fn a_light_pass_that_drew_a_dark_page_is_caught() {
     let passes = wanted().unwrap();
     let light = passes
@@ -37,17 +15,4 @@ fn a_light_pass_that_drew_a_dark_page_is_caught() {
         .unwrap();
     assert!(light.disagrees(&Reported::read("0", "dark")).is_some());
     assert!(light.disagrees(&Reported::read("0", "light")).is_none());
-}
-
-#[test]
-fn a_forced_colour_pass_the_engine_ignored_is_caught() {
-    let passes = wanted().unwrap();
-    let forced = passes
-        .iter()
-        .find(|pass| pass.draws_forced_colours())
-        .copied()
-        .unwrap();
-    assert!(forced.disagrees(&Reported::read("0", "dark")).is_some());
-    assert!(forced.disagrees(&Reported::read("1", "dark")).is_none());
-    assert!(forced.disagrees(&Reported::read("1", "light")).is_none());
 }

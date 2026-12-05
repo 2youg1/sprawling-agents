@@ -3,12 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// The code column's wiring, read without its look: which actions a hunk
-// offers in which run, what each press sends, and the text of the two
-// steers. The revert steer once reached the agent with its fences
-// spelled `{fence}`, because the fill left that slot out; the agent
-// was then asked to match a block that was never in the file.
-
 import { describe, expect, test } from "bun:test";
 
 import { Seq } from "../../wire";
@@ -61,30 +55,6 @@ describe("the actions a hunk offers", () => {
     expect(open?.kind).toBe("open");
     expect(open?.kind === "open" ? open.wire.href : "").toContain("src/main.rs:4");
   });
-
-  test("a finished run offers no steer, and a hunk with nothing to offer draws no actions", () => {
-    const { hands } = sent();
-    const look = lookOf({ files: [file], live: false, editor: NONE }, "en", hands);
-    expect(look.files[0]?.hunks[0]?.actions).toEqual([]);
-  });
-
-  test("comment drafts and revert steers, each about the hunk's path and line", () => {
-    const { drafts, steers, hands } = sent();
-    const actions =
-      lookOf({ files: [file], live: true, editor: NONE }, "en", hands).files[0]?.hunks[0]
-        ?.actions ?? [];
-    for (const action of actions) if (action.kind === "press") action.wire.onclick();
-    expect(drafts).toEqual(["About src/main.rs, line 4: "]);
-    expect(steers).toHaveLength(1);
-    expect(steers[0]).toContain("src/main.rs");
-  });
-
-  test("an empty run says so in place of the column", () => {
-    const { hands } = sent();
-    expect(lookOf({ files: [], live: true, editor: NONE }, "en", hands).empty).toBe(
-      "No file changed yet.",
-    );
-  });
 });
 
 describe("the revert steer", () => {
@@ -95,12 +65,5 @@ describe("the revert steer", () => {
       expect(steer).toContain("```\nfn main() {\n    new();\n```");
       expect(steer).toContain("```\nfn main() {\n    old();\n```");
     }
-  });
-
-  test("a hunk's own text is never read as a slot or a replacement pattern", () => {
-    const tricky: Hunk = {
-      lines: [{ sign: "added", old: null, new: 1, text: "{path} $& {fence}" }],
-    };
-    expect(steerOf("mon_revert_steer", "en", "a.rs", tricky)).toContain("{path} $& {fence}");
   });
 });

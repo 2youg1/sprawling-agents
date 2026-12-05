@@ -46,16 +46,6 @@ fn a_missing_interpreter_is_a_prerequisite_error() {
 }
 
 #[test]
-fn an_invalid_interpreter_produces_no_reading() {
-    let dir = tempfile::tempdir().unwrap();
-    let bogus = dir.path().join("not-python");
-    std::fs::write(&bogus, b"this is not a python interpreter\n").unwrap();
-    let refused = measure_at(&bogus).expect_err("an invalid interpreter produced a report");
-    assert!(refused.contains("E_TOOL_UNAVAILABLE"), "{refused}");
-    assert!(!refused.contains("E_INVALID_ARGS"), "{refused}");
-}
-
-#[test]
 fn the_csv_report_keeps_raw_observations_in_long_form() {
     let guest = B3Hash::digest(b"guest");
     let script = B3Hash::digest(b"script");

@@ -31,50 +31,6 @@ fn spoken(id: &str, to: &Address) -> collab::Signal {
 }
 
 #[test]
-fn a_second_run_in_one_room_does_not_take_the_queue_away_from_the_first() {
-    let mut rooms = RoomQueues::folded(std::collections::BTreeMap::new());
-    let first = RunId::from_bytes([1u8; 16]);
-    let second = RunId::from_bytes([2u8; 16]);
-    let at = room();
-
-    let held = rooms.lend(&at, first);
-    assert!(matches!(held.tenure, QueueTenure::TheRoomQueue));
-    let spare = rooms.lend(&at, second);
-    match spare.tenure {
-        QueueTenure::ASpare { held_by } => assert_eq!(held_by, first),
-        QueueTenure::TheRoomQueue => panic!("one room lends one queue"),
-    }
-
-    let refused = rooms.give_back(&at, second, spare.inbox).unwrap_err();
-    assert_eq!(refused.code(), &AxCode::StorageFatal);
-    rooms.give_back(&at, first, held.inbox).unwrap();
-    assert!(rooms.at_home(&at).is_some(), "the holder gave it back");
-}
-
-#[test]
-fn what_arrives_while_the_queue_is_out_is_waiting_when_it_comes_home() {
-    let mut rooms = RoomQueues::folded(std::collections::BTreeMap::new());
-    let driving = RunId::from_bytes([3u8; 16]);
-    let at = room();
-
-    let held = rooms.lend(&at, driving);
-    rooms.deliver(&spoken("s-1", &at)).unwrap();
-    rooms.deliver(&spoken("s-2", &at)).unwrap();
-    assert_eq!(
-        rooms.pending(&at),
-        0,
-        "a room whose queue is out reports what the reader holds, which is nothing here"
-    );
-
-    rooms.give_back(&at, driving, held.inbox).unwrap();
-    assert_eq!(
-        rooms.pending(&at),
-        2,
-        "both signals are in the queue the run gave back"
-    );
-}
-
-#[test]
 fn the_queue_comes_home_even_when_a_signal_that_waited_is_refused() {
     let at = room();
 

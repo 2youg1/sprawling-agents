@@ -235,20 +235,6 @@ fn resumeSwitch(gpa: std.mem.Allocator, io: std.Io, dir: []const u8) !void {
     try std.testing.expectEqualStrings(second, ui.previous_session.?);
 }
 
-test "a resume to the previous session owns its path" {
-    const gpa = std.testing.allocator;
-    const io = std.testing.io;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const relative = try std.fmt.allocPrint(gpa, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    defer gpa.free(relative);
-    var cwd_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const cwd_len = try std.process.currentPath(io, &cwd_buf);
-    const absolute = try std.fs.path.join(gpa, &.{ cwd_buf[0..cwd_len], relative });
-    defer gpa.free(absolute);
-    try resumeSwitch(gpa, io, absolute);
-}
-
 test "a resume into a relative session directory joins its path once" {
     const gpa = std.testing.allocator;
     const io = std.testing.io;

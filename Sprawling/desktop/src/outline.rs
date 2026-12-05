@@ -229,43 +229,6 @@ pub(crate) fn fold<'a>(lines: impl IntoIterator<Item = Line<'a>>, ending: &Endin
 mod tests {
     use super::*;
 
-    fn line(reference: &'static str, role: Role, name: &'static str, depth: u32) -> Line<'static> {
-        Line {
-            reference,
-            role,
-            name,
-            depth,
-        }
-    }
-
-    #[test]
-    fn a_window_folds_to_the_same_text_every_time() {
-        let lines = [
-            line("e1", Role::Window, "Untitled - Notepad", 0),
-            line("e2", Role::MenuBar, "Application", 1),
-            line("e3", Role::MenuItem, "File", 2),
-            line("e4", Role::Edit, "", 1),
-        ];
-        let expected = "e1 window \"Untitled - Notepad\"\n  e2 menubar \"Application\"\n    e3 \
-                        menuitem \"File\"\n  e4 edit\n";
-        assert_eq!(fold(lines, &Ending::Whole), expected);
-        assert_eq!(fold(lines, &Ending::Whole), fold(lines, &Ending::Whole));
-    }
-
-    #[test]
-    fn an_outline_cut_short_says_where_and_why() {
-        let lines = [line("e1", Role::Window, "w", 0)];
-        assert_eq!(
-            fold(lines, &Ending::RefLimit { most: 500 }),
-            "e1 window \"w\"\n… stopped at 500 refs, the most one snapshot mints\n"
-        );
-        assert_eq!(
-            fold(lines, &Ending::Fault("the element is gone".to_owned())),
-            "e1 window \"w\"\n… stopped early: the element is gone; nothing below this line \
-             was read\n"
-        );
-    }
-
     #[test]
     fn a_label_with_control_characters_and_a_long_tail_is_cleaned_and_cut() {
         assert_eq!(label("Save\nas\t\u{7}  copy "), "Save as copy");

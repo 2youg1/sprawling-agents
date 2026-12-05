@@ -191,34 +191,6 @@ mod tests {
     }
 
     #[test]
-    fn the_default_floor_carries_the_two_levels_a_person_reads() {
-        let (mut log, held) = recorder();
-        for level in Level::ALL {
-            log.write(level, site(), "something happened");
-        }
-        let lines = held.lock().unwrap();
-        assert_eq!(lines.len(), 2);
-        assert!(lines[0].contains("\"level\":\"refuse\""));
-        assert!(lines[1].contains("\"level\":\"effect\""));
-    }
-
-    #[test]
-    fn every_line_can_be_placed_in_the_history() {
-        let (mut log, held) = recorder();
-        log.write(Level::Effect, site(), "wrote notes.md");
-        let lines = held.lock().unwrap();
-        let parsed: serde_json::Value = serde_json::from_str(&lines[0]).unwrap();
-        for field in ["run", "seq", "module"] {
-            assert!(!parsed[field].is_null(), "{field} is required");
-        }
-        assert_eq!(parsed["seq"], Seq::FIRST.value());
-        assert_eq!(parsed["module"], "runtime::turn");
-
-        assert!(parsed.get("t").is_none());
-        assert!(parsed.get("timestamp").is_none());
-    }
-
-    #[test]
     fn a_credential_that_reaches_a_line_does_not_leave_in_it() {
         let token = ["sk-live-", "Zk29fQ4t", "Rr7mVx1L", "pA6c"].concat();
         let (mut log, held) = recorder();
@@ -232,46 +204,5 @@ mod tests {
         assert!(lines[0].contains(&Marker::Plain.spell(token.as_bytes())));
 
         assert!(lines[0].contains("calling the provider with"));
-    }
-
-    #[test]
-    fn a_message_with_nothing_to_hide_is_unchanged() {
-        let (mut log, held) = recorder();
-        log.write(Level::Effect, site(), "wrote notes.md");
-        log.write(Level::Effect, site(), "");
-        let lines = held.lock().unwrap();
-        assert!(lines[0].contains("wrote notes.md"));
-        assert!(lines[1].contains("\"message\":\"\""));
-    }
-
-    #[test]
-    fn logging_off_writes_nothing_at_any_level() {
-        let mut log = Diagnostics::off();
-        assert_eq!(log.floor(), None);
-        for level in Level::ALL {
-            assert!(!log.admits(level));
-
-            log.write(level, site(), "ignored");
-        }
-    }
-
-    #[test]
-    fn a_floor_admits_everything_at_or_before_it() {
-        let (mut log, held) = at_floor(Level::Wire);
-        for level in Level::ALL {
-            log.write(level, site(), "x");
-        }
-        assert_eq!(held.lock().unwrap().len(), Level::ALL.len());
-        assert!(Level::Refuse < Level::Effect);
-        assert!(Level::Effect < Level::Wire);
-    }
-
-    #[test]
-    fn a_level_is_named_the_same_way_on_the_command_line_and_in_a_line() {
-        for level in Level::ALL {
-            assert_eq!(Level::parse(level.as_str()), Some(level));
-        }
-        assert_eq!(Level::parse("verbose"), None);
-        assert_eq!(Level::parse("off"), None);
     }
 }

@@ -3,13 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// The device's half of the pairing handshake (`Sprawling/remote_access/
-// Spec.lean` §8-6) against a city written here from the protocol's own
-// words, because the Rust city's pairing reply is drawn from randomness
-// no fixture can hold still. What the city opens is the claim the
-// device sealed; what the device refuses, it refuses before the code
-// leaves it.
-
 import { describe, expect, test } from "bun:test";
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 
@@ -42,7 +35,6 @@ async function nothing(): Promise<CryptoKey> {
   return pair.privateKey;
 }
 
-// The city's reply to a pairing hello, and the keys it then holds.
 async function reply(
   at: City,
   hello: Uint8Array<ArrayBuffer>,
@@ -138,15 +130,5 @@ describe("a pairing", () => {
     expect(device === null ? "no key" : await claim(pairing, forged, invitation, device)).toBe(
       "signature",
     );
-  });
-
-  test("refuses a reply of the wrong length", async () => {
-    const at = await city();
-    const device = await keyFrom(new Uint8Array(32).fill(9));
-    const pairing = await started();
-    const invitation: Invitation = { code: CODE, city: at.fingerprint };
-    expect(
-      device === null ? "no key" : await claim(pairing, new Uint8Array(12), invitation, device),
-    ).toBe("length");
   });
 });

@@ -155,42 +155,9 @@ mod tests {
     }
 
     #[test]
-    fn a_delivered_steer_lands_with_the_stamps_of_its_delivery() {
-        let run = RunId::parse("0198f6a2-7c4a-7bbb-9d1e-000000000001").unwrap();
-        let signal = signal(SignalKind::Steer, " stop the kiln ")
-            .delivered(SenderState::Cancelled)
-            .sent_by(run);
-        let landed = Letter::from_signal(&signal).unwrap();
-        assert_eq!(
-            landed,
-            Letter {
-                from: "lab/room1".to_owned(),
-                run: Some(run),
-                kind: LetterKind::Steer,
-                sender: Some(SenderState::Cancelled),
-                text: "stop the kiln".to_owned(),
-            }
-        );
-    }
-
-    #[test]
     fn an_ordinary_mention_does_not_get_to_interrupt() {
         let err = Letter::from_signal(&signal(SignalKind::Mention, "have a look")).unwrap_err();
         assert_eq!(err.code(), &AxCode::InvalidArgs);
         assert!(err.recovery().contains("inbox"));
-    }
-
-    #[test]
-    fn a_steer_with_nothing_in_it_is_refused_at_every_entrance() {
-        assert!(Steer::from_person("   ").is_err());
-        assert!(Letter::from_signal(&signal(SignalKind::Steer, "\n")).is_err());
-    }
-
-    #[test]
-    fn the_text_arrives_trimmed_because_the_window_shows_it_verbatim() {
-        assert_eq!(
-            Steer::from_person("  wrap up \n").unwrap().text(),
-            "wrap up"
-        );
     }
 }

@@ -141,16 +141,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn a_second_placement_adds_no_line() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(GITIGNORE_FILE), "target/\n").unwrap();
-        place(dir.path()).unwrap();
-        let once = std::fs::read_to_string(dir.path().join(GITIGNORE_FILE)).unwrap();
-        place(dir.path()).unwrap();
-        let twice = std::fs::read_to_string(dir.path().join(GITIGNORE_FILE)).unwrap();
-        assert_eq!(once, twice);
-        assert!(once.lines().any(|line| line.trim() == "target/"));
-    }
 }

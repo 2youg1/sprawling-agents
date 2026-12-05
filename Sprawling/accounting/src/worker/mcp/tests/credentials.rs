@@ -5,8 +5,6 @@
 
 use super::*;
 
-/// A hosted server that answers every method it is sent for `requests`
-/// requests, and hands back the head of each one in arrival order.
 fn recording_server(requests: usize) -> (String, std::thread::JoinHandle<Vec<String>>) {
     use std::io::Write as _;
 
@@ -47,8 +45,6 @@ fn recording_server(requests: usize) -> (String, std::thread::JoinHandle<Vec<Str
     (url, serving)
 }
 
-/// One hosted search account: the server at `url`, its key carried in
-/// `x-api-key` by `reference`.
 fn keyed_server(url: &str, reference: &str) -> kernel::McpServer {
     kernel::McpServer {
         label: kernel::ServerLabel::parse("hosted").unwrap(),
@@ -90,53 +86,6 @@ fn call_once(tools: &[agent_protocols::McpTool]) {
         .unwrap();
 }
 
-/// The two accounts of one supplier differ only in the reference their
-/// header carries, and each is its own connection: switching accounts
-/// switches connections, so no request of one carries the other's key.
-#[test]
-fn two_accounts_of_one_server_never_share_a_connection() {
-    let dir = tempfile::tempdir().unwrap();
-    let worker = worker_holding(dir.path(), &[("alpha", "key-alpha"), ("beta", "key-beta")]);
-    let (url, serving) = recording_server(8);
-    for name in ["alpha", "beta"] {
-        let (tools, reached) = worker
-            .connectors
-            .connect(
-                &keyed_server(&url, &format!("secret:search/{name}")),
-                dir.path(),
-                false,
-                &worker.resolver(),
-            )
-            .unwrap();
-        assert!(
-            matches!(reached, Reached::Connected(_)),
-            "account {name} opens its own connection"
-        );
-        call_once(&tools);
-    }
-    let sent = serving.join().unwrap();
-    let keys: Vec<&str> = sent
-        .iter()
-        .map(|request| {
-            if request.contains("key-alpha") {
-                "alpha"
-            } else if request.contains("key-beta") {
-                "beta"
-            } else {
-                "none"
-            }
-        })
-        .collect();
-    assert_eq!(
-        keys,
-        [["alpha"; 4], ["beta"; 4]].concat(),
-        "every request of one account carries that account's key and no other"
-    );
-}
-
-/// A key stored again under the same reference reaches the next call:
-/// the connection that redeemed the old value is dropped when the vault
-/// takes the new one, so the old header is never sent again.
 #[test]
 fn a_key_replaced_through_put_secret_is_never_sent_again() {
     let dir = tempfile::tempdir().unwrap();

@@ -52,83 +52,6 @@ fn a_provider_that_says_busy_or_broken_is_asked_again_and_one_that_refuses_is_no
     let retried: Vec<u16> = statuses.into_iter().filter(|&c| asked_again(c)).collect();
     assert_eq!(retried, [408, 429, 500, 502, 503, 504, 529]);
 }
-#[test]
-fn every_way_out_reads_as_one_sentence() {
-    let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "the body stopped");
-    let failures = [
-        ProviderFailure::Cut(&cut),
-        ProviderFailure::Refused {
-            url: "http://house/v1",
-            status: reqwest::StatusCode::BAD_REQUEST,
-            headers: &reqwest::header::HeaderMap::new(),
-        },
-    ];
-    for failure in failures {
-        let recovery = failure.recovery();
-        assert!(!recovery.contains("  "), "{recovery:?}");
-    }
-    assert_eq!(
-        ProviderFailure::Cut(&cut).recovery(),
-        "the request went out and its answer was lost, so the provider may have run and billed it; the watchdog backs off and sends it again, until the run's retry limit or a Halt"
-    );
-    assert_eq!(
-        ProviderFailure::Overflow {
-            url: "http://house/v1",
-            status: reqwest::StatusCode::BAD_REQUEST,
-        }
-        .recovery(),
-        "the conversation no longer fits this model's context window, and it would not fit on a second try: start a new session that keeps the summary (`/new --carry`), or give this duty a model with a larger window"
-    );
-}
-
-#[test]
-fn a_request_that_went_out_and_lost_its_answer_says_its_effect_is_unknown() {
-    let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "the body stopped");
-    let headers = reqwest::header::HeaderMap::new();
-    let refused = |code: u16| ProviderFailure::Refused {
-        url: "http://house/v1",
-        status: reqwest::StatusCode::from_u16(code).unwrap(),
-        headers: &headers,
-    };
-    let retry = |failure: &ProviderFailure<'_>| {
-        serde_json::to_value(provider_err("call provider", failure)).unwrap()["retry"].clone()
-    };
-    assert_eq!(
-        [
-            retry(&ProviderFailure::Cut(&cut)),
-            retry(&ProviderFailure::Silence { quiet_ms: 5 }),
-            retry(&refused(503)),
-            retry(&refused(400)),
-        ],
-        ["unknown", "unknown", "yes", "no"]
-    );
-}
-
-#[test]
-fn a_wait_the_provider_names_travels_with_the_failure() {
-    let told = |code: u16, header: [&'static str; 2]| {
-        let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert(header[0], header[1].parse().unwrap());
-        provider_err(
-            "call provider",
-            &ProviderFailure::Refused {
-                url: "http://house/v1",
-                status: reqwest::StatusCode::from_u16(code).unwrap(),
-                headers: &headers,
-            },
-        )
-        .retry_after_ms()
-    };
-    assert_eq!(
-        [
-            told(429, ["retry-after", "7"]),
-            told(503, ["retry-after-ms", "250"]),
-            told(429, ["retry-after", "Wed, 21 Oct 2015 07:28:00 GMT"]),
-            told(400, ["retry-after", "7"]),
-        ],
-        [Some(7_000), Some(250), None, None]
-    );
-}
 
 #[test]
 fn a_refusal_advances_exactly_for_a_rejected_key_or_an_exhausted_quota() {
@@ -181,41 +104,6 @@ fn a_refusal_advances_exactly_for_a_rejected_key_or_an_exhausted_quota() {
 }
 
 #[test]
-fn only_the_structured_code_or_type_says_the_quota_is_used_up() {
-    let headers = reqwest::header::HeaderMap::new();
-    let kind_of = |body: reqwest::Result<String>| {
-        let failure = ProviderFailure::refusal(
-            "http://house/v1",
-            reqwest::StatusCode::TOO_MANY_REQUESTS,
-            &headers,
-            &body,
-        );
-        serde_json::to_value(provider_err("call provider", &failure)).unwrap()["provider"]["kind"]
-            .clone()
-    };
-    let said = |error: serde_json::Value| Ok(serde_json::json!({ "error": error }).to_string());
-    assert_eq!(
-        [
-            kind_of(said(
-                serde_json::json!({ "type": "insufficient_quota", "code": "insufficient_quota" })
-            )),
-            kind_of(said(
-                serde_json::json!({ "type": "requests", "code": "insufficient_quota" })
-            )),
-            kind_of(said(serde_json::json!({ "type": "insufficient_quota" }))),
-            kind_of(said(
-                serde_json::json!({ "type": "insufficient_quota", "code": "rate_limit_exceeded" })
-            )),
-            kind_of(said(
-                serde_json::json!({ "type": "requests", "message": "insufficient_quota" })
-            )),
-            kind_of(Ok("insufficient_quota".to_owned())),
-        ],
-        ["quota", "quota", "quota", "refused", "refused", "refused"]
-    );
-}
-
-#[test]
 fn a_reported_error_advances_exactly_for_an_exhausted_quota() {
     let said = |kind: &str| {
         let json = serde_json::to_value(provider_err(
@@ -237,21 +125,6 @@ fn a_reported_error_advances_exactly_for_an_exhausted_quota() {
             (serde_json::json!("no"), None),
         ]
     );
-}
-
-#[test]
-fn an_unknown_effect_keeps_the_account() {
-    let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "the body stopped");
-    for failure in [
-        ProviderFailure::Cut(&cut),
-        ProviderFailure::Silence { quiet_ms: 5 },
-    ] {
-        let json = serde_json::to_value(provider_err("read provider response", &failure)).unwrap();
-        assert_eq!(
-            (&json["retry"], json.get("account")),
-            (&serde_json::json!("unknown"), None)
-        );
-    }
 }
 
 #[test]

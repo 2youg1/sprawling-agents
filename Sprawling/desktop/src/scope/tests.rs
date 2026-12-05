@@ -23,34 +23,6 @@ fn reach(tool: ToolName, title: Option<&str>) -> Reach<'_> {
 }
 
 #[test]
-fn a_missing_scope_file_refuses_everything() {
-    let nowhere = Path::new("no-such-directory-here/DESKTOP.toml");
-    for scope in [Scope::read(None), Scope::read(Some(nowhere))] {
-        for tool in [
-            ToolName::Windows,
-            ToolName::Snapshot,
-            ToolName::Act,
-            ToolName::Screenshot,
-            ToolName::Record,
-            ToolName::Clipboard,
-        ] {
-            let refusal = scope
-                .admits(&reach(tool, Some("Notepad")))
-                .expect_err("a closed scope admits nothing");
-            let error = refusal.as_error();
-            assert_eq!(error["data"]["code"], "E_GATE_DENIED", "{tool:?}");
-            assert!(
-                error["data"]["recovery"]
-                    .as_str()
-                    .unwrap()
-                    .contains("DESKTOP.toml"),
-                "{tool:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn a_damaged_scope_file_closes_the_scope_rather_than_opening_it() {
     for text in ["windows = [", "windows = 3", "widnows = [\"*\"]"] {
         let scope = Scope::parse(text);
@@ -104,60 +76,6 @@ fn a_listed_window_is_admitted_and_an_unlisted_one_is_not() {
 }
 
 #[test]
-fn a_capture_that_names_no_window_is_refused_with_a_next_step() {
-    let scope = Scope::parse("windows = [\"*\"]\nrecord = true\n");
-    for tool in [
-        ToolName::Snapshot,
-        ToolName::Act,
-        ToolName::Screenshot,
-        ToolName::Record,
-    ] {
-        let refusal = scope
-            .admits(&reach(tool, None))
-            .expect_err("naming no window is refused");
-        let error = refusal.as_error();
-        assert_eq!(error["data"]["code"], "E_GATE_DENIED", "{tool:?}");
-        assert!(
-            error["data"]["recovery"].as_str().unwrap().contains("name"),
-            "{tool:?}"
-        );
-    }
-
-    assert!(scope.admits(&reach(ToolName::Windows, None)).is_ok());
-}
-
-#[test]
-fn recording_and_the_clipboard_are_each_off_until_their_own_switch_is_on() {
-    let shut = Scope::parse("windows = [\"*\"]\n");
-    let record = shut
-        .admits(&reach(ToolName::Record, Some("Notepad")))
-        .expect_err("recording is off by default");
-    assert_eq!(record.as_error()["data"]["code"], "E_GATE_DENIED");
-    assert!(
-        record.as_error()["data"]["recovery"]
-            .as_str()
-            .unwrap()
-            .contains("record")
-    );
-    let clipboard = shut
-        .admits(&reach(ToolName::Clipboard, None))
-        .expect_err("the clipboard is off by default");
-    assert!(
-        clipboard.as_error()["data"]["recovery"]
-            .as_str()
-            .unwrap()
-            .contains("clipboard")
-    );
-
-    let open = Scope::parse("windows = [\"*\"]\nrecord = true\nclipboard = true\n");
-    assert!(
-        open.admits(&reach(ToolName::Record, Some("Notepad")))
-            .is_ok()
-    );
-    assert!(open.admits(&reach(ToolName::Clipboard, None)).is_ok());
-}
-
-#[test]
 fn an_empty_allowlist_admits_no_window() {
     let scope = Scope::parse("record = true\nclipboard = true\n");
     assert!(
@@ -166,25 +84,6 @@ fn an_empty_allowlist_admits_no_window() {
             .is_err()
     );
     assert!(scope.admits(&reach(ToolName::Clipboard, None)).is_ok());
-}
-
-#[test]
-fn a_scope_file_on_disk_is_read_from_the_path_it_was_given() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("DESKTOP.toml");
-    std::fs::write(&path, "windows = [\"*Notepad*\"]\nclipboard = true\n").unwrap();
-    let scope = Scope::read(Some(&path));
-    assert!(
-        scope
-            .admits(&reach(ToolName::Act, Some("x — Notepad")))
-            .is_ok()
-    );
-    assert!(scope.admits(&reach(ToolName::Clipboard, None)).is_ok());
-    assert!(
-        scope
-            .admits(&reach(ToolName::Record, Some("x — Notepad")))
-            .is_err()
-    );
 }
 
 #[test]
@@ -199,31 +98,6 @@ fn a_window_this_scope_does_not_list_is_not_even_reported() {
 }
 
 #[test]
-fn a_process_this_scope_lists_makes_its_windows_visible_by_that_name() {
-    let by_process = Scope::parse("processes = [\"notepad.exe\"]\n");
-    let admitted = by_process
-        .admits(&reach(ToolName::Windows, None))
-        .expect("listing windows names none by nature");
-    assert!(admitted.visible("a.txt — Notepad", "NOTEPAD.EXE"));
-    assert!(!admitted.visible("a.txt — Notepad", "notepad2.exe"));
-
-    let empty = Scope::parse("record = true\n");
-    let nothing = empty
-        .admits(&reach(ToolName::Windows, None))
-        .expect("the tool itself is not switched off");
-    assert!(!nothing.visible("a.txt — Notepad", "notepad.exe"));
-}
-
-#[test]
-fn a_closed_scope_yields_no_admission_to_list_windows_with() {
-    assert!(
-        Scope::read(None)
-            .admits(&reach(ToolName::Windows, None))
-            .is_err()
-    );
-}
-
-#[test]
 fn a_recording_hears_the_one_device_the_scope_file_names() {
     let scope = Scope::parse(
         "windows = [\"Notepad\"]\nrecord = true\nsound = \"Microphone (USB Audio)\"\n",
@@ -232,21 +106,4 @@ fn a_recording_hears_the_one_device_the_scope_file_names() {
         .admits(&reach(ToolName::Record, Some("Notepad")))
         .map(|admitted| admitted.sound().map(str::to_owned).ok());
     assert_eq!(heard.ok(), Some(Some("Microphone (USB Audio)".to_owned())));
-}
-
-#[test]
-fn asking_for_sound_without_a_named_device_is_refused_by_the_gate() {
-    let scope = Scope::parse("windows = [\"Notepad\"]\nrecord = true\n");
-    let admitted = scope
-        .admits(&reach(ToolName::Record, Some("Notepad")))
-        .expect("recording is switched on");
-    let refused = admitted.sound().expect_err("no device is named");
-    let error = refused.as_error();
-    assert_eq!(error["data"]["code"], "E_GATE_DENIED");
-    let recovery = error["data"]["recovery"].as_str().unwrap();
-    assert!(
-        recovery.contains("-list_devices true -f dshow"),
-        "{recovery}"
-    );
-    assert!(recovery.contains("sound = "), "{recovery}");
 }

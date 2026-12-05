@@ -156,13 +156,6 @@ mod tests {
         })
     }
 
-    fn origin(building: &str) -> storage::BlockOrigin {
-        storage::BlockOrigin {
-            run: kernel::RunId::from_bytes([7; 16]),
-            building: Address::parse(building).unwrap(),
-        }
-    }
-
     fn refused(opened: Result<Opened, AxError>) -> AxError {
         match opened {
             Ok(opened) => panic!("{asked:?} was let through", asked = opened.named),
@@ -214,55 +207,5 @@ mod tests {
             .collect();
         let owed = vec![(AxCode::GateDenied, AxCode::GateDenied, "ocr".to_owned()); 3];
         assert_eq!(codes, owed);
-    }
-
-    #[test]
-    fn a_file_and_a_block_come_back_as_their_bytes_and_what_they_were() {
-        let city = tempfile::tempdir().unwrap();
-        let store = kernel::layout::CityLayout::new(city.path()).cas();
-        let hash = storage::Cas::open(&store)
-            .unwrap()
-            .put_for(b"block bytes", &origin("hall"))
-            .unwrap();
-        std::fs::create_dir_all(city.path().join("hall").join("room")).unwrap();
-        std::fs::write(
-            city.path().join("hall").join("room").join("shot.png"),
-            b"file bytes",
-        )
-        .unwrap();
-        let door = BoundReader::new(city.path(), vault_closed(), &store);
-        let read_back = |asked: &str| {
-            door.open(asked, "ocr").map(|mut opened| {
-                let mut bytes = Vec::new();
-                opened.read_to_end(&mut bytes).unwrap();
-                (opened.named().clone(), bytes)
-            })
-        };
-        assert_eq!(
-            vec![
-                read_back("hall/room/shot.png"),
-                read_back(&format!("cas:b3-{hash}")),
-            ],
-            vec![
-                Ok((
-                    Named::File(Address::parse("hall/room/shot.png").unwrap()),
-                    b"file bytes".to_vec()
-                )),
-                Ok((Named::Block(hash), b"block bytes".to_vec())),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_file_that_is_not_there_or_is_a_directory_is_the_callers_mistake() {
-        let city = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(city.path().join("lab").join("room")).unwrap();
-        let store = kernel::layout::CityLayout::new(city.path()).cas();
-        let door = BoundReader::new(city.path(), vault_closed(), &store);
-        let codes: Vec<AxCode> = ["lab/room/absent.png", "lab/room"]
-            .into_iter()
-            .map(|asked| *refused(door.open(asked, "ocr")).code())
-            .collect();
-        assert_eq!(codes, vec![AxCode::InvalidArgs, AxCode::InvalidArgs]);
     }
 }

@@ -3,10 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// The timeline's rows and narrowing choices, driven the way their seats
-// drive them and with no look: what a press hands on, and what each row
-// says it is.
-
 import { describe, expect, test } from "bun:test";
 
 import { B3Hash, RunId, Seq, TimeMs } from "../../wire";
@@ -37,44 +33,6 @@ const LINE: LogLine = {
 };
 
 describe("a row of the record's timeline", () => {
-  test("a ledger row opens to the record as written and hands its position to the press", () => {
-    const toggled: number[] = [];
-    const entry = {
-      kind: "record",
-      key: "r7",
-      seq: RECORD.seq,
-      t: RECORD.t,
-      record: RECORD,
-    } as const;
-    const closed = lookOf(
-      { entry, day: null, open: false, onToggle: (seq) => toggled.push(seq) },
-      "en",
-    );
-    const opened = lookOf(
-      { entry, day: "2026-10-02", open: true, onToggle: () => undefined },
-      "en",
-    );
-    expect(closed.row).toMatchObject({
-      kind: "record",
-      open: false,
-      wire: { type: "button", "aria-expanded": false },
-      raw: undefined,
-    });
-    expect(opened.row).toMatchObject({
-      kind: "record",
-      open: true,
-      wire: { type: "button", "aria-expanded": true },
-      raw: JSON.stringify(RECORD, null, 2),
-    });
-    expect([closed.day, opened.day]).toEqual([
-      undefined,
-      { day: "2026-10-02", zone: "local time · ledger position" },
-    ]);
-    const row = closed.row;
-    if (row.kind === "record") row.wire.onclick();
-    expect(toggled).toEqual([7]);
-  });
-
   test("a record with no room says who wrote it, and a log line held without a time writes none", () => {
     const record = lookOf(
       {

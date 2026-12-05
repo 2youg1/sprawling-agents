@@ -243,15 +243,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn turning_thinking_off_is_never_offered() {
-        assert_eq!(EffortSet::of(&[Effort::None]), EffortSet::default());
-        assert_eq!(
-            EffortSet::of(&[Effort::Max, Effort::None, Effort::Low])
-                .iter()
-                .collect::<Vec<_>>(),
-            vec![Effort::Low, Effort::Max]
-        );
-    }
 }

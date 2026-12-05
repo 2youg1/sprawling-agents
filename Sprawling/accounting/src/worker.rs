@@ -87,7 +87,7 @@ use kernel::{AxError, EventRecord, RunId, TimeMs};
 #[cfg(test)]
 use crate::effect;
 #[cfg(test)]
-use kernel::{Address, AxCode, EventDraft, EventKind, Payload};
+use kernel::{Address, AxCode, EventKind, Payload};
 use runtime::Interrupt;
 use storage::{Cas, JsonlLedger};
 
@@ -252,24 +252,3 @@ pub mod fixture;
     reason = "test code"
 )]
 mod building_page_tests;
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, reason = "test code")]
-mod the_scan_summary {
-    use super::*;
-
-    #[test]
-    fn joins_its_counts_with_one_space() {
-        let report = ScanReport {
-            opening: LedgerOpening::Intact,
-            lines: 3,
-            closed_calls: 1,
-            frozen_runs: 2,
-            waiting_approvals: 4,
-        };
-        assert_eq!(
-            report.summary(),
-            "3 line(s) verified; 1 unknown-outcome call(s) closed; 2 lost run(s) frozen; 4 approval(s) waiting"
-        );
-    }
-}

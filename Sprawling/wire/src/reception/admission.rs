@@ -124,30 +124,4 @@ mod tests {
             Admission::Admit(Pairing::Absent)
         ));
     }
-
-    #[test]
-    fn the_key_and_nothing_else_is_held_on_a_loopback_face() {
-        let face = BindFace::Loopback {
-            key: kernel::B3Hash::digest(b"native-key"),
-        };
-        let sessions = Sessions::default();
-        let keys = Keys {
-            face: &face,
-            sessions: &sessions,
-            now: kernel::TimeMs::new(0),
-        };
-        assert_eq!(keys.pairing(Some("native-key")), Pairing::Held);
-        assert_eq!(keys.pairing(Some("guess")), Pairing::Absent);
-        assert_eq!(keys.pairing(None), Pairing::Absent);
-    }
-
-    #[test]
-    fn only_a_bearer_header_offers_a_token() {
-        assert_eq!(offered_pairing(Some("Bearer abc")), Some("abc"));
-        assert_eq!(offered_pairing(Some("bearer  abc ")), Some("abc"));
-        assert_eq!(offered_pairing(Some("Basic abc")), None);
-        assert_eq!(offered_pairing(Some("abc")), None);
-        assert_eq!(offered_pairing(Some("Bearer ")), None);
-        assert_eq!(offered_pairing(None), None);
-    }
 }

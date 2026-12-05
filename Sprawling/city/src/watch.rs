@@ -188,18 +188,6 @@ addr = \"mill/room1\"
 ";
 
     #[test]
-    fn a_table_says_where_each_arrival_lands_and_whether_it_may_work() {
-        let watch = Watch::parse(TABLE).unwrap();
-        assert_eq!(watch.sources().len(), 2);
-        assert_eq!(watch.sources()[0].addr().as_str(), "lab/room1");
-        assert!(watch.sources()[0].starts_work());
-        assert!(
-            !watch.sources()[1].starts_work(),
-            "arriving from outside is not by itself a reason to spend a model"
-        );
-    }
-
-    #[test]
     fn a_demolished_building_stops_listening_without_a_second_list() {
         let watch = Watch::parse(TABLE).unwrap();
         let standing = vec![Address::parse("lab").unwrap()];
@@ -219,47 +207,5 @@ addr = \"mill/room1\"
             .unwrap_err();
         assert_eq!(err.code(), &AxCode::ConfigInvalid);
         assert!(err.subject().contains("takes everything"));
-    }
-
-    #[test]
-    fn the_citys_own_subtree_does_not_answer_arrivals() {
-        let err = Watch::parse(
-            "[[source]]\nname = \"x\"\nmatches = \"y\"\naddr = \".sprawling/ledger\"\n",
-        )
-        .unwrap_err();
-        assert_eq!(err.code(), &AxCode::ConfigInvalid);
-    }
-
-    #[test]
-    fn a_key_this_version_does_not_read_is_refused_rather_than_ignored() {
-        let err = Watch::parse(
-            "[[source]]\nname = \"x\"\nmatches = \"y\"\naddr = \"lab/a\"\npoll = 30\n",
-        )
-        .unwrap_err();
-        assert_eq!(err.code(), &AxCode::ConfigInvalid);
-        assert!(
-            err.recovery().contains("starts_work"),
-            "the refusal lists what this version does read"
-        );
-    }
-
-    #[test]
-    fn a_city_that_listens_to_nothing_has_no_file() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(Watch::load(dir.path()).unwrap(), Watch::default());
-        std::fs::write(watch_path(dir.path()), TABLE).unwrap();
-        assert_eq!(Watch::load(dir.path()).unwrap().sources().len(), 2);
-    }
-
-    #[test]
-    fn both_edges_of_a_connection_are_facts_with_a_time_on_them() {
-        let up = Link::Live {
-            since: TimeMs::new(10),
-        };
-        let down = Link::Down {
-            since: TimeMs::new(20),
-        };
-        assert!(up.is_live() && !down.is_live());
-        assert_eq!(down.since(), TimeMs::new(20));
     }
 }

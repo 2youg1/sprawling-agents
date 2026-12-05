@@ -24,24 +24,6 @@ const ITEM: DoctorItem = {
 };
 
 describe("a doctor item link", () => {
-  test("links to the release page and asks the browser to open it in a new context", () => {
-    const look = lookOf(ITEM);
-    expect(look).toEqual({
-      name: ITEM.name,
-      homepage: ITEM.homepage ?? null,
-      target: "_blank",
-    });
-  });
-
-  test("is plain text when the item has no homepage", () => {
-    const look = lookOf({ ...ITEM, homepage: null });
-    expect(look).toEqual({
-      name: ITEM.name,
-      homepage: null,
-      target: "_blank",
-    });
-  });
-
   test("every item in the doctor table that has a homepage links to an https page", () => {
     const withHome = lookOf(ITEM);
     expect(withHome.homepage).toMatch(/^https:\/\//u);

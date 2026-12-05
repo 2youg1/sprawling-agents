@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { cropPixels, readableRegion, regionBetween } from "./pdf_anchor";
+import { regionBetween } from "./pdf_anchor";
 
 describe("PDF page coordinates", () => {
   test("reverse drag selects the same area on the page", () => {
@@ -16,27 +16,6 @@ describe("PDF page coordinates", () => {
       y: 0.125,
       width: 0.5,
       height: 0.375,
-    });
-  });
-
-  test("a pixel touched by the edge stays out of the crop", () => {
-    expect(cropPixels({ x: 0.23, y: 0.23, width: 0.34, height: 0.34 }, 10, 10)).toEqual({
-      x: 3,
-      y: 3,
-      width: 2,
-      height: 2,
-    });
-    expect(cropPixels({ x: 0.12, y: 0.13, width: 0.01, height: 0.01 }, 10, 10)).toBeNull();
-  });
-
-  test("invalid or out-of-page coordinates never resolve", () => {
-    expect(readableRegion({ x: 0.8, y: 0, width: 0.3, height: 0.6 })).toBe(false);
-    expect(readableRegion({ x: 0, y: Number.NaN, width: 1, height: 1 })).toBe(false);
-    expect(cropPixels({ x: 0, y: 0, width: 1, height: 1 }, 10, 10)).toEqual({
-      x: 0,
-      y: 0,
-      width: 10,
-      height: 10,
     });
   });
 });

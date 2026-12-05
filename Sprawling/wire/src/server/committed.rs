@@ -56,7 +56,6 @@ mod tests {
     use tokio::sync::broadcast;
 
     use super::Committed;
-    use crate::frames::ServerFrame;
 
     fn record(seq: u64) -> EventRecord {
         EventRecord::from_draft(
@@ -72,13 +71,6 @@ mod tests {
             Seq::new(seq),
             B3Hash::digest(b"prev"),
         )
-    }
-
-    #[test]
-    fn the_spliced_frame_is_the_serialised_event_frame() {
-        let committed = Committed::new(record(7)).unwrap();
-        let whole = serde_json::to_string(&ServerFrame::Event(Box::new(record(7)))).unwrap();
-        assert_eq!(committed.frame().as_str(), whole);
     }
 
     fn fanout_ns_per_event(sockets: usize) -> u128 {

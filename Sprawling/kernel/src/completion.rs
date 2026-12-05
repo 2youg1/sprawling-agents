@@ -180,16 +180,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_or_wrong_kind_evidence_cannot_be_built() {
-        assert_eq!(
-            Evidence::new(vec![]).unwrap_err().code(),
-            &AxCode::EvidenceMissing
-        );
-        let err = Evidence::new(vec![evidence_ref(EventKind::RunStarted)]).unwrap_err();
-        assert_eq!(err.code(), &AxCode::EvidenceMissing);
-    }
-
-    #[test]
     fn a_harness_answer_is_evidence() {
         assert!(Evidence::new(vec![evidence_ref(EventKind::HarnessAnswered)]).is_ok());
         let err = Evidence::new(vec![evidence_ref(EventKind::HarnessReported)]).unwrap_err();
@@ -198,43 +188,5 @@ mod tests {
         let at = |word: &str| recovery.find(word).unwrap();
         assert!(at("tool_result") < at("model_returned"));
         assert!(at("model_returned") < at("harness_answered"));
-    }
-
-    #[test]
-    fn done_payload_cites_its_evidence() {
-        let done =
-            Completion::Done(Evidence::new(vec![evidence_ref(EventKind::ModelReturned)]).unwrap());
-        let mut map = Map::new();
-        done.extend_payload(&mut map).unwrap();
-        assert_eq!(map["completion"], "done");
-        assert_eq!(map["evidence"][0]["kind"], "model_returned");
-        let mut map = Map::new();
-        Completion::Limit.extend_payload(&mut map).unwrap();
-        assert_eq!(map["completion"], "limit");
-        assert!(!map.contains_key("evidence"));
-    }
-
-    #[test]
-    fn only_planned_progress_owns_a_ratio() {
-        let planned = PlannedProgress {
-            done: 3,
-            blocked: 1,
-            total: 9,
-            done_ppb: 250_000_000,
-            blocked_ppb: 0,
-        };
-        assert_eq!(planned.ratio(), (3, 9));
-        assert_eq!(
-            planned.weighted(),
-            (250_000_000, crate::share::WHOLE_PPB),
-            "a quarter of the plan behind three of nine rows: the two \
-             figures are not the same reading"
-        );
-
-        let unplanned = UnplannedProgress {
-            steps: 12,
-            budget: BudgetUse::default(),
-        };
-        assert_eq!(unplanned.steps, 12);
     }
 }

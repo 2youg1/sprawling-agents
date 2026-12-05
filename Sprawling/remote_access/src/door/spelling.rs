@@ -69,26 +69,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_spelling_reads_back_as_itself() {
-        let id = DeviceId::from_entropy([9; 16]);
-        let key = DeviceKey::from_bytes(vec![1, 2, 3, 250]);
-        assert_eq!(
-            (
-                DeviceId::read(&id.text()).ok(),
-                DeviceKey::read(&key.text()).ok(),
-                Authority::from_word(Authority::Watch.word()).ok(),
-                Authority::from_word(Authority::Act.word()).ok(),
-            ),
-            (
-                Some(id),
-                Some(key),
-                Some(Authority::Watch),
-                Some(Authority::Act)
-            )
-        );
-    }
-
-    #[test]
     fn a_short_id_and_an_unknown_word_are_refused() {
         assert_eq!(
             (

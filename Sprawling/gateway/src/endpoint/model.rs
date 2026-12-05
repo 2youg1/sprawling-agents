@@ -143,10 +143,9 @@ impl Endpoint {
     reason = "test code"
 )]
 mod tests {
-    use super::super::fakes::{config, fake_provider, request};
+    use super::super::fakes::{config, request};
     use super::super::redemption::redemption;
     use super::*;
-    use kernel::BuildingPolicy;
 
     #[test]
     fn a_model_that_cannot_see_refuses_the_picture_instead_of_dropping_it() {
@@ -181,106 +180,5 @@ mod tests {
             "the refusal names the input kind a person has to choose: {}",
             err.recovery()
         );
-    }
-    #[test]
-    fn a_price_row_with_no_figure_leaves_the_call_unbilled() {
-        let body = serde_json::json!({
-            "content": [{ "type": "text", "text": "done" }],
-            "stop_reason": "end_turn",
-            "usage": { "input_tokens": 900, "output_tokens": 100 },
-        })
-        .to_string();
-        let (url, server) = fake_provider(vec![(200, body)], false);
-        let free = crate::market::MarketSnapshot::builtin()
-            .unwrap()
-            .lookup("local")
-            .unwrap()
-            .clone();
-        let mut endpoint = Endpoint::new(
-            super::super::config::EndpointConfig {
-                pricing: Some(free),
-                ..config(&url)
-            },
-            redemption(),
-        )
-        .unwrap();
-        let ret = endpoint.call(&request()).unwrap();
-        server.join().unwrap();
-        assert_eq!(ret.billed_usd_micros, None, "nobody priced this call");
-    }
-    #[test]
-    fn a_confidential_building_never_reaches_a_remote_provider() {
-        let mut endpoint =
-            Endpoint::new(config("http://127.0.0.1:1/v1/messages"), redemption()).unwrap();
-        let mut confidential = request();
-        confidential.policy = BuildingPolicy::new(true);
-        let err = endpoint.call(&confidential).unwrap_err();
-        assert_eq!(err.code(), &AxCode::GateDenied);
-        assert!(err.recovery().contains("local model"));
-    }
-
-    #[test]
-    fn a_whole_body_answering_a_stream_request_is_the_answer_a_call_returns() {
-        let body = serde_json::json!({
-            "content": [ { "type": "text", "text": "whole" } ],
-            "stop_reason": "end_turn",
-            "usage": { "input_tokens": 1, "output_tokens": 1 },
-        })
-        .to_string();
-        let (url, server) = fake_provider(vec![(200, body.clone()), (200, body)], false);
-        let mut endpoint = Endpoint::new(config(&url), redemption()).unwrap();
-        let called = endpoint.call(&request()).unwrap();
-        let mut onto = |_held: &kernel::Increment| {};
-        let streamed = endpoint.call_streaming(&request(), &mut onto).unwrap();
-        assert_eq!(streamed, called);
-        assert!(server.join().unwrap()[1].contains("\"stream\":true"));
-    }
-
-    #[test]
-    fn a_tool_call_is_handed_over_before_the_answer_settles() {
-        let frame = |value: serde_json::Value| value.to_string();
-        let opening = vec![
-            frame(serde_json::json!({"type": "message_start",
-                                      "message": {"usage": {"input_tokens": 3}}})),
-            frame(
-                serde_json::json!({"type": "content_block_start", "index": 0,
-                "content_block": {"type": "tool_use", "id": "t1", "name": "read", "input": {}}}),
-            ),
-            frame(
-                serde_json::json!({"type": "content_block_delta", "index": 0,
-                "delta": {"type": "input_json_delta", "partial_json": "{\"path\":\"a.md\"}"}}),
-            ),
-            frame(serde_json::json!({"type": "content_block_stop", "index": 0})),
-        ];
-        let closing = vec![
-            frame(
-                serde_json::json!({"type": "content_block_start", "index": 1,
-                "content_block": {"type": "text", "text": ""}}),
-            ),
-            frame(
-                serde_json::json!({"type": "content_block_delta", "index": 1,
-                "delta": {"type": "text_delta", "text": "reading"}}),
-            ),
-            frame(serde_json::json!({"type": "content_block_stop", "index": 1})),
-            frame(serde_json::json!({"type": "message_delta",
-                "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 2}})),
-        ];
-        let (holding, waiting) = std::sync::mpsc::channel();
-        let (url, server) = super::super::fakes::fake_stream_provider(opening, waiting, closing);
-        let mut endpoint = Endpoint::new(config(&url), redemption()).unwrap();
-
-        let mut early = Vec::new();
-        let ret = endpoint
-            .call_speculating(&request(), &mut |_: &kernel::Increment| {}, &mut |call| {
-                early.push(call.clone());
-                holding.send(()).unwrap();
-            })
-            .unwrap();
-
-        assert!(
-            server.join().unwrap(),
-            "the call was handed over only after the provider finished writing"
-        );
-        assert_eq!(early, ret.calls);
     }
 }

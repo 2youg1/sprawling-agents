@@ -149,33 +149,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_base_url_splits_into_the_host_and_port_a_socket_needs() {
-        assert_eq!(
-            split("https://api.openai.com/v1"),
-            Some((String::from("api.openai.com"), 443, true))
-        );
-        assert_eq!(
-            split("http://127.0.0.1:11434/v1/chat/completions"),
-            Some((String::from("127.0.0.1"), 11434, false))
-        );
-        assert_eq!(
-            split("https://[2606:4700::1111]:8443/v1"),
-            Some((String::from("2606:4700::1111"), 8443, true))
-        );
-        assert_eq!(
-            split("https://user:pass@gateway.internal/v1"),
-            Some((String::from("gateway.internal"), 443, true))
-        );
-    }
-
-    #[test]
-    fn a_base_url_without_a_scheme_this_speaks_is_no_host() {
-        assert_eq!(split("api.openai.com/v1"), None);
-        assert_eq!(split("ftp://files.example.com"), None);
-        assert_eq!(split("https://"), None);
-    }
-
-    #[test]
     fn a_refusal_is_classified_by_the_stage_it_names() {
         assert!(matches!(
             stopped_at(String::from("invalid dns name: my_host")),

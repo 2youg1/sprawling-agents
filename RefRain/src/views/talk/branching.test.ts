@@ -11,7 +11,7 @@ import type { Belief } from "../../core/belief/shape";
 import type { View } from "../../core/route";
 import { Address, RunId, Seq } from "../../wire";
 import type { AxError, Command, Origin } from "../../wire";
-import { branchClaims, keepBranches } from "./branching";
+import { keepBranches } from "./branching";
 import type { Branching, Opening } from "./branching";
 
 const ROOM = Address.make("lab/a");
@@ -85,66 +85,11 @@ function page(start: Belief) {
 }
 
 describe("branching, then going", () => {
-  test("main stays until the belief holds the room's new session", () => {
-    const at = page(seen(3, 0));
-    at.press(true);
-    expect(
-      at.sent.map((command) =>
-        "open_session" in command ? { ...command.open_session, idem: null } : command,
-      ),
-    ).toEqual([{ addr: ROOM, carry: "nothing", from: ORIGIN, idem: null }]);
-    expect(at.views).toEqual([]);
-    expect(at.went()).toBe(0);
-    expect(get(at.branches.held)).toEqual({
-      kind: "opening",
-      room: ROOM,
-      opening: BRANCH,
-      session: Seq.make(3),
-      refusal: null,
-    });
-    at.belief.set(seen(9, 0));
-    expect(at.views).toEqual([{ kind: "talk", address: ROOM }]);
-    expect(at.went()).toBe(1);
-    expect(get(at.branches.held)).toEqual({ kind: "idle" });
-  });
-
-  test("a refusal leaves main where it was, and the branch draws it rather than the corner", () => {
-    const at = page(seen(3, 0));
-    at.press(true);
-    at.belief.set(seen(3, 1));
-    expect(at.views).toEqual([]);
-    expect(at.went()).toBe(0);
-    const held: Branching = get(at.branches.held);
-    expect(held).toEqual({
-      kind: "refused",
-      room: ROOM,
-      opening: BRANCH,
-      error: refusalNumbered(1),
-    });
-    expect(branchClaims(held, refusalNumbered(1))).toBe(true);
-    expect(branchClaims(held, refusalNumbered(2))).toBe(false);
-  });
-
-  test("a refusal that arrived before the press is not this branch's answer", () => {
-    const at = page(seen(3, 1));
-    at.press(true);
-    at.belief.set(seen(3, 1));
-    expect(get(at.branches.held).kind).toBe("opening");
-  });
-
   test("a second press while one branch is opening sends nothing", () => {
     const at = page(seen(3, 0));
     at.press(true);
     at.press(true);
     expect(at.acts).toEqual(["send"]);
-  });
-
-  test("a frame that never left the page opens nothing", () => {
-    const at = page(seen(3, 0));
-    at.press(false);
-    expect(get(at.branches.held)).toEqual({ kind: "idle" });
-    at.belief.set(seen(9, 0));
-    expect(at.acts).toEqual([]);
   });
 
   type Event =

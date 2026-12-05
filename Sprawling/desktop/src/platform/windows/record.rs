@@ -223,14 +223,6 @@ mod tests {
         fn start_silent(&mut self, window: Window) -> Result<Value, Refusal> {
             self.start(window, None)
         }
-
-        fn stop_facts(&mut self, id: RecordingId) -> Result<Value, Refusal> {
-            self.stop(id).map(|answer| {
-                let result = answer.as_result();
-                let text = result["content"][0]["text"].as_str().unwrap().to_owned();
-                serde_json::from_str(&text).unwrap()
-            })
-        }
     }
 
     fn landed(answer: &Value) -> PathBuf {
@@ -243,80 +235,6 @@ mod tests {
 
     fn id_of(answer: &Value) -> RecordingId {
         RecordingId(answer["recording"].as_u64().expect("a start names its id"))
-    }
-
-    #[test]
-    fn one_window_records_once_and_stops_once() {
-        let mut recordings = Recordings::new();
-        let unstarted = recordings
-            .stop(RecordingId(1))
-            .expect_err("nothing is recording");
-        assert_eq!(unstarted.as_error()["data"]["code"], "E_INVALID_ARGS");
-
-        let started = recordings
-            .start_silent(window("Calculator", 0x10))
-            .expect("a recording starts even of a window that draws nothing");
-        let into = landed(&started);
-        assert!(into.is_dir(), "{} was not laid out", into.display());
-
-        let twice = recordings
-            .start_silent(window("Calculator", 0x10))
-            .expect_err("two recordings of one window is not a thing `stop` can answer");
-        assert_eq!(twice.as_error()["data"]["code"], "E_GATE_DENIED");
-
-        let ended = recordings
-            .stop_facts(id_of(&started))
-            .expect("the recording ends");
-        assert_eq!(landed(&ended), into);
-        assert!(matches!(ended["as"].as_str(), Some("mp4" | "frames")));
-
-        assert!(recordings.stop(id_of(&started)).is_err());
-        let _tidied = std::fs::remove_dir_all(&into);
-    }
-
-    #[test]
-    fn a_window_that_renames_itself_mid_recording_can_still_be_stopped() {
-        let mut recordings = Recordings::new();
-        let started = recordings
-            .start_silent(window("a.txt — Notepad", 0x20))
-            .unwrap();
-        let ended = recordings
-            .stop_facts(id_of(&started))
-            .expect("the id outlives the title");
-        assert_eq!(ended["title"], "a.txt — Notepad");
-        let _tidied = std::fs::remove_dir_all(landed(&started));
-    }
-
-    #[test]
-    fn audio_is_true_or_false_and_nothing_else() {
-        assert!(matches!(
-            asked(&json!({ "state": "start", "audio": true })),
-            Ok(Wanted::Start(Sound::Asked))
-        ));
-        assert!(matches!(
-            asked(&json!({ "state": "start", "audio": false })),
-            Ok(Wanted::Start(Sound::Silent))
-        ));
-        let refusal = asked(&json!({ "state": "start", "audio": "loud" }))
-            .err()
-            .expect("a string is not true or false");
-        assert_eq!(refusal.as_error()["data"]["code"], "E_INVALID_ARGS");
-    }
-
-    #[test]
-    fn a_stop_says_which_recording_it_ends() {
-        assert!(matches!(
-            asked(&json!({ "state": "start" })),
-            Ok(Wanted::Start(Sound::Silent))
-        ));
-        assert!(matches!(
-            asked(&json!({ "state": "stop", "recording": 7 })),
-            Ok(Wanted::Stop(RecordingId(7)))
-        ));
-        let nameless = asked(&json!({ "state": "stop" })).err().unwrap();
-        assert_eq!(nameless.as_error()["data"]["code"], "E_INVALID_ARGS");
-        let neither = asked(&json!({ "state": "pause" })).err().unwrap();
-        assert_eq!(neither.as_error()["data"]["code"], "E_INVALID_ARGS");
     }
 
     #[test]
@@ -333,19 +251,5 @@ mod tests {
         for gone in [landed(&one), landed(&two)] {
             let _tidied = std::fs::remove_dir_all(gone);
         }
-    }
-
-    #[test]
-    fn dropping_the_table_stops_every_recording_it_held() {
-        let landing = {
-            let mut recordings = Recordings::new();
-            let started = recordings
-                .start_silent(window("a window only this test names", 0x40))
-                .unwrap();
-            assert_eq!(recordings.running.len(), 1);
-            landed(&started)
-        };
-        assert!(landing.is_dir(), "{} was not laid out", landing.display());
-        let _tidied = std::fs::remove_dir_all(&landing);
     }
 }

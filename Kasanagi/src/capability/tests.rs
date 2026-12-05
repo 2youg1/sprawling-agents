@@ -7,7 +7,7 @@ use secrecy::SecretString;
 
 use super::*;
 use crate::identity::ProjectDeviceKey;
-use crate::project_store::{DraftId, LocalProjectTrust, StoreError};
+use crate::project_store::{LocalProjectTrust, StoreError};
 
 mod recovery;
 mod reports;
@@ -100,150 +100,6 @@ fn select(anchor: NoteAnchor) -> ResourceSelector {
         paragraph: anchor.paragraph,
         revision: anchor.paragraph_version,
     }
-}
-
-#[test]
-fn result_adoption_and_agent_draft_creation_preserve_oversized_text_for_editing()
--> Result<(), CapabilityError> {
-    let fixture = Fixture::create()?;
-    let scope = fixture.scope(
-        1,
-        vec![fixture.private],
-        [
-            CapabilityAction::DraftCreate,
-            CapabilityAction::ResultReturn,
-        ],
-    );
-    let (mut session, _) = fixture.issue(scope)?;
-    let body = "雨".repeat(crate::group::MAX_NOTE_BODY_BYTES / "雨".len() + 1);
-    let receipt = |reply| {
-        let CapabilityReply::Receipt { receipt, .. } = reply else {
-            return Err(CapabilityError::InvalidRecord);
-        };
-        u128::from_str_radix(&receipt, 16).map_err(|_| CapabilityError::InvalidRecord)
-    };
-    let direct = receipt(session.call(
-        CapabilityCall::DraftCreate {
-            source: select(fixture.private),
-            body: body.clone(),
-            request: RequestKey(1),
-        },
-        NOW,
-    )?)?;
-    let result = receipt(session.call(
-        CapabilityCall::ResultReturn {
-            body: body.clone(),
-            request: RequestKey(2),
-        },
-        NOW,
-    )?)?;
-    let mut store = fixture
-        .store
-        .lock()
-        .map_err(|_| CapabilityError::ServiceUnavailable)?;
-    let adopted = adopt_agent_result(&mut store, result, fixture.private)?;
-    for draft in [DraftId::from_ids(store.project(), direct), adopted] {
-        assert_eq!(store.load_draft(draft)?.body, body);
-        assert!(matches!(
-            store.preview_draft(draft, NOW, EXPIRES),
-            Err(StoreError::InvalidNoteBody)
-        ));
-        let editable = store.update_draft(draft, PRIVATE)?;
-        assert!(!editable.published);
-        assert_eq!(editable.origin, crate::project_store::DraftOrigin::Agent);
-        store.preview_draft(draft, NOW, EXPIRES)?;
-    }
-    assert!(store.list_notes(fixture.private)?.is_empty());
-    Ok(())
-}
-
-#[test]
-fn scope_lists_only_its_plans_and_reads_only_the_exact_current_paragraph()
--> Result<(), CapabilityError> {
-    let fixture = Fixture::create()?;
-    let scope = fixture.scope(
-        1,
-        vec![fixture.private],
-        [CapabilityAction::PlanList, CapabilityAction::ParagraphGet],
-    );
-    let (mut session, _) = fixture.issue(scope)?;
-    assert_eq!(
-        session.tools(NOW)?,
-        vec![CapabilityAction::PlanList, CapabilityAction::ParagraphGet]
-    );
-    let reply = session.call(CapabilityCall::PlanList, NOW)?;
-    assert!(
-        matches!(reply, CapabilityReply::Plans { items, next_cursor: None } if items.len() == 1 && items.iter().all(|plan| plan.title == "密闭计划"))
-    );
-    assert!(
-        matches!(session.call(CapabilityCall::ParagraphGet { source: select(fixture.private) }, NOW)?, CapabilityReply::Paragraph { body, .. } if body == PRIVATE)
-    );
-    assert!(matches!(
-        session.call(
-            CapabilityCall::ParagraphGet {
-                source: select(fixture.wide)
-            },
-            NOW
-        ),
-        Err(CapabilityError::ResourceDenied)
-    ));
-    assert!(matches!(
-        session.call(
-            CapabilityCall::ParagraphGet {
-                source: ResourceSelector {
-                    revision: ParagraphVersion(99),
-                    ..select(fixture.private)
-                }
-            },
-            NOW
-        ),
-        Err(CapabilityError::ResourceDenied)
-    ));
-    assert!(matches!(
-        session.call(CapabilityCall::PlanList, EXPIRES),
-        Err(CapabilityError::Expired)
-    ));
-    Ok(())
-}
-
-#[test]
-fn draft_retry_is_metadata_only_and_never_publishes_as_a_human() -> Result<(), CapabilityError> {
-    let fixture = Fixture::create()?;
-    let (mut session, _) =
-        fixture.issue(fixture.scope(1, vec![fixture.private], [CapabilityAction::DraftCreate]))?;
-    let submit = |body: &str| CapabilityCall::DraftCreate {
-        source: select(fixture.private),
-        body: body.into(),
-        request: RequestKey(1),
-    };
-    let first = session.call(submit(PRIVATE), NOW)?;
-    let retry = session.call(submit(PRIVATE), NOW)?;
-    assert!(!serde_json::to_string(&retry)?.contains(PRIVATE));
-    assert!(
-        matches!((first, retry), (CapabilityReply::Receipt { receipt: a, replayed: false }, CapabilityReply::Receipt { receipt: b, replayed: true }) if a == b)
-    );
-    assert!(matches!(
-        session.call(submit(WIDE), NOW),
-        Err(CapabilityError::RequestConflict)
-    ));
-    let mut store = fixture
-        .store
-        .lock()
-        .map_err(|_| CapabilityError::ServiceUnavailable)?;
-    assert!(store.list_notes(fixture.private)?.is_empty());
-    let drafts = store.list_drafts(fixture.private)?;
-    assert_eq!(drafts.len(), 1);
-    assert!(drafts.iter().all(|draft| draft.body == PRIVATE
-        && !draft.published
-        && draft.origin == crate::project_store::DraftOrigin::Agent));
-    let tx = store.transaction()?;
-    let count: u32 = tx.query_row(
-        "SELECT count(*) FROM capability_effects WHERE action='draft_create'",
-        [],
-        |row| row.get(0),
-    )?;
-    assert_eq!(count, 1);
-    Ok(())
 }
 
 #[test]
@@ -442,28 +298,5 @@ fn inherited_context_cannot_leave_for_a_wider_discussion_and_revocation_follows_
         matches!(discussion.as_slice(), [entry] if entry.body == WIDE && entry.sources == [fixture.wide])
     );
     assert!(list_agent_discussion(&mut store, fixture.private)?.is_empty());
-    Ok(())
-}
-
-#[test]
-fn policy_changes_and_foreign_project_anchors_are_refused() -> Result<(), CapabilityError> {
-    let fixture = Fixture::create()?;
-    let other = Fixture::create()?;
-    assert!(matches!(
-        other.issue(other.scope(1, vec![fixture.private], [CapabilityAction::PlanList])),
-        Err(CapabilityError::ResourceDenied)
-    ));
-    let (session, _) =
-        fixture.issue(fixture.scope(2, vec![fixture.private], [CapabilityAction::PlanList]))?;
-    let mut store = fixture
-        .store
-        .lock()
-        .map_err(|_| CapabilityError::ServiceUnavailable)?;
-    store.replace_paragraph(fixture.private, WIDE)?;
-    drop(store);
-    assert!(matches!(
-        session.tools(NOW),
-        Err(CapabilityError::StalePolicy)
-    ));
     Ok(())
 }

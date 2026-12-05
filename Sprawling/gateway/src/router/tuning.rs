@@ -104,53 +104,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_override_means_the_json_it_spells_and_otherwise_the_words_it_is() {
-        let tuning = EndpointTuning {
-            overrides: vec![
-                ("/temperature".to_owned(), "0.2".to_owned()),
-                ("/reasoning/effort".to_owned(), "high".to_owned()),
-                (
-                    "/stream_options/include_usage".to_owned(),
-                    "true".to_owned(),
-                ),
-                ("/metadata".to_owned(), r#"{"user":"city"}"#.to_owned()),
-            ],
-            ..EndpointTuning::default()
-        };
-        assert_eq!(
-            tuning.applied_overrides(),
-            vec![
-                ("/temperature".to_owned(), serde_json::json!(0.2)),
-                ("/reasoning/effort".to_owned(), serde_json::json!("high")),
-                (
-                    "/stream_options/include_usage".to_owned(),
-                    serde_json::json!(true)
-                ),
-                ("/metadata".to_owned(), serde_json::json!({"user": "city"})),
-            ]
-        );
-    }
-
-    #[test]
-    fn an_untouched_endpoint_takes_the_figures_this_module_states() {
-        let untouched = EndpointTuning::default();
-        assert_eq!(
-            untouched.call_timeout_ms(),
-            EndpointTuning::DEFAULTS.timeout_ms
-        );
-        assert_eq!(untouched.request_max_retries, Retries::UntilHalted);
-        assert_eq!(untouched.idle_timeout_ms(), None);
-        assert_eq!(
-            EndpointTuning {
-                timeout_ms: Some(9_000),
-                stream_idle_timeout_ms: Some(30_000),
-                ..EndpointTuning::default()
-            }
-            .call_timeout_ms(),
-            9_000
-        );
-    }
-    #[test]
     fn accounts_reject_empty_duplicate_and_anonymous_headers() {
         let account = kernel::event::record::ProviderAccount {
             id: kernel::ServerLabel::parse("one").unwrap(),

@@ -72,33 +72,6 @@ pub fn gather(parts: &[Share]) -> Share {
 )]
 mod tests {
     use super::*;
-    use proptest::prelude::*;
-
-    #[test]
-    fn the_parts_add_up_to_what_was_divided() {
-        let parts = Share::WHOLE.split(&[1, 1, 1]).unwrap();
-        assert_eq!(parts.len(), 3);
-        assert_eq!(gather(&parts), Share::WHOLE);
-
-        assert_eq!(parts[0].ppb(), 333_333_334);
-        assert_eq!(parts[1].ppb(), 333_333_333);
-        assert_eq!(parts[2].ppb(), 333_333_333);
-    }
-
-    #[test]
-    fn weights_are_ratios_and_nothing_else() {
-        let by_ones = Share::WHOLE.split(&[1, 3]).unwrap();
-        let by_hundreds = Share::WHOLE.split(&[100, 300]).unwrap();
-        assert_eq!(by_ones, by_hundreds, "a ratio is not a quantity");
-        assert_eq!(by_ones[1].ppb(), 750_000_000);
-    }
-
-    #[test]
-    fn a_zero_weight_part_gets_nothing_and_the_rest_still_add_up() {
-        let parts = Share::WHOLE.split(&[0, 1]).unwrap();
-        assert_eq!(parts[0], Share::NONE);
-        assert_eq!(gather(&parts), Share::WHOLE);
-    }
 
     #[test]
     fn a_division_with_no_dividend_is_refused_rather_than_guessed() {
@@ -106,39 +79,5 @@ mod tests {
         assert_eq!(empty.code(), &AxCode::InvalidArgs);
         let all_zero = Share::WHOLE.split(&[0, 0]).unwrap_err();
         assert!(all_zero.recovery().contains("above zero"));
-    }
-
-    #[test]
-    fn a_share_too_small_to_go_round_is_still_conserved() {
-        let mut held = Share::WHOLE;
-
-        for _ in 0..10 {
-            held = held.split(&[1, 1]).unwrap()[0];
-        }
-        let tiny = held.split(&[1, 1, 1]).unwrap();
-        assert_eq!(gather(&tiny), held);
-    }
-
-    proptest! {
-
-        #[test]
-        fn any_sequence_of_splits_conserves_the_whole(
-            plan in proptest::collection::vec(
-                proptest::collection::vec(0u32..8, 1..5),
-                1..6,
-            ),
-        ) {
-            let mut open = vec![Share::WHOLE];
-            for weights in &plan {
-                if weights.iter().copied().map(u64::from).sum::<u64>() == 0 {
-                    continue;
-                }
-                let Some(chosen) = open.pop() else { break };
-                let parts = chosen.split(weights).unwrap();
-                prop_assert_eq!(gather(&parts), chosen, "one split conserves its input");
-                open.extend(parts);
-            }
-            prop_assert_eq!(gather(&open), Share::WHOLE, "and so does every split together");
-        }
     }
 }

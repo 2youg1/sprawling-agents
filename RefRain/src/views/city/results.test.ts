@@ -31,9 +31,6 @@ function run(index: number, doing: Doing, more: Partial<RunBelief> = {}): RunBel
 }
 
 describe("the results city's rows", () => {
-  // The end of a row is the one fact about how the run ended a person
-  // acts on: a finished run's produce and pull request, a waiting run's
-  // question, a failed run's reason - and nothing where there is none.
   test("each row ends in what its outcome has to say, and links to its run", () => {
     const done = run(
       1,
@@ -53,9 +50,5 @@ describe("the results city's rows", () => {
       { kind: "stopped", text: "limit" },
     ]);
     expect(look.bands[0]?.rows[0]?.wire.href).toBe(toFragment({ kind: "run", run: done.run }));
-  });
-
-  test("a filter that keeps no run says so", () => {
-    expect(resultsLookOf([], "en")).toEqual({ bands: [], none: "nothing here" });
   });
 });

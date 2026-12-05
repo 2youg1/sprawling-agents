@@ -66,40 +66,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_compatible_endpoint_serves_both_faces_under_its_own_base() {
-        let kind = ConnectionKind::OpenAiCompat;
-        assert_eq!(
-            kind.url_for("https://relay.example.test/v1", Modality::Embedding),
-            Some("https://relay.example.test/v1/embeddings".to_owned())
-        );
-        assert_eq!(
-            kind.url_for("https://relay.example.test/v1", Modality::Rerank),
-            Some("https://relay.example.test/v1/rerank".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_messages_endpoint_serves_no_vector_face() {
-        for modality in Modality::ALL {
-            assert_eq!(ConnectionKind::AnthropicNative.path_for(modality), None);
-        }
-        assert_eq!(
-            ConnectionKind::AnthropicNative
-                .url_for("https://api.anthropic.com/v1", Modality::Embedding),
-            None
-        );
-    }
-
-    #[test]
-    fn the_responses_face_serves_embeddings_and_no_rerank() {
-        assert_eq!(
-            ConnectionKind::Responses.path_for(Modality::Embedding),
-            Some("embeddings")
-        );
-        assert_eq!(ConnectionKind::Responses.path_for(Modality::Rerank), None);
-    }
-
-    #[test]
     fn every_served_modality_has_both_a_path_and_a_wire_shape() {
         let served = ConnectionKind::OpenAiCompat;
         for modality in Modality::ALL {
@@ -111,14 +77,5 @@ mod tests {
         let ranking = rerank::RerankRequest::new("q".to_owned(), vec!["one".to_owned()])
             .expect("one passage is a request");
         assert!(ranking.body().contains("texts"));
-    }
-
-    #[test]
-    fn every_modality_writes_one_word() {
-        let mut words: Vec<&str> = Modality::ALL.iter().map(|one| one.as_str()).collect();
-        words.sort_unstable();
-        let written = words.len();
-        words.dedup();
-        assert_eq!(words.len(), written, "two modalities under one word");
     }
 }

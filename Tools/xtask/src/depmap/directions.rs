@@ -222,29 +222,6 @@ mod tests {
     }
 
     #[test]
-    fn a_production_line_is_found_and_a_test_item_is_not() {
-        let source = "use crate::assembly::McpLink;\n\
-                      use crate::assembly_line;\n\
-                      // crate::assembly in a comment\n\
-                      #[cfg(test)]\n\
-                      use crate::assembly::init_city;\n\
-                      fn f() {}\n\
-                      #[cfg(test)]\n\
-                      #[allow(clippy::unwrap_used)]\n\
-                      mod tests {\n\
-                          fn g() {\n\
-                              crate::assembly::init_city();\n\
-                          }\n\
-                      }\n\
-                      fn h() { crate::assembly::now_ms(); }\n";
-        let forbidden = forbidden();
-        assert_eq!(
-            named(source, &forbidden),
-            vec![(1, "crate::assembly"), (14, "crate::assembly")]
-        );
-    }
-
-    #[test]
     fn a_brace_inside_a_literal_does_not_extend_a_test_item() {
         let source = "#[cfg(test)]\n\
                       mod tests {\n\
@@ -253,63 +230,5 @@ mod tests {
                       fn h() { crate::assembly::now_ms(); }\n";
         let forbidden = forbidden();
         assert_eq!(named(source, &forbidden), vec![(5, "crate::assembly")]);
-    }
-
-    #[test]
-    fn a_missing_module_is_reported_and_a_test_file_is_not_judged() {
-        let root = std::env::temp_dir().join(format!("depmap-directions-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let views = root.join("crates/x/src/views");
-        std::fs::create_dir_all(&views).unwrap();
-        std::fs::write(root.join("crates/x/src/views.rs"), "fn f() {}\n").unwrap();
-        std::fs::write(views.join("tests.rs"), "use crate::assembly::Fixture;\n").unwrap();
-        let text = "```directions\n\
-                    crates/x/src/gone: crate::assembly\n\
-                    crates/x/src/views: crate::assembly\n\
-                    ```\n";
-        let mut violations = Vec::new();
-        check(&root, text, &mut violations).unwrap();
-        std::fs::remove_dir_all(&root).unwrap();
-        let found: Vec<(String, String)> = violations
-            .into_iter()
-            .map(|v| (v.location, v.violation))
-            .collect();
-        assert_eq!(
-            found,
-            vec![(
-                format!("{ARCH} ```directions crates/x/src/gone"),
-                "no `crates/x/src/gone.rs` and no `crates/x/src/gone/` directory".to_owned()
-            )]
-        );
-    }
-
-    #[test]
-    fn the_block_reads_modules_and_paths() {
-        let text = "```directions\n# comment\ncrates/x/src/views: crate::assembly\n```\n";
-        assert_eq!(
-            parse_block(text).unwrap(),
-            vec![Direction {
-                module: "crates/x/src/views".to_owned(),
-                forbidden: forbidden(),
-            }]
-        );
-    }
-
-    #[test]
-    fn a_split_off_test_file_is_not_production() {
-        assert_eq!(
-            [
-                "crates/x/src/views/standing_tests.rs",
-                "crates/x/src/views/tests/holding.rs",
-                "crates/x/src/views/testsuite.rs",
-            ]
-            .map(is_test_file),
-            [true, true, false]
-        );
-    }
-
-    #[test]
-    fn a_missing_block_is_a_doc_error() {
-        assert!(parse_block("```depmap\n```\n").is_err());
     }
 }

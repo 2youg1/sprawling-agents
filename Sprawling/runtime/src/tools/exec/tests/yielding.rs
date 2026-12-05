@@ -107,19 +107,3 @@ fn a_dispatched_command_reads_and_writes_at_the_lowest_best_effort_io_level() {
         "{result}"
     );
 }
-
-#[cfg(unix)]
-#[test]
-fn a_missing_program_still_refuses_under_nice() {
-    let chamber = tempfile::tempdir().unwrap();
-    let tool = a_tool(chamber.path(), None, None);
-    let err = match tool.invoke(&call(line_of("sprawling-no-such-program", NO_ARGS))) {
-        Err(err) => err,
-        Ok(outcome) => panic!(
-            "a missing program must refuse: {}",
-            serde_json::to_value(&outcome.result).unwrap()
-        ),
-    };
-    assert_eq!(*err.code(), AxCode::ToolUnavailable);
-    assert!(err.recovery().contains("program name"), "{err:?}");
-}

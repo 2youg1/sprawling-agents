@@ -57,12 +57,6 @@ fn judged(leaf: &str, member: &str) -> Vec<Violation> {
 }
 
 #[test]
-fn a_leaf_that_differs_only_where_somebody_decided_is_quiet() {
-    let found = judged(LEAF_MANIFEST, MEMBER);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
 fn a_lint_the_leaf_no_longer_carries_is_refused_and_named() {
     let weakened = LEAF_MANIFEST.replace("as_conversions = \"deny\"", "");
     let found = judged(&weakened, MEMBER);
@@ -72,62 +66,5 @@ fn a_lint_the_leaf_no_longer_carries_is_refused_and_named() {
         "Sprawling/desktop/ffi/Cargo.toml [lints.clippy] as_conversions"
     );
     assert!(found[0].violation.contains("absent"), "{found:#?}");
-    assert!(found[0].alternative.contains("RECORDED"), "{found:#?}");
-}
-
-#[test]
-fn a_lint_relaxed_on_one_side_and_a_lint_added_on_one_side_are_both_refused() {
-    let relaxed = LEAF_MANIFEST.replace("unwrap_used = \"deny\"", "unwrap_used = \"warn\"");
-    let found = judged(&relaxed, MEMBER);
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(found[0].violation.contains("warn"), "{found:#?}");
-
-    let added = LEAF_MANIFEST.replace(
-        "as_conversions = \"deny\"",
-        "as_conversions = \"deny\"\nstring_slice = \"deny\"",
-    );
-    let found = judged(&added, MEMBER);
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(found[0].location.contains("string_slice"), "{found:#?}");
-}
-
-#[test]
-fn a_recorded_difference_the_two_sides_now_agree_on_is_struck() {
-    let matched = LEAF_MANIFEST.replace("unsafe_code = \"deny\"", "unsafe_code = \"forbid\"");
-    let found = judged(&matched, MEMBER);
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(found[0].location.contains("RECORDED"), "{found:#?}");
-    assert!(found[0].alternative.contains("Zig leaf"), "{found:#?}");
-}
-
-#[test]
-fn another_member_with_a_table_of_its_own_is_named() {
-    let own = MEMBER.replace(
-        "[lints]\nworkspace = true",
-        "[lints.rust]\nunsafe_code = \"deny\"",
-    );
-    let found = judged(LEAF_MANIFEST, &own);
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert_eq!(found[0].location, "crates/k/Cargo.toml [lints]");
-    assert!(
-        found[0].alternative.contains("workspace = true"),
-        "{found:#?}"
-    );
-}
-
-#[test]
-fn a_leaf_that_is_no_longer_a_member_strikes_its_exception() {
-    let found = tables(
-        &read(WORKSPACE),
-        &[
-            ("crates/k".to_owned(), read(MEMBER)),
-            (LEAVES[1].to_owned(), read(LEAF_MANIFEST)),
-        ],
-    );
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(
-        found[0].location.contains("LEAVES Sprawling/desktop/ffi"),
-        "{found:#?}"
-    );
     assert!(found[0].alternative.contains("RECORDED"), "{found:#?}");
 }

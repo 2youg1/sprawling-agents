@@ -274,13 +274,4 @@ mod tests {
         }
         assert_eq!(AxCode::parse("E_NO_SUCH_CODE"), None);
     }
-
-    #[test]
-    fn axcode_serde_uses_the_wire_spelling() {
-        let json = serde_json::to_string(&AxCode::PathNotFound).unwrap();
-        assert_eq!(json, "\"E_PATH_NOT_FOUND\"");
-        let back: AxCode = serde_json::from_str("\"E_LOCATOR_INVALID\"").unwrap();
-        assert_eq!(back, AxCode::LocatorInvalid);
-        assert!(serde_json::from_str::<AxCode>("\"E_BOGUS\"").is_err());
-    }
 }

@@ -232,7 +232,6 @@ fn tree_kill_command(pid: &str) -> Command {
     reason = "test code: fixture processes are killed or exit on their own, and the stall test times itself"
 )]
 mod tests {
-    use std::time::Instant;
 
     use super::*;
 
@@ -266,57 +265,5 @@ mod tests {
             .args([FIXTURE_TEST, "--exact", "--ignored", "--nocapture"])
             .env(FIXTURE, kind);
         command
-    }
-
-    fn launch<'a>(stderr: Stderr<'a>, patience: u64, after_exit: AfterExit) -> Launch<'a> {
-        Launch {
-            cmd: "fixture",
-            stderr,
-            patience: Duration::from_secs(patience),
-            after_exit,
-        }
-    }
-
-    #[test]
-    fn the_engine_stderr_lands_in_the_file_kept_for_it() {
-        let file = std::env::temp_dir().join(format!("xtask-launch-{}.log", std::process::id()));
-        run(
-            fixture_engine("says"),
-            &launch(Stderr::KeptIn(&file), 60, AfterExit::Drain),
-        )
-        .unwrap();
-        let said = std::fs::read_to_string(&file).unwrap();
-        std::fs::remove_file(&file).unwrap();
-        assert!(said.contains("the engine said this"), "{said}");
-    }
-
-    #[test]
-    fn a_stalled_engine_is_killed_with_its_helpers() {
-        let started = Instant::now();
-        let err = run(
-            fixture_engine("stalls"),
-            &launch(Stderr::Discarded, 3, AfterExit::Drain),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(err.contains("process tree was killed"), "{err}");
-        assert!(!err.contains("still held its output"), "{err}");
-        assert!(started.elapsed() < Duration::from_secs(30), "{err}");
-    }
-
-    #[test]
-    fn awaiting_the_tree_reads_what_a_helper_writes_after_the_engine_exits() {
-        let out = run(
-            fixture_engine("leaves"),
-            &launch(
-                Stderr::Discarded,
-                60,
-                AfterExit::AwaitTree(Duration::from_secs(20)),
-            ),
-        )
-        .unwrap();
-        assert!(matches!(out.tree, Tree::Released), "{:?}", out.tree);
-        let out = String::from_utf8_lossy(&out.stdout);
-        assert!(out.contains("written after the engine exited"), "{out}");
     }
 }

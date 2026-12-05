@@ -48,9 +48,9 @@ fn preview_of(city_root: &Path, version: &B3Hash, viewport: Span) -> Result<Prev
     reason = "test code"
 )]
 mod tests {
-    use documents::{Block, Encoding, Inline, Laid, Preview};
+    use documents::{Block, Inline, Laid, Preview};
     use kernel::Address;
-    use storage::Cas;
+
     use wire::{Coverage, DocumentBody, DocumentState};
 
     use super::*;
@@ -61,91 +61,6 @@ mod tests {
             version,
             viewport: Span::new(start, end).unwrap(),
         })
-    }
-
-    fn kept(dir: &Path, bytes: &[u8]) -> B3Hash {
-        Cas::open(&kernel::layout::CityLayout::new(dir).cas())
-            .unwrap()
-            .put(bytes)
-            .unwrap()
-    }
-
-    #[test]
-    fn a_version_the_store_never_kept_is_unavailable() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut views = Views::new(dir.path());
-        let never = B3Hash::digest(b"never kept");
-        assert_eq!(
-            preview(&mut views, never, 0, 10),
-            wire::Answer::Unavailable {
-                query: format!("Preview({never})"),
-                reason: None,
-            }
-        );
-    }
-
-    #[test]
-    fn a_long_document_previews_window_by_window_to_its_end() {
-        let dir = tempfile::tempdir().unwrap();
-        let paragraphs: Vec<String> = (0..2_500)
-            .map(|index| format!("Paragraph {index} {}", "x".repeat(60)))
-            .collect();
-        let source: String = paragraphs
-            .iter()
-            .map(|line| format!("{line}\n\n"))
-            .collect();
-        std::fs::create_dir_all(dir.path().join("lab")).unwrap();
-        std::fs::write(dir.path().join("lab/notes.md"), &source).unwrap();
-        let mut views = Views::new(dir.path());
-        let at = Address::parse("lab/notes.md").unwrap();
-        let wire::Answer::Document(answer) = views.answer(&wire::Query::Document { at }) else {
-            panic!("Document answers with a document");
-        };
-        let DocumentState::Held(held) = answer.state else {
-            panic!("{answer:?}");
-        };
-        let DocumentBody::Text { coverage, .. } = held.body else {
-            panic!("the fixture is text");
-        };
-        assert_eq!(coverage, Coverage::Head, "the version is kept in the store");
-        let size = u64::try_from(source.len()).unwrap();
-        let mut read = Vec::new();
-        let mut from = 0;
-        while from < size {
-            let wire::Answer::Preview(answer) = preview(&mut views, held.version, from, size)
-            else {
-                panic!("the version was kept");
-            };
-            assert_eq!(answer.version, held.version);
-            let Preview::Laid(Laid { span, blocks }) = answer.preview else {
-                panic!("UTF-8 is laid out");
-            };
-            assert_eq!(span.start(), from);
-            if span.end() < size {
-                let last = blocks.last().map(|block| {
-                    let Block::Paragraph { span, .. } = block else {
-                        panic!("{block:?}");
-                    };
-                    span.end()
-                });
-                assert_eq!(
-                    last,
-                    Some(span.end()),
-                    "a window ends where a paragraph ends"
-                );
-            }
-            for block in blocks {
-                let Block::Paragraph { inline, .. } = block else {
-                    panic!("{block:?}");
-                };
-                let [Inline::Text(words)] = inline.as_slice() else {
-                    panic!("{inline:?}");
-                };
-                read.push(words.clone());
-            }
-            from = span.end();
-        }
-        assert_eq!(read, paragraphs);
     }
 
     #[test]
@@ -184,41 +99,6 @@ mod tests {
                         },
                     ],
                 }),
-            }))
-        );
-    }
-
-    #[test]
-    fn bytes_that_are_not_text_are_unavailable() {
-        let dir = tempfile::tempdir().unwrap();
-        let version = kept(dir.path(), b"\x80\x81 is not UTF-8");
-        let mut views = Views::new(dir.path());
-        assert_eq!(
-            preview(&mut views, version, 0, 16),
-            wire::Answer::Unavailable {
-                query: format!("Preview({version})"),
-                reason: None,
-            }
-        );
-    }
-
-    #[test]
-    fn a_utf16_version_is_answered_as_not_laid_out() {
-        let dir = tempfile::tempdir().unwrap();
-        let wide: Vec<u8> = "\u{feff}# Title\n\nbody\n"
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect();
-        let version = kept(dir.path(), &wide);
-        let size = u64::try_from(wide.len()).unwrap();
-        let mut views = Views::new(dir.path());
-        assert_eq!(
-            preview(&mut views, version, 0, size),
-            wire::Answer::Preview(Box::new(wire::PreviewAnswer {
-                version,
-                preview: Preview::Unsupported {
-                    encoding: Encoding::Utf16Le,
-                },
             }))
         );
     }

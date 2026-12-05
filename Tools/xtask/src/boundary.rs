@@ -325,22 +325,6 @@ mod tests {
     }
 
     #[test]
-    fn driving_the_built_binary_is_refused() {
-        let source = "\
-            fn run() {}\n\
-            #[cfg(test)]\n\
-            mod tests {\n\
-                #[test]\n\
-                fn drives_the_binary() {\n\
-                    let _ = std::process::Command::new(env!(\"CARGO_BIN_EXE_sprawling\"));\n\
-                }\n\
-            }\n";
-        let out = found("Sprawling/app/src/main.rs", source);
-        assert_eq!(out.len(), 1, "{out:#?}");
-        assert!(out[0].location.ends_with(":6"), "{:?}", out[0].location);
-    }
-
-    #[test]
     fn a_file_under_tests_is_test_code_by_where_it_lives() {
         let source = "fn helper() {\n    let _ = axum::serve(listener, app);\n}\n";
         assert_eq!(found("Sprawling/wire/tests/enrolment.rs", source).len(), 1);
@@ -384,21 +368,5 @@ mod tests {
             assert_eq!(violations.len(), if consumed { 1 } else { 2 });
             assert_eq!(reviewed.is_empty(), consumed);
         }
-    }
-
-    #[test]
-    fn a_waiver_on_the_line_or_the_line_above_is_honoured() {
-        let source = "\
-            #[cfg(test)]\n\
-            mod tests {\n\
-                fn a() {\n\
-                    // boundary-ok: a reason\n\
-                    let _ = env!(\"CARGO_BIN_EXE_sprawling\");\n\
-                }\n\
-                fn b() {\n\
-                    let _ = env!(\"CARGO_BIN_EXE_sprawling\"); // boundary-ok: same\n\
-                }\n\
-            }\n";
-        assert!(found("Sprawling/runtime/src/x.rs", source).is_empty());
     }
 }

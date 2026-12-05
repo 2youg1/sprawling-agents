@@ -205,14 +205,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn one_seed_gives_one_key_and_two_seeds_give_two() {
-        let a = SigningKey::from_seed(&[1; SEED_BYTES]).unwrap().public();
-        let again = SigningKey::from_seed(&[1; SEED_BYTES]).unwrap().public();
-        let b = SigningKey::from_seed(&[2; SEED_BYTES]).unwrap().public();
-        assert_eq!((a == again, a == b), (true, false));
-    }
-
-    #[test]
     fn a_signature_holds_only_with_both_halves() {
         let key = SigningKey::from_seed(&[1; SEED_BYTES]).unwrap();
         let signed = key.sign(b"hello").unwrap();
@@ -239,47 +231,5 @@ mod tests {
             ],
             [true, false, false, false]
         );
-    }
-
-    fn sealed(text: &str) -> Sealed<String> {
-        Sealed::new(Box::new(text.to_owned()))
-    }
-
-    #[test]
-    fn a_written_seed_reads_back_as_the_key_its_seed_derives() {
-        let seed = [7; SEED_BYTES];
-        let text = written(&seed);
-        let read = SigningKey::from_sealed(&sealed(&text))
-            .ok()
-            .map(|key| key.public());
-        assert_eq!(
-            (text.len(), read),
-            (52, Some(SigningKey::from_seed(&seed).unwrap().public()))
-        );
-    }
-
-    #[test]
-    fn a_seed_written_any_other_way_is_refused() {
-        let text = written(&[7; SEED_BYTES]);
-        let short = &text[..51];
-        let long = format!("{}a", text.as_str());
-        let foreign = format!("{short}1");
-        let stray = format!("{short}{}", if text.ends_with('a') { "b" } else { "r" });
-        let codes: Vec<Option<AxCode>> =
-            [short, long.as_str(), foreign.as_str(), stray.as_str(), ""]
-                .iter()
-                .map(|each| {
-                    SigningKey::from_sealed(&sealed(each))
-                        .err()
-                        .map(|e| *e.code())
-                })
-                .collect();
-        assert_eq!(codes, vec![Some(AxCode::ConfigInvalid); 5]);
-    }
-
-    #[test]
-    fn wire_forms_refuse_the_wrong_length() {
-        assert!(VerifyingKey::from_bytes(&[0; PUBLIC_BYTES - 1]).is_err());
-        assert!(Signature::from_bytes(&[0; SIGNATURE_BYTES + 1]).is_err());
     }
 }

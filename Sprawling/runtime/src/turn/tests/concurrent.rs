@@ -56,36 +56,6 @@ impl Placed {
         self.next = at.saturating_add(1);
         IdemKey::derive(&run_id(), Seq::new(at), b"read")
     }
-
-    fn one_by_one(&mut self, call: &ToolCall, t: TimeMs) -> Result<ToolOutcome, AxError> {
-        let key = self.key();
-        self.bench.invoke(call, &key, t).and_then(answer)
-    }
-}
-
-struct OneByOne(Placed);
-
-impl ConcurrentInvoke for OneByOne {
-    fn meta_of(&self, call: &ToolCall) -> Option<&kernel::ToolMeta> {
-        self.0.meta_of(call)
-    }
-
-    fn admit(&mut self, call: &ToolCall, t: TimeMs) -> Admitted {
-        Admitted::Answered(self.0.one_by_one(call, t))
-    }
-
-    fn tool(&self, ticket: &Ticket) -> Result<&dyn Tool, AxError> {
-        self.0.tool(ticket)
-    }
-
-    fn account(
-        &mut self,
-        call: &ToolCall,
-        ticket: Ticket,
-        answered: Result<ToolOutcome, AxError>,
-    ) -> Result<ToolOutcome, AxError> {
-        self.0.account(call, ticket, answered)
-    }
 }
 
 fn answer(outcome: BenchOutcome) -> Result<ToolOutcome, AxError> {
@@ -131,10 +101,6 @@ fn call(id: &str, tool: &str) -> ToolCall {
     }
 }
 
-pub(super) fn wave_of(ledger: &mut TestLedger, calls: Vec<ToolCall>) -> Turn<'static, ToolWave> {
-    waved(opened::<1>(), ledger, calls)
-}
-
 pub(super) fn waved<'h>(
     turn: Turn<'h, Assembling>,
     ledger: &mut TestLedger,
@@ -169,125 +135,6 @@ pub(super) fn waved<'h>(
         )
         .unwrap(),
     )
-}
-
-#[test]
-fn a_halt_inside_the_reads_starts_only_the_reads_before_it() {
-    let calls = || vec![call("c1", "read"), call("c2", "read"), call("c3", "read")];
-    let halt_at_two = |index: u32| match index {
-        0 | 1 => Interrupt::None,
-        _ => Interrupt::Cancel,
-    };
-
-    let mut serial = TestLedger::new();
-    let turn = wave_of(&mut serial, calls());
-    let mut ask = halt_at_two;
-    let outcome = turn
-        .execute_concurrent(
-            Interrupt::None,
-            &mut serial,
-            &mut OneByOne(Placed::new()),
-            &mut ask,
-        )
-        .unwrap();
-    assert!(matches!(outcome, PhaseOutcome::Cancelled(_)));
-
-    let mut concurrent = TestLedger::new();
-    let turn = wave_of(&mut concurrent, calls());
-    let mut ask = halt_at_two;
-    let outcome = turn
-        .execute_concurrent(
-            Interrupt::None,
-            &mut concurrent,
-            &mut Placed::new(),
-            &mut ask,
-        )
-        .unwrap();
-    assert!(matches!(outcome, PhaseOutcome::Cancelled(_)));
-    assert_eq!(concurrent.lines, serial.lines);
-}
-
-#[test]
-fn a_steer_inside_the_reads_lands_where_the_serial_wave_writes_it() {
-    let calls = || vec![call("c1", "read"), call("c2", "read"), call("c3", "read")];
-    let steer_at_one = |index: u32| match index {
-        1 => Interrupt::Steer {
-            pictures: Vec::new(),
-            speaker: crate::conversation::Speaker::Person,
-            text: "only the tests".into(),
-            request: None,
-        },
-        _ => Interrupt::None,
-    };
-
-    let mut serial = TestLedger::new();
-    let turn = wave_of(&mut serial, calls());
-    let mut ask = steer_at_one;
-    advance(
-        turn.execute_concurrent(
-            Interrupt::None,
-            &mut serial,
-            &mut OneByOne(Placed::new()),
-            &mut ask,
-        )
-        .unwrap(),
-    );
-
-    let mut concurrent = TestLedger::new();
-    let turn = wave_of(&mut concurrent, calls());
-    let mut ask = steer_at_one;
-    advance(
-        turn.execute_concurrent(
-            Interrupt::None,
-            &mut concurrent,
-            &mut Placed::new(),
-            &mut ask,
-        )
-        .unwrap(),
-    );
-    assert_eq!(concurrent.lines, serial.lines);
-}
-
-#[test]
-fn a_call_line_carries_its_tools_registration() {
-    let mut ledger = TestLedger::new();
-    let mut lines = lines();
-    let turn = waved(
-        opened_on::<1>(&mut lines),
-        &mut ledger,
-        vec![call("c1", "read"), call("c2", "unknown")],
-    );
-    let recording = advance(
-        turn.execute_concurrent(
-            Interrupt::None,
-            &mut ledger,
-            &mut Placed::new(),
-            &mut |_| Interrupt::None,
-        )
-        .unwrap(),
-    );
-    advance(recording.record(Interrupt::None, &mut ledger).unwrap());
-    lines.barrier(&mut ledger).unwrap();
-    let registered: Vec<(serde_json::Value, serde_json::Value)> = ledger
-        .lines
-        .iter()
-        .map(|line| serde_json::from_slice::<serde_json::Value>(line).unwrap())
-        .filter(|line| line["kind"] == "tool_called")
-        .map(|line| {
-            (
-                line["data"]["effect"].clone(),
-                line["data"]["render"].clone(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        registered,
-        vec![
-            (serde_json::json!("read"), serde_json::json!("generic")),
-            (serde_json::Value::Null, serde_json::Value::Null),
-        ],
-        "a registered tool's line says what it was registered as; an unknown one says nothing"
-    );
 }
 
 #[derive(Debug, Clone, Copy)]

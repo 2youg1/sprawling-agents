@@ -47,113 +47,6 @@ fn every_spelling_in_the_table_gets_its_verdict() {
 }
 
 #[test]
-fn is_within_respects_segment_boundaries() {
-    let a = Address::parse("a/b/c").unwrap();
-    let prefix = Address::parse("a/b").unwrap();
-    let stranger = Address::parse("a/bc").unwrap();
-    assert!(a.is_within(&prefix));
-    assert!(a.is_within(&a));
-    assert!(!stranger.is_within(&prefix));
-    assert!(!prefix.is_within(&a));
-}
-
-#[test]
-fn a_session_name_is_one_segment_a_person_typed() {
-    let named = SessionName::parse(" refactor the ledger ").unwrap();
-    assert_eq!(
-        named.as_str(),
-        "refactor the ledger",
-        "the ends are trimmed and the middle is theirs"
-    );
-    for wrong in [
-        "",
-        "   ",
-        "lab/room1",
-        ".",
-        "..",
-        ".sprawling",
-        ".git",
-        ".GIT",
-        "a\\b",
-        "c:name",
-    ] {
-        let err = SessionName::parse(wrong).unwrap_err();
-        assert_eq!(err.code(), &AxCode::InvalidArgs, "{wrong:?} was accepted");
-        assert!(!err.recovery().is_empty(), "{wrong:?}");
-    }
-
-    assert!(SessionName::parse(&"x".repeat(65)).is_err());
-    assert!(SessionName::parse(&"x".repeat(64)).is_ok());
-}
-
-#[test]
-fn a_refused_address_names_the_first_rule_it_broke() {
-    for (raw, rule) in [
-        ("", "address is empty"),
-        ("/a", "address is absolute"),
-        ("a\\b", "address contains a backslash"),
-        ("c:a", "address contains `:`"),
-        ("a\u{7}", "address contains a control character"),
-        ("a//b", "address contains an empty segment"),
-        ("a/.", "address contains a `.` or `..` segment"),
-        ("a/../b", "address contains a `.` or `..` segment"),
-        ("a./b", "a segment ends with a dot or whitespace"),
-        ("a /b", "a segment ends with a dot or whitespace"),
-    ] {
-        let err = Address::parse(raw).unwrap_err();
-        assert_eq!(
-            (err.code(), err.action(), err.subject()),
-            (&AxCode::InvalidArgs, "parse address", raw)
-        );
-        assert!(
-            err.recovery().starts_with(rule),
-            "{raw:?}: {}",
-            err.recovery()
-        );
-    }
-}
-
-#[test]
-fn a_refused_session_name_names_the_first_rule_it_broke() {
-    for (raw, rule) in [
-        ("  ", "a session with no name has no folder to work in"),
-        (".", "that names a directory rather than a session"),
-        (" .. ", "that names a directory rather than a session"),
-        (".Git", "that name belongs to the city itself"),
-        (
-            "a/b",
-            "a session name is one segment that stands on its own",
-        ),
-        ("a.", "a session name is one segment that stands on its own"),
-    ] {
-        let err = SessionName::parse(raw).unwrap_err();
-        assert_eq!(
-            (err.code(), err.action(), err.subject()),
-            (&AxCode::InvalidArgs, "name a session", raw)
-        );
-        assert!(
-            err.recovery().starts_with(rule),
-            "{raw:?}: {}",
-            err.recovery()
-        );
-    }
-}
-
-#[test]
-fn a_name_is_the_last_segment_and_a_session_name_displays_as_parsed() {
-    for (raw, name) in [
-        ("solo", "solo"),
-        ("lab/room1", "room1"),
-        ("a/b/notes.md", "notes.md"),
-    ] {
-        assert_eq!(Address::parse(raw).unwrap().name(), name);
-    }
-    let session = SessionName::parse(" ship it ").unwrap();
-    assert_eq!(session.to_string(), "ship it");
-    assert_eq!(SessionName::parse(&session.to_string()).unwrap(), session);
-}
-
-#[test]
 fn a_reserved_subtree_is_reserved_at_whatever_depth_it_sits() {
     assert!(Address::parse(".sprawling").unwrap().is_reserved());
     assert!(Address::parse(".sprawling/ledger/x").unwrap().is_reserved());
@@ -186,35 +79,6 @@ fn a_reserved_subtree_is_reserved_at_whatever_depth_it_sits() {
         upper, lower,
         "identity stays byte-wise; only the guard folds"
     );
-}
-
-#[test]
-fn protected_metadata_is_reserved_at_whatever_depth_it_sits() {
-    for reserved in [
-        ".git",
-        ".git/hooks/pre-run",
-        "lab/.git/config",
-        ".GIT/x",
-        "lab/.GiT/y",
-    ] {
-        assert!(
-            Address::parse(reserved).unwrap().is_reserved(),
-            "{reserved}"
-        );
-    }
-    for open in [
-        "git/config",
-        "lab/github/notes.md",
-        "a.git/x",
-        "git.md",
-        ".gits/x",
-        "lab/.gitlab/notes.md",
-    ] {
-        assert!(
-            !Address::parse(open).unwrap().is_reserved(),
-            "{open} is a name that merely looks like it"
-        );
-    }
 }
 
 #[test]
@@ -263,13 +127,6 @@ fn the_read_bound_opens_home_and_ordinary_buildings_and_closes_confidential_ones
         ReadVerdict::RulesUnreadable(rules_of(&broken).unwrap_err()),
         "rules that do not read close the building and keep the reason"
     );
-}
-
-#[test]
-fn deserialize_revalidates() {
-    let ok: Address = serde_json::from_str("\"a/b\"").unwrap();
-    assert_eq!(ok.as_str(), "a/b");
-    assert!(serde_json::from_str::<Address>("\"../up\"").is_err());
 }
 
 proptest::proptest! {

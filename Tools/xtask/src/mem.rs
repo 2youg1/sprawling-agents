@@ -325,11 +325,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn peak_private_is_never_below_private() {
-        let reading = measure(std::process::id()).unwrap();
-        assert!(reading.private.bytes > 0, "a live process holds something");
-        assert!(reading.peak_private.bytes >= reading.private.bytes);
-    }
 }

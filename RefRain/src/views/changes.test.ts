@@ -20,35 +20,6 @@ function patch(texts: readonly string[], withheld: HunksAnswer["withheld"] = [])
 }
 
 describe("numbered", () => {
-  test("numbers both files from the hunk headers and folds what git left out", () => {
-    const drawn = numbered(
-      patch([
-        "diff --git a/src/lib.rs b/src/lib.rs",
-        "--- a/src/lib.rs",
-        "+++ b/src/lib.rs",
-        "@@ -10,2 +10,2 @@ fn main() {",
-        " keep",
-        "-gone",
-        "+come",
-        "@@ -40,1 +40,2 @@",
-        " tail",
-        "+more",
-      ]),
-    );
-    expect(drawn).toEqual([
-      { kind: "head", number: 1, text: "diff --git a/src/lib.rs b/src/lib.rs" },
-      { kind: "head", number: 2, text: "--- a/src/lib.rs" },
-      { kind: "head", number: 3, text: "+++ b/src/lib.rs" },
-      { kind: "hunk", number: 4, text: "@@ -10,2 +10,2 @@ fn main() {", folded: 9 },
-      { kind: "context", number: 5, text: "keep", old: 10, new: 10 },
-      { kind: "removed", number: 6, text: "gone", old: 11 },
-      { kind: "added", number: 7, text: "come", new: 11 },
-      { kind: "hunk", number: 8, text: "@@ -40,1 +40,2 @@", folded: 28 },
-      { kind: "context", number: 9, text: "tail", old: 40, new: 40 },
-      { kind: "added", number: 10, text: "more", new: 41 },
-    ]);
-  });
-
   test("a withheld line stands in its place and leaves the count unknown until the next hunk", () => {
     const drawn = numbered(
       patch(

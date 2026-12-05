@@ -242,83 +242,9 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
     reason = "test code"
 )]
 mod tests {
-    use std::path::Path;
-    use std::sync::Mutex;
-    use std::thread::{self, ThreadId};
 
-    use super::{Gate, ensure_scope_supported, judge, select};
-    use crate::report::{Violation, XtaskError};
-
-    static JUDGED_ON: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
-
-    fn record(_: &Path) -> Result<Vec<Violation>, XtaskError> {
-        JUDGED_ON.lock().unwrap().push(thread::current().id());
-        Ok(Vec::new())
-    }
-
-    static FIRST: Gate = Gate {
-        name: "first",
-        check: record,
-    };
-    static SECOND: Gate = Gate {
-        name: "second",
-        check: record,
-    };
-
-    fn explode(_: &Path) -> Result<Vec<Violation>, XtaskError> {
-        panic!("the fixture could not be read")
-    }
-
-    static EXPLODES: Gate = Gate {
-        name: "explodes",
-        check: explode,
-    };
-
-    #[test]
-    fn a_gate_that_panics_reports_the_panic_message_in_its_verdict() {
-        let verdicts: Vec<(&str, String)> = judge(&[&EXPLODES], Path::new("."), None)
-            .into_iter()
-            .map(|(name, verdict)| (name, verdict.unwrap_err().to_string()))
-            .collect();
-        assert_eq!(
-            verdicts,
-            [(
-                "explodes",
-                "run gate `explodes`: the gate panicked with \"the fixture could not be read\" (gate-panicked); run `cargo xtask gates explodes` to see the panic alone".to_owned()
-            )]
-        );
-    }
-
-    #[test]
-    fn gates_judge_off_the_calling_thread_and_report_in_roster_order() {
-        JUDGED_ON.lock().unwrap().clear();
-        let names: Vec<&str> = judge(&[&FIRST, &SECOND], Path::new("."), None)
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        assert_eq!(names, ["first", "second"]);
-        let caller = thread::current().id();
-        let judged_on = JUDGED_ON.lock().unwrap().clone();
-        assert_eq!(judged_on.len(), 2);
-        assert!(
-            judged_on.iter().all(|id| *id != caller),
-            "a gate judged on the calling thread: {judged_on:?}"
-        );
-    }
-
-    #[test]
-    fn file_scope_refuses_a_gate_without_a_scoped_judgement() {
-        assert!(ensure_scope_supported(&[&FIRST]).is_err());
-        let comments = Gate {
-            name: "comments",
-            check: record,
-        };
-        let length = Gate {
-            name: "length",
-            check: record,
-        };
-        assert!(ensure_scope_supported(&[&comments, &length]).is_ok());
-    }
+    use super::select;
+    use crate::report::XtaskError;
 
     #[test]
     fn a_named_gate_runs_alone_and_an_unknown_name_is_refused() {

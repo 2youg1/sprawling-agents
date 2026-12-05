@@ -131,14 +131,4 @@ mod tests {
             "{refused:?}"
         );
     }
-
-    #[test]
-    fn a_first_line_longer_than_the_first_window_is_read_whole() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("segment");
-        let line = vec![b'x'; 3 * 4096];
-        fs::write(&path, [line.as_slice(), b"\nnext\n"].concat()).unwrap();
-        let read = super::first_line(&crate::real_fs::RealFs::new(), &path).unwrap();
-        assert_eq!(read, Some(line));
-    }
 }

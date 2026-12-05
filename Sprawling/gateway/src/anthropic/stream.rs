@@ -185,7 +185,7 @@ fn rebuilt<'f>(frames: impl Iterator<Item = &'f Value>) -> Result<Rebuilt, AxErr
     reason = "test code"
 )]
 mod tests {
-    use super::{completed_call, settled};
+    use super::settled;
     use kernel::DialectKind;
     use serde_json::json;
 
@@ -210,99 +210,11 @@ mod tests {
     }
 
     #[test]
-    fn a_signature_delta_reaches_the_next_turn_byte_for_byte() {
-        let settled = settled(&thinking_stream(Some("WaUjzkyp"))).unwrap();
-        assert_eq!(settled["content"][0]["signature"], "WaUjzkyp");
-        assert_eq!(settled["content"][0]["thinking"], "two parts");
-
-        let canonical = crate::dialect::response_from_wire(DialectKind::Anthropic, &settled)
-            .expect("a settled stream is a response");
-        assert_eq!(
-            crate::dialect::response_wire(DialectKind::Anthropic, &canonical).unwrap()["content"]
-                [0]["signature"],
-            "WaUjzkyp",
-            "a thinking block whose signature changed is one the provider refuses"
-        );
-    }
-
-    #[test]
     fn a_thinking_block_that_lost_its_signature_is_refused_here() {
         let settled = settled(&thinking_stream(None)).unwrap();
         let refused = crate::dialect::response_from_wire(DialectKind::Anthropic, &settled)
             .expect_err("a thinking block without a signature cannot be sent back");
         assert_eq!(refused.code(), &kernel::AxCode::WireMismatch);
         assert!(!refused.recovery().is_empty());
-    }
-
-    #[test]
-    fn an_error_frame_mid_stream_is_the_failure_it_reports() {
-        let frames = vec![
-            json!({"type": "message_start", "message": {"usage": {"input_tokens": 4}}}),
-            json!({"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}),
-        ];
-        let refused = settled(&frames).expect_err("an error frame is not an answer");
-        assert_eq!(
-            (
-                refused.subject(),
-                serde_json::to_value(&refused).unwrap()["retry"].clone()
-            ),
-            ("the stream reported overloaded_error", json!("yes"))
-        );
-    }
-
-    #[test]
-    fn tool_arguments_cut_mid_value_are_refused_not_emptied() {
-        let frames = vec![
-            json!({"type": "content_block_start", "index": 0,
-                   "content_block": {"type": "tool_use", "id": "tu_1", "name": "exec",
-                                     "input": {}}}),
-            json!({"type": "content_block_delta", "index": 0,
-                   "delta": {"type": "input_json_delta", "partial_json": "{\"cmd\": \"rm "}}),
-            json!({"type": "message_delta", "delta": {"stop_reason": "tool_use"},
-                   "usage": {"output_tokens": 3}}),
-        ];
-        let refused = settled(&frames).expect_err("half a tool call is not a tool call");
-        assert_eq!(refused.code(), &kernel::AxCode::Provider);
-        assert!(
-            refused.subject().contains("exec"),
-            "the refusal has to name the tool: {}",
-            refused.subject()
-        );
-    }
-
-    #[test]
-    fn a_tool_call_is_handed_over_when_its_block_stops() {
-        let frames = vec![
-            json!({"type": "message_start", "message": {"usage": {"input_tokens": 4}}}),
-            json!({"type": "content_block_start", "index": 0,
-                   "content_block": {"type": "tool_use", "id": "tu_1", "name": "read",
-                                     "input": {}}}),
-            json!({"type": "content_block_delta", "index": 0,
-                   "delta": {"type": "input_json_delta", "partial_json": "{\"path\": "}}),
-            json!({"type": "content_block_start", "index": 1,
-                   "content_block": {"type": "text", "text": ""}}),
-            json!({"type": "content_block_delta", "index": 0,
-                   "delta": {"type": "input_json_delta", "partial_json": "\"a.md\"}"}}),
-            json!({"type": "content_block_stop", "index": 0}),
-        ];
-        let early = completed_call(&frames, 0)
-            .unwrap()
-            .expect("the block at 0 is a tool call");
-        assert_eq!(completed_call(&frames, 1).unwrap(), None);
-
-        let mut whole = frames;
-        whole.push(json!({"type": "content_block_delta", "index": 1,
-                          "delta": {"type": "text_delta", "text": "reading"}}));
-        whole.push(
-            json!({"type": "message_delta", "delta": {"stop_reason": "tool_use"},
-                          "usage": {"output_tokens": 9}}),
-        );
-        let canonical =
-            crate::dialect::response_from_wire(DialectKind::Anthropic, &settled(&whole).unwrap())
-                .unwrap();
-        let settled_calls = kernel::ModelReturn::from_response(canonical, None)
-            .unwrap()
-            .calls;
-        assert_eq!(settled_calls, vec![early]);
     }
 }

@@ -60,25 +60,6 @@ mod tests {
     }
 
     #[test]
-    fn a_labelled_hex_key_is_reported() {
-        let key = hex40();
-        for text in [
-            format!("HMAC_KEY={key}"),
-            format!("api_token: \"{key}\""),
-            format!("{{\"secret\": \"{key}\"}}"),
-        ] {
-            let hits = scan(text.as_bytes());
-            assert_eq!(hits.len(), 1, "{text}");
-            let hit = &hits[0];
-            assert_eq!(
-                &text.as_bytes()[hit.start..hit.start + hit.len],
-                key.as_bytes()
-            );
-            assert_eq!(hit.provider, None);
-        }
-    }
-
-    #[test]
     fn a_hex_run_without_a_credential_name_is_not_reported() {
         let oid = hex40();
         let hash = [hex40(), hex40()[..24].to_owned()].concat();

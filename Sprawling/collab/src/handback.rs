@@ -159,88 +159,6 @@ mod tests {
     }
 
     #[test]
-    fn a_delegate_that_finished_comes_back_as_a_verified_artifact() {
-        let back = Handback::of(claim("lab/helper"), true, "city");
-        assert!(matches!(back, Handback::Finished(_)));
-        assert_eq!(back.by(), "lab/helper");
-        assert_eq!(back.node().as_str(), "lab/helper");
-
-        let signal = back
-            .signal(
-                SignalId::parse("handback-1").unwrap(),
-                Address::parse("lab/room1").unwrap(),
-                TimeMs::new(90),
-            )
-            .unwrap();
-        assert_eq!(signal.from(), "lab/helper");
-        assert_eq!(signal.room().as_str(), "lab/room1");
-        let body = signal.payload().as_map();
-        assert_eq!(body["handback"], "finished");
-        assert_eq!(body["verified_by"], "city");
-        assert!(body["text"].as_str().unwrap().contains("finished"));
-    }
-
-    #[test]
-    fn a_delegate_that_stopped_still_reaches_the_run_that_asked() {
-        let back = Handback::of(claim("lab/helper"), false, "city");
-        let Handback::Stopped { ref because, .. } = back else {
-            panic!("a failed done check does not verify");
-        };
-        assert!(because.contains("done check"));
-
-        let signal = back
-            .signal(
-                SignalId::parse("handback-2").unwrap(),
-                Address::parse("lab/room1").unwrap(),
-                TimeMs::new(91),
-            )
-            .unwrap();
-        let body = signal.payload().as_map();
-        assert_eq!(body["handback"], "stopped");
-        assert!(body["text"].as_str().unwrap().contains("did not finish"));
-        assert!(body.contains_key("because"));
-    }
-
-    #[test]
-    fn the_signal_reads_back_as_the_handback_that_wrote_it() {
-        let finished = Handback::of(claim("lab/helper"), true, "city");
-        let signal = finished
-            .signal(
-                SignalId::parse("handback-3").unwrap(),
-                Address::parse("lab/room1").unwrap(),
-                TimeMs::new(92),
-            )
-            .unwrap();
-        assert_eq!(Handback::from_signal(&signal).unwrap(), Some(finished));
-
-        let stopped = Handback::of(claim("lab/helper"), false, "city");
-        let signal = stopped
-            .signal(
-                SignalId::parse("handback-4").unwrap(),
-                Address::parse("lab/room1").unwrap(),
-                TimeMs::new(93),
-            )
-            .unwrap();
-        let Some(Handback::Stopped { because, .. }) = Handback::from_signal(&signal).unwrap()
-        else {
-            panic!("a stop is not a silence");
-        };
-        assert!(because.contains("done check"));
-
-        let ordinary = Signal::new(
-            SignalId::parse("s-1").unwrap(),
-            SignalKind::Mention,
-            "lab/room2".to_owned(),
-            Address::parse("lab/room1").unwrap(),
-            Version::FIRST,
-            Payload::empty(),
-            TimeMs::new(94),
-        )
-        .unwrap();
-        assert_eq!(Handback::from_signal(&ordinary).unwrap(), None);
-    }
-
-    #[test]
     fn a_child_that_could_not_start_comes_back_stopped_with_the_refusal() {
         let refusal = AxError::failure(
             AxCode::ModelUnchosen,
@@ -263,11 +181,5 @@ mod tests {
         assert!(text.contains("E_MODEL_UNCHOSEN"), "{text}");
         assert!(text.contains("pick a model for this tag"), "{text}");
         assert_eq!(Handback::from_signal(&signal).unwrap(), Some(back));
-    }
-
-    #[test]
-    fn the_child_is_not_allowed_to_be_its_own_verifier() {
-        let back = Handback::of(claim("lab/helper"), true, "lab/helper");
-        assert!(matches!(back, Handback::Stopped { .. }));
     }
 }

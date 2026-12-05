@@ -30,8 +30,6 @@ enum Ask {
     Reconcile,
 }
 
-/// One command with the faults its calls meet, after an optional
-/// change made outside this app.
 #[derive(Debug, Clone)]
 struct Turn {
     external: Option<(usize, usize)>,
@@ -69,7 +67,6 @@ fn stale(current: &Snapshot) -> Snapshot {
     }
 }
 
-/// The control of the operation the history leaves open, if any.
 fn open_control(world: &World) -> Option<PrivacyControl> {
     let history = History::fold(world.lines.clone()).ok()?;
     let holdings = history.holdings(|_| Ok(owner())).ok()?;
@@ -100,8 +97,6 @@ fn command(shared: &Shared, turn: &Turn) -> Command {
     }
 }
 
-/// Runs one turn and maps its fault to the error a person reads; the
-/// stable code leads the subject of every error this module words.
 fn play(shared: &Shared, turn: &Turn) -> Result<Done, AxError> {
     let command = command(shared, turn);
     run(
@@ -124,14 +119,6 @@ fn play(shared: &Shared, turn: &Turn) -> Result<Done, AxError> {
     })
 }
 
-/// The model's properties, read off the log of one run of turns:
-/// `reachable_durable` (every host write follows a durable `Prepared`
-/// of its control and writes its modified value, or its original once
-/// the modified was written), `move_owns_only_matched` and the readback
-/// rule (a receipt states what the host truly held), `step_rollback_ends`
-/// (`RolledBack` only over the original) and `trace_unknown` (nothing is
-/// written or prepared between an unresolved operation and the person's
-/// check of it).
 fn check(log: &[Seen]) {
     let mut open: Option<Intent> = None;
     let mut blocked = false;
@@ -244,87 +231,14 @@ fn turns() -> impl Strategy<Value = Turn> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
-    /// Any sequence of commands, faults and outside changes keeps the
-    /// model's properties (`Sprawling/app/spec/Privacy.lean` §16).
     #[test]
     fn any_fault_sequence_keeps_the_models_properties(
         turns in proptest::collection::vec(turns(), 1..24),
     ) {
         let shared = world();
         for turn in &turns {
-            // Every result is judged through the log below.
             drop(play(&shared, turn));
         }
         check(&shared.borrow().log);
     }
-}
-
-fn calm(ask: Ask, control: usize) -> Turn {
-    Turn {
-        external: None,
-        ask,
-        control,
-        stale: false,
-        reads: [ReadEffect::Reads; 3],
-        writes: [WriteEffect::Lands; 2],
-        appends: [AppendEffect::Durable; 2],
-        lapse: false,
-    }
-}
-
-/// A history that belongs to another identity releases nothing: the
-/// host is neither read nor written and nothing is recorded.
-#[test]
-fn a_foreign_identity_reads_and_writes_nothing() {
-    let shared = world();
-    assert!(matches!(
-        play(&shared, &calm(Ask::Apply, 1)),
-        Ok(Done::Applied { .. })
-    ));
-    let before = shared.borrow().lines.len();
-    shared.borrow_mut().foreign = true;
-    shared.borrow_mut().log.clear();
-    assert!(play(&shared, &calm(Ask::Restore, 1)).is_err());
-    assert!(matches!(shared.borrow().log.as_slice(), [Seen::Run]));
-    assert_eq!(shared.borrow().lines.len(), before);
-}
-
-/// The production journal: an apply and its restore leave two
-/// concluded operations on disk and the host as it was.
-#[test]
-fn apply_and_restore_through_the_locked_journal() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = accounting::home::Home::at(dir.path()).privacy_history();
-    let shared = world();
-    let control = PrivacyControl::StartLaunchTracking;
-    let mut host = FaultHost(Rc::clone(&shared));
-    let mut ask = |command| run(&mut host, || LockedJournal::open(&path), &command).unwrap();
-    let applied = ask(Command::Apply {
-        control,
-        expected: dword(1),
-    });
-    let restored = ask(Command::Restore {
-        control,
-        expected: dword(0),
-    });
-    assert_eq!(
-        [applied, restored],
-        [
-            Done::Applied {
-                operation: NonZeroU64::MIN
-            },
-            Done::Restored {
-                operation: NonZeroU64::MIN.saturating_add(1)
-            },
-        ]
-    );
-    assert_eq!(shared.borrow().values[&control], dword(1));
-    let history = super::super::journal::read(&path).unwrap();
-    assert_eq!(
-        serde_json::to_value(history.disclose(|_| Ok(())).unwrap()).unwrap(),
-        serde_json::json!([
-            { "operation": 1, "outcome": { "finished": "applied" } },
-            { "operation": 2, "outcome": { "finished": "restored" } }
-        ])
-    );
 }

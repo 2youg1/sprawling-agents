@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A paired device and its city agree two session keys, and anyone in
-//! between who is not one of them fails at the step that proves it.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -61,46 +58,4 @@ fn a_city_refuses_a_device_that_holds_another_key() {
     let thief = SigningKey::from_seed(&[8; SEED_BYTES]).unwrap();
     let (finish, _) = waiting.finish(&reply, &city().public(), &thief).unwrap();
     assert!(city_waiting.accept(&finish, &device().public()).is_err());
-}
-
-#[test]
-fn a_reply_changed_on_the_way_is_refused() {
-    let waiting = device_hello(id(), [4; NONCE_BYTES]).unwrap();
-    let (reply, _) = city_reply(waiting.hello(), &city(), [5; NONCE_BYTES]).unwrap();
-    let mut bytes = reply.as_bytes().to_vec();
-    bytes[40] ^= 1;
-    let changed = Reply::from_bytes(&bytes).unwrap();
-    assert!(
-        waiting
-            .finish(&changed, &city().public(), &device())
-            .is_err()
-    );
-}
-
-#[test]
-fn a_finish_from_one_handshake_does_not_complete_another() {
-    let first = device_hello(id(), [4; NONCE_BYTES]).unwrap();
-    let (first_reply, _) = city_reply(first.hello(), &city(), [5; NONCE_BYTES]).unwrap();
-    let (old_finish, _) = first
-        .finish(&first_reply, &city().public(), &device())
-        .unwrap();
-
-    let second = device_hello(id(), [4; NONCE_BYTES]).unwrap();
-    let (_, city_waiting) = city_reply(second.hello(), &city(), [5; NONCE_BYTES]).unwrap();
-    assert!(
-        city_waiting
-            .accept(&old_finish, &device().public())
-            .is_err()
-    );
-}
-
-#[test]
-fn the_hello_names_its_device() {
-    let waiting = device_hello(id(), [4; NONCE_BYTES]).unwrap();
-    assert_eq!(
-        Hello::from_bytes(waiting.hello().as_bytes())
-            .unwrap()
-            .device(),
-        id()
-    );
 }

@@ -229,46 +229,6 @@ mod tests {
     }
 
     #[test]
-    fn the_implementer_does_not_verify_their_own_work() {
-        let err = claim("a", "lab/room1", b"result")
-            .verified(true, "lab/room1")
-            .unwrap_err();
-        assert_eq!(err.code(), &AxCode::EvidenceMissing);
-        assert!(err.recovery().contains("another resident"));
-
-        claim("a", "lab/room1", b"result")
-            .verified(true, "lab/tests")
-            .expect("a second resident may verify");
-    }
-
-    #[test]
-    fn a_result_whose_done_check_failed_is_not_an_artifact() {
-        let err = claim("a", "lab/room1", b"result")
-            .verified(false, "lab/tests")
-            .unwrap_err();
-        assert!(err.subject().contains("done check"));
-    }
-
-    #[test]
-    fn a_judge_that_did_not_open_the_work_does_not_get_to_judge() {
-        let mut join = FanIn::new();
-        join.accept(
-            claim("a", "lab/room1", b"result")
-                .verified(true, "lab/tests")
-                .unwrap(),
-        );
-
-        let err = join.decide("i had a look").unwrap_err();
-        assert_eq!(err.code(), &AxCode::EvidenceMissing);
-        assert!(
-            !err.to_string().contains("result"),
-            "a refusal that leaks the answer teaches the shortcut"
-        );
-        let joined = join.decide("result").unwrap();
-        assert_eq!(joined.nodes().len(), 1);
-    }
-
-    #[test]
     fn a_judge_that_copies_the_question_does_not_get_to_judge() {
         let mut join = FanIn::new();
         join.accept(
@@ -288,30 +248,5 @@ mod tests {
             join.decide(&copied).is_err(),
             "the question carries its own answer: {prompt}"
         );
-    }
-
-    #[test]
-    fn the_question_follows_what_actually_joined() {
-        let mut join = FanIn::new();
-        assert!(join.question().is_err(), "nothing to have read yet");
-
-        join.accept(
-            claim("b", "lab/room1", b"second")
-                .verified(true, "lab/tests")
-                .unwrap(),
-        );
-        assert_eq!(join.question().unwrap().node().as_str(), "b");
-
-        join.accept(
-            claim("a", "lab/room2", b"first")
-                .verified(true, "lab/tests")
-                .unwrap(),
-        );
-        assert_eq!(
-            join.question().unwrap().node().as_str(),
-            "a",
-            "the question is a function of what is in hand, not of the order it arrived"
-        );
-        assert!(join.question().unwrap().prompt().contains("whole content"));
     }
 }

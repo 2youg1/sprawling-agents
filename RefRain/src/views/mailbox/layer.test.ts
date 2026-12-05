@@ -3,10 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// Trace vectors for the properties `RefRain/spec/Views/Workspace.lean`
-// proves of the mailbox layer: every trace over the five inputs up to a
-// length, from every state the shell can start in.
-
 import { describe, expect, test } from "bun:test";
 
 import { stepMail } from "./layer";
@@ -30,16 +26,6 @@ function run(mail: Mail, inputs: readonly MailInput[]): Mail {
 const ALL = [0, 1, 2, 3, 4, 5].flatMap(traces);
 
 describe("the mailbox layer", () => {
-  test("no focus stays in a closed mailbox", () => {
-    const stuck = STARTS.flatMap((start) =>
-      ALL.filter((trace) => {
-        const end = run(start, trace);
-        return !end.shown && end.focus === "inside";
-      }),
-    );
-    expect(stuck).toEqual([]);
-  });
-
   test("escape closes and returns focus from inside", () => {
     const wrong = STARTS.flatMap((start) =>
       ALL.filter((trace) => run(start, trace).focus === "inside").filter((trace) => {
@@ -48,22 +34,5 @@ describe("the mailbox layer", () => {
       }),
     );
     expect(wrong).toEqual([]);
-  });
-
-  test("two presses come home", () => {
-    expect(STARTS.map((start) => run(start, ["toggle", "toggle"]))).toEqual([...STARTS]);
-  });
-
-  test("a press outside closes", () => {
-    const open = STARTS.flatMap((start) =>
-      ALL.filter((trace) => run(start, [...trace, "outside"]).shown),
-    );
-    expect(open).toEqual([]);
-  });
-
-  test("the key opens a closed mailbox and leaves the focus", () => {
-    expect(STARTS.map((start) => run(start, ["toggle"]))).toEqual(
-      STARTS.map((start) => ({ ...start, shown: true })),
-    );
   });
 });

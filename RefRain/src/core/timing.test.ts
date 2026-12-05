@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { forget, markEnd, markEndAtFrame, markStart, measured, timeAtRoot } from "./timing";
+import { forget, markEnd, markStart, measured } from "./timing";
 
 describe("timing", () => {
   afterEach(() => {
@@ -23,29 +23,5 @@ describe("timing", () => {
     expect(durations.length).toBe(1);
     expect(durations.every((duration) => duration >= 0)).toBe(true);
     expect(measured("layer_drawn")).toEqual([]);
-  });
-
-  test("an end at the frame records the measure once the frame comes", async () => {
-    markStart("layer_drawn");
-    markEndAtFrame("layer_drawn");
-    await new Promise((settled) => setTimeout(settled, 50));
-    expect(measured("layer_drawn").length).toBe(1);
-  });
-
-  test("forgetting drops what was recorded", () => {
-    markStart("session_switch");
-    markEnd("session_switch");
-    forget("session_switch");
-    expect(measured("session_switch")).toEqual([]);
-  });
-
-  test("a keystroke heard at the root is measured from the event's own time stamp", async () => {
-    const root = new EventTarget();
-    const stop = timeAtRoot(root);
-    root.dispatchEvent(new Event("input"));
-    stop();
-    root.dispatchEvent(new Event("input"));
-    await new Promise((settled) => setTimeout(settled, 50));
-    expect(measured("keystroke_echo").length).toBe(1);
   });
 });

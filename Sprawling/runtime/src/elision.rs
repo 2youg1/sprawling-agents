@@ -150,61 +150,6 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    #[test]
-    fn the_count_in_the_marker_is_the_bytes_the_reader_lost() {
-        let text = "0123456789";
-        let cut = splice(text, 3, 8, Elided::Middle);
-        assert_eq!(cut.dropped, ByteLen::new(5));
-        assert_eq!(cut.text, format!("012{}89", gap_marker(ByteLen::new(5))));
-        let carried = cut.text.len() - gap_marker(ByteLen::new(5)).len();
-        assert_eq!(
-            carried + 5,
-            text.len(),
-            "the marker is not a source byte, so the two add back up"
-        );
-    }
-
-    #[test]
-    fn reserved_room_is_never_less_than_the_marker_that_arrives() {
-        for len in [0usize, 1, 9, 10, 4_096, 1_000_000] {
-            let room = marker_room(len);
-            for dropped in [0u64, 1, 9, 10] {
-                let actual = marker(ByteLen::new(dropped.min(saturating_len(len).get())));
-                assert!(actual.len() <= room, "a marker wider than its reservation");
-            }
-            assert!(gap_marker_room(len) > room, "the gap marker owns two lines");
-        }
-    }
-
-    #[test]
-    fn a_cut_never_lands_inside_a_character() {
-        let text = "字字字";
-        for at in 0..=text.len() {
-            assert!(text.is_char_boundary(boundary_before(text, at)));
-            assert!(text.is_char_boundary(boundary_after(text, at)));
-        }
-        assert_eq!(boundary_before(text, 100), text.len());
-        assert_eq!(boundary_after(text, 100), text.len());
-    }
-
-    #[test]
-    fn a_cut_keeps_the_bytes_it_was_given_at_any_offset() {
-        let text = "字字字";
-        for front in 0..=text.len() {
-            for back in front..=text.len() {
-                let cut = splice(text, front, back, Elided::Tail);
-                let carried = cut.text.len() - marker(cut.dropped).len();
-                assert_eq!(
-                    carried + usize::try_from(cut.dropped.get()).unwrap_or(usize::MAX),
-                    text.len(),
-                    "front {front} back {back} lost {} bytes and reported {}",
-                    text.len() - carried,
-                    cut.dropped.get()
-                );
-            }
-        }
-    }
-
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 

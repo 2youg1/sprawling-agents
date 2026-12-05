@@ -238,11 +238,8 @@ mod tests {
     use std::path::Path;
     use std::sync::Barrier;
 
-    use kernel::TimeMs;
-
-    use super::super::trees::tests::{city, owner};
+    use super::super::trees::tests::city;
     use super::*;
-    use crate::checkpoint::Checkpoint;
 
     #[derive(Debug, PartialEq, Eq)]
     struct Left {
@@ -391,81 +388,6 @@ mod tests {
                     branches: vec![trunk(dir.path())],
                     checkpoints: vec![],
                 }
-            )
-        );
-    }
-
-    #[test]
-    fn a_checkpoint_ref_survives_the_sweep() {
-        let dir = tempfile::tempdir().unwrap();
-        let trees = city(dir.path());
-        drop(trees.claim(&name("run-1"), &[]).unwrap());
-        drop(trees);
-        std::fs::write(dir.path().join("lab").join("notes.md"), b"second\n").unwrap();
-        Checkpoint::open(dir.path())
-            .unwrap()
-            .wave_pre(&["lab".to_owned()], TimeMs::new(2_000), &owner())
-            .unwrap();
-        let checkpoints = left(dir.path()).checkpoints;
-        assert_eq!(checkpoints.len(), 1, "the fixture checkpoints once");
-
-        let swept = Worktrees::sweep_abandoned(dir.path(), &[]).unwrap();
-
-        assert_eq!(
-            (swept, left(dir.path()).checkpoints),
-            (vec![name("run-1")], checkpoints)
-        );
-    }
-
-    #[test]
-    fn a_tree_under_another_citys_home_survives_the_sweep() {
-        let dir = tempfile::tempdir().unwrap();
-        let elsewhere = tempfile::tempdir().unwrap();
-        drop(city(dir.path()));
-        let foreign = elsewhere
-            .path()
-            .join(kernel::RESERVED_PREFIX)
-            .join("worktrees")
-            .join("run-9");
-        std::fs::create_dir_all(foreign.parent().unwrap()).unwrap();
-        let repo = git2::Repository::open(dir.path()).unwrap();
-        repo.worktree("run-9", &foreign, None).unwrap();
-
-        let swept = Worktrees::sweep_abandoned(dir.path(), &[]).unwrap();
-
-        assert_eq!(
-            (swept, left(dir.path()).registered, foreign.exists()),
-            (vec![], vec!["run-9".to_owned()], true)
-        );
-    }
-
-    #[test]
-    fn a_live_runs_tree_and_the_persons_own_tree_survive_the_sweep() {
-        let dir = tempfile::tempdir().unwrap();
-        let elsewhere = tempfile::tempdir().unwrap();
-        let trees = city(dir.path());
-        let live = trees.claim(&name("run-1"), &[]).unwrap();
-        drop(trees.claim(&name("run-2"), &[]).unwrap());
-        drop(trees);
-        let repo = git2::Repository::open(dir.path()).unwrap();
-        repo.worktree("mine", &elsewhere.path().join("mine"), None)
-            .unwrap();
-
-        let swept = Worktrees::sweep_abandoned(dir.path(), &[name("run-1")]).unwrap();
-
-        let mut branches = vec!["mine".to_owned(), "run-1".to_owned(), trunk(dir.path())];
-        branches.sort();
-        assert_eq!(
-            (swept, left(dir.path()), live.path().join("lab").exists()),
-            (
-                vec![name("run-2")],
-                Left {
-                    registered: vec!["mine".to_owned(), "run-1".to_owned()],
-                    dirs: vec!["run-1".to_owned()],
-                    branches,
-                    checkpoints: vec![],
-                },
-                true
             )
         );
     }

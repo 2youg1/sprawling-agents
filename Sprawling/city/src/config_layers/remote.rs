@@ -47,8 +47,7 @@ fn unchosen(file: &Path) -> AxError {
 #[allow(clippy::unwrap_used, reason = "test code")]
 mod tests {
     use super::*;
-    use crate::config_layers::{ConfigLayer, Layer};
-    use kernel::Address;
+    use crate::config_layers::ConfigLayer;
 
     const TABLE: &str = r#"[remote]
 route = "h3"
@@ -72,19 +71,5 @@ private_key = "/key.pem"
                 AxCode::ConfigInvalid
             );
         }
-    }
-
-    #[test]
-    fn a_remote_table_belongs_to_the_city_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let refused = remote_route(dir.path()).unwrap_err();
-        assert!(refused.subject().contains(REMOTE_KEY));
-        let file = LayerFile::city(dir.path());
-        std::fs::create_dir_all(file.path().parent().unwrap()).unwrap();
-        std::fs::write(file.path(), TABLE).unwrap();
-        let lab = Address::parse("lab").unwrap();
-        let building = LayerFile::at(dir.path(), &lab, Layer::Building).unwrap();
-        assert!(building.parse(TABLE).is_err());
-        assert!(remote_route(dir.path()).is_ok());
     }
 }

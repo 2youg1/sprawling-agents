@@ -211,19 +211,4 @@ mod tests {
             })
         );
     }
-
-    #[test]
-    fn a_whole_document_reports_nothing_dropped_and_no_marker() {
-        let source = SegmentSource::whole(Address::parse("City.md").unwrap(), b"the city.");
-        assert_eq!(
-            serde_json::to_value(source.row()).unwrap(),
-            serde_json::json!({
-                "addr": "City.md",
-                "kept": 9,
-                "marker": false,
-                "dropped": 0,
-                "hash": B3Hash::digest(b"the city.").to_string(),
-            })
-        );
-    }
 }

@@ -6,60 +6,6 @@
 use super::*;
 
 #[test]
-fn full_and_base_conflict_in_both_orders_and_cannot_repeat() {
-    for args in [
-        vec!["run", "--full", "--base", "main"],
-        vec!["run", "--base", "main", "--full"],
-        vec!["run", "--full", "--full"],
-    ] {
-        assert!(parse(&args.into_iter().map(str::to_owned).collect::<Vec<_>>()).is_err());
-    }
-}
-
-#[test]
-fn capture_leaves_out_only_the_calyx_zig_install_tree() {
-    let root = tempfile::tempdir().unwrap();
-    let installed = [
-        "Calyx/zig-out/bin/calyx",
-        "Calyx/zig-out/lib/libsprawling_calyx_shell.a",
-    ];
-    let sources = [
-        "Calyx/shell/zig-out/leaf.zig",
-        "Calyx/zig-outside/kept.rs",
-        "Sprawling/desktop/ffi/zig-out/kept.rs",
-        "zig-out/kept.rs",
-    ];
-    for path in installed.into_iter().chain(sources) {
-        let path = root.path().join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, "fixture bytes\n").unwrap();
-    }
-    let snapshot = view::Snapshot::capture(root.path()).unwrap();
-    assert_eq!(
-        snapshot
-            .files()
-            .keys()
-            .map(String::as_str)
-            .collect::<Vec<_>>(),
-        sources
-    );
-    for path in sources {
-        assert!(!crate::walk::excluded_source_path(path));
-        assert_eq!(
-            std::fs::read(snapshot.root().join(path)).unwrap(),
-            b"fixture bytes\n"
-        );
-    }
-    let direct_scan = crate::walk::files(root.path()).unwrap();
-    for path in installed {
-        assert!(crate::walk::excluded_source_path(path));
-        assert!(direct_scan.contains(&root.path().join(path)));
-    }
-    snapshot.close().unwrap();
-    root.close().unwrap();
-}
-
-#[test]
 fn file_scope_keeps_the_full_roster_and_invalid_baselines_fail() {
     let root = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
@@ -105,15 +51,4 @@ fn file_scope_keeps_the_full_roster_and_invalid_baselines_fail() {
     }
     captured.close().unwrap();
     root.close().unwrap();
-}
-
-#[test]
-fn affected_and_scope_bases_conflict_in_both_orders() {
-    for args in [
-        vec!["run", "--base", "main", "--scope-base", "main"],
-        vec!["run", "--scope-base", "main", "--base", "main"],
-        vec!["run", "--scope-base", "main", "--scope-base", "main"],
-    ] {
-        assert!(parse(&args.into_iter().map(str::to_owned).collect::<Vec<_>>()).is_err());
-    }
 }

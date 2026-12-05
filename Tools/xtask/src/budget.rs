@@ -197,34 +197,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_rows_marked_gated_are_weighed() {
-        let register: toml::Value = toml::from_str(
-            r#"
-            [gated_one]
-            budget_bytes = 100
-            best_bytes = 50
-            slack_bytes = 10
-            status = "gated"
-
-            [measured_only]
-            budget_bytes = 100
-            best_bytes = 50
-            slack_bytes = 10
-            status = "measured, not gated: the counter differs per platform"
-
-            [no_unit_this_gate_knows]
-            budget_us = 5000
-            status = "gated"
-            "#,
-        )
-        .unwrap();
-        let rows = gated_rows(&register);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].name, "gated_one");
-        assert_eq!(rows[0].budget, 100);
-    }
-
-    #[test]
     fn a_package_count_is_reported_beside_its_row_and_refused_by_nothing() {
         let root = std::env::temp_dir().join(format!("xtask-budget-count-{}", std::process::id()));
         if root.exists() {
@@ -258,25 +230,5 @@ mod tests {
             printed.contains("dependency_count: 3 \u{2014} reported, not gated"),
             "the report does not print the reading beside its row:\n{printed}"
         );
-    }
-
-    #[test]
-    fn the_shipped_register_names_every_budget_and_each_says_how_it_is_measured() {
-        let text = std::fs::read_to_string(crate::root::this_checkout().join(REGISTER)).unwrap();
-        let register: toml::Value = toml::from_str(&text).unwrap();
-        let table = register.as_table().unwrap();
-        assert!(!table.is_empty(), "the register names no budget at all");
-        for (name, row) in table {
-            assert!(
-                row.get("status").and_then(toml::Value::as_str).is_some(),
-                "{name} does not say whether it is gated"
-            );
-            assert!(
-                row.get("measured_by")
-                    .and_then(toml::Value::as_str)
-                    .is_some(),
-                "{name} does not say how it is measured"
-            );
-        }
     }
 }

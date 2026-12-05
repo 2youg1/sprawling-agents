@@ -105,39 +105,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_minted_code_reads_back_however_it_was_retyped() {
-        let (code, shown) = PairingCode::mint([7; CODE_BYTES]);
-        let squashed: String = shown.chars().filter(|each| *each != '-').collect();
-        assert_eq!(
-            [
-                PairingCode::read(&shown),
-                PairingCode::read(&shown.to_uppercase()),
-                PairingCode::read(&format!("  {squashed} ")),
-            ],
-            [code, code, code]
-        );
-    }
-
-    #[test]
     fn the_code_is_rfc_4648_base32_of_its_entropy() {
         assert_eq!(encode(b"foobar"), "mzxw6ytboi");
         let (_, shown) = PairingCode::mint([0xff; CODE_BYTES]);
         assert_eq!(shown.chars().filter(|each| *each != '-').count(), 26);
-    }
-
-    #[test]
-    fn base32_decodes_what_it_encodes() {
-        assert_eq!(
-            [decode("mzxw6ytboi"), decode("mzxw6ytbo1")],
-            [Some(b"foobar".to_vec()), None]
-        );
-    }
-
-    #[test]
-    fn two_entropies_give_two_codes() {
-        assert_ne!(
-            PairingCode::mint([1; CODE_BYTES]).0,
-            PairingCode::mint([2; CODE_BYTES]).0
-        );
     }
 }

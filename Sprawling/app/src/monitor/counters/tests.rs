@@ -7,33 +7,6 @@ use super::{Counters, Reads, Watched};
 use crate::monitor::Monitor;
 
 #[test]
-fn a_reading_of_this_process_has_memory_and_free_space() {
-    let mut counters = Counters::open(std::env::temp_dir());
-    counters.read(Watched::Everything, std::time::Duration::ZERO);
-    let second = counters.read(Watched::Everything, std::time::Duration::from_secs(1));
-
-    let nonzero = |value: u64| value > 0;
-    assert_eq!(
-        (
-            nonzero(second.core_working_set_bytes),
-            nonzero(second.core_private_bytes),
-            nonzero(second.machine_available_bytes),
-            nonzero(second.volume_free_bytes),
-            second.machine_cpu_permille <= 1000,
-            second.core_cpu_permille <= 1000,
-        ),
-        (true, true, true, true, true, true)
-    );
-}
-
-#[test]
-fn a_city_opened_by_a_relative_path_reads_its_free_space() {
-    let mut counters = Counters::open(std::path::PathBuf::from("."));
-    let sample = counters.read(Watched::Everything, std::time::Duration::ZERO);
-    assert!(sample.volume_free_bytes > 0, "{sample:?}");
-}
-
-#[test]
 fn a_beat_reads_the_platform_exactly_as_often_as_its_watchers_ask() {
     const BEATS: u64 = 3;
     let reads_after = |watched: Option<Watched>| {

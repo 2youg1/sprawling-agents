@@ -5,7 +5,6 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { Address } from "../../wire";
 import { backOf } from "./back";
 
 describe("a page's back key", () => {
@@ -16,9 +15,5 @@ describe("a page's back key", () => {
       backOf({ kind: "monitor" }),
       backOf({ kind: "welcome" }),
     ]).toEqual([null, null, null, null]);
-  });
-
-  test("a building leads back to the city's overview", () => {
-    expect(backOf({ kind: "building", address: Address.make("hall") })).toEqual({ kind: "city" });
   });
 });

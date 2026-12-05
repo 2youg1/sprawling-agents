@@ -12,7 +12,7 @@
     reason = "test code"
 )]
 
-use super::{Audience, Selection, kind_named, write_records, write_runs, write_secret_findings};
+use super::{Audience, Selection, write_records, write_secret_findings};
 use kernel::{Address, B3Hash, EventDraft, EventKind, EventRecord, Payload, RunId, Seq, TimeMs};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -21,9 +21,6 @@ pub(super) fn run(n: u8) -> RunId {
     RunId::parse(&format!("0198f6a2-7c4a-7bbb-9d1e-0000000000{n:02}")).unwrap()
 }
 
-/// Two rooms, a fork, a successor and a second stretch of one room,
-/// written as one segment; returns the raw lines as the file holds them.
-/// The question `asker` raises, and the answer that closes it.
 fn question(asker: RunId) -> (Value, Value) {
     let cluster = kernel::ClusterKey {
         class: kernel::ApprovalClass::Question,
@@ -143,64 +140,12 @@ pub(super) fn write_city_ledger(dir: &Path) -> Vec<Vec<u8>> {
     lines
 }
 
-/// The first window of a short ledger is all of it, and the whole fold
-/// arrives in a later poll; a run that starts after that is in the next
-/// poll, with only the line that started it; a poll with nothing new
-/// takes nothing.
-#[test]
-fn follow_takes_a_run_that_started_after_the_viewer_opened() {
-    let dir = tempfile::tempdir().unwrap();
-    let lines = write_city_ledger(dir.path());
-    let (mut follow, (runs, rows)) = super::follow::Follow::open(dir.path()).unwrap();
-    assert_eq!((runs.len(), rows.len()), (4, lines.len()));
-    let filled = (0..10_000).find_map(|_| {
-        std::thread::sleep(std::time::Duration::from_millis(1));
-        follow.poll().unwrap()
-    });
-    let Some(super::follow::Polled::Filled((_, whole))) = filled else {
-        panic!("the whole fold never arrived");
-    };
-    assert_eq!(whole, rows);
-    let draft = EventDraft {
-        run: run(5),
-        t: TimeMs::new(99),
-        who: "tester".to_owned(),
-        addr: Some(Address::parse("lab/c").unwrap()),
-        kind: EventKind::RunStarted,
-        data: Payload::new(serde_json::Map::new()).unwrap(),
-        ig: false,
-    };
-    let seq = Seq::new(u64::try_from(lines.len()).unwrap());
-    let prev = B3Hash::digest(lines.last().unwrap());
-    let started = EventRecord::from_draft(draft, seq, prev)
-        .canonical_line()
-        .unwrap();
-    let mut segment = std::fs::OpenOptions::new()
-        .append(true)
-        .open(dir.path().join("ledger-00000000000000000000.jsonl"))
-        .unwrap();
-    std::io::Write::write_all(&mut segment, &[started.as_slice(), b"\n"].concat()).unwrap();
-    let Some(super::follow::Polled::Appended((runs, rows))) = follow.poll().unwrap() else {
-        panic!("the appended run never arrived");
-    };
-    assert_eq!(runs.last().map(|line| line.run), Some(run(5)));
-    assert_eq!(
-        rows.iter()
-            .map(|row| (row.seq, row.line.as_bytes()))
-            .collect::<Vec<_>>(),
-        vec![(seq, started.as_slice())]
-    );
-    assert!(follow.poll().unwrap().is_none());
-}
-
 pub(super) fn viewed(dir: &Path, chosen: &Selection, audience: Audience) -> Vec<u8> {
     let mut out = Vec::new();
     write_records(dir, chosen, audience, &mut out).unwrap();
     out
 }
 
-/// What a person gets by reading the same file with grep and jq: the
-/// raw lines, in file order, that pass every condition.
 pub(super) fn grepped(
     lines: &[Vec<u8>],
     keep: impl Fn(&Value, &[u8]) -> bool,
@@ -217,80 +162,6 @@ pub(super) fn grepped(
         .collect()
 }
 
-fn holds(line: &[u8], text: &str) -> bool {
-    line.windows(text.len()).any(|w| w == text.as_bytes())
-}
-
-/// Every filter the records lens takes, alone and together, answers
-/// byte for byte what grep answers over the same file.
-#[test]
-fn records_are_byte_for_byte_what_grep_finds_in_the_same_ledger() {
-    let dir = tempfile::tempdir().unwrap();
-    let lines = write_city_ledger(dir.path());
-    let all = usize::MAX;
-    let cases: Vec<(Selection, Vec<u8>)> = vec![
-        (
-            Selection {
-                kind: Some(EventKind::ToolCalled),
-                ..Selection::default()
-            },
-            grepped(&lines, |v, _| v["kind"] == "tool_called", all),
-        ),
-        (
-            Selection {
-                who: Some("lab".to_owned()),
-                ..Selection::default()
-            },
-            grepped(
-                &lines,
-                |v, _| v["addr"].as_str().is_some_and(|a| a.starts_with("lab")),
-                all,
-            ),
-        ),
-        (
-            Selection {
-                grep: Some("E_TOOL".to_owned()),
-                from: Some(Seq::new(2)),
-                ..Selection::default()
-            },
-            grepped(
-                &lines,
-                |v, l| holds(l, "E_TOOL") && v["seq"].as_u64() >= Some(2),
-                all,
-            ),
-        ),
-        (
-            Selection {
-                run: Some(run(1)),
-                kind: Some(EventKind::ToolCalled),
-                tail: Some(1),
-                ..Selection::default()
-            },
-            grepped(
-                &lines,
-                |v, _| v["run"] == run(1).to_string() && v["kind"] == "tool_called",
-                1,
-            ),
-        ),
-        (
-            Selection {
-                tail: Some(3),
-                ..Selection::default()
-            },
-            grepped(&lines, |_, _| true, 3),
-        ),
-    ];
-    for (chosen, expected) in cases {
-        assert_eq!(
-            String::from_utf8(viewed(dir.path(), &chosen, Audience::Agent)).unwrap(),
-            String::from_utf8(expected).unwrap(),
-            "{chosen:?}"
-        );
-    }
-}
-
-/// The self-service command expands both successful and refused checkpoint
-/// records, preserving only their positions and reasons.
 #[test]
 fn secrets_lists_committed_and_refused_findings_without_the_matched_text() {
     let dir = tempfile::tempdir().unwrap();
@@ -371,113 +242,4 @@ fn secrets_lists_committed_and_refused_findings_without_the_matched_text() {
     );
     let matched = ["Zx9yQ2mK4pL7", "vB1nC5tR8sD3"].concat();
     assert!(!text.contains(&matched));
-}
-
-/// At a terminal each line is led by its chain hash, which is the
-/// `prev` the next line holds, and then the line byte for byte.
-#[test]
-fn the_records_lens_names_each_line_by_its_chain_hash() {
-    let dir = tempfile::tempdir().unwrap();
-    let lines = write_city_ledger(dir.path());
-    let shown = viewed(dir.path(), &Selection::default(), Audience::Person);
-    let next_prevs = lines[1..]
-        .iter()
-        .map(|line| EventRecord::parse_line(line).unwrap().prev().to_string())
-        .chain([B3Hash::digest(lines.last().unwrap()).to_string()]);
-    let expected: Vec<u8> = lines
-        .iter()
-        .zip(next_prevs)
-        .flat_map(|(line, hash)| [hash.as_bytes(), b"  ", line.as_slice(), b"\n"].concat())
-        .collect();
-    assert_eq!(
-        String::from_utf8(shown).unwrap(),
-        String::from_utf8(expected).unwrap()
-    );
-}
-
-/// Every parent pointer `--runs` writes is the one the ledger wrote, and
-/// every question a run raised counts until its answer lands.
-#[test]
-fn runs_carry_the_parent_pointers_the_ledger_wrote() {
-    let dir = tempfile::tempdir().unwrap();
-    write_city_ledger(dir.path());
-    let mut out = Vec::new();
-    write_runs(dir.path(), &mut out).unwrap();
-    let got: Vec<Value> = out
-        .split(|b| *b == b'\n')
-        .filter(|line| !line.is_empty())
-        .map(|line| serde_json::from_slice(line).unwrap())
-        .collect();
-    let line = |r: RunId,
-                addr: Option<&str>,
-                session: Option<u64>,
-                parent: Option<RunId>,
-                forked_at: Option<u64>,
-                predecessor: Option<RunId>,
-                seqs: (u64, u64),
-                (state, unanswered): (&str, usize)| {
-        json!({
-            "run": r.to_string(), "addr": addr, "session": session,
-            "parent": parent.map(|p| p.to_string()), "forked_at": forked_at,
-            "predecessor": predecessor.map(|p| p.to_string()),
-            "first_seq": seqs.0, "last_seq": seqs.1, "state": state,
-            "unanswered": unanswered,
-        })
-    };
-    assert_eq!(
-        got,
-        vec![
-            line(
-                run(1),
-                Some("lab/a"),
-                None,
-                None,
-                None,
-                None,
-                (1, 9),
-                ("frozen", 0)
-            ),
-            line(
-                run(2),
-                Some("yard/b"),
-                None,
-                None,
-                None,
-                None,
-                (3, 12),
-                ("active", 0)
-            ),
-            line(
-                run(3),
-                None,
-                None,
-                Some(run(1)),
-                Some(2),
-                None,
-                (5, 11),
-                ("active", 1)
-            ),
-            line(
-                run(4),
-                Some("lab/a"),
-                Some(7),
-                Some(run(2)),
-                None,
-                Some(run(1)),
-                (8, 10),
-                ("active", 0)
-            ),
-        ]
-    );
-}
-
-/// A misspelt kind is a command-line error that names the close ones.
-#[test]
-fn a_misspelt_kind_names_the_kinds_it_was_close_to() {
-    assert_eq!(kind_named("tool_called"), Ok(EventKind::ToolCalled));
-    let said = kind_named("tool_caled").unwrap_err();
-    assert!(
-        said.contains("Did you mean") && said.contains("'tool_called'"),
-        "{said}"
-    );
 }

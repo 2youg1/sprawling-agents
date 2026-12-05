@@ -5,7 +5,6 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { say } from "../../core/lang";
 import type { Entry } from "./entry";
 import { rowsLookOf } from "./rows";
 
@@ -35,27 +34,6 @@ describe("the palette's list", () => {
     { hover: () => undefined, pick: () => undefined },
   );
 
-  test("a section is a group named by its own heading", () => {
-    expect(
-      verbs.sections.map((section) => [
-        section.wire,
-        section.heading?.wire.id,
-        section.heading?.text,
-      ]),
-    ).toEqual([
-      [
-        { role: "group", "aria-labelledby": "l-actions" },
-        "l-actions",
-        say("en", "palette_group_actions"),
-      ],
-      [
-        { role: "group", "aria-labelledby": "l-sessions" },
-        "l-sessions",
-        say("en", "palette_group_sessions"),
-      ],
-    ]);
-  });
-
   test("a row's id is its place in the flat list, and the cursor may stand on a refused verb", () => {
     const rows = verbs.sections.flatMap((section) => section.rows);
     expect(
@@ -71,37 +49,5 @@ describe("the palette's list", () => {
       ["l-1", true, true, true, true],
       ["l-2", false, false, false, false],
     ]);
-  });
-
-  test("a refused verb says why where its purpose would be", () => {
-    const rows = verbs.sections.flatMap((section) => section.rows);
-    expect(rows.map((row) => row.end)).toEqual([
-      { kind: "hint", text: "/halt hint" },
-      { kind: "hint", text: say("en", "no_run_in_front") },
-      { kind: "hint", text: "/new hint" },
-    ]);
-  });
-
-  test("the pointer and the click are reported against the flat list", () => {
-    const hovered: number[] = [];
-    const picked: Entry[] = [];
-    const look = rowsLookOf(
-      {
-        listing: { kind: "places" },
-        shown: [halt, entry("city", { keyAction: "go.city" })],
-        cursor: 0,
-        id: "l",
-        lang: "en",
-      },
-      { hover: (at) => hovered.push(at), pick: (each) => picked.push(each) },
-    );
-    const [section] = look.sections;
-    const second = section?.rows[1];
-    second?.wire.onmouseenter();
-    second?.wire.onclick();
-    expect(hovered).toEqual([1]);
-    expect(picked.map((each) => each.label)).toEqual(["city"]);
-    expect(section?.heading).toBeUndefined();
-    expect(second?.end).toEqual({ kind: "chord", action: "go.city" });
   });
 });

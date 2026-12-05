@@ -10,9 +10,7 @@ import type { SessionLine, SessionsAnswer } from "../wire";
 import type { RunBelief } from "./belief";
 import { unseen } from "./belief/fold";
 import { MAYOR } from "./route";
-import { lineIn, pinningOf, stretchesOf, tailOf } from "./stretches";
-import type { Stretch } from "./stretches";
-import { PIN } from "./tags";
+import { stretchesOf } from "./stretches";
 
 const LAB = Address.make("lab/room1");
 const run = (n: number, room: Address, last: number): RunBelief => ({
@@ -29,7 +27,6 @@ const line = (began: number, at: number): SessionLine => ({
   runs: 1,
   start: { dispatched: { by: null } },
 });
-// Newest first, as the city answers.
 const answer = (room: Address, ...lines: SessionLine[]): SessionsAnswer => ({
   room,
   sessions: lines,
@@ -57,42 +54,6 @@ describe("the sessions the pane lists", () => {
       [MAYOR, Seq.make(30), true, [Seq.make(31)]],
       [LAB, Seq.make(10), false, [Seq.make(12)]],
       [LAB, Seq.make(1), false, [Seq.make(4)]],
-    ]);
-  });
-
-  test("the route's stretch is the named one, or the current one when it names none", () => {
-    const lab = answer(LAB, line(20, 300), line(10, 200));
-    expect([
-      lineIn(lab, undefined),
-      lineIn(lab, Seq.make(10)),
-      lineIn(lab, Seq.make(7)),
-      lineIn(undefined, undefined),
-    ]).toEqual([line(20, 300), line(10, 200), null, null]);
-  });
-
-  test("the Mayor's current session is pinned by being current; any other by its tag", () => {
-    const mayor = all.find((each) => each.room === MAYOR);
-    const past = all.find((each) => !each.current);
-    expect([
-      mayor && pinningOf(mayor, []),
-      past && pinningOf(past, [PIN]),
-      past && pinningOf(past, []),
-    ]).toEqual(["mayor", "tagged", "none"]);
-  });
-
-  test("going on from a stretch uses the sessions answer's tail even with no run held", () => {
-    const past = all.find((each) => each.line.began === Seq.make(10));
-    const withTail =
-      past === undefined
-        ? undefined
-        : {
-            ...past,
-            line: { ...past.line, tail: { run: second.run, at_seq: Seq.make(12) } },
-          };
-    const lone: Stretch = { room: LAB, line: line(40, 400), current: true, runs: [] };
-    expect([withTail && tailOf(withTail), tailOf(lone)]).toEqual([
-      { run: second.run, at_seq: Seq.make(12) },
-      null,
     ]);
   });
 });

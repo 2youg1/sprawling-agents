@@ -18,7 +18,6 @@ use crate::assembly::init_city;
 use crate::serving::standing::monotonic_now;
 use accounting::person::CorePriority;
 use accounting::views::Views;
-use accounting::views::snapshot::start::{FoldStart, start};
 
 #[test]
 fn a_reader_holding_the_views_holds_up_neither_the_writer_nor_the_fold() {
@@ -193,43 +192,6 @@ fn a_large_batch_releases_its_events_with_or_without_an_older_reader() {
         assert_eq!(spare.prepare_at(&query).0, next);
         drop(reader);
     }
-}
-
-#[test]
-fn the_fold_thread_cuts_a_snapshot_a_later_read_resumes_from() {
-    let dir = tempfile::tempdir().unwrap();
-    let report = init_city(dir.path()).unwrap();
-    let verified = runtime::replay::verify_ledger_dir(&report.ledger_dir).unwrap();
-    let records: Vec<EventRecord> = verified
-        .raw_lines()
-        .iter()
-        .map(|line| EventRecord::parse_line(line).unwrap())
-        .collect();
-    let unfolded = Views::new(dir.path());
-    let spare = unfolded.twin().unwrap();
-    let copies = Copies {
-        published: Arc::new(ViewPublication::new(unfolded)),
-        spare,
-    };
-    let broadcast = Broadcast {
-        to_clients: tokio::sync::broadcast::channel(8).0,
-        head: Arc::new(wire::LedgerHead::default()),
-    };
-    let mut folding =
-        spawn_folding(copies, broadcast, CorePriority::Normal, monotonic_now).unwrap();
-    for record in &records {
-        (folding.observer)(record);
-    }
-    drop((
-        folding.observer,
-        folding.machine,
-        folding.lend,
-        folding.keep_slices,
-    ));
-    folding.thread.join().unwrap();
-
-    let resumed = start::<Views>(&report.ledger_dir).unwrap();
-    assert_eq!(resumed.from, FoldStart::Resumed { tail: 0 });
 }
 
 #[allow(

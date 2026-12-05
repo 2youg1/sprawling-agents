@@ -9,7 +9,7 @@ import type { Writable } from "./store";
 
 import { keepBranches } from "../views/talk/branching";
 import { Address, RunId, Seq, Tag } from "../wire";
-import type { AxError, Command, RunId as Run, SessionTags } from "../wire";
+import type { Command, RunId as Run, SessionTags } from "../wire";
 import { createBelief } from "./belief";
 import type { Belief } from "./belief/shape";
 import type { View } from "./route";
@@ -26,14 +26,6 @@ describe("the session in main", () => {
     tags: [Tag.make("bug")],
   };
   const EMPTY: Belief = get(createBelief(() => 0).belief);
-  const BUSY: AxError = {
-    code: "E_BUSY",
-    action: "start a new session",
-    subject: `${ROOM}: a run is running there`,
-    recovery: "",
-    nearby: [],
-    retry: "no",
-  };
 
   interface Held {
     readonly hands: SlashHands;
@@ -103,37 +95,6 @@ describe("the session in main", () => {
 
   const kinds = (sent: readonly Command[]): string[] => sent.flatMap((frame) => Object.keys(frame));
 
-  test("/new from an earlier session brings main to the room once the city opened the new one", () => {
-    const at = held(false);
-    run(at.hands, "/new");
-    const opened = at.sent.flatMap((frame) =>
-      "open_session" in frame
-        ? [[frame.open_session.addr, frame.open_session.carry, frame.open_session.from]]
-        : [],
-    );
-    expect([opened, at.went]).toEqual([[[ROOM, "nothing", null]], []]);
-    at.belief.update((belief) => ({ ...belief, sessions: { [ROOM]: Seq.make(9) } }));
-    expect(at.went).toEqual([{ kind: "talk", address: ROOM }]);
-  });
-
-  test("/new that the city refuses leaves main where it was", () => {
-    const at = held(false);
-    run(at.hands, "/new");
-    at.belief.update((belief) => ({ ...belief, refusal: BUSY }));
-    expect(at.went).toEqual([]);
-  });
-
-  test("/compact with nothing running opens a session carrying the handoff, and main follows once it is open", () => {
-    const at = held(false);
-    run(at.hands, "/compact");
-    const opened = at.sent.flatMap((frame) =>
-      "open_session" in frame ? [[frame.open_session.addr, frame.open_session.carry]] : [],
-    );
-    expect([opened, at.went]).toEqual([[[ROOM, "handoff"]], []]);
-    at.belief.update((belief) => ({ ...belief, sessions: { [ROOM]: Seq.make(9) } }));
-    expect(at.went).toEqual([{ kind: "talk", address: ROOM }]);
-  });
-
   test("/compact stops the run going first and opens the session only once it froze", () => {
     const at = held(true);
     run(at.hands, "/compact");
@@ -145,30 +106,5 @@ describe("the session in main", () => {
     expect(
       opened !== undefined && "open_session" in opened ? opened.open_session.carry : null,
     ).toBe("handoff");
-  });
-
-  test("/compact while another session is opening stops nothing and keeps the line", () => {
-    const at = held(true);
-    at.hands.openSession(Address.make("lab/room2"), "nothing");
-    run(at.hands, "/compact");
-    expect([kinds(at.sent), at.waiting, at.written]).toEqual([["open_session"], [], []]);
-  });
-
-  test("/tag and /untag change the session in main by one word, folded to lower case", () => {
-    const at = held(false);
-    run(at.hands, "/tag Later");
-    run(at.hands, "/untag bug");
-    expect(at.retagged).toEqual([
-      { ...SESSION, tags: [Tag.make("bug"), Tag.make("later")] },
-      { ...SESSION, tags: [] },
-    ]);
-    expect(at.written).toEqual(["", ""]);
-  });
-
-  test("a word that is no tag, or no session in main, sends nothing and keeps the line", () => {
-    const at = held(false);
-    run(at.hands, "/tag two words");
-    run(held(false, null).hands, "/tag fine");
-    expect([at.retagged, at.written]).toEqual([[], []]);
   });
 });

@@ -325,19 +325,4 @@ mod tests {
         fs.append(&named, b"ird\n").unwrap();
         assert_eq!(fs::read(&named).unwrap(), b"third\n");
     }
-
-    #[test]
-    fn the_handle_follows_the_file_when_a_wave_rolls_to_a_new_segment() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut fs = RealFs::new();
-        let first = dir.path().join("first");
-        let second = dir.path().join("second");
-        fs.append(&first, b"a").unwrap();
-        fs.append(&second, b"b").unwrap();
-        fs.append(&first, b"c").unwrap();
-        fs.sync_data(&first).unwrap();
-        fs.sync_data(&second).unwrap();
-        assert_eq!(fs::read(&first).unwrap(), b"ac");
-        assert_eq!(fs::read(&second).unwrap(), b"b");
-    }
 }

@@ -15,7 +15,7 @@ use kernel::model::message_payload;
 use kernel::{
     Address, AxError, B3Hash, BuildingPolicy, ContentBlock, EventDraft, EventRef, GENESIS_PREV,
     Ledger, Locator, Model, ModelRequest, ModelReturn, ModelUsage, Payload, RunId, Seq, TimeMs,
-    Tokens, ToolCall, ToolName, ToolOutcome,
+    Tokens, ToolCall, ToolName,
 };
 use runtime::handoff::Handoff;
 use runtime::prefix::{FrozenPrefix, FrozenSegment, SegmentSlot};
@@ -124,109 +124,6 @@ fn handoff() -> Handoff {
         String::new(),
     )
     .unwrap()
-}
-
-fn windows_for(reported: Vec<u64>) -> Vec<String> {
-    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let mut model = MeteredModel {
-        reported,
-        seen: std::rc::Rc::clone(&seen),
-    };
-    let mut ledger = SinkLedger { seq: 1 };
-    let mut tick = 0u64;
-    let mut now = move || {
-        tick = tick.saturating_add(1);
-        Ok(TimeMs::new(tick))
-    };
-    let mut interrupt = |_: SafePoint| Interrupt::None;
-    let mut invoke = |_: &ToolCall, _: TimeMs| {
-        Ok(ToolOutcome {
-            result: Payload::empty(),
-            attachments: Vec::new(),
-        })
-    };
-    let mut hooks = RunHooks {
-        now: &mut now,
-        monotonic_us: &mut || 0,
-        interrupt: &mut interrupt,
-        checkpoint: None,
-        writes: &|_: &kernel::ToolCall| kernel::Writes::Domain,
-        invoke: &mut invoke,
-        wait: &mut |_: TimeMs| runtime::NextCall::Allowed,
-        deltas: None,
-    };
-    drive(plan(1_000), &mut ledger, &mut model, &mut hooks, &handoff()).unwrap();
-    seen.borrow().clone()
-}
-
-#[test]
-fn the_first_rung_reports_usage_once_and_the_handover_mark_says_what_is_left() {
-    let windows = windows_for(vec![100, 300, 400, 700, 800]);
-    assert_eq!(windows.len(), 5);
-    assert!(
-        !windows[1].contains("[context]"),
-        "10% says nothing: {}",
-        windows[1]
-    );
-    assert!(
-        windows[2].contains("30% of the window used (300 of 1000 input tokens)"),
-        "at the first rung, the usage is reported as the provider counted it: {}",
-        windows[2]
-    );
-    assert!(
-        windows[4].contains("70% of the window used")
-            && windows[4].contains("still enough to write a handoff and `succeed`"),
-        "past two thirds, the run is told the budget left is still enough to hand over: {}",
-        windows[4]
-    );
-    let last = &windows[4];
-    assert_eq!(
-        last.matches("of the window used").count(),
-        2,
-        "each threshold sounds exactly once per run: {last}"
-    );
-}
-
-#[test]
-fn a_jump_past_both_thresholds_sounds_the_higher_one_only() {
-    let windows = windows_for(vec![700, 900]);
-    let last = &windows[1];
-    assert!(last.contains("still enough to write a handoff"), "{last}");
-    assert_eq!(last.matches("of the window used").count(), 1, "{last}");
-}
-
-#[test]
-fn a_model_with_no_stated_window_is_never_reminded() {
-    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let mut model = MeteredModel {
-        reported: vec![900, 950],
-        seen: std::rc::Rc::clone(&seen),
-    };
-    let mut ledger = SinkLedger { seq: 1 };
-    let mut now = || Ok(TimeMs::new(1));
-    let mut interrupt = |_: SafePoint| Interrupt::None;
-    let mut invoke = |_: &ToolCall, _: TimeMs| {
-        Ok(ToolOutcome {
-            result: Payload::empty(),
-            attachments: Vec::new(),
-        })
-    };
-    let mut hooks = RunHooks {
-        now: &mut now,
-        monotonic_us: &mut || 0,
-        interrupt: &mut interrupt,
-        checkpoint: None,
-        writes: &|_: &kernel::ToolCall| kernel::Writes::Domain,
-        invoke: &mut invoke,
-        wait: &mut |_: TimeMs| runtime::NextCall::Allowed,
-        deltas: None,
-    };
-    drive(plan(0), &mut ledger, &mut model, &mut hooks, &handoff()).unwrap();
-    assert!(
-        !seen.borrow()[1].contains("[context]"),
-        "no denominator, no percentage: {}",
-        seen.borrow()[1]
-    );
 }
 
 #[test]

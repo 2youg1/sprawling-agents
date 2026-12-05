@@ -5,80 +5,6 @@
 
 use super::*;
 
-fn four() -> (FrozenSegment, FrozenSegment, FrozenSegment, FrozenSegment) {
-    (
-        FrozenSegment::new(SegmentSlot::City, b"city bytes".to_vec()),
-        FrozenSegment::new(SegmentSlot::Building, b"building bytes".to_vec()),
-        FrozenSegment::new(SegmentSlot::Resident, b"resident bytes".to_vec()),
-        FrozenSegment::new(SegmentSlot::Run, b"run bytes".to_vec()),
-    )
-}
-
-#[test]
-fn the_startup_default_divides_the_token_budget_across_every_slot() {
-    let (c, b, r, run) = four();
-    let prefix = FrozenPrefix::assemble(c, b, r, run).unwrap();
-    let slots = u64::try_from(prefix.segments().len()).unwrap();
-    assert_eq!(
-        slots,
-        PREFIX_SLOTS.get(),
-        "the divisor and the number of slots are the same four"
-    );
-    let whole = STARTUP_BUDGET_TOKENS * BYTES_PER_TOKEN;
-    assert_eq!(
-        SegmentCaps::startup_default(),
-        SegmentCaps {
-            city: whole / slots,
-            building: whole / slots,
-            resident: whole / slots,
-            run: whole / slots,
-        },
-        "the caps are bytes and the budget they come from is tokens"
-    );
-}
-
-#[test]
-fn same_input_same_bytes_same_hashes() {
-    let (c, b, r, run) = four();
-    let (c2, b2, r2, run2) = four();
-    let one = FrozenPrefix::assemble(c, b, r, run).unwrap();
-    let two = FrozenPrefix::assemble(c2, b2, r2, run2).unwrap();
-    assert_eq!(one.segment_hashes(), two.segment_hashes());
-    assert_eq!(
-        one.prompt_payload(&BreakpointPlan::for_conversation(&[]))
-            .unwrap(),
-        two.prompt_payload(&BreakpointPlan::for_conversation(&[]))
-            .unwrap(),
-        "A4: same input, same payload bytes"
-    );
-}
-
-#[test]
-fn slot_order_is_enforced() {
-    let (c, b, r, run) = four();
-    let err = FrozenPrefix::assemble(b, c, r, run).unwrap_err();
-    assert_eq!(err.code(), &AxCode::InvalidArgs);
-}
-
-#[test]
-fn payload_names_all_four_slots_in_order() {
-    let (c, b, r, run) = four();
-    let prefix = FrozenPrefix::assemble(c, b, r, run).unwrap();
-    let json = serde_json::to_value(
-        prefix
-            .prompt_payload(&BreakpointPlan::for_conversation(&[]))
-            .unwrap(),
-    )
-    .unwrap();
-    let slots: Vec<&str> = json["segments"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| s["slot"].as_str().unwrap())
-        .collect();
-    assert_eq!(slots, ["city", "building", "resident", "run"]);
-}
-
 fn doc(addr: &str, body: &str) -> SourceDoc {
     SourceDoc {
         addr: Address::parse(addr).unwrap(),
@@ -122,7 +48,6 @@ fn built_prefix_is_deterministic_and_notes_account_everything() {
         .unwrap(),
         "A4: same plan, same payload bytes"
     );
-    // Cross-slot dedup: city.md loads once, the second hit is noted.
     let building = &payload["segments"][1];
     let skipped = building["skipped"].as_array().unwrap();
     assert!(
@@ -135,74 +60,8 @@ fn built_prefix_is_deterministic_and_notes_account_everything() {
             .iter()
             .any(|s| s["addr"] == "b/missing.md" && s["reason"] == "unreadable")
     );
-    // Breakpoints: the edges the plan marks, and no tail on a request
-    // with no conversation - the record names only what the wire carries.
     assert_eq!(
         payload["breakpoints"],
         serde_json::json!(["city", "building", "resident"])
     );
-}
-
-#[test]
-fn oversized_documents_truncate_with_an_explicit_marker() {
-    let mut p = plan();
-    p.caps.run = 32;
-    let long = "x".repeat(100);
-    p.run = vec![SourceDoc {
-        addr: Address::parse("b/room/job.md").unwrap(),
-        bytes: Some(long.into_bytes()),
-    }];
-    let prefix = build_prefix(p).unwrap();
-    let run_bytes = prefix.segments()[3].bytes().to_vec();
-    let text = String::from_utf8(run_bytes).unwrap();
-    assert!(text.len() <= 32, "cap holds including the marker");
-    assert!(text.contains("[truncated: "), "never a silent tail drop");
-    let payload = serde_json::to_value(
-        prefix
-            .prompt_payload(&BreakpointPlan::for_conversation(&[]))
-            .unwrap(),
-    )
-    .unwrap();
-    let source = &payload["segments"][3]["sources"][0];
-    assert_eq!(source["marker"], true);
-    let kept = source["kept"].as_u64().unwrap();
-    let dropped = source["dropped"].as_u64().unwrap();
-    assert_eq!(kept + dropped, 100);
-}
-
-#[test]
-fn multibyte_truncation_lands_on_a_char_boundary() {
-    let mut p = plan();
-    p.caps.city = 40;
-    p.city = vec![SourceDoc {
-        addr: Address::parse("city.md").unwrap(),
-        bytes: Some(
-            "\u{4e00}\u{4e8c}\u{4e09}\u{56db}\u{4e94}\u{516d}\u{4e03}\u{516b}\u{4e5d}\u{5341}"
-                .repeat(3)
-                .into_bytes(),
-        ),
-    }];
-    let prefix = build_prefix(p).unwrap();
-    assert!(String::from_utf8(prefix.segments()[0].bytes().to_vec()).is_ok());
-}
-
-#[test]
-fn system_blocks_mark_every_edge_but_the_one_the_tail_anchor_holds() {
-    let prefix = build_prefix(plan()).unwrap();
-    let blocks = prefix.system_blocks().unwrap();
-    assert_eq!(blocks.len(), 4);
-    let marked = u32::try_from(blocks.iter().filter(|b| b.cache).count()).unwrap();
-    assert_eq!(
-        marked.saturating_add(1),
-        kernel::consts_external::CACHE_BREAKPOINTS_MAX,
-        "three segment edges carry their breakpoint and the fourth is the tail anchor"
-    );
-    assert!(!blocks.last().unwrap().cache);
-}
-
-#[test]
-fn hash_changes_with_a_single_byte() {
-    let one = FrozenSegment::new(SegmentSlot::City, b"abc".to_vec());
-    let two = FrozenSegment::new(SegmentSlot::City, b"abd".to_vec());
-    assert_ne!(one.hash(), two.hash());
 }

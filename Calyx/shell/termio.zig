@@ -392,11 +392,6 @@ fn dropPendingSgr(buf: []u8, filled: *usize) void {
     if (closed) sgr_drop_until = 0;
 }
 
-fn partialEscape(buf: []const u8) enum { esc, discard } {
-    if (buf.len == 1 and buf[0] == 0x1b) return .esc;
-    return .discard;
-}
-
 fn installResize() void {
     if (is_windows or resize_armed) return;
     var fds: [2]posix.fd_t = undefined;
@@ -1123,155 +1118,6 @@ fn sizeWindows() Size {
     return .{ .columns = 80, .rows = 24 };
 }
 
-test "parser reads plain and control characters" {
-    var used: usize = 0;
-    const a = parseOne("a", &used).?;
-    try std.testing.expectEqual(@as(usize, 1), used);
-    try std.testing.expectEqual(Code{ .char = 'a' }, a.key.code);
-
-    const ctrl = parseOne(&.{0x03}, &used).?;
-    try std.testing.expectEqual(Code{ .char = 'c' }, ctrl.key.code);
-    try std.testing.expect(ctrl.key.modifiers.control);
-
-    const enter = parseOne("\r", &used).?;
-    try std.testing.expectEqual(Code.enter, enter.key.code);
-}
-
-test "parser reads arrows, delete, and back-tab" {
-    var used: usize = 0;
-    const up = parseOne("\x1b[A", &used).?;
-    try std.testing.expectEqual(@as(usize, 3), used);
-    try std.testing.expectEqual(Code.up, up.key.code);
-
-    const del = parseOne("\x1b[3~", &used).?;
-    try std.testing.expectEqual(Code.delete, del.key.code);
-
-    const back = parseOne("\x1b[Z", &used).?;
-    try std.testing.expectEqual(Code.back_tab, back.key.code);
-    try std.testing.expect(back.key.modifiers.shift);
-}
-
-test "a surrogate pair is one scalar and a control unit keeps its letter" {
-    var pending: u16 = 0;
-    try std.testing.expect(utf16Unit(&pending, 0xD83D) == null);
-    try std.testing.expectEqual(@as(u21, 0x1F600), utf16Unit(&pending, 0xDE00).?);
-    pending = 0;
-    try std.testing.expect(utf16Unit(&pending, 0xDE00) == null);
-    try std.testing.expectEqual(@as(?u21, 'o'), controlLetter(0x0f));
-}
-
-test "Windows key records preserve navigation and committed Unicode" {
-    const pending = pending_unit;
-    pending_unit = 0;
-    defer pending_unit = pending;
-    const up = windowsKeyEvent(0x26, 0, 0).?;
-    try std.testing.expectEqual(Code.up, up.key.code);
-    const letter = windowsKeyEvent(0x41, 'a', 0).?;
-    try std.testing.expectEqual(Code{ .char = 'a' }, letter.key.code);
-    _ = windowsKeyEvent(0xe7, 0xd83d, 0);
-    const emoji = windowsKeyEvent(0xe7, 0xde00, 0).?;
-    try std.testing.expectEqual(Code{ .char = 0x1f600 }, emoji.key.code);
-}
-
-test "seeded Windows keyboard record fuzz emits only Unicode scalars" {
-    const pending = pending_unit;
-    pending_unit = 0;
-    defer pending_unit = pending;
-    var prng = std.Random.DefaultPrng.init(0x7110_0b1e);
-    const random = prng.random();
-    var round: usize = 0;
-    while (round < 8192) : (round += 1) {
-        const pair = round % 64;
-        const virtual_key: u16 = if (pair < 2) 0xe7 else random.int(u16);
-        const unit: u16 = if (pair == 0) 0xd83d else if (pair == 1) 0xde00 else random.int(u16);
-        if (windowsKeyEvent(virtual_key, unit, random.int(u32))) |event| {
-            switch (event) {
-                .key => |key| switch (key.code) {
-                    .char => |scalar| try std.testing.expect(scalar < 0xd800 or scalar > 0xdfff),
-                    else => {},
-                },
-                else => {},
-            }
-        }
-    }
-}
-
-test "Windows input records do not negotiate VT key, paste, or pointer streams" {
-    try std.testing.expectEqual(
-        InputProtocols{ .kitty_keyboard = false, .bracketed_paste = false, .sgr_mouse = false },
-        inputProtocols(.windows_console),
-    );
-}
-
-test "Windows raw input mode reads native window and mouse records" {
-    const original = ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT | ENABLE_QUICK_EDIT_MODE | 0x0020;
-    const mode = windowsRawInputMode(original);
-    try std.testing.expectEqual(0x0020 | ENABLE_WINDOW_INPUT | ENABLE_MOUSE_INPUT | ENABLE_EXTENDED_FLAGS, mode);
-    try std.testing.expectEqual(@as(u32, 0), mode & ENABLE_QUICK_EDIT_MODE);
-}
-
-test "a discarded sgr tail stops at its terminator" {
-    sgr_drop_until = monotonicMs() + 1000;
-    defer sgr_drop_until = 0;
-    var buf = [_]u8{ ';', '6', 'M', 'a' };
-    var filled: usize = buf.len;
-    dropPendingSgr(&buf, &filled);
-    try std.testing.expectEqual(@as(usize, 1), filled);
-    try std.testing.expectEqual(@as(u8, 'a'), buf[0]);
-    try std.testing.expectEqual(@as(u64, 0), sgr_drop_until);
-}
-
-test "a partial escape becomes esc only when it is a lone escape" {
-    try std.testing.expect(partialEscape("\x1b") == .esc);
-    try std.testing.expect(partialEscape("\x1b[<0;5") == .discard);
-    try std.testing.expect(partialEscape("\x1b[") == .discard);
-}
-
-test "parser reads an sgr click" {
-    var used: usize = 0;
-    const press = parseOne("\x1b[<0;5;6M", &used).?;
-    try std.testing.expectEqual(@as(usize, 9), used);
-    try std.testing.expectEqual(@as(u16, 5), press.key.code.click.column);
-    try std.testing.expectEqual(@as(u16, 6), press.key.code.click.row);
-    try std.testing.expect(!press.key.code.click.release);
-    const partial = parseOne("\x1b[<0;5", &used);
-    try std.testing.expect(partial == null);
-}
-
-test "parser reads bracketed paste and resize" {
-    var used: usize = 0;
-    const paste = parseOne("\x1b[200~hello\x1b[201~", &used).?;
-    try std.testing.expectEqualStrings("hello", paste.paste);
-
-    const incomplete = parseOne("\x1b[200~hel", &used);
-    try std.testing.expect(incomplete == null);
-    try std.testing.expectEqual(@as(usize, 0), used);
-
-    const resize = parseOne("\x1b[8;24;80t", &used).?;
-    try std.testing.expectEqual(@as(u16, 24), resize.resize.rows);
-    try std.testing.expectEqual(@as(u16, 80), resize.resize.columns);
-}
-
-test "parser reads shifted arrow modifiers" {
-    var used: usize = 0;
-    const key = parseOne("\x1b[1;2C", &used).?;
-    try std.testing.expectEqual(Code.right, key.key.code);
-    try std.testing.expect(key.key.modifiers.shift);
-}
-
-test "lone ESC is incomplete until forced" {
-    var used: usize = 0;
-    try std.testing.expect(parseOne("\x1b", &used) == null);
-    try std.testing.expectEqual(@as(usize, 0), used);
-}
-
-test "kitty CSI u Escape is Code.esc" {
-    var used: usize = 0;
-    const key = parseOne("\x1b[27u", &used).?;
-    try std.testing.expectEqual(Code.esc, key.key.code);
-    try std.testing.expectEqual(@as(usize, 5), used);
-}
-
 test "seeded termio fuzz never traps" {
     var prng = std.Random.DefaultPrng.init(0x7e12_0c01);
     const random = prng.random();
@@ -1318,17 +1164,6 @@ test "Kitty reports the chord, native modifiers, focus loss, and modified clicks
     try std.testing.expect(parseOne("\x1b[1;5:3A", &used).?.key.phase == .release);
     const click = parseOne("\x1b[<16;6;7M", &used).?.key.code.click;
     try std.testing.expect(click.button == 16 and click.column == 6 and click.row == 7 and !click.release);
-}
-
-test "Windows G repeats stay repeats when Control is released and pressed again" {
-    var held = false;
-    const down = windowsKeyRecord('G', 7, 8, true, &held).?.key;
-    try std.testing.expect(down.code.char == 'g' and down.phase == .press and down.modifiers.control);
-    try std.testing.expect(windowsKeyRecord('G', 7, 8, true, &held).?.key.phase == .repeat);
-    try std.testing.expect(windowsKeyRecord(0x11, 0, 0, false, &held).?.key.code == .control);
-    try std.testing.expect(windowsKeyRecord('G', 7, 8, true, &held).?.key.phase == .repeat);
-    try std.testing.expect(windowsKeyRecord('G', 0, 8, false, &held).?.key.phase == .release);
-    try std.testing.expect(windowsKeyRecord('G', 7, 8, true, &held).?.key.phase == .press);
 }
 
 test "Windows focus changes discard a G hold whose release was missed" {

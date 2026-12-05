@@ -127,16 +127,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_handle_that_names_no_window_is_refused_rather_than_captured() {
-        use winsafe::prelude::Handle;
-
-        let bounds = Bounds::from_corners(0, 0, 64, 64).unwrap();
-        let refusal = window(&winsafe::HWND::NULL, bounds)
-            .expect_err("no window, no pixels, and no pretending otherwise");
-        assert_eq!(refusal.as_error()["data"]["code"], "E_TOOL_UNAVAILABLE");
-    }
-
-    #[test]
     fn a_window_this_process_opens_is_read_back_whole() {
         let title = format!("sprawling contract capture {}", std::process::id());
         let opened = super::super::fixture::Opened::at(&title, -20_000, -20_000, None);

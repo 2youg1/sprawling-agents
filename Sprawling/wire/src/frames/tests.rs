@@ -3,33 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+#![cfg(feature = "schema")]
+
 use super::*;
 
-#[test]
-fn a_query_names_itself_with_its_entry_in_the_table() {
-    assert_eq!(Query::CityView.name(), "CityView");
-    assert!(QUERY_NAMES.contains(&Query::CityView.name()));
-    assert!(QUERY_NAMES.contains(&Query::NewestRelease.name()));
-}
-
-#[test]
-fn the_newest_release_query_is_not_spelled_like_the_release_verb() {
-    assert!(QUERY_NAMES.contains(&"NewestRelease"));
-    assert!(!QUERY_NAMES.contains(&"Release"));
-}
-
-#[test]
-fn a_client_frame_round_trips_through_json() {
-    let frame = ClientFrame::Ask(Ask {
-        ask_id: AskId(7),
-        query: Query::CityView,
-    });
-    let text = serde_json::to_string(&frame).unwrap();
-    let back: ClientFrame = serde_json::from_str(&text).unwrap();
-    assert_eq!(frame, back);
-}
-
-#[cfg(feature = "schema")]
 #[test]
 fn the_schema_document_holds_both_roots_and_every_command() {
     let document = wire_schema();

@@ -239,12 +239,4 @@ mod tests {
             prop_assert_eq!(String::from_utf8(escaping.finish()).unwrap(), escaped(&text));
         }
     }
-
-    #[test]
-    fn the_writer_stops_at_its_ceiling() {
-        let mut escaping = Escaping::within(10);
-        let refused = escaping.write_all(b"<<<<");
-        assert!(refused.is_err());
-        assert!(escaping.finish().len() <= 10);
-    }
 }

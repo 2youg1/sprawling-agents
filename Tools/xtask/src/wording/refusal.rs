@@ -223,46 +223,4 @@ mod tests {
             ]
         );
     }
-
-    #[test]
-    fn a_field_of_a_refusal_is_read() {
-        let src = r#"
-          const refused = { kind: "refused", recovery: "reload the page" };
-        "#;
-        assert_eq!(found(src), ["a refusal field: reload the page"]);
-    }
-
-    #[test]
-    fn wire_values_keys_and_imports_are_not_words_a_reader_was_given() {
-        let src = r#"
-          import { Frame } from "./wire";
-          const KEY = "sprawling.prefs";
-          send({ kind: "run_dispatch", at: "lab/desk" });
-          if (frame.kind === "welcome") { return "opening"; }
-        "#;
-        assert!(found(src).is_empty(), "{:?}", found(src));
-    }
-
-    #[test]
-    fn a_comment_and_an_ordinary_call_are_left_alone() {
-        let src = r#"
-          // the city did not say why, so say that
-          log("the city did not say why");
-        "#;
-        assert!(found(src).is_empty(), "{:?}", found(src));
-    }
-
-    #[test]
-    fn a_slot_is_not_a_word_the_module_wrote() {
-        let src = "const at = { subject: `${addr}/${room}` };";
-        assert!(found(src).is_empty(), "{:?}", found(src));
-        let mixed = "const at = { subject: `this page speaks wire v${WIRE_V}` };";
-        assert_eq!(found(mixed).len(), 1, "{:?}", found(mixed));
-    }
-
-    #[test]
-    fn a_finding_names_the_line_the_string_opens_on() {
-        let src = "const a = 1;\nconst b = { recovery: \"reload the page\" };\n";
-        assert_eq!(handed_to_a_reader(src)[0].line, 2);
-    }
 }

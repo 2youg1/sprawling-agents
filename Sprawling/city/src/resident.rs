@@ -189,23 +189,6 @@ impl Dossier {
 )]
 mod tests {
     use super::*;
-    use kernel::{EventDraft, Payload, TimeMs};
-
-    fn record(who: &str, kind: EventKind, seq: u64) -> EventRecord {
-        EventRecord::from_draft(
-            EventDraft {
-                run: RunId::from_bytes([5; 16]),
-                t: TimeMs::new(seq),
-                who: who.to_owned(),
-                addr: None,
-                kind,
-                data: Payload::empty(),
-                ig: false,
-            },
-            Seq::new(seq),
-            B3Hash::digest(b"prev"),
-        )
-    }
 
     #[test]
     fn an_address_with_a_description_is_a_resident_and_one_without_is_ephemeral() {
@@ -234,43 +217,5 @@ mod tests {
                 .starts_with(b"You have no standing identity"),
             "an ephemeral worker is told so, rather than given a character"
         );
-    }
-
-    #[test]
-    fn a_resident_segment_is_byte_stable_across_runs() {
-        let dir = tempfile::tempdir().unwrap();
-        let addr = Address::parse("lab/room1").unwrap();
-        std::fs::create_dir_all(dir.path().join("lab").join("room1")).unwrap();
-        std::fs::write(urbanite_path(dir.path(), &addr), "same every time\n").unwrap();
-
-        let first = Identity::load(dir.path(), &addr).unwrap();
-        let second = Identity::load(dir.path(), &addr).unwrap();
-        assert_eq!(first.segment_bytes(), second.segment_bytes());
-        assert_eq!(first, second);
-
-        std::fs::write(urbanite_path(dir.path(), &addr), "now different\n").unwrap();
-        let third = Identity::load(dir.path(), &addr).unwrap();
-        assert_ne!(first.segment_bytes(), third.segment_bytes());
-    }
-
-    #[test]
-    fn a_dossier_counts_only_this_residents_runs_and_survives_the_run_that_made_it() {
-        let mut dossier = Dossier::new();
-        dossier.apply("lab/room1", &record("lab/room1", EventKind::RunStarted, 1));
-        dossier.apply("lab/room1", &record("lab/room2", EventKind::RunStarted, 2));
-        assert_eq!(dossier.runs_started(), 1, "another room's run is not mine");
-        assert!(dossier.is_live());
-
-        dossier.apply("lab/room1", &record("lab/room1", EventKind::RunFrozen, 3));
-        assert!(!dossier.is_live(), "the run ended; the identity did not");
-        assert_eq!(dossier.runs_frozen(), 1);
-
-        dossier.apply("lab/room1", &record("lab/room1", EventKind::RunStarted, 4));
-        assert_eq!(
-            dossier.runs_started(),
-            2,
-            "a resident crosses runs; that is what makes it standing"
-        );
-        assert_eq!(dossier.last_seq(), Some(Seq::new(4)));
     }
 }

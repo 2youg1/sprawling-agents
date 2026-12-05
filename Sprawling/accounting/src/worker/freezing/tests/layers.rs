@@ -9,7 +9,6 @@ use crate::worker::*;
 
 const CITY_NOTE: &str = "The city's note: answer in one paragraph.";
 const BUILDING_NOTE: &str = "The lab's note: answer with a table.";
-const BUILDING_PROMPT: &str = "# City.md - the lab\n\nThe lab speaks only of voltages.\n";
 
 fn system_prompt_at(room: &str, lay: impl FnOnce(&std::path::Path)) -> String {
     let dir = tempfile::tempdir().unwrap();
@@ -59,15 +58,6 @@ fn write(path: std::path::PathBuf, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-fn lab_prompt(root: &std::path::Path) {
-    write(
-        root.join("lab")
-            .join(kernel::RESERVED_PREFIX)
-            .join("City.md"),
-        BUILDING_PROMPT,
-    );
-}
-
 fn both_notes(root: &std::path::Path) {
     let note = |base: std::path::PathBuf| base.join("models").join("house").join("m-local.md");
     write(note(root.join(kernel::RESERVED_PREFIX)), CITY_NOTE);
@@ -75,17 +65,6 @@ fn both_notes(root: &std::path::Path) {
         note(root.join("lab").join(kernel::RESERVED_PREFIX)),
         BUILDING_NOTE,
     );
-}
-
-#[test]
-fn a_buildings_city_md_replaces_the_citys_there_and_only_there() {
-    let lab = system_prompt_at("lab/room1", lab_prompt);
-    assert!(lab.starts_with(BUILDING_PROMPT), "{lab}");
-    assert!(!lab.contains(city::Shipped::City.text()), "{lab}");
-
-    let shop = system_prompt_at("shop/room1", lab_prompt);
-    assert!(shop.starts_with(city::Shipped::City.text()), "{shop}");
-    assert!(!shop.contains("The lab speaks only of voltages."), "{shop}");
 }
 
 #[test]

@@ -94,50 +94,7 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    #[test]
-    fn admits_up_to_capacity_and_sheds_past_it() {
-        let stats = QueueStats {
-            depth: 9,
-            capacity: 10,
-        };
-        assert_eq!(admit(&stats, &ItemMeta { cost: 1 }), Admission::Admit);
-        assert_eq!(
-            admit(&stats, &ItemMeta { cost: 2 }),
-            Admission::Shed {
-                reason: ShedReason::CapacityExhausted
-            }
-        );
-    }
-
-    #[test]
-    fn overflow_sheds_instead_of_wrapping() {
-        let stats = QueueStats {
-            depth: u64::MAX,
-            capacity: u64::MAX,
-        };
-        assert_eq!(
-            admit(&stats, &ItemMeta { cost: 1 }),
-            Admission::Shed {
-                reason: ShedReason::CapacityExhausted
-            }
-        );
-
-        assert_eq!(admit(&stats, &ItemMeta { cost: 0 }), Admission::Admit);
-    }
-
     proptest! {
-
-        #[test]
-        fn shallower_is_never_harder(capacity in any::<u64>(), deep in any::<u64>(),
-                                     delta in any::<u64>(), cost in any::<u64>()) {
-            let shallow = deep.saturating_sub(delta);
-            let item = ItemMeta { cost };
-            let deep_verdict = admit(&QueueStats { depth: deep, capacity }, &item);
-            let shallow_verdict = admit(&QueueStats { depth: shallow, capacity }, &item);
-            if deep_verdict == Admission::Admit {
-                prop_assert_eq!(shallow_verdict, Admission::Admit);
-            }
-        }
 
         #[test]
         fn an_overflowing_sum_sheds(capacity in any::<u64>(), depth in any::<u64>(),

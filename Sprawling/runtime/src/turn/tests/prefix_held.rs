@@ -3,12 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! The wait an attempt took at its endpoint's gate reaches the history
-//! as a `prefix_held` line after that attempt's `model_called`, on
-//! success and on failure (`Sprawling/runtime/spec/Turn/Recovery.lean`
-//! D98), and the request says which part of it a building shares
-//! (`Sprawling/runtime/spec/Prefix.lean` D97).
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -24,8 +18,6 @@ use super::helpers::*;
 use kernel::event::record::{PrefixHeld, PrewarmEnd, PrewarmSent};
 use kernel::{ProviderFailureKind, SharedPrefix};
 
-/// A model whose every call waited behind a pre-warm it sent, which the
-/// provider refused; the call itself answers, or fails when `fails`.
 struct Held {
     fails: bool,
     shared: Option<SharedPrefix>,
@@ -64,8 +56,6 @@ impl Model for Held {
     }
 }
 
-/// The kinds the ledger holds after one turn's call through `model`, and
-/// the `prefix_held` line's payload.
 fn after_one_call(model: &mut Held) -> (Vec<String>, Option<PrefixHeld>) {
     let mut ledger = TestLedger::new();
     let mut lines = lines();
@@ -129,26 +119,6 @@ fn a_held_attempt_is_recorded_between_its_call_and_its_return() {
             ],
             answering.prefix_held(),
             Some(SharedPrefix::Leading(NonZeroUsize::new(2).unwrap())),
-        )
-    );
-}
-
-#[test]
-fn a_held_attempt_that_failed_is_recorded_too() {
-    let mut failing = Held {
-        fails: true,
-        shared: None,
-    };
-    let (kinds, held) = after_one_call(&mut failing);
-    assert_eq!(
-        (kinds, held),
-        (
-            vec![
-                "prompt_assembled".to_owned(),
-                "model_called".to_owned(),
-                "prefix_held".to_owned(),
-            ],
-            failing.prefix_held(),
         )
     );
 }

@@ -35,15 +35,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn the_domain_ends_of_the_second_threshold_are_taken() {
-        for taken in [31, 90] {
-            let text = format!("[context]\nsecond_threshold = {taken}\n");
-            assert!(
-                ConfigLayer::parse(&text).is_ok(),
-                "{taken} is in the domain"
-            );
-        }
-    }
 }

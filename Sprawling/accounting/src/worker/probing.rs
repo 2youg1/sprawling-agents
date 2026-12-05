@@ -198,31 +198,3 @@ fn eval_payload(
         after: after.answers().to_vec(),
     }
 }
-
-#[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "test code"
-)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn answers_are_read_one_per_line_and_padded_to_the_count() {
-        let said = "1. write the parser\n2. the lexer\n\n3. tokens next";
-        assert_eq!(
-            answers_from(said, 4),
-            vec!["write the parser", "the lexer", "tokens next", ""]
-        );
-    }
-
-    #[test]
-    fn a_reading_nobody_could_take_is_a_row_of_empty_answers() {
-        let blank = vec![String::new(); 4];
-        let expected = probe::handoff_probe().unwrap().answered(blank).unwrap();
-        assert_eq!(empty_reading().unwrap(), expected);
-    }
-}

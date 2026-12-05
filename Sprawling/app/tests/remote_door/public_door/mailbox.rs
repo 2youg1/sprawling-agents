@@ -37,17 +37,6 @@ pub(crate) fn configure(home: &Path) -> PathBuf {
 }
 
 impl PublicDoor {
-    pub(crate) fn check_mailbox_disabled(&self) {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        runtime.block_on(async {
-            let connect = self
-                .client()
-                .connect(format!("{}{PATH}", self.origin))
-                .await;
-            assert!(connect.is_err());
-        });
-    }
-
     pub(crate) fn check_mailbox(&self) {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         runtime.block_on(async {

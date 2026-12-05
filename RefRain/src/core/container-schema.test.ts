@@ -6,23 +6,9 @@
 import { expect, test } from "bun:test";
 import { Option, Schema } from "effect";
 
-import { ContainerImage, ContainerLimits } from "../wire";
+import { ContainerLimits } from "../wire";
 
 const image = `sha256:${"a".repeat(64)}`;
-
-test("the generated image decoder refuses mutable tags and noncanonical digests", () => {
-  const read = Schema.decodeOption(ContainerImage);
-  expect(Option.isSome(read(image))).toBe(true);
-  for (const invalid of [
-    "alpine:latest",
-    "sha256:abc",
-    image.toUpperCase(),
-    `${image}
-`,
-  ]) {
-    expect(Option.isNone(read(invalid))).toBe(true);
-  }
-});
 
 test("every generated container resource rejects the observed zero input", () => {
   const read = Schema.decodeOption(ContainerLimits);

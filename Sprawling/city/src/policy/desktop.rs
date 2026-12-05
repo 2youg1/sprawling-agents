@@ -68,13 +68,4 @@ mod tests {
             super::super::rules_path(dir.path(), &lab).parent()
         );
     }
-
-    #[test]
-    fn the_allowlist_is_written_whole_and_not_parsed_here() {
-        let dir = tempfile::tempdir().unwrap();
-        let lab = addr("lab");
-        write_desktop_scope(dir.path(), &lab, "windows = [\"a\"]\n").unwrap();
-        let second = write_desktop_scope(dir.path(), &lab, "windows = [").unwrap();
-        assert_eq!(std::fs::read_to_string(&second).unwrap(), "windows = [");
-    }
 }

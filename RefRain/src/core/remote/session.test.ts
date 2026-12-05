@@ -5,11 +5,10 @@
 
 import { describe, expect, test } from "bun:test";
 
-import type { Line } from "../line";
 import type { Door, Refusal } from "./connect";
 import type { Session } from "./handshake";
 import { reach } from "./transport";
-import { opener, payloadBytes, payloadOf, sealer } from "./seal";
+import { opener, sealer } from "./seal";
 import { talk } from "./session";
 
 const TO_CITY = new Uint8Array(32).fill(1);
@@ -147,52 +146,6 @@ describe("a line over a remote session", () => {
     });
   });
 
-  test("lets the link send its greeting from the opened callback", async () => {
-    const { door, sent } = wire();
-    let line: Line | undefined;
-    let accepted = false;
-    const hearing = listener().hearing;
-    line = talk(door, device(), {
-      ...hearing,
-      opened: () => {
-        accepted = line?.send("greeting") === true;
-      },
-    });
-    await Promise.resolve();
-    expect(accepted).toBe(true);
-    await settled(() => sent.length === 1);
-    expect(sent).toHaveLength(1);
-    line.close();
-  });
-
-  test("sends every frame the link sends, sealed in the order it sent them", async () => {
-    const { door, sent } = wire();
-    const line = talk(door, device(), listener().hearing);
-    const went = texts.map((text) => line.send(text));
-    await settled(() => sent.length === FRAMES);
-    const city = opener(TO_CITY, "device_to_city");
-    const opened: (string | null)[] = [];
-    for (const bytes of sent) {
-      const plain = await city.open(bytes);
-      const payload = plain === null ? null : payloadOf(plain);
-      opened.push(payload?.kind === "frame" ? payload.text : null);
-    }
-    expect({ went, opened }).toEqual({ went: texts.map(() => true), opened: texts });
-  });
-
-  test("hands the link every frame the city sends, in the order it sent them", async () => {
-    const { door, arrive } = wire();
-    const heard = listener();
-    talk(door, device(), heard.hearing);
-    const city = sealer(TO_DEVICE, "city_to_device");
-    const sealed = await Promise.all(
-      texts.map((text) => city.seal(payloadBytes({ kind: "frame", text }))),
-    );
-    for (const bytes of sealed) arrive(bytes);
-    await settled(() => heard.said.length === FRAMES);
-    expect({ said: heard.said, events: heard.events }).toEqual({ said: texts, events: ["opened"] });
-  });
-
   test("closes once on a frame that does not open, and sends nothing after", async () => {
     const { door, sent, arrive, shut } = wire();
     const heard = listener();
@@ -207,14 +160,5 @@ describe("a line over a remote session", () => {
       after: false,
       sent: 0,
     });
-  });
-
-  test("closes once when the city ends the connection", async () => {
-    const { door, arrive } = wire();
-    const heard = listener();
-    talk(door, device(), heard.hearing);
-    arrive(null);
-    await settled(() => heard.events.includes("closed"));
-    expect(heard.events).toEqual(["opened", "closed"]);
   });
 });

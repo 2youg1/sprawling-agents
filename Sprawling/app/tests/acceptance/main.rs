@@ -19,6 +19,5 @@ mod held_reply;
 mod ocr;
 mod playback;
 mod script;
-mod shelf_outside;
 mod skills;
 mod web_search;

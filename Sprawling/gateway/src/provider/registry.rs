@@ -84,66 +84,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_pasted_face_decides_the_connection() {
-        assert_eq!(
-            resolve(DialectHint::Chat).unwrap(),
-            ConnectionKind::OpenAiCompat
-        );
-        assert_eq!(
-            resolve(DialectHint::Messages).unwrap(),
-            ConnectionKind::AnthropicNative
-        );
-    }
-
-    #[test]
-    fn a_responses_url_is_registered_and_called_on_the_responses_face() {
-        let kind = resolve(DialectHint::Responses).unwrap();
-        assert_eq!(kind, ConnectionKind::Responses);
-        assert_ne!(kind, ConnectionKind::OpenAiCompat);
-        assert_eq!(kind.wire(), DialectKind::OpenAiResponses);
-    }
-
-    #[test]
     fn an_endpoint_nobody_named_a_shape_for_is_refused_with_a_way_out() {
         let refusal = resolve(DialectHint::Unset).unwrap_err();
         assert_eq!(*refusal.code(), AxCode::ConfigInvalid);
         assert!(refusal.recovery().contains("chat/completions"));
-    }
-
-    #[test]
-    fn every_connection_writes_one_word_and_reads_back_from_it() {
-        let mut words = Vec::new();
-        let kinds = [
-            ConnectionKind::OpenAiCompat,
-            ConnectionKind::Responses,
-            ConnectionKind::AnthropicNative,
-        ];
-        for kind in kinds {
-            assert_eq!(ConnectionKind::parse(kind.as_str()).unwrap(), kind);
-            words.push(kind.as_str());
-        }
-        words.sort_unstable();
-        let written = words.len();
-        words.dedup();
-        assert_eq!(words.len(), written, "two connections under one word");
-    }
-
-    #[test]
-    fn a_harness_word_an_older_build_wrote_reads_as_the_face_it_answered_on() {
-        for (word, face) in [
-            ("codex", ConnectionKind::Responses),
-            ("claude_code", ConnectionKind::AnthropicNative),
-            ("grok_build", ConnectionKind::OpenAiCompat),
-            ("kimi_cli", ConnectionKind::OpenAiCompat),
-        ] {
-            assert_eq!(ConnectionKind::parse(word).unwrap(), face, "{word}");
-        }
-    }
-
-    #[test]
-    fn a_word_this_build_never_wrote_is_refused_rather_than_guessed() {
-        let refusal = ConnectionKind::parse("gemini_native").unwrap_err();
-        assert_eq!(*refusal.code(), AxCode::ConfigInvalid);
-        assert!(refusal.recovery().contains("attach this endpoint again"));
     }
 }

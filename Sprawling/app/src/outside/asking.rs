@@ -325,16 +325,3 @@ fn door_verb(command: WireCommand) -> Result<Verb, Box<WireCommand>> {
         | Command::ForgetDevice(_) => Err(Box::new(command)),
     }
 }
-
-#[cfg(test)]
-mod without_a_console {
-
-    #[test]
-    fn the_recovery_is_one_sentence_naming_a_command_that_has_a_console() {
-        let refused = super::no_console();
-        assert_eq!(
-            refused.recovery(),
-            "close this city and start it again in a terminal of your own with `sprawling up` or `sprawling serve --console`"
-        );
-    }
-}

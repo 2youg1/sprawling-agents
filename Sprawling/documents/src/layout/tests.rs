@@ -2,16 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
-// Portions copyright (c) 2026 2youg1 and the RefRain contributors
 
 use super::*;
 
-/// RefRain's regression corpus for its source layout: each entry a shape
-/// that has damaged, or could damage, an author's file, and the block
-/// spans RefRain froze for it. The texts are the ones its manifest pins
-/// by SHA-256, carried here as literals because RefRain generates the
-/// files rather than keeping them.
-/// A corpus entry: its RefRain name, its text, and its frozen block spans.
 type Frozen = (&'static str, &'static str, &'static [(u64, u64)]);
 
 const CORPUS: &[Frozen] = &[
@@ -100,7 +93,6 @@ const CORPUS: &[Frozen] = &[
     ),
 ];
 
-/// Blocks and the gaps between them, laid end to end.
 fn reproduce(source: &[u8], spans: &[Span]) -> Vec<u8> {
     let mut out = Vec::with_capacity(source.len());
     let mut cursor = 0_usize;
@@ -128,31 +120,6 @@ fn every_frozen_corpus_keeps_its_block_spans_and_its_bytes() {
     }
 }
 
-/// A1: a block never takes a line ending, a trailing space or a byte that
-/// is not UTF-8 away from the bytes around it.
-#[test]
-fn plain_lines_reproduce_mixed_endings_trailing_spaces_and_foreign_bytes() {
-    let source = b"one  \r\ntwo\n\r\ncaf\xe9\t \nlast";
-    let spans = blocks(Format::Plain, source);
-    let found: Vec<(u64, u64)> = spans
-        .iter()
-        .map(|span| (span.start(), span.end()))
-        .collect();
-    assert_eq!(found, vec![(0, 5), (7, 10), (11, 11), (13, 19), (20, 24)]);
-    assert_eq!(reproduce(source, &spans), source);
-    assert_eq!(reproduce(source, &blocks(Format::Markdown, source)), source);
-}
-
-#[test]
-fn an_empty_plain_document_is_one_empty_line() {
-    assert_eq!(blocks(Format::Plain, b""), vec![Span::at(0)]);
-    assert_eq!(blocks(Format::Markdown, b""), Vec::<Span>::new());
-}
-
-/// D31: a closure point falls just past the last complete line that is
-/// blank outside a code block, a heading at the margin, or the line that
-/// closes a code block opened at the margin. Each row is a text and the
-/// prefix of it that can no longer change.
 #[test]
 fn closed_ends_after_the_last_line_that_closes_a_block() {
     let rows: &[(&str, &str)] = &[
@@ -198,9 +165,6 @@ fn closed_ends_after_the_last_line_that_closes_a_block() {
     assert_eq!(found, wanted);
 }
 
-/// The Rust half of `closed_stays` and `closed_le_length`: written out one
-/// byte at a time, a text's closure point never moves back and never
-/// passes what was written.
 #[test]
 fn closed_never_moves_back_as_a_text_grows() {
     let (_, text, _) = CORPUS

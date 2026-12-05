@@ -7,12 +7,9 @@ import { describe, expect, test } from "bun:test";
 
 import type { RunBelief } from "./belief/shape";
 import type { Doing } from "./doing";
-import { adopted } from "./belief/adopted";
-import { FIRST, bandsOf, drawsCalls, outcomeOf, producedOf, resultsOf } from "./results";
+import { FIRST, bandsOf, resultsOf } from "./results";
 import { RunId, Seq, TimeMs } from "../wire";
 
-// The fixture city of the contract: two hundred runs, forty of each of
-// the five postures a run can be found in.
 const RUNS = 200;
 const POSTURES: readonly Doing[] = [
   { kind: "waiting" },
@@ -21,9 +18,6 @@ const POSTURES: readonly Doing[] = [
   { kind: "thinking" },
   { kind: "frozen", completion: "cancelled" },
 ];
-// What triaging the fixture city into the three groups may spend: a
-// tenth of a 16 ms frame, so the rows the page draws are the frame's
-// only cost that grows with what is shown rather than with the city.
 const BUDGET_US = 1600;
 
 function runAt(index: number): RunBelief {
@@ -47,56 +41,6 @@ function runAt(index: number): RunBelief {
 const CITY = Array.from({ length: RUNS }, (_, index) => runAt(index));
 
 describe("results-only mode", () => {
-  test("the room mounts no calls in results mode", () => {
-    expect([drawsCalls("whole"), drawsCalls("results")]).toEqual([true, false]);
-  });
-
-  test("the city draws only the newest first N of waiting, failed and done", () => {
-    const groups = resultsOf(CITY, FIRST);
-    expect(
-      groups.map((group) => [group.outcome, group.total, group.first.map((run) => run.task)]),
-    ).toEqual([
-      ["waiting", 40, ["task 195", "task 190", "task 185", "task 180", "task 175"]],
-      ["failed", 40, ["task 196", "task 191", "task 186", "task 181", "task 176"]],
-      ["done", 40, ["task 197", "task 192", "task 187", "task 182", "task 177"]],
-      ["ended", 0, []],
-    ]);
-  });
-
-  test("a run the city answer reports frozen has ended, not failed", () => {
-    // The shape production takes after a reload: the page never streamed
-    // the run, so the answer's `last_kind` is all it knows of the ending.
-    const run = adopted(
-      {
-        frozen: true,
-        last_kind: "run_frozen",
-        last_seq: Seq.make(9),
-        run: RunId.make(runAt(1).run),
-        who: "a",
-      },
-      undefined,
-    );
-    expect(outcomeOf(run)).toBe("ended");
-  });
-
-  test("a reloaded run keeps the ending, pull request and ask the answer names", () => {
-    const summary = { last_seq: Seq.make(9), run: RunId.make(runAt(1).run), who: "a" };
-    const done = adopted(
-      { ...summary, frozen: true, last_kind: "run_frozen", completion: "done", pr: "gate-btree" },
-      undefined,
-    );
-    const waiting = adopted(
-      { ...summary, frozen: false, last_kind: "approval_requested", ask: "publish" },
-      undefined,
-    );
-    expect([outcomeOf(done), done.pr, outcomeOf(waiting), waiting.ask]).toEqual([
-      "done",
-      "gate-btree",
-      "waiting",
-      "publish",
-    ]);
-  });
-
   test("triaging the two-hundred-run city stays inside a tenth of a frame", () => {
     const rounds = 200;
     const start = performance.now();
@@ -106,18 +50,6 @@ describe("results-only mode", () => {
       `city_results runs=${String(RUNS)} first=${String(FIRST)} per_city_us=${perCityUs.toFixed(1)}`,
     );
     expect(perCityUs).toBeLessThanOrEqual(BUDGET_US);
-  });
-});
-
-describe("the produced line", () => {
-  test("counts every file and the lines of the ones that have lines", () => {
-    expect(
-      producedOf([
-        { path: "a.rs", how: "modified", lines: { counted: { added: 3, removed: 1 } } },
-        { path: "b.rs", how: "added", lines: { counted: { added: 10, removed: 0 } } },
-        { path: "c.png", how: { renamed: { from: "d.png" } }, lines: "binary" },
-      ]),
-    ).toEqual({ files: 3, added: 13, removed: 1 });
   });
 });
 

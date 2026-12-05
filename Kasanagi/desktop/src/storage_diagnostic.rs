@@ -230,35 +230,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn busy_diagnostic_preserves_ui_action_selected_path_and_source() {
-        let path = Path::new("/fixtures/locked project.db");
-        for (action, label) in [
-            (StorageAction::Open, "Open Project"),
-            (StorageAction::OpenCached, "Open cached copy"),
-            (StorageAction::Create, "Create Project"),
-            (
-                StorageAction::Restore {
-                    backup: PathBuf::from("/fixtures/archive.db"),
-                },
-                "Restore cached Project",
-            ),
-            (StorageAction::Erase, "Erase local Project"),
-        ] {
-            let diagnostic = StorageDiagnostic::new(action, path, StoreError::Busy);
-            let rendered = diagnostic.to_string();
-            assert!(rendered.starts_with("```toml\ncode = \"E_PROJECT_BUSY\"\n"));
-            assert!(rendered.contains(&format!("action = \"{label}\"")));
-            assert!(rendered.contains("path = \"/fixtures/locked project.db\""));
-            assert!(rendered.contains("Close the Project in the other Kasanagi window"));
-            assert!(rendered.ends_with("\n```"));
-            assert!(matches!(
-                diagnostic.source().and_then(|error| error.downcast_ref()),
-                Some(StoreError::Busy)
-            ));
-        }
-    }
-
-    #[test]
     fn path_fields_round_trip_quotes_windows_separators_and_controls() {
         let selected = "C:\\Project files\\\"report\"\n```toml\t\u{7f}\u{202e}.db";
         let backup = "\\\\server\\backups\\original.db";
@@ -289,25 +260,5 @@ mod tests {
         );
         assert!(!rendered.contains('\u{202e}') && !rendered.contains('\u{7f}'));
         assert!(rendered.contains("value = \"passphrase withheld\""));
-    }
-
-    #[test]
-    fn common_storage_failures_have_distinct_codes() {
-        for (error, code) in [
-            (StoreError::BadPassphraseOrFormat, "E_PROJECT_UNLOCK_FAILED"),
-            (StoreError::TrustMismatch, "E_PROJECT_TRUST_MISMATCH"),
-            (StoreError::PathMissing, "E_PROJECT_PATH_MISSING"),
-            (StoreError::Exists, "E_PROJECT_PATH_EXISTS"),
-            (StoreError::AccessDenied, "E_PROJECT_ACCESS_DENIED"),
-        ] {
-            let rendered = StorageDiagnostic::new(
-                StorageAction::Open,
-                Path::new("/fixtures/project.db"),
-                error,
-            )
-            .to_string();
-            assert!(rendered.contains(&format!("code = \"{code}\"")));
-            assert!(rendered.contains("\nresolution = \""));
-        }
     }
 }

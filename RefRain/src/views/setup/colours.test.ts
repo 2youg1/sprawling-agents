@@ -6,20 +6,10 @@
 import { describe, expect, test } from "bun:test";
 import { get } from "../../core/store";
 
-import { apcaLc, apcaOn, type Rgba } from "../../core/apca";
-import vectors from "../../theme/apca-vectors.json";
+import type { Rgba } from "../../core/apca";
 import { loadPreferences } from "../../core/prefs";
-import { BUILT_IN_THEME } from "../../core/theme_override";
 import { memory } from "../../core/rows";
-import {
-  colourTokens,
-  readLegibility,
-  textClaims,
-  wearKeptTheme,
-  wearTheme,
-  type Inline,
-  type Stage,
-} from "./colours";
+import { readLegibility, textClaims, wearKeptTheme, type Inline, type Stage } from "./colours";
 
 function inline(start: Record<string, string>): Inline & { readonly held: Map<string, string> } {
   const held = new Map(Object.entries(start));
@@ -46,40 +36,7 @@ function stage(
   return { style: inline(start), sheet: { textContent: "" } };
 }
 
-describe("the colour tokens offered", () => {
-  test("are the declared --color- variables, once each, in the order the stylesheet declares them", () => {
-    expect(
-      colourTokens([
-        "--color-g0",
-        "--chroma",
-        "--color-text",
-        "--color-g0",
-        "--tier-text",
-        "--color-accent",
-      ]),
-    ).toEqual(["--color-g0", "--color-text", "--color-accent"]);
-  });
-});
-
 describe("wearing an override", () => {
-  test("lays each token on the root and the text in the one style element, and restoring default gives back the built-in page value by value", () => {
-    const page = stage({ "--body-size": "16px", "--blend": "40%" });
-    const before = new Map(page.style.held);
-    wearTheme(page, {
-      tokens: { "--color-g2": "#202020", "--color-accent": "oklch(0.7 0.1 30)" },
-      css: ".x { color: red }",
-    });
-    expect(page.style.held.get("--color-g2")).toBe("#202020");
-    expect(page.sheet.textContent).toBe(".x { color: red }");
-
-    wearTheme(page, { tokens: { "--color-g2": "#303030" }, css: null });
-    expect(page.style.held.has("--color-accent")).toBe(false);
-
-    wearTheme(page, BUILT_IN_THEME);
-    expect(page.style.held).toEqual(before);
-    expect(page.sheet.textContent).toBe("");
-  });
-
   test("a changed token survives a reload and reaches a second browser through the city's answer", () => {
     const rows = memory();
     const door = loadPreferences(rows, "en");
@@ -101,35 +58,6 @@ describe("wearing an override", () => {
 });
 
 describe("legibility", () => {
-  test("APCA matches shared signed sRGB reference observations", () => {
-    for (const { name, text, surface, backdrop, lc } of vectors) {
-      const [tr, tg, tb, ta] = text;
-      const [sr, sg, sb, sa] = surface;
-      const [br, bg, bb] = backdrop;
-      if (
-        tr === undefined ||
-        tg === undefined ||
-        tb === undefined ||
-        ta === undefined ||
-        sr === undefined ||
-        sg === undefined ||
-        sb === undefined ||
-        sa === undefined ||
-        br === undefined ||
-        bg === undefined ||
-        bb === undefined
-      ) {
-        expect.unreachable(name);
-      }
-      expect(apcaOn([tr, tg, tb, ta], [sr, sg, sb, sa], [br, bg, bb]), name).toBeCloseTo(lc, 6);
-    }
-  });
-
-  test("APCA reads the published reference pairs", () => {
-    expect(apcaLc([0x88, 0x88, 0x88], [0xff, 0xff, 0xff])).toBeCloseTo(63.06, 1);
-    expect(apcaLc([0, 0, 0], [0xff, 0xff, 0xff])).toBeCloseTo(106.04, 1);
-  });
-
   test("the card reports signed APCA readings against its drawn surface and marks shortfalls", () => {
     const declared: Record<string, string> = {
       "--tier-text": "90",

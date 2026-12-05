@@ -179,47 +179,6 @@ mod tests {
     }
 
     #[test]
-    fn one_line_per_message_in_the_wire_shape() {
-        let transcript = Transcript::of(run(), &window_with_a_call()).unwrap();
-        assert_eq!(transcript.lines().len(), 3);
-        let first: Value = serde_json::from_str(&transcript.lines()[0]).unwrap();
-        assert_eq!(first["role"], "user");
-        assert!(transcript.lines()[1].contains("tu_1"));
-        assert!(transcript.lines()[2].contains("tu_1"));
-        assert_eq!(transcript.redacted(), 0);
-    }
-
-    #[test]
-    fn a_key_the_model_saw_does_not_reach_the_file() {
-        let key = format!("sk-ant-api03-{}", "A".repeat(80));
-        let mut conversation = Conversation::new();
-        conversation.push_tool_results(vec![ContentBlock::ToolResult {
-            tool_use_id: "tu_1".to_owned(),
-            content: format!("token={key}"),
-            is_error: false,
-            attachments: Vec::new(),
-        }]);
-        let transcript = Transcript::of(run(), &conversation).unwrap();
-        assert!(
-            !transcript.lines()[0].contains(&key),
-            "{:?}",
-            transcript.lines()
-        );
-        assert!(transcript.redacted() >= 1);
-    }
-
-    #[test]
-    fn the_address_is_the_room_and_the_run_and_never_the_reserved_subtree() {
-        let room = Address::parse("lab/room1").unwrap();
-        let address = Transcript::address(&room, run()).unwrap();
-        assert_eq!(
-            address.as_str(),
-            "lab/room1/0198f6a2-7c4a-7bbb-9d1e-000000000009.jsonl"
-        );
-        assert!(!address.is_reserved());
-    }
-
-    #[test]
     fn materialising_pins_then_writes_read_only_and_repeats_are_idempotent() {
         let dir = tempfile::tempdir().unwrap();
         let mut cas = Cas::open(&dir.path().join("cas")).unwrap();

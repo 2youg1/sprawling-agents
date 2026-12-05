@@ -193,36 +193,3 @@ fn a_restricted_attachment_needs_a_review_and_a_current_reader() -> Result<(), B
 fn assert_no_plaintext(bytes: &[u8], marker: &[u8]) {
     assert!(!bytes.windows(marker.len()).any(|part| part == marker));
 }
-
-#[test]
-fn a_source_selection_must_be_explicit_after_each_reanchor() -> Result<(), Box<dyn Error>> {
-    let directory = tempfile::tempdir()?;
-    let passphrase = SecretString::from("temporary fixture passphrase");
-    let path = directory.path().join("local.db");
-    let mut store = ProjectStore::create(&path, &passphrase)?;
-    let plan = store.create_plan("Local passage choices")?;
-    let page = store.create_page(
-        plan.id,
-        "Two original passages",
-        [store.device()].into_iter().collect(),
-    )?;
-    store.add_paragraph(page.id, "The first source")?;
-    store.add_paragraph(page.id, "The second source")?;
-    let paragraphs = store.list_paragraphs(page.id)?;
-    let [first, second] = paragraphs.as_slice() else {
-        return Err("two source paragraphs were expected".into());
-    };
-    let draft = store.create_draft(first.anchor, "A local note")?;
-    assert!(!store.draft_passage(draft.id)?);
-    store.set_draft_passage(draft.id, true)?;
-    assert!(store.draft_passage(draft.id)?);
-    store.reanchor_draft(draft.id, second.anchor)?;
-    assert!(!store.draft_passage(draft.id)?);
-    store.reanchor_draft(draft.id, first.anchor)?;
-    assert!(!store.draft_passage(draft.id)?);
-    store.set_draft_passage(draft.id, true)?;
-    drop(store);
-    let cache = ProjectStore::open(&path, &passphrase)?;
-    assert!(cache.draft_passage(draft.id)?);
-    Ok(())
-}

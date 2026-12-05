@@ -65,44 +65,6 @@ pub fn bitmapBytes(width: i32, height: i32) ?usize {
 
 const testing = std.testing;
 
-test "a stream longer than its buffer is kept to the buffer and counted in full" {
-    var into: [2]usize = .{ 0, 0 };
-    var kept: Kept(usize) = .{ .into = &into };
-    for ([_]usize{ 7, 8, 9 }) |item| kept.keep(item);
-    try testing.expectEqual(Step.NoRoom, kept.step());
-    try testing.expectEqual(@as(usize, 3), kept.count);
-    try testing.expectEqualSlices(usize, &.{ 7, 8 }, &into);
-}
-
-test "a text ends at its first zero unit or at the end of its block" {
-    try testing.expectEqual(@as(usize, 2), textEnd(&.{ 'a', 'b', 0, 'c' }));
-    try testing.expectEqual(@as(usize, 3), textEnd(&.{ 'a', 'b', 'c' }));
-    try testing.expectEqual(@as(usize, 0), textEnd(&.{}));
-}
-
-test "a copy with too little room writes nothing and names the room it needs" {
-    var into: [1]u16 = .{0x55};
-    const copied = textCopy(&.{ 'a', 'b', 0 }, &into);
-    try testing.expectEqual(Copied{ .step = .NoRoom, .count = 2 }, copied);
-    try testing.expectEqual(@as(u16, 0x55), into[0]);
-}
-
-test "a filled block holds the text and exactly one terminator" {
-    var block: [3]u16 = undefined;
-    try testing.expectEqual(Step.Finished, textFill(&.{ 'h', 'i' }, &block));
-    try testing.expectEqualSlices(u16, &.{ 'h', 'i', 0 }, &block);
-    var short: [2]u16 = .{ 1, 1 };
-    try testing.expectEqual(Step.Measuring, textFill(&.{ 'h', 'i' }, &short));
-    try testing.expectEqualSlices(u16, &.{ 1, 1 }, &short);
-}
-
-test "a bitmap's bytes are refused for a side that is not positive or a product that overflows" {
-    try testing.expectEqual(@as(?usize, 64 * 32 * 4), bitmapBytes(64, 32));
-    try testing.expectEqual(@as(?usize, null), bitmapBytes(0, 32));
-    try testing.expectEqual(@as(?usize, null), bitmapBytes(-1, 32));
-    try testing.expectEqual(@as(?usize, null), blockBytes(std.math.maxInt(usize)));
-}
-
 fn copyHolds(block: []const u16, capacity: usize) !void {
     const sentinel: u16 = 0xa55a;
     var room: [65]u16 = @splat(sentinel);

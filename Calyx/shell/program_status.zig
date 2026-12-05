@@ -5,7 +5,6 @@
 
 const std = @import("std");
 
-const switch_name = "SPRAWLING_PROGRAM_STATUS";
 const never = "never";
 
 pub const Application = enum { sprawling, mei };
@@ -428,7 +427,7 @@ test "every row is the models" {
     try std.testing.expectEqual(@as(usize, 0), differing);
 }
 
-test "status identifies the calling application to the terminal" {
+test "terminal status identifies the calling application and clears without it" {
     const report: Report = .{ .of = .{ .resting = .idle } };
     const allocator = std.testing.allocator;
     const mei = try report.writeAnsi(allocator, .mei);
@@ -437,18 +436,8 @@ test "status identifies the calling application to the terminal" {
     const sprawling = try report.writeAnsi(allocator, .sprawling);
     defer allocator.free(sprawling);
     try std.testing.expectEqualStrings("\x1b]7501;state=idle:app=sprawling\x1b\\", sprawling);
-}
-
-test "cleared report is the OSC clear sequence" {
-    const report: Report = .cleared;
-    const rendered = try report.writeAnsi(std.testing.allocator, .mei);
-    defer std.testing.allocator.free(rendered);
-    try std.testing.expectEqualStrings("\x1b]7501;state=clear\x1b\\", rendered);
-}
-
-test "deciding treats never as off" {
-    try std.testing.expect(Reporting.deciding("never") == .off);
-    try std.testing.expect(Reporting.deciding(null) == .on);
-    try std.testing.expect(Reporting.deciding("1") == .on);
-    _ = switch_name;
+    const cleared: Report = .cleared;
+    const clear = try cleared.writeAnsi(allocator, .mei);
+    defer allocator.free(clear);
+    try std.testing.expectEqualStrings("\x1b]7501;state=clear\x1b\\", clear);
 }

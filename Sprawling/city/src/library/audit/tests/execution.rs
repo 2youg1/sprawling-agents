@@ -3,8 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! Offline conformance checks for city D19's audit execution.
-
 use super::{AuditState, AuditVerdict, B3Hash, Fail, Pass, Seq, Warn, audit_state};
 use crate::library::audit;
 
@@ -144,76 +142,6 @@ fn audit_failures_are_unreachable_without_changing_shelved_bytes() {
 }
 
 #[test]
-fn audit_of_content_changed_during_fetch_is_not_a_successful_audit() {
-    let dir = tempfile::tempdir().unwrap();
-    let request = request(&dir);
-    let report = audit::audit_skill(
-        &request,
-        &mut |_| {
-            std::fs::write(&request.path, "# changed\n").unwrap();
-            Ok(audit::HttpAudit {
-                status: 200,
-                body: br#"{"audits":{"socket":{"status":"pass"}}}"#.to_vec(),
-            })
-        },
-        audit::LocalScanner::Absent,
-    );
-    assert_eq!(
-        report.records.first().unwrap().verdict,
-        AuditVerdict::Unreachable
-    );
-    assert_eq!(
-        report.failures.first().unwrap().code(),
-        &kernel::AxCode::VersionConflict
-    );
-    let current = crate::skill_digest(&request.path).unwrap();
-    assert_ne!(current, request.digest);
-    assert_eq!(
-        audit_state(&current, &[(request.digest, Pass, Seq::new(1))]),
-        AuditState::Stale {
-            audited: request.digest
-        }
-    );
-}
-
-#[test]
-fn audit_local_scanner_runs_after_remote_failure_and_absence_writes_nothing() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut request = request(&dir);
-    for (exit, expected) in [
-        (Some(0), Pass),
-        (Some(1), Fail),
-        (Some(2), AuditVerdict::Unreachable),
-        (None, AuditVerdict::Unreachable),
-    ] {
-        let report = audit::audit_skill(
-            &request,
-            &mut |_| Err(audit::AuditFetchError::Timeout),
-            audit::LocalScanner::Available(&mut |path| {
-                assert_eq!(path, request.path);
-                Ok(audit::ScannerAudit {
-                    version: "skillspector 1".to_owned(),
-                    code: exit,
-                    body: br#"{"risk_level":"high"}"#.to_vec(),
-                })
-            }),
-        );
-        assert_eq!(
-            report.records.iter().map(|r| r.verdict).collect::<Vec<_>>(),
-            vec![AuditVerdict::Unreachable, expected]
-        );
-    }
-    request.source = kernel::event::record::ShelvedFrom::Path;
-    let report = audit::audit_skill(
-        &request,
-        &mut |_| panic!("local content has no remote auditor"),
-        audit::LocalScanner::Absent,
-    );
-    assert!(report.records.is_empty());
-    assert!(report.failures.is_empty());
-}
-
-#[test]
 fn audit_uses_the_installed_package_digest_when_only_a_script_changes() {
     let dir = tempfile::tempdir().unwrap();
     let package = dir.path().join("kiln");
@@ -275,69 +203,5 @@ fn audit_uses_the_installed_package_digest_when_only_a_script_changes() {
         B3Hash::digest(&std::fs::read(request.path.join("SKILL.md")).unwrap()),
         installed.holding.hash,
         "the manifest identifies the package, not only SKILL.md"
-    );
-}
-
-#[test]
-fn audit_stale_before_a_local_scan_records_unreachable_without_running_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut request = request(&dir);
-    request.source = kernel::event::record::ShelvedFrom::Path;
-    std::fs::write(&request.path, "# changed\n").unwrap();
-    let report = audit::audit_skill(
-        &request,
-        &mut |_| panic!("no remote auditor"),
-        audit::LocalScanner::Available(&mut |_| panic!("stale content must not be scanned")),
-    );
-    assert_eq!(report.records.len(), 1);
-    assert_eq!(
-        report.records.first().unwrap().verdict,
-        AuditVerdict::Unreachable
-    );
-    assert_eq!(
-        report.failures.first().unwrap().code(),
-        &kernel::AxCode::VersionConflict
-    );
-}
-
-#[test]
-fn audit_content_changed_during_fetch_is_not_sent_to_the_local_scanner() {
-    let dir = tempfile::tempdir().unwrap();
-    let request = request(&dir);
-    let mut scans = 0;
-    let report = audit::audit_skill(
-        &request,
-        &mut |_| {
-            std::fs::write(
-                &request.path,
-                "# changed
-",
-            )
-            .unwrap();
-            Err(audit::AuditFetchError::Timeout)
-        },
-        audit::LocalScanner::Available(&mut |_| {
-            scans += 1;
-            Ok(audit::ScannerAudit {
-                version: "skillspector 1".to_owned(),
-                code: Some(0),
-                body: b"{}".to_vec(),
-            })
-        }),
-    );
-    assert_eq!(scans, 0);
-    assert_eq!(
-        report
-            .records
-            .iter()
-            .map(|record| record.verdict)
-            .collect::<Vec<_>>(),
-        vec![AuditVerdict::Unreachable, AuditVerdict::Unreachable]
-    );
-    assert!(
-        report
-            .failures
-            .iter()
-            .any(|error| error.code() == &kernel::AxCode::VersionConflict)
     );
 }

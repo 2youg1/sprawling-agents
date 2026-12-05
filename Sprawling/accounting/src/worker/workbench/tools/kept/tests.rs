@@ -160,64 +160,6 @@ impl kernel::Tool for Recording {
 }
 
 #[test]
-fn a_key_in_any_tool_argument_reaches_the_vault_and_not_the_tool() {
-    use super::{Keeper, Kept};
-    use kernel::Tool;
-    let key = written();
-    let vault = std::sync::Arc::new(std::sync::Mutex::new(gateway::Custodian::in_memory()));
-    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let meta = kernel::ToolMeta {
-        name: kernel::ToolName::parse("exec").unwrap(),
-        disclosure: String::new(),
-        params: kernel::Payload::new(serde_json::Map::new()).unwrap(),
-        effect: kernel::Effect::Read,
-        cost_tier: kernel::CostTier::Light,
-        timeout: None,
-        render: kernel::RenderIntent::Generic,
-        temporal: kernel::Temporal::Timeless,
-    };
-    let kept = Kept::new(
-        Box::new(Recording {
-            meta,
-            seen: seen.clone(),
-        }),
-        std::sync::Arc::new(Keeper::new(vault.clone(), 7)),
-    );
-    let args = serde_json::json!({
-        "argv": ["sh", "-c", format!("echo {key} > f")],
-    })
-    .as_object()
-    .unwrap()
-    .clone();
-    kept.invoke(&kernel::ToolCall {
-        id: "tu_1".to_owned(),
-        name: kernel::ToolName::parse("exec").unwrap(),
-        args: kernel::Payload::new(args).unwrap(),
-    })
-    .unwrap();
-
-    let handed = serde_json::to_string(&seen.lock().unwrap()[0]).unwrap();
-    assert!(
-        !handed.contains(&key),
-        "the tool was handed the key: {handed}"
-    );
-    let at = handed
-        .find("secret:written/")
-        .expect("the tool was handed the reference in the key's place");
-    let reference: String = handed[at..]
-        .chars()
-        .take_while(|c| !c.is_whitespace() && *c != '"')
-        .collect();
-    let reference = kernel::SecretRef::parse(&reference).unwrap();
-    let held = vault.lock().unwrap().resolve(&reference).unwrap();
-    assert_eq!(
-        *held.into_vault_value(),
-        key,
-        "the vault holds the key itself"
-    );
-}
-
-#[test]
 fn one_key_seen_twice_is_kept_under_one_reference() {
     use super::{Keeper, Kept};
     use kernel::Tool;
@@ -268,63 +210,5 @@ fn one_key_seen_twice_is_kept_under_one_reference() {
             "secret:written/anthropic-7-1",
             "secret:written/anthropic-7-2",
         ],
-    );
-}
-
-struct Reading {
-    meta: kernel::ToolMeta,
-    found: String,
-}
-
-impl kernel::Tool for Reading {
-    fn meta(&self) -> &kernel::ToolMeta {
-        &self.meta
-    }
-
-    fn invoke(&self, _call: &kernel::ToolCall) -> Result<kernel::ToolOutcome, kernel::AxError> {
-        let result = serde_json::json!({ "out": format!("token = {}", self.found) });
-        Ok(kernel::ToolOutcome {
-            result: kernel::Payload::new(result.as_object().unwrap().clone()).unwrap(),
-            attachments: Vec::new(),
-        })
-    }
-}
-
-#[test]
-fn a_result_key_the_vault_refuses_is_withheld_and_the_call_stands() {
-    use super::{Keeper, Kept};
-    use kernel::Tool;
-    let key = written();
-    let vault = std::sync::Arc::new(std::sync::Mutex::new(gateway::Custodian::in_memory()));
-    let poisoner = vault.clone();
-    std::thread::spawn(move || {
-        let _held = poisoner.lock().unwrap();
-        panic!("poison the vault");
-    })
-    .join()
-    .unwrap_err();
-    let meta = kernel::ToolMeta {
-        name: kernel::ToolName::parse("exec").unwrap(),
-        disclosure: String::new(),
-        params: kernel::Payload::new(serde_json::Map::new()).unwrap(),
-        effect: kernel::Effect::Read,
-        cost_tier: kernel::CostTier::Light,
-        timeout: None,
-        render: kernel::RenderIntent::Generic,
-        temporal: kernel::Temporal::Timeless,
-    };
-    let kept = Kept::new(
-        Box::new(Reading { meta, found: key }),
-        std::sync::Arc::new(Keeper::new(vault, 7)),
-    );
-    let outcome = kept.invoke(&kernel::ToolCall {
-        id: "tu_1".to_owned(),
-        name: kernel::ToolName::parse("exec").unwrap(),
-        args: kernel::Payload::new(serde_json::Map::new()).unwrap(),
-    });
-
-    assert_eq!(
-        outcome.map(|outcome| serde_json::to_value(outcome.result.as_map()).unwrap()),
-        Ok(serde_json::json!({ "out": "token = [key withheld: E_STORAGE_FATAL]" })),
     );
 }

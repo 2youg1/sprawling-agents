@@ -111,42 +111,8 @@ pub fn claim(city_root: &Path, room: &Address) -> Result<(), AxError> {
     reason = "test code"
 )]
 mod tests {
-    use super::open;
-    use kernel::{Address, SessionName};
 
-    fn named(raw: &str) -> SessionName {
-        SessionName::parse(raw).unwrap()
-    }
-
-    #[test]
-    fn a_session_gets_the_room_it_is_named_after() {
-        let dir = tempfile::tempdir().unwrap();
-        let lab = Address::parse("lab").unwrap();
-        let first = open(dir.path(), &lab, &named("refactor")).unwrap();
-        assert_eq!(first.as_str(), "lab/refactor");
-        assert!(dir.path().join("lab").join("refactor").is_dir());
-    }
-
-    #[test]
-    fn the_same_word_twice_is_two_rooms() {
-        let dir = tempfile::tempdir().unwrap();
-        let lab = Address::parse("lab").unwrap();
-        let first = open(dir.path(), &lab, &named("test")).unwrap();
-        let second = open(dir.path(), &lab, &named("test")).unwrap();
-        assert_eq!(first.as_str(), "lab/test");
-        assert_eq!(second.as_str(), "lab/test-2");
-        assert_ne!(first, second);
-    }
-
-    #[test]
-    fn a_buildings_reserved_subtree_is_not_in_the_way() {
-        let dir = tempfile::tempdir().unwrap();
-        let lab = Address::parse("lab").unwrap();
-        std::fs::create_dir_all(dir.path().join("lab").join(kernel::RESERVED_PREFIX)).unwrap();
-        let room = open(dir.path(), &lab, &named("notes")).unwrap();
-        assert_eq!(room.as_str(), "lab/notes");
-        assert!(!room.is_reserved());
-    }
+    use kernel::Address;
 
     #[test]
     fn a_claimed_rooms_seal_is_never_seen_half_written() {

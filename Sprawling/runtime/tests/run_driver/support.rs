@@ -52,16 +52,6 @@ impl RecordingLedger {
     pub(super) fn kinds(&self) -> Vec<String> {
         self.field("kind")
     }
-
-    pub(super) fn stamps(&self) -> Vec<u64> {
-        self.lines
-            .iter()
-            .map(|line| {
-                let value: serde_json::Value = serde_json::from_slice(line).unwrap();
-                value["t"].as_u64().unwrap()
-            })
-            .collect()
-    }
 }
 
 impl Ledger for RecordingLedger {
@@ -112,35 +102,6 @@ impl Model for FailingModel {
             AxError::failure(self.code, "read the model's reply", "not a tool name")
                 .with_recovery("name a tool the run registered, or register this one"),
         )
-    }
-}
-
-pub(super) struct FlakyModel {
-    pub(super) failures_left: u32,
-    pub(super) calls: std::rc::Rc<std::cell::RefCell<u32>>,
-}
-
-impl Model for FlakyModel {
-    fn call(&mut self, _req: &ModelRequest) -> Result<ModelReturn, AxError> {
-        let spent = *self.calls.borrow();
-        *self.calls.borrow_mut() = spent.saturating_add(1);
-        if self.failures_left > 0 {
-            self.failures_left = self.failures_left.saturating_sub(1);
-            return Err(AxError::failure(
-                kernel::AxCode::Provider,
-                "call the model",
-                "the provider answered 503",
-            )
-            .retriable()
-            .with_recovery("wait for the provider and send the turn again"));
-        }
-        Ok(ModelReturn::bare(
-            message_payload(&[ContentBlock::Text {
-                text: "working".to_owned(),
-            }])
-            .unwrap(),
-            Vec::new(),
-        ))
     }
 }
 

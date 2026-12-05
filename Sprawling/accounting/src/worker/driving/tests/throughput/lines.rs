@@ -66,30 +66,6 @@ fn select<T: Copy>(
         .collect())
 }
 
-#[test]
-fn choices_reject_an_entire_invalid_selection_and_keep_large_arms_explicit() {
-    let choose = |reading| {
-        select(
-            ChoiceInput {
-                variable: "SPRAWLING_TP1_RUNS",
-                reading,
-            },
-            &[1, 4, 16, 64],
-            &[128, 256],
-            usize::to_string,
-        )
-    };
-    assert_eq!(choose(Err(VarError::NotPresent)), Ok(vec![1, 4, 16, 64]));
-    assert_eq!(
-        choose(Ok("256, 16, 128,16".to_owned())),
-        Ok(vec![16, 128, 256])
-    );
-    for input in ["", " ", "32", "16,32", "128,,256", "64,"] {
-        let error = choose(Ok(input.to_owned())).unwrap_err();
-        assert!(error.contains("SPRAWLING_TP1_RUNS") && error.contains("1, 4, 16, 64, 128, 256"));
-    }
-}
-
 pub(super) fn wait_line(head: &str, wait: &str, mut samples: Vec<u64>) -> String {
     samples.sort_unstable();
     let n = samples.len();

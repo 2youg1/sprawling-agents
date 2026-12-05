@@ -113,10 +113,12 @@ impl Cgroups {
         refusals(&self.parent.as_ref()?.join(format!("run-{run}")))
     }
 
+    #[cfg(not(windows))]
     pub(super) fn held(&self, run: RunId) -> Shares {
         self.runs.get(&run).copied().unwrap_or_default()
     }
 
+    #[cfg(not(windows))]
     pub(super) fn forget(&mut self, run: RunId) {
         self.runs.remove(&run);
     }

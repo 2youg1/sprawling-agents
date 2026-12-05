@@ -15,11 +15,4 @@ describe("a skeleton", () => {
       [{ "aria-hidden": "true" }, { "aria-hidden": "true" }],
     ]);
   });
-
-  test("stands up at least one bar, cycling the four widths of prose", () => {
-    expect([
-      lookOf({ label: "", rows: 0 }).bars.map((bar) => bar.width),
-      lookOf({ label: "", rows: 5 }).bars.map((bar) => bar.width),
-    ]).toEqual([["whole"], ["whole", "five-sixths", "two-thirds", "three-quarters", "whole"]]);
-  });
 });

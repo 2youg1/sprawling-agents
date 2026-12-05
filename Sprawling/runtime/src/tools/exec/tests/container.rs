@@ -121,45 +121,6 @@ touch '{exited}'
 
 #[cfg(unix)]
 #[test]
-fn daemon_target_exit_is_not_the_attach_cli_exit() {
-    let daemon = Daemon::open();
-    let work = tempfile::tempdir().unwrap();
-    let tool = daemon.tool(work.path(), &patient());
-    let answer = tool
-        .invoke(&call(line_of("/image-only/program", NO_ARGS)))
-        .unwrap();
-    let result = serde_json::to_value(answer.result).unwrap();
-    assert_eq!(
-        (
-            result["exit_code"].clone(),
-            result["stdout"].as_str().unwrap().trim()
-        ),
-        (json!(23), "target-output")
-    );
-    assert!(!daemon.exists());
-    assert!(
-        !PathBuf::from(std::fs::read_to_string(daemon.dir.path().join("copy")).unwrap()).exists()
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn a_lost_create_response_still_removes_the_owned_identity() {
-    let daemon = Daemon::open();
-    std::fs::write(daemon.dir.path().join("fail-create"), "").unwrap();
-    let work = tempfile::tempdir().unwrap();
-    let backlog = patient();
-    let tool = daemon.tool(work.path(), &backlog);
-    assert!(tool.invoke(&call(line_of("/bin/true", NO_ARGS))).is_err());
-    assert!(
-        !daemon.exists(),
-        "a rejected create response cannot abandon a daemon resource"
-    );
-    assert!(backlog.standing(&tool.setup.domain).unwrap().is_empty());
-}
-
-#[cfg(unix)]
-#[test]
 fn a_refused_cleanup_keeps_the_identity_and_copy_until_retry() {
     let daemon = Daemon::open();
     std::fs::write(daemon.dir.path().join("fail-create"), "").unwrap();

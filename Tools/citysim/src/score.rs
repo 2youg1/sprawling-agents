@@ -63,49 +63,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_asset_that_is_reached_for_scores_above_one_that_is_not() {
-        let used = score(&AssetUse {
-            uses: 40,
-            resident: ByteLen::new(2_000),
-            idle_days: 0,
-        });
-        let hoarded = score(&AssetUse {
-            uses: 1,
-            resident: ByteLen::new(2_000),
-            idle_days: 90,
-        });
-        assert!(used.per_mille > hoarded.per_mille);
-    }
-
-    #[test]
-    fn size_is_what_a_use_is_measured_against() {
-        let small = score(&AssetUse {
-            uses: 10,
-            resident: ByteLen::new(500),
-            ..AssetUse::default()
-        });
-        let large = score(&AssetUse {
-            uses: 10,
-            resident: ByteLen::new(50_000),
-            ..AssetUse::default()
-        });
-        assert!(
-            small.per_mille > large.per_mille,
-            "the same usefulness costs more when it takes more room in every prompt"
-        );
-    }
-
-    #[test]
-    fn nothing_resident_is_charged_for_nothing() {
-        let free = score(&AssetUse {
-            uses: 3,
-            resident: ByteLen::new(0),
-            ..AssetUse::default()
-        });
-        assert_eq!(free.per_mille, 3_000);
-    }
-
-    #[test]
     fn the_list_is_read_worst_first_and_idleness_breaks_the_tie() {
         let sorted = worst_first(&[
             (

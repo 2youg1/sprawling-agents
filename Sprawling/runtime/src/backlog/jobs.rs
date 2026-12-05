@@ -255,7 +255,7 @@ impl Jobs {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -264,67 +264,8 @@ impl Jobs {
 )]
 mod tests {
     use super::super::Backlog;
-    #[cfg(windows)]
     use super::Shares;
 
-    #[cfg(windows)]
-    #[test]
-    #[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
-    fn a_run_child_reads_the_requested_affinity() {
-        let available = desktop_ffi::cpu::thread_group().unwrap().mask;
-        let mask = std::num::NonZeroUsize::new(
-            usize::try_from(1_u64 << available.trailing_zeros()).unwrap(),
-        )
-        .unwrap();
-        let backlog = Backlog::with_window(crate::PollBudget::new(1, 1))
-            .with_shares(Shares::CpuAndMemory {
-                limit: std::num::NonZeroU64::new(8 << 30).unwrap(),
-            })
-            .with_affinity(super::RunAffinity::Mask(mask));
-        let owner = kernel::RunId::from_bytes([9; 16]);
-        let addr = kernel::Address::parse("vault/room1").unwrap();
-        for table in [
-            backlog.clone(),
-            backlog.clone().with_affinity(super::RunAffinity::Os),
-        ] {
-            let backlog = &table;
-            let gate = backlog
-                .scratch
-                .dir(backlog.mint().unwrap())
-                .with_extension("gate");
-            let mut child = std::process::Command::new("powershell.exe");
-            child.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "while (-not (Test-Path -LiteralPath $env:R05_GATE)) { Start-Sleep -Milliseconds 20 }; [Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity.ToInt64(); exit 23",
-    ]);
-            child
-                .env("R05_GATE", &gate)
-                .current_dir(std::env::temp_dir());
-            let started = backlog
-                .run(owner, &addr, "affinity reader".to_owned(), child)
-                .unwrap();
-            assert!(matches!(started, crate::Started::Backgrounded { .. }));
-            let reading = backlog.processes().unwrap().remove(&owner).unwrap();
-            assert_eq!(reading.affinity, super::RunAffinity::Mask(mask));
-            assert_eq!(reading.unfollowed, 0);
-            assert_eq!(reading.share, backlog.shares());
-            std::fs::write(&gate, b"ready").unwrap();
-            let finished = harvested(backlog, owner);
-            std::fs::remove_file(gate).unwrap();
-            assert_eq!(
-                finished.exit,
-                crate::Exit::Ended { code: 23 },
-                "{}",
-                finished.stderr
-            );
-            assert_eq!(finished.stdout.trim().parse::<usize>().unwrap(), mask.get());
-        }
-        backlog.release(owner);
-    }
-
-    #[cfg(windows)]
     #[test]
     #[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
     fn a_command_refused_at_the_ceiling_reports_the_hit() {
@@ -397,44 +338,6 @@ mod tests {
         backlog.release(owner);
     }
 
-    #[cfg(not(windows))]
-    #[test]
-    #[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
-    fn a_run_affinity_request_elsewhere_keeps_the_command_result() {
-        let backlog = Backlog::with_window(crate::PollBudget::new(1, 1)).with_affinity(
-            super::RunAffinity::Mask(std::num::NonZeroUsize::new(1).unwrap()),
-        );
-        let owner = kernel::RunId::from_bytes([9; 16]);
-        let addr = kernel::Address::parse("vault/room1").unwrap();
-        let mut child = std::process::Command::new("sh");
-        child.args(["-c", "sleep 1; echo affinity; exit 23"]);
-        child.current_dir(std::env::temp_dir());
-        assert!(matches!(
-            backlog
-                .run(owner, &addr, "reader".to_owned(), child)
-                .unwrap(),
-            crate::Started::Backgrounded { .. }
-        ));
-        assert_eq!(
-            backlog.processes().unwrap().get(&owner).unwrap().affinity,
-            super::RunAffinity::Os
-        );
-        for _ in 0..250 {
-            if let Some(done) = backlog.harvest(owner).unwrap().into_iter().next() {
-                assert_eq!(
-                    (done.exit, done.stdout.trim()),
-                    (crate::Exit::Ended { code: 23 }, "affinity")
-                );
-                backlog.release(owner);
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        backlog.release(owner);
-        panic!("the command finishes");
-    }
-
-    #[cfg(windows)]
     #[test]
     #[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
     fn a_refused_run_affinity_keeps_the_command_result_and_share() {

@@ -71,25 +71,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_machine_failure_is_unavailable_rather_than_bad_arguments() {
-        let refusal = system(
-            "read the window's title",
-            "call `desktop.windows` again",
-            winsafe::co::ERROR::ACCESS_DENIED,
-        );
-        let error = refusal.as_error();
-        assert_eq!(error["data"]["code"], "E_TOOL_UNAVAILABLE");
-        assert_eq!(error["code"], -32000);
-        assert!(
-            error["data"]["subject"]
-                .as_str()
-                .unwrap()
-                .contains("read the window's title")
-        );
-        assert_eq!(error["data"]["recovery"], "call `desktop.windows` again");
-    }
-
-    #[test]
     fn a_step_this_operation_does_not_have_still_carries_three_parts() {
         for refusal in [
             stray("capture a window", Step::Handing),

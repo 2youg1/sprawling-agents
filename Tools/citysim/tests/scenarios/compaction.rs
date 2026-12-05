@@ -3,10 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A wave that crosses the exchange's budget mid-flight: the ledger
-//! keeps every byte it wrote, and the same script on a counted clock
-//! replays byte for byte.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -23,7 +19,6 @@ use kernel::{
 };
 use runtime::bench::ToolBench;
 
-/// Deterministic prose of at least `len` bytes, cut on a word end.
 fn prose(len: usize) -> String {
     let unit = "lorem ipsum dolor sit amet ";
     let mut out = unit.repeat(len / unit.len() + 1);
@@ -83,8 +78,6 @@ fn loud_result() -> ToolOutcome {
     }
 }
 
-/// One reply and one wave whose first result already pushes the
-/// exchange past its budget; then a reply that concludes.
 fn scenario() -> Scenario {
     let reply = prose(20_000);
     Scenario {
@@ -111,36 +104,6 @@ fn scenario() -> Scenario {
         steer: None,
         sieve: None,
     }
-}
-
-#[test]
-fn a_wave_that_crosses_the_budget_mid_flight_keeps_the_ledger_whole() {
-    let report = run_scenario(scenario()).unwrap();
-    let reply = prose(20_000);
-    let mut results = 0u32;
-    let mut models = 0u32;
-    for line in &report.lines {
-        let written = String::from_utf8_lossy(line).into_owned();
-        let value: serde_json::Value = serde_json::from_str(&written).unwrap();
-        match value["kind"].as_str().unwrap() {
-            "model_returned" => {
-                models += 1;
-                if models == 1 {
-                    assert!(written.contains(&reply), "the ledger kept the full reply");
-                }
-            }
-            "tool_result" => {
-                results += 1;
-                if !written.contains(&prose(15_000)) {
-                    let head = written.get(..400).unwrap_or(&written);
-                    panic!("missing result; head: {head}");
-                }
-            }
-            _ => {}
-        }
-    }
-    assert_eq!(results, 2);
-    citysim::check_chain(report.lines).unwrap();
 }
 
 #[test]

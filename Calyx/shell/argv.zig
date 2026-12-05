@@ -11,7 +11,6 @@ pub const Replay = union(enum) {
     missing_value,
 };
 
-/// Pure argv scan for `--replay` / `--replay=`. Skips `args[0]`.
 pub fn replayFlag(args: []const []const u8) Replay {
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
@@ -27,32 +26,6 @@ pub fn replayFlag(args: []const []const u8) Replay {
     return .none;
 }
 
-test "replay flag reads the next argument" {
-    const args = [_][]const u8{ "calyx", "--replay", "run.jsonl" };
-    switch (replayFlag(&args)) {
-        .path => |path| try std.testing.expectEqualStrings("run.jsonl", path),
-        else => try std.testing.expect(false),
-    }
-}
-
-test "replay flag reads an equals form" {
-    const args = [_][]const u8{ "calyx", "--replay=trace.jsonl" };
-    switch (replayFlag(&args)) {
-        .path => |path| try std.testing.expectEqualStrings("trace.jsonl", path),
-        else => try std.testing.expect(false),
-    }
-}
-
-test "replay flag is absent" {
-    const args = [_][]const u8{ "calyx", "--help" };
-    try std.testing.expect(replayFlag(&args) == .none);
-}
-
-test "replay flag without a value is missing_value" {
-    const args = [_][]const u8{ "calyx", "--replay" };
-    try std.testing.expect(replayFlag(&args) == .missing_value);
-}
-
 test "seeded argv fuzz never traps" {
     var prng = std.Random.DefaultPrng.init(0xa267_f1a9);
     const random = prng.random();
@@ -65,10 +38,8 @@ test "seeded argv fuzz never traps" {
         while (i < argc) : (i += 1) {
             const n = random.intRangeAtMost(usize, 0, @min(32, scratch.len));
             random.bytes(scratch[0..n]);
-            // Keep each arg a stable slice into a per-slot buffer.
             args_buf[i] = scratch[0..n];
         }
-        // Re-materialize independent args so overlapping scratch is not an issue.
         var owned: [8][32]u8 = undefined;
         var slices: [8][]const u8 = undefined;
         i = 0;

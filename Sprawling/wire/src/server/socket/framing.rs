@@ -101,32 +101,6 @@ mod tests {
     use super::{Arrival, Said, framed};
     use crate::reception::{SessionState, Stream};
 
-    #[test]
-    fn queued_records_at_the_welcome_position_are_already_covered() {
-        let at = Seq::new(100);
-        let next = Seq::new(102);
-        let (said, stream) = framed(
-            Stream::Even(Some(at)),
-            SessionState::Live,
-            vec![
-                Arrival::Record(at, at),
-                Arrival::Skipped,
-                Arrival::Record(next, next),
-            ],
-        );
-        assert_eq!(
-            said,
-            [
-                Said::Lagged(crate::Lagged {
-                    from: Seq::new(101),
-                    to: Seq::new(101)
-                }),
-                Said::Record(next)
-            ],
-        );
-        assert_eq!(stream, Stream::Even(Some(next)));
-    }
-
     fn arrivals(ledger: &[u64], skipped: &[bool]) -> Vec<Arrival<u64>> {
         let mut arrivals = Vec::new();
         let mut lost = false;

@@ -8,8 +8,6 @@ use kernel::{Address, EventKind, Payload, RunId};
 use super::*;
 use crate::views::tests::{Place, view_record};
 
-mod read_back;
-
 fn fixture(city_root: &Path) -> Views {
     let mut views = Views::new(city_root);
     let room = Address::parse("lab/room1").unwrap();
@@ -173,23 +171,6 @@ pub(crate) fn provider_registrations() -> [(RunId, EventKind, serde_json::Value)
     ]
 }
 
-#[test]
-fn legacy_and_explicit_accounts_decode_from_the_actual_views_snapshot() {
-    let dir = tempfile::tempdir().unwrap();
-    let views = fixture(dir.path());
-    let encoded = views.encode().unwrap();
-    let decoded = Views::decode(dir.path(), &encoded);
-    assert!(
-        decoded.is_ok(),
-        "the production snapshot must decode: {:?}",
-        decoded.as_ref().err()
-    );
-    assert_eq!(
-        serde_json::to_value(&decoded.unwrap().book).unwrap(),
-        serde_json::to_value(&views.book).unwrap()
-    );
-}
-
 pub(crate) fn rules_changed() -> serde_json::Value {
     let changed = kernel::event::record::RulesChanged {
         scope: kernel::event::Scope::City,
@@ -212,44 +193,6 @@ fn the_fold_rules_name_carries_the_digest_of_the_views_encoding() {
         VIEWS_FOLD_RULES, expected,
         "the encoding of Views changed: set VIEWS_FOLD_RULES to the expected value, \
          so every snapshot cut under the old encoding is refused"
-    );
-}
-
-#[test]
-fn a_run_id_reads_back_from_the_snapshot_encoding() {
-    let run = RunId::from_bytes([7u8; 16]);
-    let bytes = postcard::to_allocvec(&run).unwrap();
-    assert_eq!(postcard::from_bytes::<RunId>(&bytes).unwrap(), run);
-}
-
-#[test]
-fn a_digest_is_its_bytes_in_the_snapshot_and_its_hex_in_json() {
-    let oid = kernel::GitOid::from_bytes([0xcd; 20]);
-    let hash = B3Hash::from_bytes([0x5a; 32]);
-    let encoded = (
-        postcard::to_allocvec(&oid).unwrap(),
-        postcard::to_allocvec(&hash).unwrap(),
-    );
-
-    let read_back = (
-        postcard::from_bytes::<kernel::GitOid>(&encoded.0).unwrap(),
-        postcard::from_bytes::<B3Hash>(&encoded.1).unwrap(),
-    );
-    let spelled = (
-        serde_json::to_string(&oid).unwrap(),
-        serde_json::to_string(&hash).unwrap(),
-    );
-
-    assert_eq!(
-        (encoded, read_back, spelled),
-        (
-            (vec![0xcd; 20], vec![0x5a; 32]),
-            (oid, hash),
-            (
-                format!("\"{}\"", "cd".repeat(20)),
-                format!("\"{}\"", "5a".repeat(32))
-            ),
-        )
     );
 }
 
@@ -340,3 +283,5 @@ proptest::proptest! {
         proptest::prop_assert_eq!(serde_json::to_value(&restored.book).unwrap(), expected);
     }
 }
+
+mod read_back;

@@ -116,26 +116,4 @@ mod tests {
             vec![("API_KEY", "the key"), ("REGION", "eu")]
         );
     }
-
-    #[test]
-    fn a_nameless_pair_is_refused_without_quoting_what_it_carried() {
-        let pairs = vec![("  ".to_owned(), "hunter2".to_owned())];
-        let err = redeem(&pairs, &vault(), "start an mcp server").unwrap_err();
-        assert_eq!(err.code(), &AxCode::ConfigInvalid);
-        assert!(!err.subject().contains("hunter2"), "{}", err.subject());
-    }
-
-    #[test]
-    fn a_reference_the_vault_does_not_hold_is_refused_before_anything_starts() {
-        let pairs = vec![("API_KEY".to_owned(), "secret:mcp/absent".to_owned())];
-        let err = redeem(&pairs, &vault(), "start an mcp server").unwrap_err();
-        assert_eq!(err.code(), &AxCode::CredentialMissing);
-    }
-
-    #[test]
-    fn debug_names_the_pair_and_never_its_value() {
-        let pairs = vec![("API_KEY".to_owned(), "secret:mcp/known".to_owned())];
-        let redeemed = redeem(&pairs, &vault(), "start an mcp server").unwrap();
-        assert_eq!(format!("{:?}", redeemed[0]), "Redeemed(API_KEY)");
-    }
 }

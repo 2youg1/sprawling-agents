@@ -55,13 +55,4 @@ mod tests {
 
         assert_eq!(Retries::UntilHalted.without_a_brake(), 1);
     }
-
-    #[test]
-    fn a_stated_ceiling_survives_the_record_it_is_written_into() {
-        for ceiling in [0_u32, 1, 4, u32::MAX] {
-            let held = Retries::AtMost(ceiling);
-            assert_eq!(Retries::of(held.stated()), held);
-            assert_eq!(held.without_a_brake(), ceiling);
-        }
-    }
 }

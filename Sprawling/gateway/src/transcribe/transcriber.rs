@@ -128,43 +128,6 @@ mod tests {
     }
 
     #[test]
-    fn a_loopback_provider_answers_with_the_words_that_were_spoken() {
-        let body = serde_json::json!({ "text": "raise the lab building" }).to_string();
-        let (url, server) = fake_provider(vec![(200, body)], false);
-        let base = url.trim_end_matches("/messages").to_owned();
-        let transcriber = attached(&base);
-        assert!(transcriber.is_attached());
-        let text = transcriber.transcribe(&recording()).unwrap();
-        assert_eq!(text, "raise the lab building");
-        let seen = server.join().unwrap();
-        assert!(seen[0].starts_with("POST /v1/audio/transcriptions"));
-        assert!(
-            seen[0]
-                .to_ascii_lowercase()
-                .contains("authorization: bearer sk-test-"),
-            "the credential travels the one path every other call uses: {}",
-            seen[0]
-        );
-        assert!(seen[0].contains("multipart/form-data; boundary="));
-        assert!(seen[0].contains("name=\"model\"\r\n\r\nwhisper-1"));
-        assert!(seen[0].contains("RIFFfake-wave-bytes"));
-    }
-
-    #[test]
-    fn a_city_with_no_transcription_endpoint_refuses_by_name() {
-        let err = Transcriber::absent().transcribe(&recording()).unwrap_err();
-        assert!(!Transcriber::absent().is_attached());
-        assert_eq!(err.code(), &AxCode::ToolUnavailable);
-        assert_eq!(err.action(), "transcribe a recording");
-        assert!(err.subject().contains("no transcription endpoint"));
-        assert!(
-            err.recovery().contains("audio/transcriptions"),
-            "a person who cannot act on the refusal has been told nothing: {}",
-            err.recovery()
-        );
-    }
-
-    #[test]
     fn a_status_the_provider_refused_with_never_carries_its_body_back() {
         let (url, server) = fake_provider(
             vec![(

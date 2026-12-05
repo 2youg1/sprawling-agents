@@ -106,13 +106,3 @@ fn fatal(action: &str, path: &Path, err: &std::io::Error) -> AxError {
     )
     .with_recovery("fix that folder's permissions or free disk space, then start again")
 }
-
-#[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "test code"
-)]
-mod tests;

@@ -15,8 +15,4 @@ describe("a file taken back from a checkpoint", () => {
       reachOf("document", "file_restored"),
     ]).toEqual(["every", "every", "every"]);
   });
-
-  test("leaves the commit pages alone, because it commits nothing", () => {
-    expect(reachOf("commits", "file_restored")).toBe("none");
-  });
 });

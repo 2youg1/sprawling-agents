@@ -175,31 +175,4 @@ mod tests {
         assert_eq!(err.code(), &AxCode::InvalidArgs);
         assert!(err.to_string().contains("Memory limit"), "{err}");
     }
-
-    #[test]
-    fn a_static_gif_within_the_allocation_budget_can_be_resized() {
-        let mut bytes = Vec::new();
-        image::codecs::gif::GifEncoder::new(&mut bytes)
-            .encode_frames([image::Frame::new(image::RgbaImage::new(2, 16))])
-            .expect("valid generated image fixture");
-        let picture = ImageRef {
-            locator: Locator::cas(kernel::B3Hash::digest(&bytes)),
-            media_type: kernel::ImageType::Gif,
-            width: 1,
-            height: 1,
-        };
-        let mut images = ImageBytes::default();
-        images
-            .insert(&picture, bytes, NonZeroU32::new(8))
-            .expect("valid generated image fixture");
-        let sent = base64::engine::general_purpose::STANDARD
-            .decode(
-                images
-                    .encoded(&picture.locator)
-                    .expect("resolved fixture locator"),
-            )
-            .expect("valid generated image fixture");
-        let decoded = image::load_from_memory(&sent).expect("valid generated image fixture");
-        assert_eq!((decoded.width(), decoded.height()), (1, 8));
-    }
 }

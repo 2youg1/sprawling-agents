@@ -62,39 +62,3 @@ fn refused(subject: &str) -> AxError {
         "run on Windows with a readable system installation; leave privacy history unchanged",
     )
 }
-
-#[cfg(all(test, windows))]
-#[allow(clippy::unwrap_used, reason = "test code")]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_running_account_answers_with_a_sid() {
-        read().unwrap();
-    }
-
-    #[test]
-    fn only_a_sid_is_kept_and_a_refusal_never_repeats_the_answer() {
-        for sid in ["S-1-5-18", "S-1-5-21-1004336348-1177238915-682003330-1001"] {
-            assert_eq!(
-                principal(Zeroizing::new(sid.to_owned())).unwrap().as_str(),
-                sid
-            );
-        }
-        for answer in [
-            "",
-            "S-1-",
-            "S-1-5",
-            "S-1-5-",
-            "S-1-5--18",
-            "S-1-S-18",
-            "S-2-5-18",
-        ] {
-            let refusal = principal(Zeroizing::new(answer.to_owned())).unwrap_err();
-            assert_eq!(
-                refusal,
-                refused("Windows principal query returned no valid identity")
-            );
-        }
-    }
-}

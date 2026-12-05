@@ -42,16 +42,6 @@ fn quiet_config() -> FrozenConfig {
     }
 }
 
-fn kinds(lines: &[Vec<u8>]) -> Vec<String> {
-    lines
-        .iter()
-        .map(|line| {
-            let value: serde_json::Value = serde_json::from_slice(line).unwrap();
-            value["kind"].as_str().unwrap().to_owned()
-        })
-        .collect()
-}
-
 fn probe_meta() -> ToolMeta {
     ToolMeta {
         name: ToolName::parse("probe").unwrap(),

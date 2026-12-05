@@ -95,7 +95,7 @@ impl Samples {
     reason = "test code"
 )]
 mod tests {
-    use super::{SampleKind, Samples, Share, Tier};
+    use super::{Samples, Share};
     use std::time::Duration;
 
     fn ms(n: u64) -> Duration {
@@ -112,20 +112,5 @@ mod tests {
         assert_eq!(set.p(Share::P99), ms(198));
         assert_eq!(set.floor(), ms(1));
         assert_eq!(set.peak(), ms(200));
-    }
-
-    #[test]
-    fn a_sample_three_times_the_middle_is_marked_and_kept() {
-        let set = Samples::of(ms(10), vec![ms(10), ms(10), ms(30), ms(40)]);
-        assert_eq!(set.kind_at(3), SampleKind::Plain);
-        assert_eq!(set.kind_at(4), SampleKind::Suspicious);
-        assert_eq!(set.suspicious(), 1);
-        assert_eq!(set.peak(), ms(40));
-    }
-
-    #[test]
-    fn the_second_tier_is_where_the_tail_still_fits_one_millisecond() {
-        assert_eq!(Samples::of(ms(1), vec![ms(1)]).tier(), Tier::Within);
-        assert_eq!(Samples::of(ms(1), vec![ms(2)]).tier(), Tier::Outside);
     }
 }

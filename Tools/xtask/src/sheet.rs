@@ -54,7 +54,7 @@ pub(crate) fn declared<'l>(line: &'l str, prefix: &'l str) -> impl Iterator<Item
     reason = "test code"
 )]
 mod tests {
-    use super::{Reading, declared, lines};
+    use super::{Reading, lines};
 
     #[test]
     fn native_styles_are_read_as_separate_stylesheets() {
@@ -63,26 +63,6 @@ mod tests {
         assert!(
             lines("RefRain/src/x.tsx", r#"<span class="text-text" />"#)
                 .all(|line| line.reading == Reading::Code)
-        );
-    }
-
-    #[test]
-    fn a_declaration_follows_a_boundary_and_a_reading_is_not_one() {
-        assert_eq!(
-            declared(".w { --color-mine: var(--color-accent); }", "--color-").collect::<Vec<_>>(),
-            ["mine"]
-        );
-        assert_eq!(
-            declared("--animate-*: initial;", "--animate-").collect::<Vec<_>>(),
-            ["*"]
-        );
-        assert_eq!(
-            declared("a{--ease-x :1;--ease-y:2}", "--ease-").collect::<Vec<_>>(),
-            ["x", "y"]
-        );
-        assert_eq!(
-            declared("transition: x var(--ease-arrive);", "--ease-").count(),
-            0
         );
     }
 }

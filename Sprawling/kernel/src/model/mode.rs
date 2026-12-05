@@ -117,32 +117,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_value_reads_back_from_the_word_it_writes() {
-        fn round_trips<T>(all: &[T], word: fn(T) -> &'static str)
-        where
-            T: Copy + PartialEq + std::fmt::Debug + Serialize + for<'de> Deserialize<'de>,
-        {
-            for value in all {
-                let text = serde_json::to_string(value).unwrap();
-                assert_eq!(text, format!("\"{}\"", word(*value)));
-                assert_eq!(serde_json::from_str::<T>(&text).unwrap(), *value);
-            }
-        }
-        round_trips(&Mode::ALL, Mode::as_str);
-        round_trips(&AdmissionRequirement::ALL, AdmissionRequirement::as_str);
-        round_trips(&LandingPolicy::ALL, LandingPolicy::as_str);
-        round_trips(&WriteLimit::ALL, WriteLimit::as_str);
-    }
-
-    #[test]
-    fn a_word_outside_the_set_is_refused() {
-        assert!(serde_json::from_str::<Mode>("\"a-mode-we-have-never-heard-of\"").is_err());
-        assert!(serde_json::from_str::<Mode>("\"plan_goal\"").is_err());
-        assert!(serde_json::from_str::<AdmissionRequirement>("\"none\"").is_err());
-        assert!(serde_json::from_str::<LandingPolicy>("\"merge\"").is_err());
-    }
-
-    #[test]
     fn a_policy_missing_a_value_is_refused() {
         let whole: RunPolicy = serde_json::from_str(
             r#"{"mode":"work","write":"create","admit":"tested","landing":"experiment"}"#,

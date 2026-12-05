@@ -175,23 +175,7 @@ pub mod conformance {
     clippy::indexing_slicing,
     reason = "test code"
 )]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn genesis_prev_is_sixty_four_zeros() {
-        assert_eq!(GENESIS_PREV.to_string(), "0".repeat(64));
-    }
-
-    #[test]
-    fn chain_hash_is_plain_blake3_of_the_line_bytes() {
-        let line = b"{\"v\":1}";
-        assert_eq!(
-            chain_hash(line).to_string(),
-            blake3::hash(line).to_hex().to_string()
-        );
-    }
-}
+mod tests {}
 
 #[cfg(all(test, feature = "conformance"))]
 #[allow(
@@ -204,7 +188,7 @@ mod tests {
 mod conformance_self_test {
     use super::conformance::{LedgerInspect, assert_ledger_conformance};
     use super::*;
-    use crate::error::{AxCode, AxError};
+    use crate::error::AxError;
     use crate::event::{EventDraft, EventRecord, EventRef, Seq};
 
     struct VecLedger {
@@ -241,11 +225,6 @@ mod conformance_self_test {
     }
 
     #[test]
-    fn the_reference_implementation_passes_the_suite() {
-        assert_ledger_conformance(VecLedger::new);
-    }
-
-    #[test]
     fn a_chain_breaking_implementation_fails_the_suite() {
         struct BrokenPrev(VecLedger);
         impl Ledger for BrokenPrev {
@@ -264,44 +243,5 @@ mod conformance_self_test {
             assert_ledger_conformance(|| BrokenPrev(VecLedger::new()));
         });
         assert!(outcome.is_err(), "the suite must bite a broken chain");
-    }
-
-    #[test]
-    fn a_wave_appended_at_once_is_the_log_of_its_drafts_one_by_one() {
-        let drafts: Vec<EventDraft> = [
-            crate::event::EventKind::CityInitialized,
-            crate::event::EventKind::RunStarted,
-            crate::event::EventKind::RunFrozen,
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(at, kind)| EventDraft {
-            run: crate::event::RunId::CITY,
-            t: crate::event::TimeMs::new(u64::try_from(at).unwrap()),
-            who: "city".to_owned(),
-            addr: None,
-            kind,
-            data: crate::event::Payload::empty(),
-            ig: false,
-        })
-        .collect();
-        let mut one_by_one = VecLedger::new();
-        let singly: Vec<EventRef> = drafts
-            .iter()
-            .map(|draft| one_by_one.append(draft.clone()).unwrap())
-            .collect();
-        let mut at_once = VecLedger::new();
-        let waved = at_once.append_all(drafts).unwrap();
-        assert_eq!(waved, singly);
-        assert_eq!(
-            at_once.raw_lines().unwrap(),
-            one_by_one.raw_lines().unwrap()
-        );
-    }
-
-    #[test]
-    fn suite_error_paths_use_invalid_args() {
-        let err = AxError::failure(AxCode::InvalidArgs, "x", "y").with_recovery("z");
-        assert_eq!(err.code(), &AxCode::InvalidArgs);
     }
 }

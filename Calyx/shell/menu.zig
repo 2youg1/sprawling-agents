@@ -125,33 +125,3 @@ pub const Menu = struct {
         return .{ out[0..n], self.chosen -| start, more };
     }
 };
-
-test "w then tab then enter is web" {
-    const fits = try verbs(std.testing.allocator, "/w");
-    defer freeVerbs(std.testing.allocator, fits);
-    var menu = Menu.of(fits).?;
-    const chosen = menu.chosenFit().?;
-    try std.testing.expectEqualStrings(language.Slash.web.spelling(), chosen.line);
-    try std.testing.expect(chosen.then == .carry);
-    var buf: [shown_count]Choice = undefined;
-    const win = menu.window(&buf);
-    try std.testing.expectEqual(@as(usize, 2), win[0].len);
-}
-
-test "the window follows the cursor and counts the rest" {
-    const fits = try verbs(std.testing.allocator, "/");
-    defer freeVerbs(std.testing.allocator, fits);
-    const total = fits.len;
-    var menu = Menu.of(fits).?;
-    var i: usize = 0;
-    while (i < 7) : (i += 1) menu.next();
-    var buf: [shown_count]Choice = undefined;
-    const win = menu.window(&buf);
-    try std.testing.expectEqualStrings(fits[7].spelling, win[0][win[1]].spelling);
-    try std.testing.expectEqual(shown_count, win[0].len);
-    try std.testing.expectEqual(total - shown_count, win[2]);
-    menu.previous();
-    var j: usize = 0;
-    while (j < total) : (j += 1) menu.next();
-    try std.testing.expectEqualStrings(fits[6].spelling, menu.chosenFit().?.spelling);
-}

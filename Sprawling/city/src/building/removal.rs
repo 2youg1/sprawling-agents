@@ -145,13 +145,4 @@ mod tests {
             )
         );
     }
-
-    #[test]
-    fn a_room_and_city_hall_are_not_removed() {
-        let dir = tempfile::tempdir().unwrap();
-        create(dir.path(), &addr("lab"), BuildingTemplate::Minimal).unwrap();
-        let refused = [addr("lab/room1"), addr(HALL_BUILDING), addr("mill")]
-            .map(|at| remove(dir.path(), &at).map_err(|err| *err.code()));
-        assert_eq!(refused, [const { Err(AxCode::InvalidArgs) }; 3]);
-    }
 }

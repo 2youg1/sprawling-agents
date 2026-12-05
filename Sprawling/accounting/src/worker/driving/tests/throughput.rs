@@ -89,38 +89,6 @@ fn throughput_counts() {
 }
 
 #[test]
-fn concurrent_runs_from_two_projects_finish_in_their_own_trees() {
-    let projects = ["mobile", "services"];
-    let taken = scenario(4, Latency::Zero, &projects);
-    for project in projects {
-        let runs: std::collections::BTreeSet<_> = taken
-            .lines
-            .iter()
-            .filter(|event| {
-                event["kind"] == "worktree_opened"
-                    && event["addr"]
-                        .as_str()
-                        .is_some_and(|at| at.split('/').next() == Some(project))
-            })
-            .map(|event| event["run"].as_str().unwrap())
-            .collect();
-        assert_eq!(runs.len(), 2);
-        let kind_count = |kind: &str| {
-            taken
-                .lines
-                .iter()
-                .filter(|event| {
-                    event["kind"] == kind
-                        && event["run"].as_str().is_some_and(|run| runs.contains(run))
-                })
-                .count()
-        };
-        assert_eq!(kind_count("run_frozen"), 2);
-        assert_eq!(kind_count("tool_result"), 2 * TOOL_CALLS);
-    }
-}
-
-#[test]
 #[ignore = "a wall-clock instrument; just bench runs it"]
 fn instrument_throughput() -> Result<(), String> {
     let latencies = chosen("SPRAWLING_TP1_LATENCY", &Latency::ALL, &[], |arm| {

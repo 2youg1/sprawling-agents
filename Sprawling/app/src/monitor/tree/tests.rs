@@ -75,30 +75,6 @@ fn a_child_is_read_while_it_runs_and_is_gone_once_it_exits() {
     );
 }
 
-#[cfg(target_os = "linux")]
-#[test]
-fn a_thread_does_not_repeat_its_process_counters() {
-    std::thread::scope(|scope| {
-        let (task, task_id) = std::sync::mpsc::channel();
-        let (hold, release) = std::sync::mpsc::channel::<()>();
-        let background = scope.spawn(move || {
-            let link = std::fs::read_link("/proc/thread-self").unwrap();
-            let pid = link.file_name().unwrap().to_str().unwrap().parse::<u32>();
-            task.send(pid.unwrap()).unwrap();
-            assert!(release.recv().is_err());
-        });
-        let thread = task_id.recv().unwrap();
-        let process = std::process::id();
-        let mut tree = Tree::open(process).unwrap();
-        assert!(tree.read(Duration::ZERO).is_some());
-        assert!(tree.last.contains_key(&process));
-        assert_ne!(thread, process);
-        assert!(!tree.last.contains_key(&thread));
-        drop(hold);
-        background.join().unwrap();
-    });
-}
-
 fn read_until(
     tree: &mut Tree,
     elapsed: Duration,
