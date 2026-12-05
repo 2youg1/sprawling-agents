@@ -3,7 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use super::{ATTRIBUTE, EXCUSED, Harness};
+use syn::spanned::Spanned;
+
+use super::{EXCUSED, Harness};
+use crate::report::XtaskError;
 
 pub(super) fn module_base(rel: &str) -> Option<String> {
     let stem = rel.strip_suffix(".rs")?;
@@ -17,146 +20,76 @@ pub(super) fn module_base(rel: &str) -> Option<String> {
     }
 }
 
-pub(super) fn in_file(text: &str, package: &str, rel: &str, base: &str) -> Vec<Harness> {
-    let mut out = Vec::new();
-    let mut stack: Vec<(String, usize)> = Vec::new();
-    let mut depth = 0_usize;
-    let mut pending: Option<String> = None;
-    let mut in_block = false;
-    let mut armed: Option<(usize, Option<String>)> = None;
-    let mut marker: Option<String> = None;
-    for (index, raw) in text.lines().enumerate() {
-        let code = strip(raw, &mut in_block);
-        if code.trim() == ATTRIBUTE {
-            armed = Some((index, marker.clone()));
-        }
-        marker = raw
-            .trim()
-            .strip_prefix(EXCUSED)
-            .map(|reason| reason.trim().to_owned());
-        if let Some(name) = declared_module(&code) {
-            pending = Some(name);
-        }
-        if let Some(name) = declared_fn(&code)
-            && let Some((line, excuse)) = armed.take()
-        {
-            let mut full = String::from(base);
-            for (segment, _) in &stack {
-                push_segment(&mut full, segment);
-            }
-            push_segment(&mut full, &name);
-            out.push(Harness {
-                package: package.to_owned(),
-                location: format!("{rel}:{}", line.saturating_add(1)),
-                name: full,
-                excuse,
-            });
-        }
-        for symbol in code.chars() {
-            match symbol {
-                '{' => {
-                    depth = depth.saturating_add(1);
-                    if let Some(name) = pending.take() {
-                        stack.push((name, depth));
+pub(super) fn in_file(
+    text: &str,
+    package: &str,
+    rel: &str,
+    base: &str,
+) -> Result<Vec<Harness>, XtaskError> {
+    if !text.contains("kani") || !text.contains("proof") {
+        return Ok(Vec::new());
+    }
+    let syntax = syn::parse_file(text).map_err(|error| XtaskError::Doc {
+        file: rel.to_owned(),
+        msg: format!("cannot read Kani proof declarations: {error}"),
+    })?;
+    let source = Source {
+        package,
+        rel,
+        lines: text.lines().collect(),
+    };
+    let mut found = Vec::new();
+    source.collect(&syntax.items, base, &mut found);
+    Ok(found)
+}
+
+struct Source<'a> {
+    package: &'a str,
+    rel: &'a str,
+    lines: Vec<&'a str>,
+}
+
+impl Source<'_> {
+    fn collect(&self, items: &[syn::Item], path: &str, found: &mut Vec<Harness>) {
+        for item in items {
+            match item {
+                syn::Item::Mod(module) => {
+                    if let Some((_, items)) = &module.content {
+                        self.collect(items, &qualified(path, &module.ident), found);
                     }
                 }
-                '}' => {
-                    if stack.last().is_some_and(|(_, at)| *at == depth) {
-                        stack.pop();
+                syn::Item::Fn(function) => {
+                    if let Some(attribute) = function.attrs.iter().find(|attr| is_proof(attr)) {
+                        let line = attribute.span().start().line;
+                        let excuse = line
+                            .checked_sub(2)
+                            .and_then(|index| self.lines.get(index))
+                            .and_then(|line| line.trim().strip_prefix(EXCUSED))
+                            .map(|reason| reason.trim().to_owned());
+                        found.push(Harness {
+                            package: self.package.to_owned(),
+                            location: format!("{}:{line}", self.rel),
+                            name: qualified(path, &function.sig.ident),
+                            excuse,
+                        });
                     }
-                    depth = depth.saturating_sub(1);
                 }
-                ';' => pending = None,
                 _ => {}
             }
         }
     }
-    out
 }
 
-pub(super) fn push_segment(path: &mut String, segment: &str) {
-    if !path.is_empty() {
-        path.push_str("::");
-    }
-    path.push_str(segment);
-}
-
-pub(super) fn declared_module(code: &str) -> Option<String> {
-    identifier_after(code, "mod")
-}
-
-pub(super) fn declared_fn(code: &str) -> Option<String> {
-    identifier_after(code, "fn")
-}
-
-pub(super) fn identifier_after(code: &str, keyword: &str) -> Option<String> {
-    let mut rest = code;
-    loop {
-        let at = rest.find(keyword)?;
-        let before = rest.get(..at).and_then(|head| head.chars().next_back());
-        let after = rest.get(at.saturating_add(keyword.len())..)?;
-        let boundary = before.is_none_or(|c| !c.is_alphanumeric() && c != '_');
-        if boundary && after.starts_with(' ') {
-            let name: String = after
-                .trim_start()
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            if !name.is_empty() {
-                return Some(name);
-            }
-        }
-        rest = after;
+fn qualified(path: &str, name: &syn::Ident) -> String {
+    if path.is_empty() {
+        name.to_string()
+    } else {
+        format!("{path}::{name}")
     }
 }
 
-pub(super) fn strip(line: &str, in_block: &mut bool) -> String {
-    let mut out = String::new();
-    let mut chars = line.chars().peekable();
-    let mut in_string = false;
-    let mut escaped = false;
-    while let Some(symbol) = chars.next() {
-        if *in_block {
-            if symbol == '*' && chars.peek() == Some(&'/') {
-                chars.next();
-                *in_block = false;
-            }
-            continue;
-        }
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if symbol == '\\' {
-                escaped = true;
-            } else if symbol == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match symbol {
-            '/' if chars.peek() == Some(&'/') => break,
-            '/' if chars.peek() == Some(&'*') => {
-                chars.next();
-                *in_block = true;
-            }
-            '"' => in_string = true,
-            '\'' => {
-                let mut ahead = chars.clone();
-                match ahead.next() {
-                    Some('\\') => {
-                        chars.next();
-                        chars.next();
-                        chars.next();
-                    }
-                    Some(_) if ahead.next() == Some('\'') => {
-                        chars.next();
-                        chars.next();
-                    }
-                    _ => {}
-                }
-            }
-            _ => out.push(symbol),
-        }
-    }
-    out
+fn is_proof(attribute: &syn::Attribute) -> bool {
+    let mut segments = attribute.path().segments.iter();
+    matches!((segments.next(), segments.next(), segments.next()),
+        (Some(krate), Some(harness), None) if krate.ident == "kani" && harness.ident == "proof")
 }

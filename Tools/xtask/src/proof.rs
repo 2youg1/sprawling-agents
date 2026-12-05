@@ -17,8 +17,6 @@ mod roster;
 
 use roster::{in_file, module_base};
 
-pub(super) const ATTRIBUTE: &str = "#[kani::proof]";
-
 pub(super) const EXCUSED: &str = "// not-proved:";
 
 const CI: &str = ".github/workflows/ci.yml";
@@ -51,7 +49,7 @@ pub(crate) fn harnesses(root: &Path) -> Result<Vec<Harness>, XtaskError> {
                 continue;
             };
             let text = walk::read_text(&file)?;
-            out.extend(in_file(&text, &member.package, &rel, &base));
+            out.extend(in_file(&text, &member.package, &rel, &base)?);
         }
     }
     Ok(out)
