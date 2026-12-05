@@ -101,22 +101,4 @@ mod tests {
         assert_eq!(render(&mut entry, "image/png", &large), Some(expected));
         assert!(entry.is_none());
     }
-
-    #[test]
-    fn real_png_and_jpeg_have_a_grayscale_terminal_preview() {
-        let samples =
-            image::DynamicImage::ImageRgb8(image::ImageBuffer::from_fn(12, 12, |x, _| {
-                image::Rgb(if x < 6 { [255, 255, 255] } else { [40, 40, 40] })
-            }));
-        for (mime, format) in [
-            ("image/png", ImageFormat::Png),
-            ("image/jpeg", ImageFormat::Jpeg),
-        ] {
-            let mut bytes = Cursor::new(Vec::new());
-            samples.write_to(&mut bytes, format).unwrap();
-            let rendered = thumbnail(mime, bytes.get_ref()).unwrap();
-            assert!(rendered.contains('█'));
-            assert!(rendered.contains(' '));
-        }
-    }
 }

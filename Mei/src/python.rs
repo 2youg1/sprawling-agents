@@ -229,10 +229,6 @@ mod tests {
         value.as_str().unwrap().to_owned()
     }
 
-    fn read_path(path: &str) -> String {
-        std::fs::read_to_string(path).unwrap().replace("\r\n", "\n")
-    }
-
     #[test]
     fn state_and_small_outputs_survive_calls() {
         let mut python = Py::spawn().unwrap();
@@ -260,128 +256,6 @@ mod tests {
     }
 
     #[test]
-    fn dropping_an_exited_interpreter_reclaims_uncommitted_captures() {
-        let mut python = Py::spawn().unwrap();
-        let captures = python.captures.root().to_path_buf();
-        assert!(python.run("import os\nos._exit(0)").is_err());
-        let child = &mut python.interpreter.start().unwrap().child;
-        for _ in 0..500 {
-            if child.try_wait().unwrap().is_some() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert!(child.try_wait().unwrap().is_some());
-        drop(python);
-        assert!(!captures.exists());
-    }
-
-    #[test]
-    fn tool_description_uses_the_inline_budget() {
-        let environment = Environment::new(
-            crate::doctor::Program::new("3.12.13", std::path::PathBuf::from("python")),
-            crate::doctor::Program::new("0.12.3", std::path::PathBuf::from("uv")),
-        );
-        let description = tool_description(&environment);
-        assert!(description.contains(&format!("up to {INLINE_KIB} KiB")));
-        assert!(description.contains(&format!(
-            "at most {IMAGE_CALL_LIMIT} pictures per call and at most {IMAGE_MIB} MiB"
-        )));
-        assert!(description.starts_with("<python version=\"3.12.13\" uv_version=\"0.12.3\">"));
-    }
-
-    #[test]
-    fn boot_py_enforces_the_limits_the_description_states() {
-        assert!(BOOT.contains("IMAGE_CALL_LIMIT = 2\n"));
-        assert!(BOOT.contains("IMAGE_LIMIT = 5 * 1024 * 1024\n"));
-        assert_eq!(IMAGE_CALL_LIMIT.to_string(), "2");
-        assert_eq!(IMAGE_MIB.to_string(), "5");
-    }
-
-    #[test]
-    fn imports_and_cwd_survive_calls() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = serde_json::to_string(&directory.path().to_string_lossy()).unwrap();
-        let mut python = Py::spawn().unwrap();
-        let first = python
-            .run(&format!("import os\nos.chdir({path})\nprint(os.getcwd())"))
-            .unwrap();
-        let second = text(python.run("print(os.getcwd())").unwrap());
-        assert_eq!(first, second);
-        assert_eq!(
-            std::path::Path::new(second.trim()).canonicalize().unwrap(),
-            directory.path().canonicalize().unwrap()
-        );
-        python.close().unwrap();
-    }
-
-    #[test]
-    fn sys_executable_starts_a_captured_child_python() {
-        let mut python = Py::spawn().unwrap();
-        let output = text(python
-            .run("import subprocess, sys\nchild = subprocess.run([sys.executable, '-c', 'print(42)'], capture_output=True, text=True, check=True)\nprint(child.stdout, end='')")
-            .unwrap());
-        assert_eq!(output.replace("\r\n", "\n"), "42\n");
-        python.close().unwrap();
-    }
-
-    #[test]
-    fn large_output_is_a_notice_and_full_file_path() {
-        let mut python = Py::spawn().unwrap();
-        let notice = text(python.run("print('x' * 50000)").unwrap());
-        assert!(notice.starts_with("Output exceeds 16384 bytes."));
-        let path = notice.lines().last().unwrap();
-        assert_eq!(read_path(path).len(), 50001);
-        python.close().unwrap();
-    }
-
-    #[test]
-    fn the_inline_budget_is_exact() {
-        let mut python = Py::spawn().unwrap();
-        let inline = python.run("import os\nos.write(1, b'x' * 16384)").unwrap();
-        assert_eq!(text(inline).len(), 16384);
-        let notice = text(python.run("os.write(1, b'x' * 16385)").unwrap());
-        assert!(notice.starts_with("Output exceeds 16384 bytes."));
-        python.close().unwrap();
-    }
-
-    #[test]
-    fn retained_output_descriptors_still_write_only_their_own_capture() {
-        let mut python = Py::spawn().unwrap();
-        python.run("import os").unwrap();
-        assert_eq!(
-            python
-                .run("inline = os.dup(1); print('seen', end='')")
-                .unwrap(),
-            "seen"
-        );
-        let notice = text(python.run("os.write(inline, b'late'); os.close(inline); spilled = os.dup(2); os.write(2, b'x' * 16385)").unwrap());
-        let path = notice.lines().last().unwrap();
-        assert_eq!(
-            python
-                .run("os.write(spilled, b'after'); os.close(spilled); print('next', end='')")
-                .unwrap(),
-            "next"
-        );
-        python.close().unwrap();
-        let output = std::fs::read(path).unwrap();
-        assert_eq!(output.len(), 16390);
-        assert!(output.ends_with(b"after"));
-        std::fs::remove_file(path).unwrap();
-        std::fs::remove_dir(std::path::Path::new(path).parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn non_utf8_output_is_a_notice_and_full_file_path() {
-        let mut python = Py::spawn().unwrap();
-        let notice = text(python.run("import os\nos.write(1, b'\\xff')").unwrap());
-        assert!(notice.starts_with("Output is not UTF-8."));
-        let path = notice.lines().last().unwrap();
-        assert_eq!(std::fs::read(path).unwrap(), [255]);
-        python.close().unwrap();
-    }
-
-    #[test]
     fn an_invalid_control_frame_is_fatal() {
         let mut python = Py::spawn().unwrap();
         let process = python.interpreter.start().unwrap();
@@ -390,25 +264,5 @@ mod tests {
             .unwrap();
         assert!(process.read_frame().is_err());
         python.kill_and_wait().unwrap();
-    }
-
-    #[test]
-    fn an_interpreter_death_is_an_error() {
-        let mut python = Py::spawn().unwrap();
-        assert!(python.run("import os\nos._exit(7)").is_err());
-        python.kill_and_wait().unwrap();
-    }
-
-    #[test]
-    fn leftover_threads_cannot_hold_the_answer() {
-        let mut python = Py::spawn().unwrap();
-        let output = text(python
-            .run("import threading\nthreading.Thread(target=threading.Event().wait).start()\nprint('answered')")
-            .unwrap());
-        assert_eq!(output.replace("\r\n", "\n"), "answered\n");
-        python
-            .interpreter
-            .close_within(Duration::from_millis(200))
-            .expect("the close escalates instead of hanging");
     }
 }

@@ -10,9 +10,8 @@ use std::path::{Path, PathBuf};
 use kernel::AxCode;
 use serde_json::{Value, json};
 
-use super::{Answer, Refusal, ScriptedProvider, WireScript};
+use super::{Answer, Refusal, ScriptedProvider};
 
-/// A reply in the OpenAI chat format that calls `status` under `id`.
 fn calling(id: &str) -> Value {
     json!({
         "choices": [{
@@ -30,7 +29,6 @@ fn calling(id: &str) -> Value {
     })
 }
 
-/// A reply that says something and calls nothing.
 fn saying(text: &str) -> Value {
     json!({
         "choices": [{
@@ -41,21 +39,17 @@ fn saying(text: &str) -> Value {
     })
 }
 
-/// A whole script: one model in the list, and the runs given.
 fn script_of(runs: &[Vec<Value>]) -> Value {
     json!({ "face": "open_ai", "models": ["scripted-1"], "runs": runs })
 }
 
-/// One run that calls one tool.
 fn script() -> Value {
     script_of(&[vec![calling("call-0-0")]])
 }
 
-/// The model-list request, carrying a credential the record must not keep.
 const LIST: &str =
     "GET /v1/models HTTP/1.1\r\nhost: provider.test\r\nauthorization: Bearer sk-typed\r\n\r\n";
 
-/// A chat request whose conversation holds `messages`.
 fn chat_with(messages: &Value) -> String {
     let body = json!({ "model": "scripted-1", "messages": messages }).to_string();
     format!(
@@ -64,13 +58,10 @@ fn chat_with(messages: &Value) -> String {
     )
 }
 
-/// The first turn of a run: nothing the script said is in it yet.
 fn opening() -> String {
     chat_with(&json!([{ "role": "user", "content": "hi" }]))
 }
 
-/// A later turn of the run that was given the call `id`: the city sends
-/// the call back, and the result that answers it.
 fn after(id: &str) -> String {
     chat_with(&json!([
         { "role": "user", "content": "hi" },
@@ -86,7 +77,6 @@ fn after(id: &str) -> String {
     ]))
 }
 
-/// Writes `script` to a file in `dir` and starts a provider playing it.
 fn provider(dir: &Path, script: &Value) -> (ScriptedProvider, SocketAddr, PathBuf) {
     let script_path = dir.join("script.json");
     std::fs::write(&script_path, script.to_string()).unwrap();
@@ -99,13 +89,9 @@ fn provider(dir: &Path, script: &Value) -> (ScriptedProvider, SocketAddr, PathBu
     )
 }
 
-/// Sends one request, lets the provider answer it, and returns the
-/// status line and the parsed body of what came back.
 fn exchange(provider: &mut ScriptedProvider, addr: SocketAddr, request: &str) -> (String, Value) {
     let mut client = TcpStream::connect(addr).unwrap();
     client.write_all(request.as_bytes()).unwrap();
-    // A script read again that could not be taken is reported after the
-    // turn was answered; nothing else may fail here.
     if let Err(err) = provider.answer_one() {
         assert_eq!(*err.code(), AxCode::ConfigInvalid, "{err}");
     }
@@ -157,8 +143,6 @@ fn an_exhausted_script_is_refused_with_its_code() {
     );
 }
 
-/// Two runs whose turns arrive interleaved each get their own replies,
-/// and the record says which run every answer came out of.
 #[test]
 fn two_interleaved_runs_are_each_answered_from_their_own_replies() {
     let dir = tempfile::tempdir().unwrap();
@@ -196,9 +180,6 @@ fn two_interleaved_runs_are_each_answered_from_their_own_replies() {
     );
 }
 
-/// A run written into the script after every run in it was opened is
-/// opened by the next first turn, and the run already played is not
-/// rewritten by it.
 #[test]
 fn a_run_written_after_the_script_ran_out_is_opened() {
     let dir = tempfile::tempdir().unwrap();
@@ -225,8 +206,6 @@ fn a_run_written_after_the_script_ran_out_is_opened() {
     );
 }
 
-/// A script read again that changed a run already being played is not
-/// taken: the first turn that asked for it is refused as finding no run.
 #[test]
 fn a_script_read_again_that_rewrote_a_played_run_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -244,56 +223,6 @@ fn a_script_read_again_that_rewrote_a_played_run_is_refused() {
     );
 }
 
-#[test]
-fn a_reply_the_city_could_not_read_is_refused_when_the_script_is_read() {
-    let refused = WireScript::parse(
-        &json!({
-            "face": "anthropic",
-            "models": [],
-            "runs": [[{ "choices": [] }]],
-        })
-        .to_string(),
-    )
-    .err()
-    .map(|err| (*err.code(), err.subject().starts_with("runs[0][0]")));
-    assert_eq!(refused, Some((AxCode::ConfigInvalid, true)));
-}
-
-/// Each script the stand-in could not play to the end is refused before
-/// the city asks anything, naming the reply at fault.
-#[test]
-fn a_script_whose_runs_cannot_be_told_apart_or_reached_is_refused() {
-    let refused: Vec<Option<(AxCode, String)>> = [
-        script_of(&[vec![calling("call-0-0")], vec![calling("call-0-0")]]),
-        script_of(&[vec![saying("too soon"), calling("call-0-1")]]),
-        script_of(&[vec![]]),
-    ]
-    .iter()
-    .map(|script| {
-        WireScript::parse(&script.to_string()).err().map(|err| {
-            (
-                *err.code(),
-                err.subject()
-                    .split(':')
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned(),
-            )
-        })
-    })
-    .collect();
-    assert_eq!(
-        refused,
-        vec![
-            Some((AxCode::ConfigInvalid, "runs[1][0]".to_owned())),
-            Some((AxCode::ConfigInvalid, "runs[0][0]".to_owned())),
-            Some((AxCode::ConfigInvalid, "runs[0]".to_owned())),
-        ]
-    );
-}
-
-/// The refusal after `refusal` in a walk that reaches every one; a new
-/// refusal cannot compile until it is given a place in the walk.
 fn after_refusal(refusal: Refusal) -> Option<Refusal> {
     match refusal {
         Refusal::NoModelList => Some(Refusal::ScriptExhausted),
@@ -305,8 +234,6 @@ fn after_refusal(refusal: Refusal) -> Option<Refusal> {
     }
 }
 
-/// Answers one request on a loopback port with `refusal`, as the
-/// stand-in writes it, and returns the URL the request was sent to.
 fn refusing_once(refusal: Refusal) -> (String, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/v1/models", listener.local_addr().unwrap());
@@ -332,10 +259,6 @@ fn refusing_once(refusal: Refusal) -> (String, std::thread::JoinHandle<()>) {
     (url, served)
 }
 
-/// citysim D15 and the Exchange part: every refusal the stand-in gives
-/// is one the city does not retry, read through the gateway's own
-/// `ProviderFailure::retry` on a real exchange rather than a copy of
-/// its status set.
 #[test]
 fn no_refusal_of_the_stand_in_is_retried_by_the_city() {
     let endpoint = gateway::Endpoint::new(

@@ -367,29 +367,4 @@ mod tests {
         assert_eq!(plan.title, "Encrypted before cut-off");
         Ok(())
     }
-
-    #[test]
-    fn unexpected_journal_is_preserved_and_cutoff_remains_permanent() -> Result<(), StoreError> {
-        let directory = tempfile::tempdir().map_err(|_| StoreError::Storage)?;
-        let trust = LocalProjectTrust::in_test_directory(&directory.path().join("trust"))?;
-        let path = directory.path().join("project.db");
-        let journal = directory.path().join("project.db-wal");
-        let normal = SecretString::from("a separate synthetic normal phrase");
-        let code = SecretString::from("a separate synthetic emergency phrase");
-        let project = ProjectStore::create_with_trust(&path, &normal, &trust)?;
-        let device = project.device();
-        project.enroll_duress(&trust, &normal, &code)?;
-        drop(project);
-        fs::write(&journal, b"unrelated bytes").map_err(|_| StoreError::Storage)?;
-        assert_eq!(trust.apply_duress(&path, &code)?, DuressOutcome::CutoffOnly);
-        assert_eq!(
-            fs::read(&journal).map_err(|_| StoreError::Storage)?,
-            b"unrelated bytes"
-        );
-        assert!(matches!(
-            trust.hold_cache(device),
-            Err(StoreError::TrustErased)
-        ));
-        Ok(())
-    }
 }

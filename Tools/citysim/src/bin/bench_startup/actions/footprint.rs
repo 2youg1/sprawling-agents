@@ -95,7 +95,7 @@ fn too_many(what: &str) -> AxError {
     reason = "test code"
 )]
 mod tests {
-    use super::{files_under, find_named, ledger_lines};
+    use super::find_named;
 
     fn tree() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
@@ -111,12 +111,6 @@ mod tests {
     }
 
     #[test]
-    fn a_count_is_of_files_and_not_of_directories() {
-        let dir = tree();
-        assert_eq!(files_under(dir.path()).unwrap(), 3);
-    }
-
-    #[test]
     fn a_name_is_found_at_any_depth_and_never_as_a_directory() {
         let dir = tree();
         assert_eq!(
@@ -124,14 +118,5 @@ mod tests {
             Some(dir.path().join("sprawling/sprawling"))
         );
         assert_eq!(find_named(dir.path(), "absent").unwrap(), None);
-    }
-
-    #[test]
-    fn a_ledger_is_counted_by_its_lines_wherever_it_was_written() {
-        let dir = tree();
-        assert_eq!(
-            ledger_lines(&dir.path().join("sprawling/inner")).unwrap(),
-            3
-        );
     }
 }

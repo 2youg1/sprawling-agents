@@ -227,11 +227,6 @@ pub(super) fn measure_at_as(python: &Path, arm: Arm) -> Result<Report, String> {
     Ok(report)
 }
 
-#[cfg(test)]
-fn measure_at(python: &Path) -> Result<Report, String> {
-    measure_at_as(python, Arm::Baseline)
-}
-
 impl Interpreter {
     fn at(path: PathBuf) -> Result<Interpreter, String> {
         let digest = Self::digest_at(&path)?;

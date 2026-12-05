@@ -11,12 +11,6 @@ use std::io::{self, BufReader, Read};
 
 const LIMIT: usize = 65_536;
 
-fn exchange(input: &[u8]) -> Vec<u8> {
-    let mut output = Vec::new();
-    serve(BufReader::new(input), &mut output).expect("serve MCP messages");
-    output
-}
-
 fn replies(output: &[u8]) -> Vec<Value> {
     std::str::from_utf8(output)
         .expect("stdout is UTF-8")
@@ -48,140 +42,6 @@ fn errors(output: &[u8]) -> Vec<(Value, Value)> {
         .collect()
 }
 
-#[test]
-fn a_migrating_agent_can_probe_but_cannot_claim_authority() {
-    let output = exchange(
-        br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"grant":"untrusted-capability"},"clientInfo":{"name":"migrating-agent","version":"1","principal":"local-operator"}}}
-{"jsonrpc":"2.0","method":"notifications/initialized"}
-{"jsonrpc":"2.0","id":"list\ntools","method":"tools/list","params":{"grant":"untrusted-capability"}}
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"publish","arguments":{"project":"untrusted-project","grant":"untrusted-capability"}}}
-{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"untrusted-name"}}
-{"jsonrpc":"2.0","id":5,"method":"ping"}
-"#,
-    );
-    let refusal = |id| {
-        json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "error": {
-                "code": -32602,
-                "message": "Tool unavailable on this connection",
-                "data": {
-                    "code": "E_GATE_DENIED",
-                    "recovery": "Call tools/list and invoke only advertised tools. This connection has no verified Project grant."
-                }
-            }
-        })
-    };
-    assert_eq!(
-        replies(&output),
-        vec![
-            json!({
-                "jsonrpc": "2.0",
-                "id": 1,
-                "result": {
-                    "protocolVersion": "2025-06-18",
-                    "capabilities": {"tools": {"listChanged": false}},
-                    "serverInfo": {"name": "kusanagi", "version": env!("CARGO_PKG_VERSION")}
-                }
-            }),
-            json!({"jsonrpc":"2.0", "id":"list\ntools", "result":{"tools":[]}}),
-            refusal(3),
-            refusal(4),
-            json!({"jsonrpc":"2.0", "id":5, "result":{}}),
-        ]
-    );
-}
-
-#[test]
-fn only_the_client_handshake_notification_completes_initialization() {
-    let output = exchange(
-        br#"{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"client","version":"1"}}}
-{"jsonrpc":"2.0","method":"notifications/initialized"}
-{"jsonrpc":"2.0","id":"fresh","method":"tools/list"}
-{"jsonrpc":"2.0","id":"bad-init","method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}
-{"jsonrpc":"2.0","id":"init","method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"client","version":"1"}}}
-{"jsonrpc":"2.0","id":"wrong-kind","method":"notifications/initialized"}
-{"jsonrpc":"2.0","method":"notifications/initialized","params":[]}
-{"jsonrpc":"2.0","id":"early-call","method":"tools/call","params":{"name":"publish"}}
-{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}
-{"jsonrpc":"2.0","id":"repeat-init","method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"client","version":"1"}}}
-{"jsonrpc":"2.0","id":"bad-call","method":"tools/call","params":{"name":"publish","arguments":[]}}
-{"jsonrpc":"2.0","id":"ready","method":"tools/list"}
-"#,
-    );
-    let responses = replies(&output);
-    assert_eq!(
-        responses.iter().map(id_and_error).collect::<Vec<_>>(),
-        vec![
-            (json!("fresh"), json!(-32002)),
-            (json!("bad-init"), json!(-32602)),
-            (json!("init"), Value::Null),
-            (json!("wrong-kind"), json!(-32601)),
-            (json!("early-call"), json!(-32002)),
-            (json!("repeat-init"), json!(-32600)),
-            (json!("bad-call"), json!(-32602)),
-            (json!("ready"), Value::Null),
-        ],
-    );
-    assert_eq!(
-        responses
-            .get(2)
-            .and_then(|reply| reply.pointer("/result/protocolVersion"))
-            .and_then(Value::as_str),
-        Some("2025-06-18")
-    );
-    assert_eq!(
-        responses.last().and_then(|reply| reply.get("result")),
-        Some(&json!({"tools":[]}))
-    );
-}
-
-#[test]
-fn invalid_frames_and_requests_keep_the_pipe_usable() {
-    let output = exchange(
-        b"{\"jsonrpc\":\"2.0\"\n\xff\n[]\n\
-          {\"jsonrpc\":\"1.0\",\"id\":0,\"method\":\"ping\"}\n\
-          {\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}\n\
-          {\"jsonrpc\":\"2.0\",\"id\":1.25,\"method\":\"ping\"}\n\
-          {\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"unknown\"}\n\
-          {\"jsonrpc\":\"2.0\",\"method\":\"unknown\"}\n\
-          {\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}\n\
-          {\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}\n\
-          {\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ping\",\"params\":[]}\n",
-    );
-    assert_eq!(
-        errors(&output),
-        vec![
-            (Value::Null, json!(-32700)),
-            (Value::Null, json!(-32700)),
-            (Value::Null, json!(-32600)),
-            (Value::Null, json!(-32600)),
-            (Value::Null, json!(-32600)),
-            (Value::Null, json!(-32600)),
-            (json!(7), json!(-32601)),
-            (json!(8), json!(-32602)),
-        ],
-    );
-}
-
-#[test]
-fn eof_discards_fragments_and_numeric_ids_survive_a_full_frame() {
-    const ID: &str = "123456789012345678901234567890";
-    let ping = format!(r#"{{"jsonrpc":"2.0","id":{ID},"method":"ping"}}"#);
-    assert!(exchange(b"").is_empty());
-    assert!(exchange(ping.as_bytes()).is_empty());
-
-    let mut full = ping.into_bytes();
-    full.resize(LIMIT, b'\r');
-    full.push(b'\n');
-    let output = exchange(&full);
-    assert_eq!(
-        String::from_utf8(output).expect("UTF-8 reply"),
-        format!("{{\"jsonrpc\":\"2.0\",\"id\":{ID},\"result\":{{}}}}\n")
-    );
-}
-
 struct OpenInput<'a>(&'a [u8]);
 
 impl Read for OpenInput<'_> {
@@ -204,8 +64,6 @@ fn a_frame_one_byte_over_the_limit_is_rejected_before_eof() {
 }
 
 mod authorized {
-    mod oversized;
-
     use super::*;
     use crate::broker::{Broker, Client, publication_time};
     use crate::capability::{

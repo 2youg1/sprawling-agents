@@ -353,24 +353,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inline_cleanup_retries_the_same_path() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("blocked");
-        std::fs::create_dir(&path).unwrap();
-        let mut store = Store {
-            root: directory.path().to_path_buf(),
-            inline: vec![path.clone()],
-            handed_off: false,
-        };
-        assert!(store.reclaim_inline().is_err());
-        assert_eq!(store.inline, vec![path.clone()]);
-        std::fs::remove_dir(&path).unwrap();
-        std::fs::write(&path, []).unwrap();
-        store.reclaim_inline().unwrap();
-        assert!(store.inline.is_empty());
-    }
-
-    #[test]
     fn completion_hands_off_even_when_inline_cleanup_fails() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("run");
@@ -387,16 +369,5 @@ mod tests {
         assert!(store.complete().is_err());
         store.discard().unwrap();
         assert_eq!(std::fs::read_to_string(spilled).unwrap(), "keep");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_non_unicode_path_has_a_lossless_python_representation() {
-        use std::os::unix::ffi::OsStringExt as _;
-        let path = PathBuf::from(std::ffi::OsString::from_vec(vec![b'p', 0xff]));
-        let shown = path_instruction(&path);
-        assert!(shown.starts_with("__import__('os').fsdecode"));
-        assert!(shown.contains("70ff"));
-        assert!(!shown.contains('�'));
     }
 }

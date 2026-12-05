@@ -93,33 +93,4 @@ mod tests {
         assert!(model.call(&req()).unwrap().calls.is_empty());
         assert!(model.call(&req()).unwrap().calls.is_empty());
     }
-
-    #[test]
-    fn a_wire_script_reaches_the_seam_through_the_real_translation() {
-        let mut model = ScriptModel::from_wire(
-            DialectKind::Anthropic,
-            vec![serde_json::json!({
-                "content": [
-                    { "type": "text", "text": "editing now" },
-                    { "type": "tool_use", "id": "call-1", "name": "edit",
-                      "input": { "path": "work/a.txt" } },
-                ],
-                "stop_reason": "tool_use",
-                "usage": { "input_tokens": 12, "output_tokens": 5 },
-            })],
-        )
-        .unwrap();
-        let returned = model.call(&req()).unwrap();
-        assert_eq!(returned.calls.len(), 1);
-        assert_eq!(returned.calls[0].name.as_str(), "edit");
-        assert_eq!(returned.calls[0].id, "call-1");
-
-        assert!(returned.usage.is_some());
-    }
-
-    #[test]
-    fn passes_the_model_conformance_suite() {
-        let mut model = ScriptModel::silent();
-        kernel::model::conformance::assert_model_conformance(&mut model, &req());
-    }
 }

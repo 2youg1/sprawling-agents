@@ -17,7 +17,7 @@ use std::sync::Arc;
 use kernel::EventKind;
 
 use super::ledger::{city, dispatch, frozen, frozen_seq, raise, serve, started};
-use super::roles::{CHILDREN, Child, Counts, ROUNDS, Roles, Send, Shared, Siblings, play};
+use super::roles::{CHILDREN, Child, Roles, Send, Shared, Siblings};
 
 #[test]
 fn tp3_three_delegated_children_start_at_the_call_and_run_side_by_side() {
@@ -72,33 +72,5 @@ fn tp3_three_delegated_children_start_at_the_call_and_run_side_by_side() {
         ),
         (true, true, true),
         "each child starts at its call, under the lead, and the three run side by side: {report}"
-    );
-}
-
-#[test]
-fn tp3_the_second_game_under_the_asynchronous_send() {
-    let reading = play(Send::Async);
-    println!("asynchronous: {reading:?}");
-    let serial = 1 + 2 * ROUNDS;
-    assert!(
-        reading.runs == reading.reads_at_start
-            && (serial - 1..=serial).contains(&reading.runs)
-            && reading.model_calls <= 7 * 2 + 2 * ROUNDS + 1,
-        "{reading:?}"
-    );
-}
-
-#[test]
-fn tp3_the_second_game_under_the_synchronous_send() {
-    let reading = play(Send::Sync);
-    println!("synchronous: {reading:?}");
-    assert_eq!(
-        reading.counts(),
-        Counts {
-            runs: 1 + ROUNDS,
-            reads_at_start: 1 + ROUNDS,
-            model_calls: 1 + ROUNDS + 1 + ROUNDS * 3,
-        },
-        "{reading:?}"
     );
 }

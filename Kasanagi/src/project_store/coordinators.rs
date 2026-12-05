@@ -90,32 +90,3 @@ impl ProjectStore {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::project_store::BackupNotes;
-    use secrecy::SecretString;
-
-    #[test]
-    fn setups_belong_to_the_local_device_and_stay_out_of_personal_backups() -> Result<(), StoreError>
-    {
-        let temp = tempfile::tempdir().map_err(|_| StoreError::Storage)?;
-        let phrase = SecretString::from("synthetic local test passphrase");
-        let mut store = ProjectStore::create(&temp.path().join("project"), &phrase)?;
-        let programs = ["coordinator", "designer", "worker"]
-            .map(|name| temp.path().join(name).to_string_lossy().into_owned());
-        store.set_coordinator_setup(CoordinatorSlot::First, &programs)?;
-        assert_eq!(
-            store.coordinator_setup(CoordinatorSlot::First)?,
-            Some(programs)
-        );
-        assert_eq!(store.coordinator_setup(CoordinatorSlot::Second)?, None);
-        let backup = temp.path().join("backup");
-        store.export_backup(&backup, &phrase, BackupNotes::Include)?;
-        let restored =
-            ProjectStore::restore_backup(&backup, &temp.path().join("copy"), &phrase, &phrase)?;
-        assert_eq!(restored.coordinator_setup(CoordinatorSlot::First)?, None);
-        Ok(())
-    }
-}

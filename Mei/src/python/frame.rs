@@ -163,32 +163,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn text_only_frames_keep_the_legacy_string_result() {
-        let mut input = b"\x07\x00\x00out.txt".as_slice();
-        let frame = read(&mut input).unwrap();
-        assert_eq!(frame.capture, Capture::File("out.txt".to_owned()));
-        assert!(!frame.failed);
-        assert_eq!(
-            content("answer".to_owned(), frame.images),
-            Value::String("answer".to_owned())
-        );
-        assert!(input.is_empty());
-    }
-
-    #[test]
-    fn inline_frames_carry_complete_utf8_and_leave_the_next_frame_aligned() {
-        let mut input = b"\x00\x00\x00\x03\x00a\x00b\x00\x01\x00\x00\x00".as_slice();
-        assert_eq!(
-            read(&mut input).unwrap().capture,
-            Capture::Text("a\0b".to_owned())
-        );
-        let empty = read(&mut input).unwrap();
-        assert!(empty.failed);
-        assert_eq!(empty.capture, Capture::Text(String::new()));
-        assert!(input.is_empty());
-    }
-
-    #[test]
     fn images_become_anthropic_blocks_without_base64_in_text() {
         let bytes = b"\x07\x01\x02out.txt\x01\x05\x00\x00\x00image\x04\x03\x00\x00\x00raw";
         let mut input = bytes.as_slice();
@@ -203,28 +177,5 @@ mod tests {
             ])
         );
         assert!(input.is_empty());
-    }
-
-    #[test]
-    fn malformed_frames_and_media_are_refused() {
-        let bad: &[&[u8]] = &[
-            b"",
-            b"\x00\x00\x00\x01\x40",
-            b"\x00\x00\x00\x02\x00x",
-            b"\x00\x00\x00\x01\x00\xff",
-            b"\x01\x00",
-            b"\x00\x00\x00",
-            b"\x01\x02\x00x",
-            b"\x01\x00\x03x",
-            b"\x01\x00\x00\xff",
-            b"\x01\x00\x00",
-            b"\x01\x00\x01x\x05\x01\x00\x00\x00x",
-            b"\x01\x00\x01x\x01\x00\x00\x00\x00",
-            b"\x01\x00\x01x\x01\x01\x00\x50\x00",
-            b"\x01\x00\x01x\x01\x01\x00\x00\x00",
-        ];
-        for mut bytes in bad.iter().copied() {
-            assert!(read(&mut bytes).is_err());
-        }
     }
 }

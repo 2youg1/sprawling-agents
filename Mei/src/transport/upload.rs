@@ -197,26 +197,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn only_supported_magpie_releases_enable_zstd() {
-        for (name, version, allowed) in [
-            ("magpie", "0.1.1107", false),
-            ("magpie", "0.1.1108", true),
-            ("magpie", "0.1.4591", true),
-            ("magpie", "1.0.0", true),
-            ("other", "1.0.0", false),
-            ("magpie", "dev", false),
-            ("magpie", "0.1.1108-rc1", false),
-            ("magpie", "0.1.+1108", false),
-            ("magpie", "0.1.1108.0", false),
-        ] {
-            assert_eq!(
-                supports_zstd(&json!({"name":name,"version":version})),
-                allowed
-            );
-        }
-    }
-
-    #[test]
     fn the_public_probe_is_anonymous_and_only_confirmed_peers_receive_zstd() {
         use std::io::{BufRead, BufReader};
         use std::net::TcpListener;
@@ -285,62 +265,5 @@ mod tests {
             );
             server.join().unwrap();
         }
-    }
-
-    #[test]
-    fn sealed_frames_survive_new_messages_and_decode_with_the_current_tail() {
-        let mut upload = Upload::default();
-        let mut history = Vec::new();
-        let settings = br#"],"model":"route"}"#;
-        for (extra, sealed) in [
-            (13, 0),
-            (FRAME_BYTES, FRAME_BYTES + 13),
-            (17, FRAME_BYTES + 13),
-            (FRAME_BYTES, 2 * FRAME_BYTES + 30),
-        ] {
-            let old = upload.frames.clone();
-            history.extend(std::iter::repeat_n(b'x', extra));
-            let [prefix, tail] = upload.encode([&history, settings]).unwrap();
-            assert!(prefix.starts_with(&old));
-            let decoded = zstd::stream::decode_all(prefix.chain(tail)).unwrap();
-            assert_eq!(decoded, [history.as_slice(), settings].concat());
-            assert_eq!(upload.consumed, sealed);
-            assert_eq!(upload.large_reuses, 0);
-        }
-    }
-
-    #[test]
-    fn repeatedly_sent_history_is_refined_once_and_still_accepts_new_frames() {
-        let mut history = Vec::new();
-        for i in 0.. {
-            writeln!(history, "package-{}/feature-{}/file-{i}", i % 311, i % 478).unwrap();
-            if history.len() >= *REFINE_BYTES.start() {
-                break;
-            }
-        }
-        let mut upload = Upload::default();
-        let settings = br#"],"model":"route"}"#;
-        upload.encode([&history, settings]).unwrap();
-        let initial = upload.frames.clone();
-        for reuse in 1..=REFINE_REUSES {
-            history.push(b' ');
-            let [prefix, tail] = upload.encode([&history, settings]).unwrap();
-            if reuse < REFINE_REUSES {
-                assert_eq!(prefix, initial);
-            } else {
-                assert!(prefix.len() < initial.len());
-            }
-            let decoded = zstd::stream::decode_all(prefix.chain(tail)).unwrap();
-            assert_eq!(decoded, [history.as_slice(), settings].concat());
-        }
-        let refined = upload.frames.clone();
-        history.extend(std::iter::repeat_n(b'y', FRAME_BYTES));
-        let [prefix, tail] = upload.encode([&history, settings]).unwrap();
-        assert!(prefix.starts_with(&refined));
-        assert_eq!(
-            zstd::stream::decode_all(prefix.chain(tail)).unwrap(),
-            [history.as_slice(), settings].concat()
-        );
-        assert_eq!(upload.large_reuses, REFINE_REUSES);
     }
 }

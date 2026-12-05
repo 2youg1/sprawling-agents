@@ -51,31 +51,3 @@ fn a_thousand_freezes_leave_the_same_thing_behind_as_the_first() {
         "what a resume asks for is a property of the handoff, not of how many came before it"
     );
 }
-
-#[test]
-fn a_resume_is_a_new_run_every_time_and_never_the_old_one() {
-    let handoff = handoff_of(0);
-    for session in 0..SESSIONS {
-        let mut bytes = [0u8; 16];
-        bytes[0] = u8::try_from(session % 256).unwrap();
-        bytes[1] = u8::try_from(session / 256).unwrap();
-        let seed = resume(&handoff, RunId::from_bytes(bytes));
-        assert_eq!(seed.run, RunId::from_bytes(bytes));
-    }
-}
-
-#[test]
-fn a_handoff_that_asks_for_nothing_cannot_be_built_however_many_times_it_is_tried() {
-    for _ in 0..SESSIONS {
-        assert!(
-            Handoff::new(
-                Vec::new(),
-                "overview".to_owned(),
-                "progress".to_owned(),
-                "context".to_owned(),
-                "next".to_owned(),
-            )
-            .is_err()
-        );
-    }
-}

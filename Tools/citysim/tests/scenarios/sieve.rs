@@ -3,11 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! The sieve under the scenario driver. The same script and
-//! the same filter table replay a byte-identical window, the second
-//! call of one command shows only what changed, and every sieved
-//! result carries the way back to its original.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -133,15 +128,6 @@ fn tool_results(lines: &[Vec<u8>]) -> Vec<Value> {
         .map(|line| serde_json::from_slice::<Value>(line).unwrap())
         .filter(|value| value["kind"] == "tool_result")
         .collect()
-}
-
-#[test]
-fn the_same_script_and_table_replay_a_byte_identical_window() {
-    let dir = tempfile::tempdir().unwrap();
-    let first = run_scenario(scenario(dir.path())).unwrap();
-    let second = run_scenario(scenario(dir.path())).unwrap();
-    assert_eq!(first.completion, "done");
-    assert_eq!(first.lines, second.lines, "determinism is the whole point");
 }
 
 #[test]

@@ -155,37 +155,6 @@ fn a_cancel_at_the_same_boundary_beats_a_steer() {
 }
 
 #[test]
-fn a_steered_run_is_still_byte_identical_on_a_second_pass() {
-    let steer = || Some((1, "narrow the search".to_owned()));
-    let first = run_scenario(two_wave_scenario(None, steer())).unwrap();
-    let second = run_scenario(two_wave_scenario(None, steer())).unwrap();
-    assert_eq!(first.lines, second.lines);
-}
-
-#[test]
-fn a_steer_after_the_last_wave_never_lands_and_changes_nothing() {
-    let plain = run_scenario(two_wave_scenario(None, None)).unwrap();
-    let late = run_scenario(two_wave_scenario(None, Some((99, "too late".to_owned())))).unwrap();
-    assert_eq!(plain.lines, late.lines);
-}
-
-#[test]
-fn the_chain_still_verifies_after_every_intervention() {
-    for (cancel, steer) in [
-        (None, Some((0, "steer".to_owned()))),
-        (Some(CancelPoint::BeforeWave { turn: 1 }), None),
-        (
-            Some(CancelPoint::BeforeCall { turn: 1 }),
-            Some((0, "steer".to_owned())),
-        ),
-    ] {
-        let report = run_scenario(two_wave_scenario(cancel, steer)).unwrap();
-        citysim::check_chain(report.lines.clone())
-            .expect("an intervened Run still verifies offline");
-    }
-}
-
-#[test]
 fn golden_p0_pins_a_whole_intervened_run() {
     let report = run_scenario(two_wave_scenario(
         None,

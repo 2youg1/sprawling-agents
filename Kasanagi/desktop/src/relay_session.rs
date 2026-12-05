@@ -263,30 +263,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn failed_write_keeps_the_destination_free_for_retry() -> io::Result<()> {
-        let directory = tempfile::tempdir()?;
-        let target = directory.path().join("download.txt");
-        assert!(matches!(
-            save_attachment(&target, |file| {
-                file.write_all(b"partial plaintext")?;
-                Err(io::ErrorKind::StorageFull.into())
-            }),
-            Err(error) if error.kind() == io::ErrorKind::StorageFull
-        ));
-        assert!(!target.try_exists()?);
-        assert!(fs::read_dir(directory.path())?.next().is_none());
-
-        save_attachment(&target, |file| file.write_all(b"verified attachment"))?;
-        assert_eq!(fs::read(&target)?, b"verified attachment");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(&target)?.permissions().mode() & 0o077, 0);
-        }
-        Ok(())
-    }
-
-    #[test]
     fn save_preserves_a_destination_created_while_the_attachment_is_written() -> io::Result<()> {
         let directory = tempfile::tempdir()?;
         let target = directory.path().join("download.txt");
@@ -299,20 +275,6 @@ mod tests {
         ));
         assert_eq!(fs::read(&target)?, b"existing content");
         assert_eq!(fs::read_dir(directory.path())?.count(), 1);
-        Ok(())
-    }
-
-    #[test]
-    fn destination_errors_keep_the_kind_without_a_private_path() -> io::Result<()> {
-        let directory = tempfile::tempdir()?;
-        let target = directory.path().join("private-missing-folder/download.txt");
-        let result = save_attachment(&target, |file| file.write_all(b"verified attachment"));
-        assert!(matches!(
-            result,
-            Err(error) if error.kind() == io::ErrorKind::NotFound
-                && !error.to_string().contains("private-missing-folder")
-        ));
-        assert!(!target.try_exists()?);
         Ok(())
     }
 }

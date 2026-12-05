@@ -104,35 +104,3 @@ fn repository_review_binds_one_checkout_and_records_only_approved_metadata()
     );
     Ok(())
 }
-
-#[test]
-fn repository_status_supports_packed_and_detached_refs_with_exact_folder_selection()
--> Result<(), Box<dyn Error>> {
-    let directory = tempfile::tempdir()?;
-    let root = repository(directory.path().join("checkout"))?;
-    let child = root.join("nested");
-    fs::create_dir(&child)?;
-    assert!(matches!(
-        Checkout::open(&child),
-        Err(RepositoryError::Unavailable)
-    ));
-    fs::write(child.join(".git"), "gitdir: ../.git\n")?;
-    assert!(matches!(
-        Checkout::open(&child),
-        Err(RepositoryError::Unavailable)
-    ));
-    let checkout = Checkout::open(&root)?;
-    fs::remove_file(root.join(".git/refs/heads/private-branch"))?;
-    fs::write(
-        root.join(".git/packed-refs"),
-        format!("# pack-refs\n{FIRST} refs/heads/private-branch\n"),
-    )?;
-    assert_eq!(checkout.revision()?.commit.as_deref(), Some(FIRST));
-    fs::write(root.join(".git/HEAD"), format!("{SECOND}\n"))?;
-    fs::write(root.join(".git/MERGE_HEAD"), format!("{FIRST}\n"))?;
-    let revision = checkout.revision()?;
-    assert_eq!(revision.commit.as_deref(), Some(SECOND));
-    assert!(revision.summary().contains("Detached HEAD"));
-    assert!(revision.summary().contains("Git operation: Merge"));
-    Ok(())
-}

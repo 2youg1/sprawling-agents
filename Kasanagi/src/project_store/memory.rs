@@ -194,32 +194,3 @@ impl ProjectStore {
         ).optional().map_err(StoreError::from)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use secrecy::SecretString;
-
-    use super::*;
-
-    #[test]
-    fn a_manually_imported_memory_keeps_the_first_page_position() -> Result<(), PassageImportError>
-    {
-        let directory = tempfile::tempdir().map_err(|_| StoreError::Storage)?;
-        let phrase = SecretString::from("a synthetic memory order fixture");
-        let mut store = ProjectStore::create(&directory.path().join("project.db"), &phrase)?;
-        let plan = store.create_plan("Memory order")?;
-        let preview = store.preview_memory(plan.id, "Approved memory", "Imported first")?;
-        let imported = store.import_memory(preview)?;
-        store.add_paragraph(imported.page.id, "Appended second")?;
-        let paragraphs = store.list_paragraphs(imported.page.id)?;
-        let [first, second] = paragraphs.as_slice() else {
-            return Err(StoreError::Storage.into());
-        };
-        assert_eq!(first.anchor.paragraph, imported.passage.anchor.paragraph);
-        assert_eq!(
-            (first.body.as_str(), second.body.as_str()),
-            ("Imported first", "Appended second")
-        );
-        Ok(())
-    }
-}

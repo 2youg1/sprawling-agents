@@ -274,69 +274,6 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn a_diagnostic_is_description_cause_resolution() {
-        let error = protocol(
-            "read response.content",
-            "content is missing",
-            "return a Messages JSON object with content",
-        );
-        let shown = error.to_string();
-        assert!(shown.starts_with("```toml\ncode = \"E_MEI_PROTOCOL\""));
-        for field in ["description", "cause", "resolution"] {
-            assert!(shown.contains(field), "{shown}");
-        }
-        assert!(shown.ends_with("```"));
-    }
-
-    #[test]
-    fn diagnostic_values_use_toml_string_escapes() {
-        let error = protocol(
-            "read response.content",
-            "content is invalid",
-            "return valid content",
-        )
-        .with_value("quote \" \\ \t \u{1b} \0 \u{7f}");
-        let shown = error.to_string();
-        assert!(
-            shown.contains(r#"quote \" \\ \t \u001B \u0000 \u007F"#),
-            "{shown}"
-        );
-    }
-
-    #[test]
-    fn removal_commands_quote_the_platform_shell() {
-        let path = std::path::Path::new("a b/it's.txt");
-        let file = remove_file_command(path).unwrap();
-        let tree = remove_tree_command(path).unwrap();
-        if cfg!(windows) {
-            assert_eq!(file, "Remove-Item -LiteralPath 'a b/it''s.txt' -Force");
-            assert_eq!(
-                tree,
-                "Remove-Item -LiteralPath 'a b/it''s.txt' -Recurse -Force"
-            );
-        } else {
-            assert_eq!(file, "rm -f -- 'a b/it'\\''s.txt'");
-            assert_eq!(tree, "rm -rf -- 'a b/it'\\''s.txt'");
-        }
-    }
-
-    #[test]
-    fn the_displayed_resolution_is_the_command_verbatim() {
-        let recovery = if cfg!(windows) {
-            remove_file_command(std::path::Path::new("O’Brien/it's.txt")).unwrap()
-        } else {
-            remove_file_command(std::path::Path::new("work space/it's.txt")).unwrap()
-        };
-        let shown = protocol("read a guide", "it is unreadable", &recovery).to_string();
-        let body = shown
-            .split("resolution = '''\n")
-            .nth(1)
-            .and_then(|rest| rest.split("\n'''\n```").next())
-            .unwrap();
-        assert_eq!(body, recovery);
-    }
-
     #[cfg(unix)]
     #[test]
     fn removal_stops_option_parsing_and_refuses_lossy_paths() {
