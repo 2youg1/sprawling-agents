@@ -1057,7 +1057,7 @@ pub(crate) fn notice(leader: Leader) -> [String; 4];
 - **只新建，不覆盖**：目录里已有 `Spec.lean` 时原样留下，答 `already exists, left untouched: <path>`。骨架之外的每一行都是施工者写下的规格，重写就会抹掉决定。
 - **不看 `<lib>-SPEC.md` 在不在**：迁移中的 crate 先有候选 `Spec.lean`，旧 SPEC 在同一个 change-set 里删除（`skills/sdd` 迁移第 4、5 步）。「一个 crate 只有一份生效规格」不由生成器判，由 `spec` 门判（§8-42）。
 - **不再生成 Markdown SPEC**：新 crate 从 `Spec.lean` 起步；尚未迁移的 `<lib>-SPEC.md` 由人改，迁移时整份换掉。
-- **骨架只有标题，没有每节该写什么**：每节写什么由 `skills/sdd` 规定，抄进骨架就是第二份定义。旧 Markdown 的 §8.5、§12、§17、§18 迁到哪里，由 ARCHITECTURE.md §11「Specifications in Lean」规定。
+- **骨架只有标题，没有每节该写什么**：每节写什么由 `skills/sdd` 规定，抄进骨架就是第二份定义。旧 Markdown 的节号按现行 `skills/sdd` 骨架迁移；`docs/ARCHITECTURE.md` §11「Specifications in Lean」说明入口、分部与 Lean 读取形状。
 - **头四行只有一处文字**：`header::NOTICE` 不带注释引导符，`notice(Leader::Rust)` 与 `notice(Leader::Zig)` 给 `header` 门（§8-48），`notice(Leader::Lean)` 给骨架。Lean 文件的头由哪道门判，不在本节。
 
 **失败**：缺 `<lib>` 时 `XtaskError::Doc`（`usage: cargo xtask spec <lib>`）；members 里没有这个 lib 时沿用 `members::find` 的 `unknown-package`；写盘失败 `XtaskError::Io { path }`。
@@ -1622,7 +1622,7 @@ CI 与 justfile 调用面；`architecture.toml` 的模块表与拓扑表字段�
 文档里的数字不靠同步，靠受管区段：把数字圈进一对 `xtask:begin` ／ `xtask:end` 注释，`cargo xtask docnum --write` 负责它此后的每一次取值（§8-16）。
 
 - `architecture.toml` 的 `[topology]`：depmap 的数据面；改格式即改本包（§15）。
-- ARCHITECTURE.md §11「Specifications in Lean」：Lean 规格的布局、`lakefile.toml` 的 glob（本规格是
+- `docs/ARCHITECTURE.md` §11「Specifications in Lean」：Lean 规格的布局、`lakefile.toml` 的 glob（本规格是
   `Tools.xtask.Spec` 与 `Tools.xtask.spec.+` 两条）、门读的受限形状；§8-42、§8-43 是它的门一侧。
 - `lakefile.toml` 的 `Spec` 库：本规格进 `just models` 的地方。
 - `architecture.toml`：modmap、specalign、`crate_table` 的数据面；xtask 自己的文件不登记在那里（D9）。

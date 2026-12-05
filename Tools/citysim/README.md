@@ -58,7 +58,7 @@ No package depends on it: `cargo tree --workspace -i citysim -e normal --depth 1
 
 ## Specification
 
-The SPEC is [`Spec.lean`](Spec.lean), with a part per module under [`spec/`](spec/); [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 11, *Specifications in Lean*, describes that layout. Section 1 maps each module to its part, section 3 states the assumptions the proofs rest on and what is still open, section 8 lists which part defines each interface, section 12 holds the codes and the table of decisions, and section 16 names the Rust tests that hold what the proofs leave open. A decision is a comment that opens with `D<n>` and is cited as `citysim D<n>`. The SPEC is written in Chinese with concept names in English, as the *Language* section of [`AGENTS.md`](../../AGENTS.md) requires.
+The SPEC is [`Spec.lean`](Spec.lean), with a part per module under [`spec/`](spec/); [Specifications in Lean](../../docs/ARCHITECTURE.md#specifications-in-lean) describes that layout and [the Lake configuration](../../lakefile.toml) registers the entry and parts. Section 1 maps each module to its part, section 3 states the assumptions the proofs rest on and what is still open, section 8 lists which part defines each interface, section 12 holds the codes and the table of decisions, and section 16 names the Rust tests that hold what the proofs leave open. A decision is a comment that opens with `D<n>` and is cited as `citysim D<n>`. The SPEC is written in Chinese with concept names in English, as the *Language* section of [`AGENTS.md`](../../AGENTS.md) requires.
 
 ## Checking it
 

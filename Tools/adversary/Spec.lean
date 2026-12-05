@@ -603,7 +603,7 @@ D4 **整棵树串行跑。** 一座被端起来的城占着一个端口、一个
 /-! ## 17 文档关系
 
 1. 本文件与 `spec/` 下的分部。
-2. `ARCHITECTURE.md` §11 的验证层表——本目录是 V9 之外的一层，记为 V10，并写明它不是门。
+2. `docs/maintain/verification.md` 的定时工作流与 `docs/ARCHITECTURE.md` §11：对抗检查由 `just adversary` 与 `.github/workflows/adversary.yml` 运行，独立于源码门。
 3. `docs/verification.md` 的命令表（`just adversary` 一行）与 `docs/testing.md` 的边界那一节。
 4. `justfile` 的 `adversary` 配方。
 5. `.gitignore` 的 `/.lake`（Lean 包在仓库根），以及 `Tools/xtask/src/walk.rs` 的 `SKIP_DIRS`。

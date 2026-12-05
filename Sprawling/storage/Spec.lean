@@ -129,7 +129,7 @@ import Sprawling.storage.spec.Worktree.Trees.Stock
 
 /-! ## 5 权威信源
 
-落盘形态/断尾/版本方向/组提交/分段；CAS 三工程事实；FaultFs 三故障与断电四注入点；确定性；断电与存储边界；ARCHITECTURE.md §4（内缝 Vfs 不升真缝）与 §12 的 storage 段；`Sprawling/kernel/Spec.lean` §8-4/§8-9。
+落盘形态/断尾/版本方向/组提交/分段；CAS 三工程事实；FaultFs 三故障与断电四注入点；确定性；断电与存储边界；`Sprawling/storage/spec/Vfs.lean` §8-15（Vfs 内缝与适配器）；`Sprawling/kernel/Spec.lean` §8-4/§8-9。
 -/
 
 /-! ## 6 命名统一
@@ -341,7 +341,7 @@ runtime::replay 读 `read_raw_lines`；citysim 夹具对拍与断电点阵消费
 
 /-! ## 17 文档关系
 
-- ARCHITECTURE.md §11「Specifications in Lean」：本规格的布局；它改了，分部的路径与 `architecture.toml` 里 storage 各行的 `spec` 锚点一起重看。ARCHITECTURE.md §4（内缝 Vfs 不升真缝）与 §10 第 3 条（库 crate 起线程的地方是点名的，§8-37 是其中一处）约束本 crate 的形状。
+- `docs/ARCHITECTURE.md` §11「Specifications in Lean」：本规格的布局；它改了，分部的路径与 `architecture.toml` 里 storage 各行的 `spec` 锚点一起重看。Vfs 内缝见本规格 §§7、10 与 `Sprawling/storage/spec/Vfs.lean`。`docs/ARCHITECTURE.md` §10「Thread ownership」指向 §8-37 的并行审计实现 `Sprawling/storage/src/chain_audit/wave.rs`。
 - `architecture.toml` 的模块图：storage 每一行的 `spec` 指向规定它的分部，`cargo xtask gates specalign` 检查锚点在盘上。
 - `docs/glossary.md`：本规格用的词，`cargo xtask gates lexicon` 检查。
 - kernel 的规格（`Sprawling/kernel/Spec.lean`）：事件表、错误码、`Ledger` 端口与 `chain_hash` 的权威；`Sprawling/kernel/spec/Ledger.lean`：链规则与摘要单射的假设，`spec/Jsonl/Verify.lean` import 它。它们改了，这里的逐行检查与 §8-1、§8-14 一起重看。

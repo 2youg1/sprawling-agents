@@ -139,7 +139,7 @@ impl CommandDesk {
 
 /-! D22 驾驶 lane 的线程从 `accounting::worker::pool` 起
 
-理由：`pool` 与 `relay`、`drive_run`、`RunWorker` 成环，必须一起搬（D11）；lane 的寿命仍然恰好是它驾驶的那个 run。ARCHITECTURE.md 的确定性规则 3 因此把它列为库 crate 起线程的第六处。被否决的做法：经 `Hands` 交一个起线程的 `fn`——它只有一个实现，而且只是把 `std::thread::Builder` 换个名字。
+理由：`pool` 与 `relay`、`drive_run`、`RunWorker` 成环，必须一起搬（D11）。`docs/ARCHITECTURE.md` §10「Thread ownership」列出 `Sprawling/accounting/src/worker/pool.rs`；lane 交回结果后可以等补完备树再结束（`Sprawling/app/spec/Supervising.lean` D21）。被否决的做法：经 `Hands` 交一个起线程的 `fn`——它只有一个实现，而且只是把 `std::thread::Builder` 换个名字。
 -/
 
 /-! D53 `delegate` 在调用时问的，是准入里由城的文件判定的那一半（`accounting::worker::dispatching::agreeing` 的 `seat_from_files` 与 `start_check`；collab D18）

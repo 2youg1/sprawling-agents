@@ -79,7 +79,7 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 - **人的干预动词归 `wire`**：`Steer`、`Cancel`、`Halt`、`Release` 从人那侧进城已有入口；本 crate 的 `steer` 只管居民发给居民的那一条通道，两条通道入口不同而落点相同。
 - **处置与监护归 `runtime::watchdog`**：停滞依据与纠正到冻结的升级梯在那里，本 crate 不建第二套。
 
-**协作工具为什么住在本 crate**：一件工具是 `kernel::tool` 缝的适配器，而适配器必须能命名它暴露的机制。依赖法写着 runtime 只依赖 kernel、storage、gateway（ARCHITECTURE.md §3），runtime 恒不得指名 collab，所以 `Signal` 与 `GoalEntry` 的工具面拼不进 `runtime::tools`；放进装配层则把四百行判定塞进最脏的那个文件，且 citysim 测不到。故基础的三件工具在 runtime，协作工具在 collab。
+**协作工具为什么住在本 crate**：一件工具是 `kernel::tool` 缝的适配器，而适配器必须能命名它暴露的机制。`architecture.toml` 的 `[topology.crates]` 没有 runtime 到 collab 的边，runtime 恒不得指名 collab，所以 `Signal` 与 `GoalEntry` 的工具面拼不进 `runtime::tools`；放进装配层则把四百行判定塞进最脏的那个文件，且 citysim 测不到。故基础的三件工具在 runtime，协作工具在 collab。
 
 **本 crate 无 I/O**，时间只作为参数进来。
 -/

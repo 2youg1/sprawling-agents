@@ -275,7 +275,7 @@ D22 **过期基线的场景驱动一座真的城，而不是 `run::drive` 加剧
 
 - ARCHITECTURE.md §11「Specifications in Lean」：本规格的布局；仓库根 `lakefile.toml` 的 `Spec` 库以 `Tools.citysim.Spec` 与 `Tools.citysim.spec.+` 两个 glob 收进它。布局改了，分部的路径、两个 glob 与 `architecture.toml` 里 citysim 各行的 `spec` 锚点一起重看。
 - `architecture.toml` 的模块图：citysim 每一行的 `spec` 指向规定它的分部，`cargo xtask gates specalign` 检查锚点在盘上。
-- ARCHITECTURE.md §3（citysim 在产品图之外、驱动回合循环的第二个 Main）、§10（确定性七条）、§11 的 V6 一行（citysim 的场景数由 `cargo xtask docnum` 管）。
+- `docs/ARCHITECTURE.md` §3（citysim 在产品图之外，接入同一个回合驱动器）与 §10（确定性规则）；本规格 §16 列出现行场景的证据，D22 说明哪一条覆盖真实 dispatch。
 - `docs/glossary.md`：本规格用的词，`cargo xtask gates lexicon` 检查。
 - `justfile` 的 `sim`、`bench`、`bench-startup`、`mem`、`provider`、`acceptance` 配方，与 `Sprawling/app/Cargo.toml` 的默认 feature（D9）。
 - adversary 的规格：`Tools/adversary/Spec.lean` D3、D6、D7 与 `Tools/adversary/spec/Acceptance.lean` 依靠替身的脚本格式与放置规则（§3 未决的第一条）。

@@ -467,7 +467,7 @@ D11 与浏览器的互通只做组件级已知答案向量，加一条从 Rust �
 
 /-! ## 17 文档关系
 
-- `ARCHITECTURE.md`：§3 的依赖图记录 `remote_access`，§10 规则 3 记录公网监听任务的生命期。
+- `architecture.toml` 的 `[topology.crates]` 记录 `remote_access` 的依赖，`docs/ARCHITECTURE.md` §13.1 生成其依赖图。§10「Thread ownership」指向公网监听任务的拥有者 `Sprawling/app/src/outside/listener.rs`。
 - `architecture.toml`：本 crate 各行与 `[family.remote_access]`，锚点指向本文件或它的分部。新模块先在那里登记。
 - `docs/glossary.md`：远程门、纪元、配对码、邀请、设备、通路、远程会话，并写明远程门与 Gate 的 door、远程会话与房间的 Session 不是一物（§6）。§6 的词改了，两处一起改。
 - `Sprawling/kernel/Spec.lean` §8-76（设备表的路径）与 §8-81（远程门的五个事件）、`Sprawling/wire/Spec.lean` §19-2 的 `class` 列与 §8-66（中继与 `Refusal`）、`Sprawling/app/Spec.lean` §8-139 与 §8-140（门的看守、远程监听、控制台的 `/remote`）、`RefRain/Spec.lean` §9（配对页的交互契约落地时写在那里，§3）。§8-1 的动词类、§8-5 的负载、§8-6 的邀请写法或 §8-10 的两条路径改了，重读这几节。

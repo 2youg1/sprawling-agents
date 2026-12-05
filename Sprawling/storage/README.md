@@ -20,7 +20,7 @@ Three of those touch the disk, and none of them may be believed. A proof record 
 
 <!-- coderabbit-ai-generated-section:v1:55e5dc2b6535a6661a8196e0390c0111b0f3e04c6ad137cd1da7a02baf75ec2e -->
 
-**One seam.** File operations routed through `vfs` use a `pub(crate)` trait with two adapters: `real_fs` over `std::fs`, holding the handle it is appending through, and `fault_fs`, a deterministic power-loss model. Git operations use `git2` directly, and operations that call `std::fs` directly also bypass this seam; `fault_fs` injects faults only into operations routed through `vfs`, so those exceptions are outside its power-loss tests. The seam stays inner because what a city stores its history on is not a decision this crate delegates outward; [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 4 records it as an inner seam that does not rise to a real one.
+**One seam.** File operations routed through `vfs` use a `pub(crate)` trait with two adapters: `real_fs` over `std::fs`, holding the handle it is appending through, and `fault_fs`, a deterministic power-loss model. Git operations use `git2` directly, and operations that call `std::fs` directly also bypass this seam; `fault_fs` injects faults only into operations routed through `vfs`, so those exceptions are outside its power-loss tests. The seam stays inner because what a city stores its history on is not a decision this crate delegates outward; [Storage specification §§7 and 10](Spec.lean) and its [Vfs contract](spec/Vfs.lean) describe the seam and its adapters.
 
 <!-- /coderabbit-ai-generated:v1 -->
 

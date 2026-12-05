@@ -476,7 +476,7 @@ aggregate ──▶ 上游 City 的 WS 连接（发送面类型上只收 Query�
 - `RefRain/Spec.lean`：线上形状变了的那一侧。
 - `Sprawling/app/Spec.lean`：`serve` 子命令的装配面。
 
-- ARCHITECTURE.md §11「Specifications in Lean」：本规格的布局；它改了，分部的路径与 `architecture.toml` 里 wire 各行的 `spec` 锚点一起重看。ARCHITECTURE.md §7「The wire」与 §8 的「a new `Command` or `Query` frame」一行引 D1。
+- ARCHITECTURE.md §11「Specifications in Lean」：本规格的布局；它改了，分部的路径与 `architecture.toml` 里 wire 各行的 `spec` 锚点一起重看。`docs/ARCHITECTURE.md` §7「The wire」为协议入口；新增 `Command` 或 `Query` 的形状由本规格 D1 约束。
 - `architecture.toml` 的模块图：wire 每一行的 `spec` 指向规定它的分部，`cargo xtask gates specalign` 检查锚点在盘上。
 - Tools/xtask/Spec.lean §8-43、§8-45：`xtask wiring` 读 `spec/Command/Kind.lean` 里 `Command.reach` 与 `Command.verbClass` 的受限形状；改那两个 `def` 的写法就是改门读到的东西。
 - `docs/glossary.md`：本规格用的词，`cargo xtask gates lexicon` 检查。

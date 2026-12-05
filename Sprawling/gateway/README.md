@@ -52,7 +52,7 @@ Four requests are refused rather than attempted. A base URL carrying a key befor
 - D21: `max_in_flight` is a field of `EndpointTuning`, settled once per endpoint, never an argument of a single call. D8: the crate root re-exports only items another crate names, and a test-only item stays behind `#[cfg(test)]`.
 - From this workspace it may name `kernel` and `child` and nothing else. `child` is named for one constant, the environment prefix the vault reads.
 - No `unsafe` block and no Zig leaf sit in this crate. `rustls` is named for one call: `reach::tls` installs aws-lc-rs as the process's crypto backend before any client is built.
-- `endpoint::stream` gives each streamed call one detached reader thread, bounded by that call; `ARCHITECTURE.md` §10 rule 3 lists it among the places a library crate starts a thread.
+- [`endpoint::stream`](src/endpoint/stream.rs) gives each streamed call one detached reader thread, bounded by that call. [Thread ownership](../../docs/ARCHITECTURE.md#thread-ownership)
 
 ## Who uses it
 

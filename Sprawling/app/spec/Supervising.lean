@@ -346,7 +346,7 @@ impl Drop for DrivingPool { /* join 每条 trailing 里的 lane */ }
 - **检验。** `preparing::tests::a_run_lands_while_its_lane_still_puts_the_stock_back`：测试线程握住 `STOCKING` 表，lane 的补树在表上等；run 仍然经真 lane 落地（`driving()` 为假），此时城里没有备树；放开表、丢掉 worker（池 `join` 那条 lane）之后备树就位。断言的是次序，不读墙钟；`Patience::For` 的轮询上限只让红的时候不挂住。`a_lane_puts_the_stock_back_after_its_run_comes_home` 在 `fly` 一处断言同一个次序：交回 `Flown` 时没有备树，`fly` 返回时有。
 - **城的第一次放置拆开来。** 发行构建、同一种 512 个 16 KB 文件的楼：`ensure_base` 2.77–2.86 s，其中 `Index::add_all` 2.2 s，它为 513 个文件各写一个松散对象，每个都是一次新建文件，等实时扫描放行一次；之后 `claim` 全量检出 513 个文件 1.16–1.18 s。两段都不在 lane 里：松散对象在 `storage::checkpoint`，换成一次写一个 pack 只新建一个文件；检出是 libgit2 的串行检出，并行写文件要在 storage 里多一个起线程处（ARCHITECTURE §10 第 3 条）。
 
-当前状态：次序、池的一半与关城的 `join` 已落地。城的第一次放置没有改，仍以秒计（上一条）；降它的下一步是 `ensure_base` 写一个 pack 而不是逐个松散对象，判定它的证据是同一个仪表测试的 `placement_ms`。ARCHITECTURE.md §10 第 3 条与 §8-46-3 仍写着 lane 在 run 回家时结束，现在 lane 在补完备树后结束。
+当前状态：次序、池的一半与关城的 `join` 已落地。城的第一次放置没有改，仍以秒计（上一条）；降它的下一步是 `ensure_base` 写一个 pack 而不是逐个松散对象，判定它的证据是同一个仪表测试的 `placement_ms`。lane 可以在交回 run 后继续补备树，关城时由池 join。见 `docs/ARCHITECTURE.md` §10「Thread ownership」和本节 D21。
 
 读数（发行构建，windows-x86_64、16 核，`instrument_production_placement`）：改之前，第二个房间接管备树的放置 41 ms，`created` 为 0，之后它的落地等补树 1222 ms；第一个房间放置 4239 ms，`created` 513，落地等补树 1219 ms。改之后两轮：两个房间的落地都只等 0 ms（`landing_wait_ms` 不到 1 ms）；第二个房间放置 35–40 ms，`created` 为 0，之后 lane 补树 1178–1256 ms，在落地之外；第一个房间放置 4.00–4.32 s，`created` 513，之后补树 1149–1233 ms。`large_worktree_placement`（bench 自己备树，不经 lane）改之前 p50 34.7 ms，改之后 39.2 ms，这一段代码没有改，差别是两次运行之间的起伏。
 

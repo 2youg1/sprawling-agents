@@ -482,7 +482,7 @@ D16 MCP stdio 的 server 从 `child::command` 起（`Sprawling/child/Spec.lean`�
 
 /-! ## 17 文档关系
 
-- `architecture.toml` 的 `[topology].seams`（`Outbound` 的文件）、ARCHITECTURE.md §10 规则 3（库 crate 起线程的地方：`mcp::reading` 与 `mcp::sse` 的读端）与模块表的 agent_protocols 各行（`architecture.toml`，锚点指向本文件与分部）。这些改了，重读本文件 §7、§8-15 与 §8-19。
+- `architecture.toml` 的 `[topology].seams`（`Outbound` 的文件）与模块表的 agent_protocols 各行（锚点指向本文件与分部）。`docs/ARCHITECTURE.md` §10「Thread ownership」指向 `Sprawling/agent_protocols/src/mcp/reading.rs` 与 `Sprawling/agent_protocols/src/mcp/sse.rs` 的连接读端。这些改了，重读本文件 §7、§8-15 与 §8-19。
 - `docs/third-party.md` §1（ACP schema 与 registry 被看的路径）与服务外挂的边界：上游改了线或包名，重读 §5 与 §8-19。
 - `Sprawling/kernel/Spec.lean` §8-23（`ServerLabel`、`TimeoutMs`）、`Sprawling/gateway/Spec.lean` §8-5（订阅额度经 harness 进城）、`Sprawling/runtime/Spec.lean` §8-27-10（窗口怎么装工具答复）与 §8-52（harness run 写的行）、`Sprawling/app/Spec.lean` §8-4d（桌面经 stdio 接进来）、§8-4e 与 §8-124（harness run 与它的派活路径）、`Sprawling/wire/Spec.lean` 的配对中间件。这些节改了，重读本文件对应的条目。
 - `Sprawling/desktop/Spec.lean` §4 与 `Sprawling/desktop/src/refusal.rs`：`isError` 与 `_meta` 的读法（§8-1c），以及本 crate 对外给出的 `EFFECT_META_KEY` 与 `PROTOCOL_VERSION`。

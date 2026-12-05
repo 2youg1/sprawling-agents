@@ -30,7 +30,7 @@ Each module instantiates one of the seven shapes in [`docs/ARCHITECTURE.md`](../
 | `offered`, `roster` | adapter | The agent offers the ACP page answered, and the city's `[[agent]]` rows read with the shipped catalog as one roster. |
 | `tuning`, `listed_facts` | adapter | An endpoint's tuning translated between the wire's shape and the book's, and what an attach read, written to the CAS before its line. |
 
-Four of these are the seam declarations [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 4 lists: `models`, `clock`, `connectors` and `machine` are declared here and implemented outside. The table's fifth row for this crate is `views::snapshot::start`'s `SnapshotFold`, which a fold implements so that a snapshot can be resumed: `views::Views` is one implementation and the worker's standing fold the other.
+The `seams` array under `[topology]` registers `models`, `clock`, `connectors`, `machine` and `views::snapshot::start` for accounting. The last declares `SnapshotFold`, implemented by `views::Views` and the worker's standing fold so that a snapshot can be resumed. [Seam registry](../../architecture.toml)
 
 The production adapters are wired in `Sprawling/app`. `Hands.clock` carries the wall clock from `Sprawling/app/src/assembly/production.rs`, `Hands.machine` the doctor's machine from `Sprawling/app/src/doctor/probe.rs`, and the endpoint book's model factory and the buildings' MCP links are installed by the worker's own constructor (`accounting D18`).
 

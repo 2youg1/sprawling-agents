@@ -43,7 +43,7 @@ import Sprawling.accounting.spec.Worker.Workbench.Tools
 
 /-! ## 1 需求分解
 
-本 crate 存在的理由是 ARCHITECTURE.md §11 记下的 V6 缺口：`RunWorker` 自己造模型适配器而不是接收一个，所以 citysim 的脚本只能复现一次 run，复现不了一次 dispatch。把写者移进一个只经端口向外伸手的 crate，端口的第二实现就能从外面把它驱动起来。
+此前 `RunWorker` 自己造模型适配器，citysim 的脚本只能驱动一次 run，进不到 dispatch。把写者移进一个经端口向外伸手的 crate 后，citysim 能用脚本端口驱动真正的 dispatch（`Tools/citysim/Spec.lean` D22）。逐字节重放这个场景的证据仍缺，见本规格 §3。
 
 | 模块 | 这个模块回答的问题 | 分部 |
 |---|---|---|
@@ -110,7 +110,7 @@ import Sprawling.accounting.spec.Worker.Workbench.Tools
 
 /-! ## 3 假设与歧义
 
-- citysim 有一个场景经脚本的 `Hands`（计数时钟、内存里的 vault）与 `ModelFactory` 驱动一次 dispatch：`tests/proposal_baseline.rs`（citysim D22）。它判的是结局，不判同一场景跑两遍账本逐字节相同，所以 ARCHITECTURE.md §11 的 V6 缺口还差这一步；能定下它的证据是那个场景在 citysim 里逐字节重放。
+- citysim 的 `Tools/citysim/tests/scenarios/proposal_baseline.rs` 经脚本的 `Hands`（计数时钟、内存里的 vault）与 `ModelFactory` 驱动一次 dispatch（citysim D22），判定过期提案被拒绝、文件保持编辑后的字节、提案保持开启。逐字节重放还需要运行同一场景两遍并比较账本。
 - `views::mcp_health` 自己用 `agent_protocols::McpLink` 启动一个 MCP server 去问它的健康，不经 `Connectors`。未定的是这次读要不要也经端口：`views` 搬进本 crate 时它照原样搬（`agent_protocols` 本来就是本 crate 的依赖）；能定下它的证据是一个脚本场景需不需要回答 MCP 健康查询。
 - `playback` 的导出在 40 万行的城上要 27 s，分段计时里约七成是投影做的 credential 扫描（`kernel::secret::scan`，每行约 60 µs，在 `opt-level = "z"` 下量；读数见 §8-25）。D47 定下投影只扫命运会被某张表读到的行——范围内的、`remember()` 要的、与范围内的行同一个配对键的——并证明它交出的命运与全扫描逐条相同（`Sprawling/accounting/spec/Playback/Project.lean` 末节）；一行的命运仍只在 `playback::project` 一处判定，`scanned` 只决定要不要读回它的字节。Rust 照它实现：范围外的行的命运先记作待定，`finish` 在任何一张表读之前只扫被配对读到的那些，字节取自已留着的副本或经 `storage::LineReader` 按段内偏移读回；派生检查（`accounting::playback::tests::lazy`）在随机历史上比较懒扫描与全扫描的整份 bundle 与扫描次数。三个平台相同：只用 seq 与段内偏移，读回走 `storage` 的同一个接口。`kernel::secret::scan` 本身变快是另一件事，每个扫描者都受益。
 - `playback`（§8-12、§8-13）的两个上限是待测初值：`BUNDLE_MAX_BYTES` 与 `PAGE_MAX_BYTES` 要在多日夹具上量过导出峰值、页面解析与首屏成本才定值，定值的证据是 citysim 的多日场景读数。居民导出位置（§8-13）里崩溃留下的暂存文件 `<名>.partial-<pid>` 没有人收走：它不会被当成导出件读（`check` 只认 `.json`/`.html` 的名字），能定下要不要收的是这类文件在真实城里出现的频率。
@@ -129,7 +129,7 @@ import Sprawling.accounting.spec.Worker.Workbench.Tools
 
 /-! ## 5 权威信源
 
-`architecture.toml` 的 `[topology.crates]` 与 `[topology].seams`；ARCHITECTURE.md §11（V6 缺口）；`gateway::adapter_for`（一个 `Chosen` 怎样变成一个适配器）。
+`architecture.toml` 的 `[topology.crates]` 与 `[topology].seams`；`Tools/citysim/Spec.lean` D22（脚本端口驱动真实 dispatch 的范围）；`gateway::adapter_for`（一个 `Chosen` 怎样变成一个适配器）。
 -/
 
 /-! ## 6 命名统一
