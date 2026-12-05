@@ -24,5 +24,5 @@
 
 ## Notes
 
-- Use `CS<stage>.<index>: <what>` for the commit subject and PR title. [Commit messages](https://github.com/2youg1/sprawling-agents/blob/main/docs/CONTRIBUTING.md#6-commit-messages)
+- Use `CS<stage>.<index>: <what>` for the commit subject and PR title. See `docs/CONTRIBUTING.md` §6.
 - A gate that must move needs a precise scope and positive and negative fixtures here, or evidence for deleting it. A waiver is not a scope.
