@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+#![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -56,7 +57,6 @@ fn scope(root: &std::path::Path) -> RuleScope {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn worktree_rules_use_the_main_city_authorization() {
     let main = project();

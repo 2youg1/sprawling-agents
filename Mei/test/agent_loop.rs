@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+#![cfg(unix)]
+
 use serde_json::Value;
 
 use crate::support::serve;
@@ -16,7 +18,6 @@ fn assert_model_observation(line: &str) {
     assert_eq!(value["effort_source"], "requested");
 }
 
-#[cfg(unix)]
 #[test]
 fn cli_resume_imports_only_complete_message_history() {
     use std::os::unix::ffi::OsStrExt as _;
@@ -72,7 +73,6 @@ fn cli_resume_imports_only_complete_message_history() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn cli_resume_rejects_an_incomplete_log_before_starting_python() {
     let dir = tempfile::tempdir().unwrap();

@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+#![cfg(target_os = "linux")]
+
 use std::fs;
 
 use wire::WorkspaceInfo;
@@ -48,7 +50,6 @@ fn request(registry: &mut Registry, request: WorkspaceRequest) -> Result<Workspa
     registry.act(WorkspaceOperation::Request(request), TimeMs::new(1_234))
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn workspace_native_watch_wakes_for_renames_without_reenumerating() {
     let fixture = Library::temporary();
