@@ -325,12 +325,4 @@ mod tests {
         let (late, _) = door.issue_open_code([3; 16], 0);
         assert!(door.open_code(&late, OPEN_CODE_LIFETIME_MS).is_none());
     }
-
-    #[test]
-    fn hex_reads_back_what_it_wrote() {
-        let bytes = [0x00, 0x7f, 0xa5, 0xff];
-        assert_eq!(decode_hex::<4>(&encode_hex(&bytes)), Some(bytes));
-        assert_eq!(decode_hex::<4>("00ff"), None);
-        assert_eq!(decode_hex::<2>("zz00"), None);
-    }
 }

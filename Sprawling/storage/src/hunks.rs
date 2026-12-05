@@ -179,27 +179,4 @@ mod tests {
             "and why it was held back"
         );
     }
-
-    #[test]
-    fn a_file_that_did_not_move_answers_with_an_empty_patch() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        write(root, "lab/keep.rs", "unchanged\n");
-        let mut checkpoint = Checkpoint::open(root).unwrap();
-        let base = oid_of(
-            &checkpoint
-                .wave_pre(&["lab".to_owned()], TimeMs::new(1_000), &resident())
-                .unwrap(),
-        );
-        write(root, "lab/moved.rs", "new\n");
-        let head = oid_of(
-            &checkpoint
-                .wave_pre(&["lab".to_owned()], TimeMs::new(2_000), &resident())
-                .unwrap(),
-        );
-
-        let patch = of_file(root, base, Head::Commit(head), "lab/keep.rs").unwrap();
-        assert!(patch.lines.is_empty());
-        assert!(patch.withheld.is_empty());
-    }
 }

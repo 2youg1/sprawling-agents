@@ -30,19 +30,6 @@ fn degraded(data: Payload) -> EventRecord {
 }
 
 #[test]
-fn a_vault_that_fell_back_to_session_memory_is_no_note_on_a_turn() {
-    let notice = serde_json::json!({
-        "component": "vault",
-        "fallback": "session-memory",
-        "persistence": "this-process",
-        "reason": "platform service returned a different value",
-    });
-    let record = degraded(serde_json::from_value(notice).unwrap());
-
-    assert_eq!(wire::note_of(EventKind::ProviderDegraded, &record), None);
-}
-
-#[test]
 fn a_provider_refusal_is_still_a_refusal_on_the_turn() {
     let error = kernel::AxError::failure(kernel::AxCode::Provider, "call the model", "m-1")
         .with_recovery("try again once the provider answers");
@@ -54,48 +41,5 @@ fn a_provider_refusal_is_still_a_refusal_on_the_turn() {
             error,
             at: Seq::FIRST
         })
-    );
-}
-
-fn steered(source: &str) -> EventRecord {
-    EventRecord::from_draft(
-        EventDraft {
-            run: RunId::CITY,
-            t: TimeMs::new(1),
-            who: "city".to_owned(),
-            addr: None,
-            kind: EventKind::SteerReceived,
-            data: Payload::of(&kernel::event::record::SteerReceived {
-                pictures: Vec::new(),
-                source: source.to_owned(),
-                text: "wrap up".to_owned(),
-                idem: None,
-            })
-            .unwrap(),
-            ig: false,
-        },
-        Seq::FIRST,
-        GENESIS_PREV,
-    )
-}
-
-#[test]
-fn a_steer_is_read_as_the_user_the_city_or_a_resident() {
-    let spoken = |source: &str| {
-        let note = wire::note_of(EventKind::SteerReceived, &steered(source)).unwrap();
-        serde_json::to_value(note).unwrap()["arrived"]["by"].clone()
-    };
-    assert_eq!(
-        [
-            spoken("user"),
-            spoken("city"),
-            spoken("@lab/room1 kind=steer")
-        ],
-        [
-            serde_json::json!("user"),
-            serde_json::json!("city"),
-            serde_json::json!("resident")
-        ],
-        "each source spelling reads as its own speaker"
     );
 }

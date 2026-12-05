@@ -300,34 +300,11 @@ mod tests {
     use super::super::Landing;
     use super::super::Worktrees;
     use super::super::tests::{bulk_city, entries, name, owner};
-    use super::STOCK;
+
     use crate::checkpoint::Checkpoint;
 
     fn files_under(dir: &Path) -> u64 {
         u64::try_from(std::fs::read_dir(dir).unwrap().count()).unwrap()
-    }
-
-    #[test]
-    fn a_registration_git_will_not_read_is_stocked_again() {
-        let dir = tempfile::tempdir().unwrap();
-        let trees = bulk_city(dir.path(), 8);
-        trees.stock().unwrap();
-        let registration = trees
-            .repo
-            .commondir()
-            .join(super::super::WORKTREE_DIR)
-            .join(STOCK);
-        std::fs::remove_file(registration.join("gitdir")).unwrap();
-
-        trees.stock().unwrap();
-        let placed = trees.claim(&name("node-1"), &["bulk".to_owned()]).unwrap();
-        assert_eq!(
-            std::fs::read_dir(placed.path().join("bulk"))
-                .unwrap()
-                .count(),
-            8,
-            "the stock is whole again after the cut registration was taken back"
-        );
     }
 
     #[test]

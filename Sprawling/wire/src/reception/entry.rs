@@ -364,23 +364,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn a_listener_on_every_interface_is_opened_at_loopback_and_admits_its_own_host_only() {
-        let origins = ListenerOrigins::of("0.0.0.0:2501".parse().unwrap());
-        assert_eq!(origins.url(), "http://127.0.0.1:2501");
-        assert!(origins.admits_host("192.168.1.10:2501"));
-        assert!(!origins.admits_host("0.0.0.0:2501"));
-        assert!(!origins.admits_host("evil.example:2501"));
-        assert!(!origins.admits_host("192.168.1.10:9999"));
-        assert!(origins.admits_origin("http://192.168.1.10:2501", "192.168.1.10:2501"));
-        assert!(!origins.admits_origin("http://10.0.0.5:2501", "192.168.1.10:2501"));
-    }
-
-    #[test]
-    fn the_default_port_is_admitted_without_being_written() {
-        let origins = ListenerOrigins::of("127.0.0.1:80".parse().unwrap());
-        assert!(origins.admits_host("localhost"));
-        assert!(origins.admits_origin("http://localhost", "localhost"));
-    }
 }

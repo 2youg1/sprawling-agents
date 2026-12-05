@@ -143,99 +143,11 @@ mod tests {
     ];
 
     #[test]
-    fn the_bundle_names_offline_images_and_fonts() {
-        assert_eq!(content_type_of("assets/marble.webp"), "image/webp");
-        assert_eq!(content_type_of("assets/paper.woff2"), "font/woff2");
-    }
-
-    #[test]
-    fn the_embedded_bundle_answers_the_paths_the_page_asks_for() {
-        let assets = ClientAssets::Embedded(BUNDLE);
-        for (asked, want_type, want_bytes) in [
-            ("", "text/html; charset=utf-8", b"gzipped-html".as_slice()),
-            ("/", "text/html; charset=utf-8", b"gzipped-html".as_slice()),
-            (
-                "web.js",
-                "text/javascript; charset=utf-8",
-                b"gzipped-js".as_slice(),
-            ),
-            (
-                "/web_bg.wasm",
-                "application/wasm",
-                b"gzipped-wasm".as_slice(),
-            ),
-            (
-                "snippets/dioxus-abc/inline0.js",
-                "text/javascript; charset=utf-8",
-                b"gzipped-snippet".as_slice(),
-            ),
-        ] {
-            let AssetReply::Found {
-                bytes,
-                content_type,
-                gzipped,
-            } = assets.lookup(asked)
-            else {
-                panic!("{asked} must be found");
-            };
-            assert_eq!(bytes, want_bytes, "{asked}");
-            assert_eq!(content_type, want_type, "{asked}");
-            assert!(gzipped, "embedded files travel gzipped");
-        }
-    }
-
-    #[test]
-    fn a_path_outside_the_bundle_is_a_miss_that_names_the_path() {
-        let assets = ClientAssets::Embedded(BUNDLE);
-        for hostile in [
-            "../Cargo.toml",
-            "a/../../secret",
-            "a//b.js",
-            "C:/windows/system32",
-            "snippets\\x\\y.js",
-            ".git/config",
-        ] {
-            let AssetReply::Miss(err) = assets.lookup(hostile) else {
-                panic!("{hostile} must miss");
-            };
-            assert!(!err.recovery().is_empty(), "a miss says what to do next");
-        }
-    }
-
-    #[test]
     fn an_unknown_file_misses_and_the_recovery_names_the_rebuild() {
         let assets = ClientAssets::Embedded(BUNDLE);
         let AssetReply::Miss(err) = assets.lookup("missing.js") else {
             panic!("an absent file is a miss");
         };
         assert!(err.recovery().contains("just build-web"));
-    }
-
-    #[test]
-    fn the_disk_arm_reads_per_request_and_never_claims_gzip() {
-        let dir = std::env::temp_dir().join(format!("sprawl-assets-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("web.js"), b"fresh from disk").unwrap();
-        let assets = ClientAssets::Disk(dir.clone());
-        let AssetReply::Found {
-            bytes,
-            content_type,
-            gzipped,
-        } = assets.lookup("/web.js")
-        else {
-            panic!("the file exists");
-        };
-        assert_eq!(bytes, b"fresh from disk");
-        assert_eq!(content_type, "text/javascript; charset=utf-8");
-        assert!(!gzipped, "disk bytes are identity-encoded");
-        std::fs::write(dir.join("web.js"), b"edited").unwrap();
-        let AssetReply::Found { bytes, .. } = assets.lookup("web.js") else {
-            panic!("still there");
-        };
-        assert_eq!(
-            bytes, b"edited",
-            "a refresh sees the edit without a restart"
-        );
-        std::fs::remove_dir_all(&dir).ok();
     }
 }

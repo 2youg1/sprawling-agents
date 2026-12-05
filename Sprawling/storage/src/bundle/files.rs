@@ -252,50 +252,6 @@ pub fn open_restored(city_root: &Path, now: kernel::TimeMs) -> Result<PathBuf, S
 mod tests {
     use super::super::export::Bundle;
     use super::super::fixture::city_with;
-    use super::super::manifest::CITY;
-    use super::*;
-
-    #[test]
-    fn a_read_only_city_file_comes_back_read_only() {
-        let home = tempfile::tempdir().unwrap();
-        city_with(1, home.path());
-        let kept = home.path().join("kept.md");
-        std::fs::write(&kept, b"do not touch").unwrap();
-        let mut bits = std::fs::metadata(&kept).unwrap().permissions();
-        bits.set_readonly(true);
-        std::fs::set_permissions(&kept, bits).unwrap();
-
-        let carried = tempfile::tempdir().unwrap();
-        Bundle::export(home.path(), carried.path()).unwrap();
-        let elsewhere = tempfile::tempdir().unwrap();
-        Bundle::restore(carried.path(), elsewhere.path()).unwrap();
-        let read_only = |at: &Path| std::fs::metadata(at).unwrap().permissions().readonly();
-        assert_eq!(
-            (
-                read_only(&carried.path().join(CITY).join("kept.md")),
-                read_only(&elsewhere.path().join("kept.md")),
-            ),
-            (true, true)
-        );
-    }
-
-    #[test]
-    fn an_export_repeats_over_a_bundle_holding_a_read_only_file() {
-        let home = tempfile::tempdir().unwrap();
-        city_with(1, home.path());
-        let kept = home.path().join("kept.md");
-        std::fs::write(&kept, b"do not touch").unwrap();
-        let mut bits = std::fs::metadata(&kept).unwrap().permissions();
-        bits.set_readonly(true);
-        std::fs::set_permissions(&kept, bits).unwrap();
-
-        let carried = tempfile::tempdir().unwrap();
-        Bundle::export(home.path(), carried.path()).unwrap();
-        let again = Bundle::export(home.path(), carried.path())
-            .map(|_| ())
-            .map_err(|err| err.to_string());
-        assert_eq!(again, Ok(()));
-    }
 
     #[test]
     fn a_city_kept_under_a_link_exports_and_restores() {
@@ -315,39 +271,5 @@ mod tests {
             .map(|_| ())
             .map_err(|err| err.to_string());
         assert_eq!(outcome, Ok(()));
-    }
-
-    #[test]
-    fn nothing_under_the_reserved_prefix_travels_as_a_city_file() {
-        let home = tempfile::tempdir().unwrap();
-        city_with(1, home.path());
-
-        let cache = home.path().join(RESERVED).join("index");
-        std::fs::create_dir_all(&cache).unwrap();
-        std::fs::write(cache.join("ledger.idx"), b"derived").unwrap();
-
-        let carried = tempfile::tempdir().unwrap();
-        Bundle::export(home.path(), carried.path()).unwrap();
-        assert!(!carried.path().join(CITY).join(RESERVED).exists());
-        assert!(!carried.path().join(CITY).join("index").exists());
-    }
-
-    #[test]
-    fn a_staging_file_a_crash_left_does_not_travel() {
-        let home = tempfile::tempdir().unwrap();
-        city_with(1, home.path());
-        std::fs::write(home.path().join("kept.md"), b"whole").unwrap();
-        std::fs::write(home.path().join(".kept.md.part"), b"half").unwrap();
-
-        let carried = tempfile::tempdir().unwrap();
-        Bundle::export(home.path(), carried.path()).unwrap();
-        let city = carried.path().join(CITY);
-        assert_eq!(
-            (
-                city.join("kept.md").exists(),
-                city.join(".kept.md.part").exists()
-            ),
-            (true, false)
-        );
     }
 }

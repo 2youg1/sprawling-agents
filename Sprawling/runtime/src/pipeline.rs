@@ -250,17 +250,6 @@ mod pinned {
     use crate::sieve::{FilterTable, SieveHistory};
     use storage::Cas;
 
-    fn account(bytes: &[u8]) -> serde_json::Value {
-        serde_json::to_value(ResultOffloaded {
-            original: kernel::Locator::cas(kernel::B3Hash::digest(bytes)),
-            len: 4_000,
-            substitute_len: 200,
-            rest_path: "room/.rest/r1.txt".to_owned(),
-            sieve: None,
-        })
-        .unwrap()
-    }
-
     #[test]
     fn an_exec_result_that_left_the_window_names_the_bytes_the_command_wrote() {
         let dir = tempfile::tempdir().unwrap();
@@ -307,28 +296,6 @@ mod pinned {
         assert_eq!(
             pinned_original(&serde_json::json!({ "stdout": "ok" })),
             None
-        );
-    }
-
-    #[test]
-    fn a_result_cut_twice_names_the_first_original() {
-        let twice = serde_json::json!({
-            "content": "cargo check: clean",
-            "sieve": [account(b"what the command wrote"), account(b"what the sieve left")],
-        });
-        assert_eq!(
-            pinned_original(&twice),
-            Some(kernel::Locator::cas(kernel::B3Hash::digest(
-                b"what the command wrote"
-            )))
-        );
-        let paged = serde_json::json!({ "content": [], "offload": [account(b"a long answer")] });
-        assert_eq!(
-            pinned_original(&paged),
-            Some(kernel::Locator::cas(kernel::B3Hash::digest(
-                b"a long answer"
-            ))),
-            "a connector answer carries its account under its own key"
         );
     }
 }

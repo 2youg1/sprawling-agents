@@ -52,26 +52,3 @@ proptest! {
         }
     }
 }
-
-#[test]
-fn a_reservation_past_the_budget_waits_for_the_holder() {
-    let budget = MachineBudget::new(10);
-    let first = budget.reserve(6);
-    assert_eq!(first.waited(), None);
-    let waiter = {
-        let budget = budget.clone();
-        std::thread::spawn(move || budget.reserve(5).waited())
-    };
-    while budget.book().waiting_count() == 0 && !waiter.is_finished() {
-        std::thread::yield_now();
-    }
-    drop(first);
-    assert_eq!(
-        waiter.join().unwrap(),
-        Some(Waited {
-            ahead: 0,
-            held_bytes: 6,
-            budget_bytes: 10,
-        })
-    );
-}

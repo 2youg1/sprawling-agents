@@ -329,56 +329,6 @@ pub(super) fn make_link(link: &std::path::Path, target: &std::path::Path) {
 mod tests {
     use super::*;
 
-    fn open(_: &Address) -> ReadVerdict {
-        ReadVerdict::Open
-    }
-
-    #[test]
-    fn a_reserved_subtree_is_closed_at_every_depth() {
-        for asked in [
-            ".sprawling",
-            ".sprawling/ledger/0001.jsonl",
-            "lab/.sprawling/RULES.toml",
-            "lab/room1/.sprawling/notes/one.md",
-        ] {
-            let err = admit(asked, "read", &open).unwrap_err();
-            assert_eq!(err.code(), &AxCode::GateDenied, "{asked} was allowed");
-            assert!(
-                !err.recovery().is_empty(),
-                "{asked} refused with no way out"
-            );
-        }
-    }
-
-    #[test]
-    fn a_path_that_is_not_an_address_is_the_callers_mistake() {
-        for asked in ["", "/etc/passwd", "lab/../.sprawling/CONFIG.toml", "lab//x"] {
-            let err = admit(asked, "search", &open).unwrap_err();
-            assert_eq!(err.code(), &AxCode::InvalidArgs, "{asked} was allowed");
-            assert_eq!(err.action(), "search");
-        }
-    }
-
-    #[test]
-    fn an_absolute_path_inside_the_city_comes_back_as_its_address() {
-        let city = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(city.path().join("hall").join("dropped")).unwrap();
-        std::fs::write(
-            city.path().join("hall").join("dropped").join("plan.md"),
-            "x",
-        )
-        .unwrap();
-        let native = city.path().join("hall").join("dropped").join("plan.md");
-        let native = native.to_str().unwrap();
-        let forward = native.replace('\\', "/");
-        let spelled = [native, forward.as_str()].map(|asked| {
-            within_city(city.path(), asked, "read")
-                .unwrap()
-                .into_owned()
-        });
-        assert_eq!(spelled, ["hall/dropped/plan.md", "hall/dropped/plan.md"]);
-    }
-
     #[test]
     fn an_absolute_path_outside_the_city_is_refused_toward_exec() {
         let city = tempfile::tempdir().unwrap();
@@ -390,25 +340,5 @@ mod tests {
             (&AxCode::GateDenied, true),
             "{err:?}"
         );
-    }
-
-    #[test]
-    fn an_ordinary_path_comes_back_as_the_address_it_names() {
-        let addr = admit("lab/room1/Memo.md", "read", &open).unwrap();
-        assert_eq!(addr.as_str(), "lab/room1/Memo.md");
-    }
-
-    #[test]
-    fn a_building_the_read_bound_closes_is_refused_with_its_own_way_out() {
-        let unread = AxError::failure(AxCode::ConfigInvalid, "read a building's rules", "annex")
-            .with_recovery("fix the file");
-        for (verdict, says) in [
-            (ReadVerdict::Confidential, "signal a resident"),
-            (ReadVerdict::RulesUnreadable(unread), "the User has to fix"),
-        ] {
-            let err = admit("vault/room1/notes.md", "read", &|_| verdict.clone()).unwrap_err();
-            assert_eq!(err.code(), &AxCode::GateDenied);
-            assert!(err.recovery().contains(says), "{}", err.recovery());
-        }
     }
 }

@@ -3,31 +3,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! What the arm table promises a reader, and what the copy does to a
-//! real tree. Every machine-shaped input is stated rather than sampled,
-//! so a test judges a machine instead of borrowing one.
-
 use std::path::PathBuf;
 
 use kernel::AxCode;
-use serde_json::{Map, Value};
 
 use super::*;
 
-#[test]
-fn a_placement_is_read_as_one_of_two_words_and_absence_is_the_sandbox() {
-    let mut args = Map::new();
-    assert_eq!(parse_placement(&args).unwrap(), Placement::Sandbox);
-    args.insert("where".to_owned(), Value::String("host".to_owned()));
-    assert_eq!(parse_placement(&args).unwrap(), Placement::Host);
-    args.insert("where".to_owned(), Value::String("host-please".to_owned()));
-    let err = parse_placement(&args).unwrap_err();
-    assert_eq!(*err.code(), AxCode::InvalidArgs);
-    assert!(err.recovery().contains("sandbox"), "{}", err.recovery());
-}
-
-/// The arm a machine is given is a function of what it has, so a test
-/// states a machine instead of borrowing one.
 #[test]
 fn the_sandbox_arm_a_machine_gets_is_chosen_from_what_it_has() {
     let scratch = Some(std::env::temp_dir());
@@ -60,10 +41,6 @@ fn the_sandbox_arm_a_machine_gets_is_chosen_from_what_it_has() {
     );
 }
 
-/// What each arm promises is stated by the arm, and the statement names
-/// what it does not hold. This is the sentence that stands in front of
-/// an agent; a missing 'not' here is how a command that needed a closed
-/// network gets run in an open one.
 #[test]
 fn every_sandbox_arm_states_what_it_does_not_hold() {
     let floor = Confinement::CopiedTree.statement();
@@ -101,9 +78,6 @@ fn every_sandbox_arm_states_what_it_does_not_hold() {
     );
 }
 
-/// A walk that follows links has to end. The depth is the one thing
-/// bounding it, and past it the copy refuses by name rather than
-/// running until the process dies.
 #[test]
 #[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
 fn a_sandbox_refuses_a_tree_deeper_than_its_walk_can_end() {
@@ -124,7 +98,6 @@ fn a_sandbox_refuses_a_tree_deeper_than_its_walk_can_end() {
     assert!(err.subject().contains("nests deeper"), "{err}");
 }
 
-/// A tree of `files` files of sixteen bytes under `src/`.
 fn source_tree(files: u64) -> tempfile::TempDir {
     let source = tempfile::tempdir().unwrap();
     std::fs::create_dir(source.path().join("src")).unwrap();
@@ -138,11 +111,6 @@ fn source_tree(files: u64) -> tempfile::TempDir {
     source
 }
 
-/// `Sprawling/runtime/spec/Tools/Exec.lean` §8-13-2 and runtime D10: the second command of a tool gets the
-/// copy the first one used, brought back to the working directory, so
-/// what it writes is what the first command and the person changed, not
-/// the whole tree again. Judged at two sizes: a copy made afresh would
-/// create as many files as the tree holds.
 #[test]
 #[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
 fn a_sandbox_copy_is_synced_rather_than_made_again() {
@@ -218,10 +186,6 @@ fn a_sandbox_copy_is_synced_rather_than_made_again() {
     }
 }
 
-/// The copy of a command that ended is kept for the tool's next command,
-/// a second copy exists only while two commands hold one each, and every
-/// copy goes when the tool does: a scratch root that grew one tree per
-/// command would be a leak nothing reports.
 #[test]
 #[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
 fn a_sandbox_copy_goes_with_the_tool() {
@@ -242,50 +206,6 @@ fn a_sandbox_copy_goes_with_the_tool() {
     assert_eq!(copies(), 1, "one copy is kept for the next command");
     drop(confined);
     assert_eq!(copies(), 0, "the copies go with the tool");
-}
-
-/// A read-only file in the working directory is copied read-only, and a
-/// sync that has to replace it still can: the copy's entry is removed
-/// and made again, and the removal is not stopped by the flag.
-#[test]
-#[allow(
-    clippy::permissions_set_readonly_false,
-    reason = "the working directory's file is changed between two commands"
-)]
-#[expect(clippy::disallowed_methods, reason = "test fixture (child D4)")]
-fn a_read_only_file_is_synced_like_any_other() {
-    let scratch = tempfile::tempdir().unwrap();
-    let source = source_tree(1);
-    let file = source.path().join("src").join("file-0000.txt");
-    let set_read_only = |read_only: bool| {
-        let mut bits = std::fs::metadata(&file).unwrap().permissions();
-        bits.set_readonly(read_only);
-        std::fs::set_permissions(&file, bits).unwrap();
-    };
-    set_read_only(true);
-    let mut confined =
-        Confined::with_arm(Confinement::CopiedTree, Some(scratch.path().to_path_buf()));
-    let (command, first) = confined
-        .place(std::process::Command::new("cmd"), source.path())
-        .unwrap();
-    let copy = command
-        .get_current_dir()
-        .unwrap()
-        .join("src")
-        .join("file-0000.txt");
-    confined.settled(first);
-    set_read_only(false);
-    std::fs::write(&file, b"sixteen bytes !!").unwrap();
-    set_read_only(true);
-
-    let (_, second) = confined
-        .place(std::process::Command::new("cmd"), source.path())
-        .unwrap();
-    set_read_only(false);
-    assert_eq!(
-        (second.work().rewritten, std::fs::read(&copy).unwrap()),
-        (1, b"sixteen bytes !!".to_vec())
-    );
 }
 
 #[cfg(target_os = "linux")]

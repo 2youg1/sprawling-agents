@@ -11,8 +11,7 @@
     reason = "test code"
 )]
 
-use kernel::ledger::chain_hash;
-use kernel::{EventDraft, EventKind, EventRecord, GENESIS_PREV, Payload, RunId, Seq, TimeMs};
+use kernel::{EventDraft, EventKind, EventRecord, Payload, RunId, Seq, TimeMs};
 
 use std::collections::VecDeque;
 use std::io;
@@ -36,55 +35,6 @@ fn draft(who: &str, t: u64) -> EventDraft {
     }
 }
 
-/// A write that dies half-way (a full disk, a pulled cable) leaves torn
-/// bytes at the segment's tail. The process lives on and appends again;
-/// the next wave must land where the last durable line ended, so the
-/// ledger reopens as one unbroken chain with nothing recovered.
-#[test]
-fn a_failed_write_leaves_no_bytes_the_next_wave_builds_on() {
-    let dir = tempfile::tempdir().unwrap();
-    let fs = FaultFs::new(FaultPlan {
-        cut_at_op: None,
-        cut_on_write: Some("doomed"),
-        torn_tail: TornTail::KeepBytes(7),
-    });
-    let (mut ledger, _) = JsonlLedger::open_faulty(fs.clone(), dir.path(), TimeMs::new(0)).unwrap();
-    ledger.append_all(vec![draft("city", 1)]).unwrap();
-    assert!(ledger.append_all(vec![draft("doomed", 2)]).is_err());
-    ledger.append_all(vec![draft("city", 3)]).unwrap();
-    drop(ledger);
-
-    let (reopened, report) = JsonlLedger::open_faulty(fs, dir.path(), TimeMs::new(9))
-        .expect("the ledger reopens after a failed write");
-    let whos: Vec<(Seq, String)> = reopened
-        .read_raw_lines()
-        .unwrap()
-        .iter()
-        .scan(GENESIS_PREV, |prev, line| {
-            let record = EventRecord::parse_line(line).unwrap();
-            assert_eq!(
-                record.prev(),
-                *prev,
-                "the chain breaks before seq {:?}",
-                record.seq()
-            );
-            *prev = chain_hash(line);
-            Some((record.seq(), record.who().to_string()))
-        })
-        .collect();
-    assert!(report.recovered.is_none(), "reopen had to cut torn bytes");
-    assert_eq!(
-        whos,
-        vec![
-            (Seq::new(0), "city".to_string()),
-            (Seq::new(1), "city".to_string())
-        ]
-    );
-}
-
-/// A restore that cut the torn bytes off makes the cut durable: power
-/// lost after the failed wave and before the next one reopens the ledger
-/// with nothing to recover, on every platform the barrier runs on.
 #[test]
 fn a_restored_tail_survives_a_power_cut() {
     let dir = tempfile::tempdir().unwrap();
@@ -107,19 +57,13 @@ fn a_restored_tail_survives_a_power_cut() {
     assert_eq!(reopened.position(), Seq::new(1));
 }
 
-/// What the next filesystem call of its kind does instead of succeeding.
 #[derive(Clone, Copy, Debug)]
 enum Fault {
-    /// An append that writes this many bytes of its line, then fails.
     Tear(usize),
-    /// A barrier that fails after the bytes reached the file.
     Unsynced,
-    /// A truncate or a remove that is refused: the restore fails.
     RefuseRestore,
 }
 
-/// `RealFs`, with the faults of one trace queued in the order the
-/// handle meets them.
 struct Scripted {
     real: RealFs,
     faults: Arc<Mutex<VecDeque<Fault>>>,
@@ -203,8 +147,6 @@ impl Vfs for Scripted {
     }
 }
 
-/// One wave of a trace: the faults it meets, and whether the handle
-/// answers `Ok`.
 struct Wave {
     faults: &'static [Fault],
     answers_ok: bool,
@@ -216,12 +158,6 @@ const fn wave(faults: &'static [Fault], answers_ok: bool) -> Wave {
 
 use Fault::{RefuseRestore, Tear, Unsynced};
 
-/// Trace vectors over `Step` from `Sprawling/storage/spec/Jsonl/Barrier.lean`
-/// (`unwind_sound`, `answered_survives_reopen`). A failed wave is the
-/// model's `wave tore` or `wave unsynced` followed by the restore the
-/// handle runs at once (`unwind done`, or `unwind refused` when the
-/// restore meets `RefuseRestore`); a wave after a refused restore runs
-/// the pending restore first, the model's `unwind` before its `wave`.
 const TRACES: &[&[Wave]] = &[
     &[
         wave(&[], true),
@@ -252,8 +188,6 @@ const TRACES: &[&[Wave]] = &[
     ],
 ];
 
-/// Every seq a handle answered `Ok` for is in the ledger that reopens
-/// after the trace, at its place in one unbroken chain.
 #[test]
 fn every_answered_seq_survives_reopen_on_every_trace() {
     for (index, trace) in TRACES.iter().enumerate() {

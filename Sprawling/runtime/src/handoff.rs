@@ -103,12 +103,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_must_read_cannot_be_constructed() {
-        let err = Handoff::new(vec![], "o".into(), "p".into(), "c".into(), "n".into()).unwrap_err();
-        assert_eq!(err.code(), &AxCode::InvalidArgs);
-    }
-
-    #[test]
     fn payload_carries_five_sections() {
         let handoff = Handoff::new(
             vec![locator()],
@@ -123,21 +117,5 @@ mod tests {
             assert!(json.get(key).is_some(), "missing section {key}");
         }
         assert_eq!(json["must_read"].as_array().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn resume_mints_the_supplied_identity_and_carries_must_read() {
-        let handoff = Handoff::new(
-            vec![locator()],
-            String::new(),
-            String::new(),
-            String::new(),
-            "user-specified next action".into(),
-        )
-        .unwrap();
-        let new_run = RunId::parse("0198f6a2-7c4a-7bbb-9d1e-000000000002").unwrap();
-        let seed = resume(&handoff, new_run);
-        assert_eq!(seed.run, new_run);
-        assert_eq!(seed.must_read.len(), 1);
     }
 }

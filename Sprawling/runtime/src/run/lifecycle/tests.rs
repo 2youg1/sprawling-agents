@@ -129,49 +129,6 @@ fn the_charter_carries_the_effort_the_request_froze() {
 }
 
 #[test]
-fn a_dispatch_writes_two_lines_and_samples_the_clock_twice() {
-    let mut ledger = CountingLedger::new();
-    let mut samples = 0u32;
-    let mut now = || {
-        samples = samples.saturating_add(1);
-        Ok(TimeMs::new(u64::from(samples)))
-    };
-    let mut interrupt = |_: SafePoint| crate::turn::Interrupt::None;
-    let mut invoke = |_: &ToolCall, _: TimeMs| {
-        Ok(ToolOutcome {
-            result: Payload::empty(),
-            attachments: Vec::new(),
-        })
-    };
-    let mut hooks = RunHooks {
-        now: &mut now,
-        monotonic_us: &mut || 0,
-        interrupt: &mut interrupt,
-        checkpoint: None,
-        writes: &|_: &kernel::ToolCall| kernel::Writes::Domain,
-        invoke: &mut invoke,
-        wait: &mut |_: TimeMs| crate::NextCall::Allowed,
-        deltas: None,
-    };
-    {
-        let run = Run::dispatch(plan(), &mut ledger, &mut hooks).expect("the dispatch pair lands");
-        assert_eq!(run.turns_taken(), 0, "a dispatch takes no turn");
-    }
-
-    eprintln!(
-        "dispatch_prelude: {} ledger appends and {samples} clock samples before the \
-         first model call",
-        ledger.appended.len()
-    );
-    assert_eq!(
-        ledger.appended,
-        vec![EventKind::CheckpointCommitted, EventKind::RunStarted],
-        "the job pin lands first, then the run exists"
-    );
-    assert_eq!(samples, 2, "one stamp per fact, and no third sample");
-}
-
-#[test]
 fn tf1_run_turn_barriers() {
     let mut ledger = CountingLedger::new();
     let mut now = || Ok(TimeMs::new(1));

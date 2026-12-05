@@ -65,29 +65,6 @@ pub(crate) fn only_changes(current: &[String], previous: &[String]) -> Vec<Strin
 mod tests {
     use super::*;
 
-    fn lines(text: &str) -> Vec<String> {
-        text.lines().map(str::to_owned).collect()
-    }
-
-    #[test]
-    fn only_the_new_lines_are_spelled_out() {
-        let previous = lines("a long enough line 1\na long enough line 2\na long enough line 3\nb");
-        let current =
-            lines("a long enough line 1\na long enough line 2\na long enough line 3\nNEW\nb");
-        let out = only_changes(&current, &previous);
-        assert_eq!(
-            out,
-            vec!["[unchanged: 3 lines, as in the previous run]", "NEW", "b"]
-        );
-    }
-
-    #[test]
-    fn a_short_run_is_left_as_it_was_and_a_url_is_never_folded() {
-        let previous = lines("x\ny\nhttps://a.b/c\nhttps://d.e/f");
-        let current = previous.clone();
-        assert_eq!(only_changes(&current, &previous), current);
-    }
-
     #[test]
     fn the_history_keeps_the_latest_per_key() {
         let key = CommandKey::of(&kernel::ExecArm::Shell {

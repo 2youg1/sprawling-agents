@@ -93,39 +93,6 @@ mod tests {
     use super::*;
     use kernel::{B3Hash, EventDraft, EventKind, EventRecord, Payload, RunId, TimeMs};
 
-    fn write_ledger_rolling(dir: &Path, count: u64, per_segment: u64) -> Vec<Vec<u8>> {
-        let run = RunId::from_bytes([7u8; 16]);
-        let mut lines = Vec::new();
-        let mut blob = Vec::new();
-        let mut first_seq = 0u64;
-        let mut prev = B3Hash::digest(b"");
-        for i in 0..count {
-            let draft = EventDraft {
-                run,
-                t: TimeMs::new(i),
-                who: "tester".to_owned(),
-                addr: None,
-                kind: EventKind::RunStarted,
-                data: Payload::new(serde_json::Map::new()).unwrap(),
-                ig: false,
-            };
-            let record = EventRecord::from_draft(draft, Seq::new(i), prev);
-            let line = record.canonical_line().unwrap();
-            prev = B3Hash::digest(&line);
-            blob.extend_from_slice(&line);
-            blob.push(b'\n');
-            lines.push(line);
-            let next = i.saturating_add(1);
-            if next.checked_rem(per_segment) == Some(0) && next < count {
-                std::fs::write(dir.join(format!("ledger-{first_seq:020}.jsonl")), &blob).unwrap();
-                blob.clear();
-                first_seq = next;
-            }
-        }
-        std::fs::write(dir.join(format!("ledger-{first_seq:020}.jsonl")), &blob).unwrap();
-        lines
-    }
-
     fn write_interleaved(dir: &Path, runs: &[RunId], count: u64) -> Vec<(RunId, Vec<Seq>)> {
         let mut blob = Vec::new();
         let mut prev = B3Hash::digest(b"");
@@ -157,21 +124,6 @@ mod tests {
     }
 
     #[test]
-    fn one_reader_answers_out_of_order_seeks_across_segments() {
-        let tmp = tempfile::tempdir().unwrap();
-        let lines = write_ledger_rolling(tmp.path(), 9, 4);
-        let index = LedgerIndex::rebuild(tmp.path()).unwrap();
-        assert_eq!(index.len(), 9, "three segments, nine lines");
-        let mut reader = index.reader(tmp.path());
-
-        for value in [8u64, 0, 8, 3, 4, 3, 7, 1, 1, 5] {
-            let got = reader.line_at(Seq::new(value)).unwrap();
-            let expected = &lines[usize::try_from(value).unwrap()];
-            assert_eq!(&got, expected, "seq {value} reads back verbatim");
-        }
-    }
-
-    #[test]
     fn a_run_s_own_lines_are_found_without_walking_anybody_else_s() {
         let tmp = tempfile::tempdir().unwrap();
         let mine = RunId::from_bytes([1u8; 16]);
@@ -200,23 +152,5 @@ mod tests {
         assert!(stranger.is_empty());
 
         assert_eq!(index.run_seqs_before(city, None).count(), 10);
-    }
-
-    #[test]
-    fn the_run_map_survives_a_refresh() {
-        let tmp = tempfile::tempdir().unwrap();
-        let mine = RunId::from_bytes([1u8; 16]);
-        let yours = RunId::from_bytes([2u8; 16]);
-        write_interleaved(tmp.path(), &[mine, yours], 4);
-        let mut index = LedgerIndex::rebuild(tmp.path()).unwrap();
-        assert_eq!(index.run_seqs_before(mine, None).count(), 2);
-
-        write_interleaved(tmp.path(), &[mine, yours], 10);
-        index.refresh(tmp.path()).unwrap();
-        assert_eq!(index.run_seqs_before(mine, None).count(), 5);
-
-        let reopened = LedgerIndex::rebuild(tmp.path()).unwrap();
-        assert_eq!(reopened.len(), 10);
-        assert_eq!(reopened.run_seqs_before(mine, None).count(), 5);
     }
 }

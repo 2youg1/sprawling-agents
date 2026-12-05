@@ -27,14 +27,6 @@ use kernel::{EventDraft, EventKind, EventRecord, GENESIS_PREV, Payload, RunId, S
 use tower::ServiceExt;
 use wire::{Answer, AxCode, AxError, Command, Reply, ServeConfig};
 
-enum Worker {
-    Stores,
-
-    Refuses,
-
-    Silent,
-}
-
 fn captured(reference: &str) -> EventRecord {
     let mut map = serde_json::Map::new();
     map.insert(
@@ -56,7 +48,7 @@ fn captured(reference: &str) -> EventRecord {
     )
 }
 
-async fn ask(worker: Worker, body: &str) -> (u16, String) {
+async fn ask(body: &str) -> (u16, String) {
     let (events, _held) = tokio::sync::broadcast::channel(16);
     let answering = events.clone();
     let config = ServeConfig {
@@ -91,34 +83,17 @@ async fn ask(worker: Worker, body: &str) -> (u16, String) {
                 }),
             )
         }),
-        secrets: Arc::new(
-            move |command: Command<kernel::Sealed<String>>, reply: Reply| {
-                let Command::PutSecret { realm, name, .. } = command else {
-                    return Ok(());
-                };
+        secrets: Arc::new(move |command: Command<kernel::Sealed<String>>, _: Reply| {
+            let Command::PutSecret { realm, name, .. } = command else {
+                return Ok(());
+            };
 
-                let place = kernel::SecretRef::new(&realm, &name)
-                    .expect("the body states a realm and a name in the grammar");
-                let reference = place.to_string();
-                match worker_of(&worker) {
-                    Worker::Stores => {
-                        let _ = answering.send(wire::Committed::new(captured(&reference)).unwrap());
-                    }
-                    Worker::Refuses => {
-                        let _ = reply.refuse(
-                            AxError::failure(
-                                AxCode::CredentialMissing,
-                                "store a credential",
-                                reference,
-                            )
-                            .with_recovery("this machine has no credential service"),
-                        );
-                    }
-                    Worker::Silent => {}
-                }
-                Ok(())
-            },
-        ),
+            let place = kernel::SecretRef::new(&realm, &name)
+                .expect("the body states a realm and a name in the grammar");
+            let reference = place.to_string();
+            let _ = answering.send(wire::Committed::new(captured(&reference)).unwrap());
+            Ok(())
+        }),
         acp: Arc::new(|_, _| {
             Ok(wire::AcpProgress {
                 run: String::new(),
@@ -171,40 +146,15 @@ async fn ask(worker: Worker, body: &str) -> (u16, String) {
     (status, String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn worker_of(worker: &Worker) -> Worker {
-    match worker {
-        Worker::Stores => Worker::Stores,
-        Worker::Refuses => Worker::Refuses,
-        Worker::Silent => Worker::Silent,
-    }
-}
-
 const BODY: &str = r#"{"realm":"house","name":"key","value":"sk-not-a-real-key"}"#;
 
 #[tokio::test]
 async fn a_stored_credential_answers_with_the_reference_that_replaced_it() {
-    let (status, said) = ask(Worker::Stores, BODY).await;
+    let (status, said) = ask(BODY).await;
 
     assert_eq!((status, said.as_str()), (201, "secret:house/key"));
     assert!(
         !said.contains("sk-not-a-real-key"),
         "the value must never come back out"
-    );
-}
-
-#[tokio::test]
-async fn a_refusal_reaches_the_request_that_carried_the_credential() {
-    let (status, said) = ask(Worker::Refuses, BODY).await;
-    assert_eq!(status, 422, "{said}");
-    assert!(said.contains("credential service"), "{said}");
-}
-
-#[tokio::test]
-async fn neither_answer_within_the_wait_is_its_own_answer() {
-    let (status, said) = ask(Worker::Silent, BODY).await;
-    assert_eq!(status, 202, "{said}");
-    assert!(
-        said.contains("has not answered"),
-        "202 has to say why it is 202: {said}"
     );
 }

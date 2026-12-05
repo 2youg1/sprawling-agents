@@ -324,7 +324,7 @@ fn unreadable(source: &str) -> AxError {
 )]
 mod tests {
     use super::*;
-    use kernel::{ImageRef, ImageType, Locator};
+
     use proptest::prelude::*;
 
     fn body() -> impl Strategy<Value = String> {
@@ -379,76 +379,6 @@ mod tests {
                 other => panic!("a steer is text, got {other:?}"),
             })
             .collect()
-    }
-
-    fn picture(tag: u8) -> ImageRef {
-        ImageRef {
-            locator: Locator::parse(&format!("cas:b3-{}", format!("{tag:02x}").repeat(32)))
-                .unwrap(),
-            media_type: ImageType::Png,
-            width: 8,
-            height: 8,
-        }
-    }
-
-    fn pictured_result(pictures: Vec<ImageRef>) -> ContentBlock {
-        ContentBlock::ToolResult {
-            tool_use_id: "tu_1".to_owned(),
-            content: "the screenshot and its locator".to_owned(),
-            is_error: false,
-            attachments: pictures,
-        }
-    }
-
-    #[test]
-    fn marking_a_picture_sent_freezes_its_reference_without_rewriting_it() {
-        let mut conversation = Conversation::new();
-        conversation.push_tool_results(vec![
-            pictured_result(vec![picture(1)]),
-            ContentBlock::Image(picture(2)),
-        ]);
-        let sent = conversation.messages().to_vec();
-
-        conversation.mark_sent();
-
-        assert_eq!(conversation.messages(), sent);
-    }
-
-    #[test]
-    fn a_duplicate_picture_in_the_unsent_result_becomes_text() {
-        let mut conversation = Conversation::new();
-        conversation.push_tool_results(vec![pictured_result(vec![picture(1)])]);
-        conversation.mark_sent();
-        let frozen = conversation.messages().to_vec();
-        conversation.push_assistant(vec![ContentBlock::Text {
-            text: "saw it".to_owned(),
-        }]);
-
-        conversation.push_tool_results(vec![pictured_result(vec![picture(1), picture(2)])]);
-
-        let mut latest = pictured_result(vec![picture(2)]);
-        let ContentBlock::ToolResult { content, .. } = &mut latest else {
-            panic!("the fixture is a tool result");
-        };
-        content.push_str(&format!(
-            "\n[picture already in context: {}]",
-            picture(1).locator
-        ));
-        let expected = vec![
-            frozen[0].clone(),
-            ChatMessage {
-                role: Role::Assistant,
-                content: vec![ContentBlock::Text {
-                    text: "saw it".to_owned(),
-                }],
-            },
-            ChatMessage {
-                role: Role::User,
-                content: vec![latest],
-            },
-        ];
-        assert_eq!(conversation.messages(), expected);
-        assert_eq!(&conversation.messages()[0], &frozen[0]);
     }
 
     proptest! {

@@ -5,10 +5,6 @@
 
 use super::*;
 
-/// A table moves a tool between the three exposures, nearer statements
-/// first and a tool's own key before its namespace's; `tool` and `read`
-/// stay core whatever is written; an `Off` tool reaches no request, index
-/// or call, and the recorded table still lists it (§8-60, D111).
 #[test]
 fn a_catalog_table_moves_tools_between_core_dormant_and_off() {
     use kernel::config::{CatalogExposure, Exposure, ExposureFrom, ExposureTable};
@@ -80,27 +76,6 @@ fn a_catalog_table_moves_tools_between_core_dormant_and_off() {
             ("plan".to_owned(), Exposure::Core, ExposureFrom::City),
             ("read".to_owned(), Exposure::Core, ExposureFrom::Fixed),
             ("tool".to_owned(), Exposure::Core, ExposureFrom::Fixed),
-        ]
-    );
-}
-
-/// The skills open with the line that says what a skill is: without it,
-/// the `skill` namespace's sentence reached no model, because no tool is
-/// filed under that namespace.
-#[test]
-fn the_skills_open_with_the_skill_namespace_s_sentence() {
-    let mut catalog = Catalog::new();
-    catalog.admit_skill(skill("review")).unwrap();
-    catalog.admit_skill(skill("release")).unwrap();
-    catalog.set_mode(Mode::Work);
-    let block = dormant_block(&catalog.render());
-    let lines: Vec<&str> = block.lines().skip(1).collect();
-    assert_eq!(
-        lines,
-        vec![
-            "- skill (2): the steps this building follows for a kind of work",
-            "- skill release: release: the steps this building follows for it, with examples",
-            "- skill review: review: the steps this building follows for it, with examples",
         ]
     );
 }

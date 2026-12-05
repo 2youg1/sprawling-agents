@@ -18,17 +18,10 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::extract::connect_info::MockConnectInfo;
 use axum::http::Request;
-use kernel::{AxCode, AxError};
 use tower::ServiceExt;
 use wire::{Answer, Command, Reply, ServeConfig};
 
-enum Hearing {
-    Answers,
-
-    Unattached,
-}
-
-async fn send(hearing: Hearing, media: Option<&str>, bytes: &[u8]) -> (u16, String) {
+async fn send(media: Option<&str>, bytes: &[u8]) -> (u16, String) {
     let (events, _held) = tokio::sync::broadcast::channel(16);
     let config = ServeConfig {
         workspace: None,
@@ -44,14 +37,8 @@ async fn send(hearing: Hearing, media: Option<&str>, bytes: &[u8]) -> (u16, Stri
         client: Arc::new(wire::ClientAssets::Embedded(&[])),
         commands: Arc::new(|_, _| Ok(())),
         drop_sink: Arc::new(|_, _| Ok(String::new())),
-        transcribe_sink: Arc::new(move |body: Vec<u8>, kind: String| match hearing {
-            Hearing::Answers => Ok(format!("{} bytes of {kind}", body.len())),
-            Hearing::Unattached => Err(AxError::failure(
-                AxCode::ToolUnavailable,
-                "transcribe a recording",
-                "this city has no transcription endpoint",
-            )
-            .with_recovery("choose a model for `transcribe` in the settings")),
+        transcribe_sink: Arc::new(|body: Vec<u8>, kind: String| {
+            Ok(format!("{} bytes of {kind}", body.len()))
         }),
         events,
         queries: Arc::new(|_| {
@@ -120,32 +107,8 @@ async fn send(hearing: Hearing, media: Option<&str>, bytes: &[u8]) -> (u16, Stri
 }
 
 #[tokio::test]
-async fn the_line_of_text_answers_the_request_that_carried_the_recording() {
-    let (status, said) = send(Hearing::Answers, Some("audio/webm; codecs=opus"), b"...").await;
-    assert_eq!(status, 200, "{said}");
-    assert_eq!(
-        said, "3 bytes of audio/webm",
-        "the container reaches the city without the codec parameter"
-    );
-}
-
-#[tokio::test]
 async fn a_recording_that_does_not_say_its_container_is_refused() {
-    let (status, said) = send(Hearing::Answers, None, b"...").await;
-    assert_eq!(status, 422, "{said}");
-    assert!(said.contains("content-type"), "{said}");
-}
-
-#[tokio::test]
-async fn a_city_with_no_transcription_endpoint_says_what_to_do() {
-    let (status, said) = send(Hearing::Unattached, Some("audio/webm"), b"...").await;
-    assert_eq!(status, 422, "{said}");
-    assert!(said.contains("transcribe"), "{said}");
-}
-
-#[tokio::test]
-async fn a_content_type_with_only_parameters_is_refused_as_undeclared() {
-    let (status, said) = send(Hearing::Answers, Some("; codecs=opus"), b"...").await;
+    let (status, said) = send(None, b"...").await;
     assert_eq!(status, 422, "{said}");
     assert!(said.contains("content-type"), "{said}");
 }

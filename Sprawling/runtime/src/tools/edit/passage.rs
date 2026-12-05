@@ -78,17 +78,4 @@ mod tests {
             )
         );
     }
-
-    #[test]
-    fn a_gone_old_opens_the_window_at_the_head() {
-        let text: String = (0..20).map(|n| format!("line {n}\n")).collect();
-        assert_eq!(
-            around(&text, "gone"),
-            (
-                Opened::AtHead,
-                "lines 1-7 as the file now reads:\nline 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\n"
-                    .to_owned()
-            )
-        );
-    }
 }

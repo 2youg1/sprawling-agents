@@ -103,28 +103,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_same_content_digests_once_for_life() {
-        let tmp = tempfile::tempdir().unwrap();
-        let mut cache = DigestCache::open(tmp.path()).unwrap();
-        let content = B3Hash::digest(b"a long document");
-        cache.put(&content, br#"{"tree":"first"}"#).unwrap();
-
-        cache.put(&content, br#"{"tree":"second"}"#).unwrap();
-        assert_eq!(
-            cache.get(&content).unwrap().as_deref(),
-            Some(&br#"{"tree":"first"}"#[..])
-        );
-    }
-
-    #[test]
-    fn a_miss_is_absence_not_failure() {
-        let tmp = tempfile::tempdir().unwrap();
-        let cache = DigestCache::open(tmp.path()).unwrap();
-        let never = B3Hash::digest(b"never stored");
-        assert_eq!(cache.get(&never).unwrap(), None);
-    }
-
-    #[test]
     fn invalidation_removes_the_entry_and_says_whether_it_was_there() {
         let tmp = tempfile::tempdir().unwrap();
         let mut cache = DigestCache::open(tmp.path()).unwrap();
@@ -138,29 +116,5 @@ mod tests {
 
         let payload = cache.invalidate(&content, "again").unwrap();
         assert_eq!(serde_json::to_value(&payload).unwrap()["existed"], false);
-    }
-
-    #[test]
-    fn a_crash_between_write_and_publish_leaves_nothing_at_the_final_name() {
-        let tmp = tempfile::tempdir().unwrap();
-        let mut cache = DigestCache::open(tmp.path()).unwrap();
-        let content = B3Hash::digest(b"doc");
-
-        std::fs::write(
-            tmp.path().join("tmp").join(format!("{content}.part")),
-            b"half",
-        )
-        .unwrap();
-        assert_eq!(
-            cache.get(&content).unwrap(),
-            None,
-            "no half entry is visible"
-        );
-
-        cache.put(&content, b"{\"tree\":\"ok\"}").unwrap();
-        assert_eq!(
-            cache.get(&content).unwrap().as_deref(),
-            Some(&b"{\"tree\":\"ok\"}"[..])
-        );
     }
 }

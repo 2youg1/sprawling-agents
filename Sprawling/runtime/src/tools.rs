@@ -20,8 +20,6 @@ mod tool;
 
 pub use bound_reader::{BoundReader, Named, Opened};
 pub use chosen_path::ReadBound;
-#[cfg(test)]
-pub(crate) use chosen_path::admit;
 pub use edit::{EditDesk, EditTool};
 pub(crate) use exec::container::ContainerLease;
 pub use exec::container::run_container_guard;

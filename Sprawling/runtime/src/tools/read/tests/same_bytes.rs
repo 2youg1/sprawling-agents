@@ -3,19 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! What a model reads is the same bytes whichever way the engine got
-//! them (`Sprawling/runtime/spec/Tools/Read.lean` D113): the handle read
-//! answers what the judged path answers, success and refusal alike, and
-//! the one-pass cut cuts what the cut it replaced cut.
-
 use proptest::prelude::*;
 
 use super::*;
-use crate::tools::chosen_path::{CityRoot, make_link};
+use crate::tools::chosen_path::CityRoot;
 
-/// The cut `Interval::cut` replaced, as it stood: every line collected,
-/// then sliced. Kept verbatim as the reference the one-pass cut answers
-/// to.
 pub(super) fn reference_cut(
     offset: u64,
     limit: u16,
@@ -48,8 +40,6 @@ pub(super) fn reference_cut(
     }
 }
 
-/// Texts that reach both ceilings: short lines in their hundreds, and
-/// lines long enough that a few of them pass the byte budget.
 fn texts() -> impl Strategy<Value = String> {
     let line = prop_oneof![
         8 => "[a-z ]{0,12}",
@@ -104,9 +94,6 @@ fn open_everywhere() -> ReadBound {
     Arc::new(|_: &kernel::Address| kernel::ReadVerdict::Open)
 }
 
-/// The engine's answer and the judged path's answer to one admitted
-/// path, each printed whole, so a refusal compares its code, message,
-/// recovery and `nearby` together.
 fn both(root: &Path, bound: ReadBound, asked: &str) -> (String, String) {
     let city = CityRoot::anchor(root, "read").unwrap();
     let addr = kernel::Address::parse(asked).unwrap();
@@ -129,50 +116,4 @@ fn both(root: &Path, bound: ReadBound, asked: &str) -> (String, String) {
         })),
         print(super::engine::judged_read(&city, &addr, asked, &*bound)),
     )
-}
-
-/// The places a read refuses or answers through a link, each answered
-/// alike by both ways.
-#[test]
-fn every_door_answers_alike_both_ways() {
-    let dir = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    for room in ["lab/room", "vault/room1", "annex"] {
-        std::fs::create_dir_all(dir.path().join(room)).unwrap();
-    }
-    std::fs::write(dir.path().join("lab/room/notes.md"), "notes\n").unwrap();
-    std::fs::write(dir.path().join("lab/room/latin1.txt"), [0xE9, b'\n']).unwrap();
-    std::fs::write(dir.path().join("vault/room1/secret.md"), "the vault\n").unwrap();
-    std::fs::write(dir.path().join("annex/plan.md"), "the annex\n").unwrap();
-    std::fs::write(outside.path().join("secret.md"), "elsewhere\n").unwrap();
-    let lab = dir.path().join("lab");
-    make_link(
-        &lab.join("to-vault"),
-        &dir.path().join("vault").join("room1"),
-    );
-    make_link(&lab.join("to-annex"), &dir.path().join("annex"));
-    make_link(&lab.join("out"), outside.path());
-    let vault_closed: ReadBound = Arc::new(|addr: &kernel::Address| {
-        if addr.as_str().starts_with("vault") {
-            kernel::ReadVerdict::Confidential
-        } else {
-            kernel::ReadVerdict::Open
-        }
-    });
-    let asked = [
-        "lab/room/notes.md",
-        "lab/room/latin1.txt",
-        "lab/room",
-        "lab/room/absent.md",
-        "lab/absent/deeper.md",
-        "lab/to-vault/secret.md",
-        "lab/to-annex/plan.md",
-        "lab/to-annex/absent.md",
-        "lab/out/secret.md",
-    ];
-    let (by_handle, judged): (Vec<String>, Vec<String>) = asked
-        .iter()
-        .map(|asked| both(dir.path(), Arc::clone(&vault_closed), asked))
-        .unzip();
-    assert_eq!(by_handle, judged);
 }

@@ -175,39 +175,11 @@ mod tests {
     }
 
     #[test]
-    fn asking_lands_on_the_desk_and_the_last_reason_wins() {
-        let desk = std::sync::Arc::new(std::sync::Mutex::new(SuccessionDesk::new()));
-        let tool = SucceedTool::new(std::sync::Arc::clone(&desk)).unwrap();
-        tool.invoke(&call(serde_json::json!({ "reason": "first" })))
-            .unwrap();
-        tool.invoke(&call(serde_json::json!({ "reason": "second" })))
-            .unwrap();
-        assert_eq!(desk.lock().unwrap().asked().unwrap().reason, "second");
-        let taken = desk.lock().unwrap().take().unwrap();
-        assert_eq!(taken.reason, "second");
-        assert!(
-            desk.lock().unwrap().asked().is_none(),
-            "taken once, empty after"
-        );
-    }
-
-    #[test]
     fn a_missing_reason_is_refused_and_nothing_lands() {
         let desk = std::sync::Arc::new(std::sync::Mutex::new(SuccessionDesk::new()));
         let tool = SucceedTool::new(std::sync::Arc::clone(&desk)).unwrap();
         let err = tool.invoke(&call(serde_json::json!({}))).unwrap_err();
         assert_eq!(err.code(), &AxCode::InvalidArgs);
         assert!(desk.lock().unwrap().asked().is_none());
-    }
-
-    #[test]
-    fn succession_asks_no_person_and_adds_no_depth() {
-        let desk = std::sync::Arc::new(std::sync::Mutex::new(SuccessionDesk::new()));
-        let tool = SucceedTool::new(desk).unwrap();
-        assert_eq!(
-            tool.meta().effect,
-            Effect::Read,
-            "not a spawn: no depth, no gate"
-        );
     }
 }

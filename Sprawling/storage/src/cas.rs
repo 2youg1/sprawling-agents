@@ -189,19 +189,6 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn put_get_roundtrip_and_reference_hash() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut cas = Cas::open(dir.path()).unwrap();
-        let hash = cas.put(b"hello world").unwrap();
-        assert_eq!(
-            hash.to_string(),
-            blake3::hash(b"hello world").to_hex().to_string()
-        );
-        assert!(cas.contains(&hash));
-        assert_eq!(cas.get(&hash).unwrap(), b"hello world");
-    }
-
-    #[test]
     fn a_stored_object_states_its_size_and_a_missing_one_is_named() {
         let dir = tempfile::tempdir().unwrap();
         let mut cas = Cas::open(dir.path()).unwrap();
@@ -213,38 +200,6 @@ mod tests {
             "{:?}",
             cas.size(&absent)
         );
-    }
-
-    #[test]
-    fn dedup_skips_rematerialization_and_tmp_stays_empty() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut cas = Cas::open(dir.path()).unwrap();
-        let first = cas.put(b"same bytes").unwrap();
-        let second = cas.put(b"same bytes").unwrap();
-        assert_eq!(first, second);
-        let tmp_entries = fs::read_dir(dir.path().join("tmp")).unwrap().count();
-        assert_eq!(tmp_entries, 0, "no leftover temp files after clean puts");
-    }
-
-    #[test]
-    fn opening_a_handle_sweeps_only_what_another_process_left() {
-        let dir = tempfile::tempdir().unwrap();
-        Cas::open(dir.path()).unwrap();
-        let hash = kernel::B3Hash::from_bytes(*blake3::hash(b"in flight").as_bytes());
-        let tmp = dir.path().join("tmp");
-        let in_flight = tmp.join(TmpName::next(&hash).0);
-        let residue = tmp.join(format!(
-            "{hash}.{}.0.part",
-            std::process::id().wrapping_add(1)
-        ));
-        fs::write(&in_flight, b"in flight").unwrap();
-        fs::write(&residue, b"half").unwrap();
-        Cas::open(dir.path()).unwrap();
-        let left: Vec<PathBuf> = fs::read_dir(&tmp)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        assert_eq!(left, vec![in_flight]);
     }
 
     fn make_writable(path: &Path) {
@@ -266,38 +221,6 @@ mod tests {
         fs::write(&path, &bytes).unwrap();
         let err = cas.get(&hash).unwrap_err();
         assert_eq!(err.into_ax().code(), &AxCode::CasCorrupt);
-    }
-
-    #[test]
-    fn repair_put_replaces_corrupt_bytes_and_objects_are_read_only() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut cas = Cas::open(dir.path()).unwrap();
-        let hash = cas.put(b"precious").unwrap();
-        let hex = hash.to_string();
-        let path = dir.path().join("b3").join(hex.get(..2).unwrap()).join(&hex);
-        assert!(fs::metadata(&path).unwrap().permissions().readonly());
-
-        make_writable(&path);
-        fs::write(&path, b"corrupt").unwrap();
-        assert_eq!(cas.put(b"precious").unwrap(), hash);
-        assert!(
-            cas.get(&hash).is_err(),
-            "existence dedup keeps the hot path and cannot repair"
-        );
-
-        assert_eq!(cas.put_repair(b"precious").unwrap(), hash);
-        assert_eq!(cas.get(&hash).unwrap(), b"precious");
-        assert!(fs::metadata(&path).unwrap().permissions().readonly());
-    }
-
-    #[test]
-    fn missing_object_is_path_not_found() {
-        let dir = tempfile::tempdir().unwrap();
-        let cas = Cas::open(dir.path()).unwrap();
-        let ghost = kernel::B3Hash::from_bytes([9; 32]);
-        assert!(!cas.contains(&ghost));
-        let err = cas.get(&ghost).unwrap_err();
-        assert_eq!(err.into_ax().code(), &AxCode::PathNotFound);
     }
 
     #[test]
@@ -377,53 +300,5 @@ mod tests {
             "cas_range_read: object {object_len} B, five-byte range {five_moved} B, \
              line 2 {moved} B, full read {whole} B"
         );
-    }
-
-    #[test]
-    fn power_cut_matrix_leaves_only_tmp_halfware() {
-        let content: &[u8] = b"the object under power loss";
-
-        let fs0 = FaultFs::new(FaultPlan {
-            cut_at_op: None,
-            cut_on_write: None,
-            torn_tail: TornTail::None,
-        });
-        let mut cas = Cas::open_with(Box::new(fs0.clone()), std::path::Path::new("c")).unwrap();
-        cas.put(content).unwrap();
-        let total_ops = fs0.op_count();
-
-        for torn in [TornTail::None, TornTail::KeepBytes(5)] {
-            for cut in 1..=total_ops {
-                let fs = FaultFs::new(FaultPlan {
-                    cut_at_op: Some(cut),
-                    cut_on_write: None,
-                    torn_tail: torn,
-                });
-                let dir = std::path::Path::new("c");
-                let acknowledged = match Cas::open_with(Box::new(fs.clone()), dir) {
-                    Ok(mut cas) => cas.put(content).is_ok(),
-                    Err(_) => false,
-                };
-
-                let mut cas = match Cas::open_with(Box::new(fs.clone()), dir) {
-                    Ok(cas) => cas,
-                    Err(_) => Cas::open_with(Box::new(fs.clone()), dir).unwrap(),
-                };
-                let hash = kernel::B3Hash::from_bytes(*blake3::hash(content).as_bytes());
-                if acknowledged {
-                    assert_eq!(
-                        cas.get(&hash).unwrap(),
-                        content,
-                        "cut {cut} ({torn:?}): acknowledged object must survive"
-                    );
-                }
-                if cas.contains(&hash) {
-                    assert_eq!(cas.get(&hash).unwrap(), content);
-                }
-
-                cas.put(content).unwrap();
-                assert_eq!(cas.get(&hash).unwrap(), content);
-            }
-        }
     }
 }

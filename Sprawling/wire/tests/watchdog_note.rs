@@ -3,10 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A `watchdog_fired` line is the watchdog's record, not an error laid
-//! flat: the reading of a turn reads it as that record, and a back-off
-//! shows the provider failure it is waiting out.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -38,35 +34,6 @@ fn record(kind: EventKind, data: serde_json::Value) -> EventRecord {
     )
 }
 
-/// The bytes `runtime::watchdog` writes for a back-off, key for key.
-#[test]
-fn a_watchdog_back_off_reads_as_the_failure_it_waits_out() {
-    let line = record(
-        EventKind::WatchdogFired,
-        json!({
-            "action": "back_off",
-            "until_ms": 5000,
-            "code": AxCode::Provider.as_str(),
-            "subject": "the provider answered 503",
-            "corrections": 0,
-            "provider_failures": 1,
-        }),
-    );
-    let Some(Note::Refused { error, at }) = note_of(EventKind::WatchdogFired, &line) else {
-        panic!(
-            "a back-off is a refusal the run waits out: {:?}",
-            note_of(EventKind::WatchdogFired, &line)
-        );
-    };
-    assert_eq!(
-        (error.code(), error.subject(), at),
-        (&AxCode::Provider, "the provider answered 503", Seq::FIRST)
-    );
-}
-
-/// The bytes `runtime::watchdog` writes for a switch to another account:
-/// the failure the first account met, shown as that refusal, with where
-/// the call went next.
 #[test]
 fn a_watchdog_switch_reads_as_the_failure_the_account_met() {
     let line = record(

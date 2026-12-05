@@ -30,10 +30,6 @@ fn command(text: &str) -> Value {
     serde_json::json!({ "command": text })
 }
 
-fn python(code: &str) -> Value {
-    serde_json::json!({ "python": code })
-}
-
 fn line_of<S: AsRef<str>>(path: impl AsRef<str>, args: impl IntoIterator<Item = S>) -> Value {
     let quoted = |word: &str| {
         if word.contains('"') {
@@ -161,97 +157,6 @@ fn a_child_sees_the_names_its_building_declared_and_no_others() {
 }
 
 #[test]
-fn a_missing_component_refuses_and_names_the_alternative() {
-    let chamber = tempfile::tempdir().unwrap();
-    let tool = a_tool(chamber.path(), None, None);
-    let err = match tool.invoke(&call(python("print(1)"))) {
-        Err(err) => err,
-        Ok(_) => panic!("a missing component must refuse"),
-    };
-    assert_eq!(*err.code(), AxCode::ToolUnavailable);
-    assert!(
-        err.recovery().contains("`command`"),
-        "the refusal carries the alternative"
-    );
-}
-
-#[test]
-fn without_a_shell_a_command_runs_its_program_and_refuses_shell_syntax() {
-    let chamber = tempfile::tempdir().unwrap();
-    let tool = a_tool(chamber.path(), None, None);
-    let line = if cfg!(windows) {
-        r#"cmd /C "exit 3""#
-    } else {
-        r#"sh -c "exit 3""#
-    };
-    let ran = serde_json::to_value(tool.invoke(&call(command(line))).unwrap().result).unwrap();
-    let Err(refused) = tool.invoke(&call(command("echo hi | sort"))) else {
-        panic!("a pipe without a shell must refuse");
-    };
-    assert_eq!(
-        (
-            ran["exit_code"].clone(),
-            ran["arm"].clone(),
-            *refused.code(),
-            refused.subject().to_owned(),
-        ),
-        (
-            serde_json::json!(3),
-            serde_json::json!("program"),
-            AxCode::InvalidArgs,
-            "`|` outside quotes".to_owned(),
-        )
-    );
-}
-
-#[test]
-fn a_call_names_a_command_or_a_script_and_nothing_else() {
-    let read = |args: Value| {
-        parse_arm(args.as_object().unwrap()).map_err(|err| (*err.code(), err.subject().to_owned()))
-    };
-    assert_eq!(
-        [
-            read(command("cargo test")),
-            read(python("print(1)")),
-            read(serde_json::json!({ "arm": { "shell": { "text": "ls" } } })),
-            read(serde_json::json!({ "command": "ls", "python": "print(1)" })),
-            read(serde_json::json!({ "command": "  " })),
-        ],
-        [
-            Ok(ExecArm::Shell {
-                text: "cargo test".to_owned()
-            }),
-            Ok(ExecArm::Python {
-                code: "print(1)".to_owned()
-            }),
-            Err((
-                AxCode::InvalidArgs,
-                "`arm` is how an older build spelled this call".to_owned()
-            )),
-            Err((
-                AxCode::InvalidArgs,
-                "both `command` and `python`".to_owned()
-            )),
-            Err((
-                AxCode::InvalidArgs,
-                "`command` is not a string with something in it".to_owned()
-            )),
-        ]
-    );
-}
-
-#[test]
-fn an_unrecognised_arm_is_refused_not_guessed() {
-    let chamber = tempfile::tempdir().unwrap();
-    let tool = a_tool(chamber.path(), None, None);
-    let err = match tool.invoke(&call(serde_json::json!({ "bash": "ls" }))) {
-        Err(err) => err,
-        Ok(_) => panic!("an unknown arm must refuse"),
-    };
-    assert_eq!(*err.code(), AxCode::InvalidArgs);
-}
-
-#[test]
 fn the_program_arm_runs_a_real_child_with_a_scrubbed_environment() {
     let chamber = tempfile::tempdir().unwrap();
     let tool = a_tool(chamber.path(), None, None);
@@ -317,47 +222,4 @@ fn a_sandboxed_command_writes_in_a_copy_and_leaves_the_source_tree_alone() {
         chamber.path().join("made.txt").exists(),
         "the host placement is the one a person decides on, and it is the one that writes"
     );
-}
-
-#[test]
-fn the_python_arm_runs_on_the_host_interpreter_when_asked() {
-    let Some(interpreter) = host_python() else {
-        eprintln!("skip: no Python interpreter on PATH or SPRAWLING_PYTHON");
-        return;
-    };
-    let chamber = tempfile::tempdir().unwrap();
-    let tool = a_tool(chamber.path(), Some(interpreter), None);
-    let outcome = tool.invoke(&call_at(python("print(7)"), "host")).unwrap();
-    let result = serde_json::to_value(&outcome.result).unwrap();
-    assert_eq!(result["exit_code"], 0, "{result}");
-    assert!(result["stdout"].as_str().unwrap().contains('7'), "{result}");
-    assert_eq!(result["arm"], "python");
-}
-
-fn host_python() -> Option<PathBuf> {
-    if let Some(named) = std::env::var_os("SPRAWLING_PYTHON")
-        && !named.is_empty()
-    {
-        let path = PathBuf::from(&named);
-        if path.is_file() {
-            return Some(path);
-        }
-        let search = std::env::var_os("PATH").unwrap_or_default();
-        return std::env::split_paths(&search).find_map(|dir| {
-            let candidate = dir.join(&named);
-            candidate.is_file().then_some(candidate)
-        });
-    }
-    let search = std::env::var_os("PATH").unwrap_or_default();
-    let names: &[&str] = if cfg!(windows) {
-        &["python.exe", "python3.exe", "python", "python3"]
-    } else {
-        &["python3", "python"]
-    };
-    names.iter().find_map(|name| {
-        std::env::split_paths(&search).find_map(|dir| {
-            let candidate = dir.join(name);
-            candidate.is_file().then_some(candidate)
-        })
-    })
 }

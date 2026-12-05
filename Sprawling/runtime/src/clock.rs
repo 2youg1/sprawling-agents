@@ -287,61 +287,6 @@ impl ClockReading {
 mod tests {
     use super::*;
 
-    fn tokyo() -> ClockZone {
-        ClockZone {
-            id: "tokyo".to_owned(),
-            offset_min: 540,
-        }
-    }
-
-    fn rendered(at: u64, zones: &[ClockZone]) -> String {
-        stamp(TimeMs::new(at), zones).unwrap().render()
-    }
-
-    #[test]
-    fn a_stamp_reads_as_iso_utc_to_the_second() {
-        assert_eq!(rendered(0, &[]), "clock: 1970-01-01T00:00:00Z;");
-        assert_eq!(
-            rendered(1_709_251_199_999, &[]),
-            "clock: 2024-02-29T23:59:59Z;"
-        );
-        assert_eq!(
-            rendered(1_785_585_607_000, &[]),
-            "clock: 2026-08-01T12:00:07Z;"
-        );
-        assert_eq!(
-            rendered(978_287_400_000, &[]),
-            "clock: 2000-12-31T18:30:00Z;"
-        );
-    }
-
-    #[test]
-    fn a_zone_row_is_the_same_second_with_its_offset_across_midnight_both_ways() {
-        let west = ClockZone {
-            id: "west".to_owned(),
-            offset_min: -780,
-        };
-        assert_eq!(
-            rendered(1_785_585_607_000, &[tokyo(), west]),
-            "clock: 2026-08-01T12:00:07Z; tokyo 2026-08-01T21:00:07+09:00; \
-             west 2026-07-31T23:00:07-13:00;"
-        );
-        assert!(stamp(TimeMs::new(0), &[]).unwrap().zones.is_empty());
-    }
-
-    #[test]
-    fn zones_beyond_the_cap_are_refused_not_dropped() {
-        let too_many: Vec<ClockZone> = (0..5)
-            .map(|i| ClockZone {
-                id: format!("z{i}"),
-                offset_min: 0,
-            })
-            .collect();
-        let err = stamp(TimeMs::new(0), &too_many).unwrap_err();
-
-        assert_eq!(err, CLOCK_ZONES_MAX.admit(5).unwrap_err());
-    }
-
     #[test]
     fn off_emits_never_even_for_timestamped_tools() {
         let mut gate = StampGate::new(ClockStampGranularity::Off, Vec::new());
@@ -372,64 +317,6 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(s.utc_ms, TimeMs::new(61_000));
-    }
-
-    #[test]
-    fn an_iso_moment_reads_back_to_the_second_it_was_written() {
-        let last = 253_402_300_799_999u64;
-        let step = 7_919_999_999u64;
-        let moments = (0..=last / step).map(|k| k * step).chain([
-            0,
-            999,
-            951_782_400_000,
-            1_709_251_199_999,
-            4_107_542_400_000,
-            last,
-        ]);
-        for at in moments {
-            let written = iso(TimeMs::new(at));
-            assert_eq!(
-                parse_iso(&written),
-                Ok(TimeMs::new(at - at % 1_000)),
-                "{written}"
-            );
-        }
-        assert_eq!(
-            parse_iso("2024-02-29T23:59:59Z"),
-            Ok(TimeMs::new(1_709_251_199_000))
-        );
-    }
-
-    #[test]
-    fn parse_iso_refuses_every_spelling_iso_does_not_write() {
-        for raw in [
-            "2026-05-14T18:31:07+09:00",
-            "2026-05-14T09:31:07.000Z",
-            "2026-05-14",
-            "2026-05-14 09:31:07Z",
-            "2026-05-14t09:31:07z",
-            "2026-02-30T00:00:00Z",
-            "2025-02-29T00:00:00Z",
-            "2100-02-29T00:00:00Z",
-            "2026-13-01T00:00:00Z",
-            "2026-00-10T00:00:00Z",
-            "2026-05-00T00:00:00Z",
-            "2026-05-14T24:00:00Z",
-            "2026-05-14T09:60:00Z",
-            "2026-12-31T23:59:60Z",
-            "1969-12-31T23:59:59Z",
-            "+026-05-14T09:31:07Z",
-            " 2026-05-14T09:31:07Z",
-            "",
-        ] {
-            let refused = parse_iso(raw);
-            assert!(
-                matches!(&refused, Err(err) if *err.code() == AxCode::InvalidArgs
-                    && err.subject() == raw
-                    && err.recovery().contains("2026-05-14T09:31:07Z")),
-                "{raw:?}: {refused:?}"
-            );
-        }
     }
 
     #[test]

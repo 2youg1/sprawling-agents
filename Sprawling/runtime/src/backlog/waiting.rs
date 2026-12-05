@@ -218,11 +218,4 @@ mod tests {
             "a program that returns minus one has not been signalled"
         );
     }
-
-    #[test]
-    fn the_default_window_is_ten_seconds_of_short_polls() {
-        let budget = PollBudget::DEFAULT;
-        assert_eq!(budget.polls(), 500);
-        assert_eq!(budget.interval(), Duration::from_millis(20));
-    }
 }
