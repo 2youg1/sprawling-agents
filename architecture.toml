@@ -1,8 +1,7 @@
 # The module map: one entry per module file, and the duty of each crate.
 #
-# This is the machine's data face. `cargo xtask modmap` is its only reader
-# and refuses a production `.rs` file under a package's `src/` that has no
-# entry here, as well as an entry whose file is gone. A test module
+# `cargo xtask modmap` refuses a production `.rs` file under a package's
+# `src/` that has no entry here, as well as an entry whose file is gone. A test module
 # (`tests.rs`, `<name>_tests.rs`, or a file under a `tests/` directory in
 # `src/`) needs no entry (Tools/xtask/Spec.lean D40). A reader who wants one module asks
 # for it by name rather than scanning a table.
@@ -1828,3 +1827,45 @@ status = "retired"
 path = "client"
 status = "retired"
 
+[topology]
+seams = [
+  "Sprawling/kernel/src/ledger.rs",
+  "Sprawling/kernel/src/tool.rs",
+  "Sprawling/kernel/src/model.rs",
+  "Sprawling/runtime/src/turn/wave.rs",
+  "Sprawling/browser/src/port.rs",
+  "Sprawling/agent_protocols/src/mcp/outbound.rs",
+  "Sprawling/accounting/src/models.rs",
+  "Sprawling/accounting/src/clock.rs",
+  "Sprawling/accounting/src/connectors.rs",
+  "Sprawling/accounting/src/machine.rs",
+  "Sprawling/accounting/src/views/snapshot/start.rs",
+  "Calyx/ffi/src/shell_abi.rs",
+]
+
+[topology.crates]
+kasanagi = []
+mei = []
+calyx = ["console_ffi", "kernel", "accounting", "wire", "child"]
+kernel = []
+child = []
+storage = ["kernel", "child"]
+gateway = ["kernel", "child"]
+runtime = ["kernel", "storage", "gateway", "desktop_ffi", "child"]
+collab = ["kernel", "storage"]
+city = ["kernel"]
+browser = ["kernel"]
+documents = ["kernel"]
+agent_protocols = ["kernel", "gateway", "child"]
+wire = ["kernel", "documents"]
+remote_access = ["kernel"]
+accounting = ["kernel", "storage", "gateway", "runtime", "collab", "city", "agent_protocols", "wire", "documents"]
+sprawling = ["kernel", "storage", "gateway", "runtime", "collab", "city", "browser", "agent_protocols", "wire", "accounting", "desktop", "desktop_ffi", "calyx", "remote_access", "child"]
+desktop = ["kernel", "agent_protocols", "desktop_ffi", "child"]
+desktop_ffi = ["child"]
+console_ffi = []
+
+[topology.directions]
+"Sprawling/accounting/src/views" = ["crate::worker"]
+"Sprawling/app/src/doctor" = ["crate::assembly", "accounting::worker"]
+"Sprawling/app/src/serving" = ["crate::assembly", "accounting::worker"]

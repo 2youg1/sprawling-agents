@@ -111,3 +111,56 @@ mod verification {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].name, "write_domain::verification::still_inside");
 }
+
+#[test]
+fn the_proof_gate_rejects_deletion_and_same_count_replacement_without_markdown()
+-> Result<(), Box<dyn std::error::Error>> {
+    use super::{CI, REQUIRED, check};
+    use crate::root::fixture;
+
+    let root = fixture::relocated("proof-registry");
+    fixture::write(&root, CI, "jobs:\n  proof:\n    run: cargo xtask proof\n");
+    fixture::write(
+        &root,
+        REQUIRED,
+        "[required]\nsprawling-k = [\"verification::holds\"]\n",
+    );
+    let registered = check(&root);
+    fixture::write(
+        &root,
+        "tools/k/src/lib.rs",
+        "#[cfg(kani)]\nmod verification {\n    fn holds() {}\n}\n",
+    );
+    let deleted = check(&root);
+    fixture::write(
+        &root,
+        "tools/k/src/lib.rs",
+        "#[cfg(kani)]\nmod verification {\n    /*\n    #[kani::proof]\n    */\n    fn holds() {}\n}\n",
+    );
+    let commented = check(&root);
+    fixture::write(
+        &root,
+        "tools/k/src/lib.rs",
+        "#[cfg(kani)]\nmod verification {\n    #[kani::proof]\n    fn other() {}\n}\n",
+    );
+    let replaced = check(&root);
+    std::fs::remove_dir_all(&root)?;
+    assert!(registered?.is_empty());
+    for missing in [deleted, commented] {
+        let missing = missing?;
+        assert_eq!(missing.len(), 1, "{missing:?}");
+        assert!(missing.iter().any(|finding| {
+            finding.location == REQUIRED && finding.violation.contains("verification::holds")
+        }));
+    }
+    let replaced = replaced?;
+    assert_eq!(replaced.len(), 2, "{replaced:?}");
+    assert!(replaced.iter().any(|finding| {
+        finding.location == REQUIRED && finding.violation.contains("verification::holds")
+    }));
+    assert!(replaced.iter().any(|finding| {
+        finding.location.starts_with("tools/k/src/lib.rs:")
+            && finding.violation.contains("verification::other")
+    }));
+    Ok(())
+}

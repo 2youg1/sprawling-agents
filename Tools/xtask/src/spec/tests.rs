@@ -29,3 +29,22 @@ fn the_skeleton_opens_with_the_notice_and_numbers_the_seventeen_sections_in_orde
         )
     );
 }
+
+#[test]
+fn lean_imports_follow_the_same_one_way_crate_edge() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::root::fixture;
+
+    let root = fixture::relocated("spec-topology");
+    fixture::write(&root, "crates/j/Spec.lean", "import tools.k.Spec\n");
+    fixture::write(&root, "tools/k/Spec.lean", "import crates.j.Spec\n");
+    let mut findings = Vec::new();
+    let result = super::source::check(&root, &mut findings);
+    std::fs::remove_dir_all(&root)?;
+    result?;
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(findings.iter().any(|finding| {
+        finding.location == "tools/k/Spec.lean:1"
+            && finding.violation.contains("`[topology.crates]`")
+    }));
+    Ok(())
+}

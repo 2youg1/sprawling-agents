@@ -3,12 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
+use serde::Deserialize;
+
 use crate::members;
 use crate::report::{Violation, XtaskError};
-use crate::vocabulary;
 use crate::walk;
 
 mod roster;
@@ -21,9 +23,7 @@ pub(super) const EXCUSED: &str = "// not-proved:";
 
 const CI: &str = ".github/workflows/ci.yml";
 
-use crate::architecture::PATH as ARCH;
-
-const STATED: &str = "kani harness";
+const REQUIRED: &str = "Tools/xtask/proofs.toml";
 
 const ENTRY: &str = "cargo xtask proof";
 
@@ -113,7 +113,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Violation>, XtaskError> {
     let found = harnesses(root)?;
     let mut violations = Vec::new();
     workflow_names_no_harness(root, &mut violations)?;
-    stated_total_is_the_total(root, found.len(), &mut violations)?;
+    check_required(root, &found, &mut violations)?;
     every_excuse_cites_where_it_was_decided(&found, &mut violations);
     Ok(violations)
 }
@@ -155,7 +155,7 @@ fn workflow_names_no_harness(root: &Path, out: &mut Vec<Violation>) -> Result<()
             out.push(Violation {
                 gate: "proof",
                 location: format!("{CI}:{}", index.saturating_add(1)),
-                rule: "the harness roster has one home: the `#[kani::proof]` attributes".to_owned(),
+                rule: "CI discovers harnesses from the `#[kani::proof]` attributes".to_owned(),
                 violation: "this step names a harness, so renaming one proves less in silence"
                     .to_owned(),
                 alternative: format!("run `{ENTRY}`, which reads the roster out of the source"),
@@ -174,40 +174,59 @@ fn workflow_names_no_harness(root: &Path, out: &mut Vec<Violation>) -> Result<()
     Ok(())
 }
 
-fn stated_total_is_the_total(
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Requirements {
+    required: BTreeMap<String, BTreeSet<String>>,
+}
+
+fn check_required(
     root: &Path,
-    total: usize,
+    found: &[Harness],
     out: &mut Vec<Violation>,
 ) -> Result<(), XtaskError> {
-    let text = walk::read_text(&root.join(ARCH))?;
-    let mut stated = 0_usize;
-    for (index, line) in text.lines().enumerate() {
-        for value in vocabulary::counts_before(line, STATED) {
-            stated = stated.saturating_add(1);
-            if value != total {
-                out.push(Violation {
-                    gate: "proof",
-                    location: format!("{ARCH}:{}", index.saturating_add(1)),
-                    rule: "a count a machine can recount is not written by hand".to_owned(),
-                    violation: format!("this line says {value} kani harness(es); {total} exist"),
-                    alternative: format!(
-                        "correct it to {total}, or state it without a number; \
-                         `cargo xtask proof --list` recounts"
-                    ),
-                });
-            }
-        }
-    }
-    if stated == 0 {
+    let raw = walk::read_text(&root.join(REQUIRED))?;
+    let registered = toml::from_str::<Requirements>(&raw).map_err(|error| XtaskError::Doc {
+        file: REQUIRED.to_owned(),
+        msg: error.to_string(),
+    })?;
+    let expected: BTreeSet<(&str, &str)> = registered
+        .required
+        .iter()
+        .flat_map(|(package, harnesses)| {
+            harnesses
+                .iter()
+                .map(move |name| (package.as_str(), name.as_str()))
+        })
+        .collect();
+    let actual: BTreeSet<(&str, &str)> = found
+        .iter()
+        .map(|harness| (harness.package.as_str(), harness.name.as_str()))
+        .collect();
+    for (package, name) in expected.difference(&actual) {
         out.push(Violation {
             gate: "proof",
-            location: ARCH.to_owned(),
-            rule: "the verification table states how many harnesses exist".to_owned(),
-            violation: format!(
-                "no line states a `{STATED}` count, so nothing can go stale — and \
-                                nothing tells a reader the roster shrank"
+            location: REQUIRED.to_owned(),
+            rule: "registered Kani harnesses remain in the product source".to_owned(),
+            violation: format!("missing registered harness `{package}` :: `{name}`"),
+            alternative: format!(
+                "restore the harness, or update `{REQUIRED}` when the owning SPEC records the coverage change"
             ),
-            alternative: format!("state `{total} kani harnesses` in the §11 verification table"),
+        });
+    }
+    for harness in found
+        .iter()
+        .filter(|harness| !expected.contains(&(harness.package.as_str(), harness.name.as_str())))
+    {
+        out.push(Violation {
+            gate: "proof",
+            location: harness.location.clone(),
+            rule: "every discovered product harness has a registered identity".to_owned(),
+            violation: format!(
+                "unregistered harness `{}` :: `{}`",
+                harness.package, harness.name
+            ),
+            alternative: format!("add the harness to the package's entry in `{REQUIRED}`"),
         });
     }
     Ok(())

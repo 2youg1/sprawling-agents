@@ -45,6 +45,10 @@ const CI_TOOLS_TEST: &[Input] = &[
     Input::all(".github/actions/client-artifacts/action.yml"),
     Input::all(".github/workflows/cache-prune.yml"),
 ];
+const BRANCH_TEST: &[Input] = &[
+    Input::all(".github/workflows/test-check-branch.sh"),
+    Input::all("justfile"),
+];
 const NIGHTLY_TEST: &[Input] = &[
     Input::all(".github/workflows/test-nightly-release.sh"),
     Input::all(".github/workflows/nightly-release.yml"),
@@ -146,6 +150,12 @@ pub(crate) const ACTIONS: &[Action] = &[
         "bash",
         &[".github/workflows/test-ci-tools.sh"],
         CI_TOOLS_TEST,
+    ),
+    process(
+        "branch-check-contract",
+        "bash",
+        &[".github/workflows/test-check-branch.sh"],
+        BRANCH_TEST,
     ),
     process(
         "nightly-contract",

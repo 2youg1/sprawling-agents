@@ -26,14 +26,14 @@ pub(super) fn in_file(text: &str, package: &str, rel: &str, base: &str) -> Vec<H
     let mut armed: Option<(usize, Option<String>)> = None;
     let mut marker: Option<String> = None;
     for (index, raw) in text.lines().enumerate() {
-        let trimmed = raw.trim();
-        if trimmed == ATTRIBUTE {
+        let code = strip(raw, &mut in_block);
+        if code.trim() == ATTRIBUTE {
             armed = Some((index, marker.clone()));
         }
-        marker = trimmed
+        marker = raw
+            .trim()
             .strip_prefix(EXCUSED)
             .map(|reason| reason.trim().to_owned());
-        let code = strip(raw, &mut in_block);
         if let Some(name) = declared_module(&code) {
             pending = Some(name);
         }
