@@ -16,8 +16,8 @@ through this module cannot be tested here, which is the point.
 Release answers carry AUR installation origins as opaque JSON;
 this door does not choose an updater or decode installation channels.
 
-ARCHITECTURE section 8 says the wire is the whole API and that a second client
-writes against it. `sprawling call` is that second client; this module is a
+Architecture section 7 identifies the wire as the boundary for independent
+clients. `sprawling call` is that second client; this module is a
 third one, written outside the repository to attack rather than to use.
 -/
 

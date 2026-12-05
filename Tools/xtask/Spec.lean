@@ -1596,7 +1596,7 @@ MPL 头四行（通告三行加版权一行）的文字只写在 `header::NOTICE
 
 /-! ## 15 影响面
 
-CI 与 justfile 调用面；`architecture.toml` 的模块表与拓扑表字段，即本包的解析契约。改这些格式就是改本包。Lean 规格的受限形状（ARCHITECTURE.md §11、§8-43）同是解析契约：一份迁到 Lean 的规格改写它的 `inductive` 或一行一臂的 `def` 的写法，就是改 `specalign` 或 `wiring` 读到的东西。
+CI 与 justfile 调用面；`architecture.toml` 的模块表与拓扑表字段，即本包的解析契约。改这些格式就是改本包。Lean 规格的受限形状（`docs/ARCHITECTURE.md` §11 与本规格 §8-43）同是解析契约：一份迁到 Lean 的规格改写它的 `inductive` 或一行一臂的 `def` 的写法，就是改 `specalign` 或 `wiring` 读到的东西。
 -/
 
 /-! ## 16 测试与约束
