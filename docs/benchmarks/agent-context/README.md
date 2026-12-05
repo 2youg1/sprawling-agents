@@ -28,7 +28,7 @@ The shipped root keeps C’s 103-byte instructions and adds one line of conditio
 
 Crate edges, forbidden module references and public trait seams are checked against the typed topology. The proof gate matches registered Kani identities against the implementations. Branch checks now fail when Git cannot determine the input, and the guard gate checks for an explanation on Rust lint expectations, including those inside conditional attributes. [Topology](../../../architecture.toml) · [Proof registry](../../../Tools/xtask/proofs.toml) · [Branch regression](../../../.github/workflows/test-check-branch.sh) · [Lint expectation check](../../../Tools/xtask/src/guard/reason.rs)
 
-The Upstream Watch fix and seven offline regression tests are part of the regular workflow. Its built program scored 8/8 on the same machine probes. Translation segment checks now run under Bun, and the shipped playback command is exercised against an initialized city. [Workflow tests](../../../.github/workflows/test-upstream-watch.py) · [Translation validator](../../../Sprawling/city/skills/translation/check.ts) · [Playback acceptance](../../../Sprawling/app/tests/acceptance/playback.rs)
+The Upstream Watch fix and seven offline regression tests are part of the regular workflow. Its built program scored 8/8 on the same machine probes. The source verification graph runs the translation tests under Bun. The Lean adversary checks the shipped playback command against the same city from two working directories. [Workflow tests](../../../.github/workflows/test-upstream-watch.py) · [Translation validator](../../../Sprawling/city/skills/translation/check.ts) · [Playback regression](../../../Tools/adversary/test/Main.lean)
 
 ### Evidence
 

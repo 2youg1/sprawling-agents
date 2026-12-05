@@ -400,9 +400,10 @@ private structure Said where
 hand-written version has to remember: a pipe left unread keeps the child alive,
 so waiting first would hang the pair on any output larger than one buffer. -/
 private def capture (binary : System.FilePath) (arguments : Array String)
-    (environment : Array (String × Option String) := #[]) : IO Said := do
+    (environment : Array (String × Option String) := #[])
+    (cwd : Option System.FilePath := none) : IO Said := do
   let out ← IO.Process.output
-    { cmd := binary.toString, args := arguments, env := environment, stdin := .null }
+    { cmd := binary.toString, args := arguments, env := environment, cwd, stdin := .null }
   return { exitCode := out.exitCode, out := out.stdout, err := out.stderr }
 
 /-- Finds the binary, preferring what the caller was told to use.
@@ -477,6 +478,14 @@ def Door.raise (door : Door) (workspace home : System.FilePath) : IO System.File
   if !(← ledger.isDir) then
     throw <| IO.userError s!"sprawling init reported a ledger directory that does not exist: {ledger}"
   return city
+
+/-- Runs a playback command as a person, with their home and working directory. -/
+def Door.playback (door : Door) (home cwd : System.FilePath) (args : Array String) : IO String := do
+  let binary ← IO.FS.realPath door.binary
+  let said ← capture binary (#["playback"] ++ args) (testHome home) (some cwd)
+  if said.exitCode != 0 then
+    throw <| IO.userError s!"playback {args} in {cwd} failed (exit {said.exitCode}):\n{said.out}\n{said.err}"
+  return said.out
 
 /-- A stream being emptied for as long as the city lives, with its tail kept.
 

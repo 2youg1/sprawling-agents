@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use std::ffi::OsStr;
-use std::process::Command;
-
 use kernel::event::record::ToolAnswer;
 use kernel::layout::CityLayout;
 use kernel::{Address, AxError, IdemKey, RunId, Seq};
@@ -42,66 +39,6 @@ pub(crate) fn episode() -> Episode {
 }
 
 const NEWSROOM_RULES: &str = "confidential = false\nwrite = \"everything\"\n";
-
-#[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "CLI acceptance fixture (child D4)"
-)]
-fn playback_cli_checks_the_page_against_the_workspace_used_to_export_it() {
-    let fixture = tempfile::tempdir().unwrap();
-    let profile = fixture.path().join("profile");
-    let workspace = fixture.path().join("workspace");
-    let bundle = fixture.path().join("history.json");
-    let page = fixture.path().join("history.html");
-    let template = fixture.path().join("template.html");
-    std::fs::create_dir(&profile).unwrap();
-    std::fs::write(&template, TEMPLATE).unwrap();
-    let run = |args: &[&OsStr]| {
-        let output = Command::new(env!("CARGO_BIN_EXE_sprawling"))
-            .args(args)
-            .env("USERPROFILE", &profile)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{args:?}: {}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr),
-        );
-        output.stdout
-    };
-    run(&["init".as_ref(), workspace.as_os_str()]);
-    let export = [
-        "playback".as_ref(),
-        "export".as_ref(),
-        workspace.as_os_str(),
-    ];
-    run(&[export.as_slice(), &["--out".as_ref(), bundle.as_os_str()]].concat());
-    run(&[
-        export.as_slice(),
-        &[
-            "--page".as_ref(),
-            template.as_os_str(),
-            "--out".as_ref(),
-            page.as_os_str(),
-        ],
-    ]
-    .concat());
-    let checked = run(&[
-        "playback".as_ref(),
-        "check".as_ref(),
-        page.as_os_str(),
-        "--bundle".as_ref(),
-        bundle.as_os_str(),
-        "--city".as_ref(),
-        workspace.as_os_str(),
-    ]);
-    let checked: Value = serde_json::from_slice(&checked).unwrap();
-    for name in ["structure", "bundle", "source", "offline"] {
-        assert_eq!(checked.get(name), Some(&json!({"status": "passed"})));
-    }
-}
 
 #[test]
 fn a_reporter_writes_the_day_and_an_editor_checks_it_against_the_city() {
