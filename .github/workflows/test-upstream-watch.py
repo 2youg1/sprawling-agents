@@ -1,0 +1,113 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# Copyright (c) 2026 2youg1 and the sprawling contributors
+
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+import unittest
+from unittest.mock import Mock
+
+from upstream_watch import ApiError, BOT, MARKER, Watch, run, watches
+
+
+REPO = "owner/project"
+BASE = f"repos/{REPO}/issues"
+OPEN_PAGE = f"{BASE}?state=open&labels=upstream-watch&per_page=100&page=1"
+HEAD = "a" * 40
+LATER = "b" * 40
+TRACKED = "c" * 12
+FIRST = Watch("vendor/package", "docs/face.md", TRACKED, "the face")
+SECOND = Watch("vendor/package", "schema/", TRACKED, "the stable schema")
+
+
+def report(number, title, body, login=BOT):
+    return {"number": number, "title": title, "body": body, "user": {"login": login}}
+
+
+def run_quietly(github, upstream, rows):
+    output = StringIO()
+    with redirect_stdout(output), redirect_stderr(output):
+        result = run(github, upstream, REPO, rows)
+    return result, output.getvalue()
+
+
+class UpstreamWatchTest(unittest.TestCase):
+    def test_refreshes_the_same_bot_issue_and_skips_an_identical_run(self):
+        issues = [report(415, FIRST.title, "Wait until a stable release", "maintainer")]
+
+        def local(path, method="GET", body=None):
+            if path == OPEN_PAGE:
+                return issues
+            if path == f"repos/{REPO}/labels/upstream-watch":
+                return {}
+            if path == BASE and method == "POST":
+                issue = report(451, body["title"], body["body"])
+                issues.append(issue)
+                return issue
+            if path == f"{BASE}/451" and method == "PATCH":
+                return {}
+            raise AssertionError((path, method))
+
+        active_head = HEAD
+
+        def public(path):
+            if "/commits?" in path:
+                return [{"sha": active_head}]
+            self.assertTrue(path.endswith(f"docs/face.md?ref={active_head}"))
+            return {"type": "file"}
+
+        github = Mock()
+        github.request.side_effect = local
+        upstream = Mock()
+        upstream.request.side_effect = public
+
+        self.assertEqual(run_quietly(github, upstream, [FIRST])[0], 0)
+        self.assertEqual(len(issues), 2)
+        self.assertTrue(issues[1]["body"].startswith(MARKER))
+        self.assertIn(f"{TRACKED}...{HEAD}", issues[1]["body"])
+
+        github.reset_mock()
+        self.assertEqual(run_quietly(github, upstream, [FIRST])[0], 0)
+        github.request.assert_called_once_with(OPEN_PAGE)
+
+        active_head = LATER
+        self.assertEqual(run_quietly(github, upstream, [FIRST])[0], 0)
+        path, method, update = github.request.call_args.args
+        self.assertEqual((path, method), (f"{BASE}/451", "PATCH"))
+        self.assertIn(f"{TRACKED}...{LATER}", update["body"])
+        self.assertEqual(issues[0]["body"], "Wait until a stable release")
+
+    def test_records_a_missing_path_and_continues_after_an_access_failure(self):
+        github = Mock()
+        github.request.side_effect = [
+            [report(406, SECOND.title, "## What moved\n\nLegacy report")],
+            {},
+        ]
+        upstream = Mock()
+        upstream.request.side_effect = [
+            ApiError("history", "HTTP 404", 404),
+            [{"sha": HEAD}],
+            ApiError("contents", "HTTP 404", 404),
+        ]
+        status, output = run_quietly(github, upstream, [FIRST, SECOND])
+        self.assertEqual(status, 1)
+        self.assertIn("1 missing, 1 failed", output)
+        path, method, update = github.request.call_args.args
+        self.assertEqual((path, method), (f"{BASE}/406", "PATCH"))
+        self.assertIn("missing from the default branch", update["body"])
+        self.assertIn(f"{TRACKED}...{HEAD}", update["body"])
+
+    def test_reads_the_repository_table(self):
+        rows = list(watches(Path("docs/third-party.md").read_text(encoding="utf-8")))
+        self.assertTrue(rows)
+        self.assertEqual(len(rows), len({row.title for row in rows}))
+        self.assertIn(
+            ("agentclientprotocol/agent-client-protocol", "schema/v1/"),
+            {(row.repo, row.path) for row in rows},
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
