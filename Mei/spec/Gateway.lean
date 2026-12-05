@@ -6,7 +6,7 @@
 /-!
 # Mei 的 Magpie 目录选择模型
 
-这里只拥有无 `HARNESS_MODEL` 时的目录选择与上下文用量算术。
+这里只拥有无 `HARNESS_MODEL` 时的目录选择、版本探测策略与上下文用量算术。
 网络、进程与终端渲染不在模型内。目录顺序由 Magpie 给出，`first_id`
 是它为用户路由准备的首选；首选不在可见条目中时才退回首个条目。
 -/
@@ -53,6 +53,30 @@ theorem selected_is_visible (catalog : Catalog) (model : Model)
         simpa [first, found] using selected
       apply List.mem_of_mem_head?
       simp [head]
+
+inductive CompressionPolicy where
+  | disabled
+  | automatic
+  | explicit
+  deriving DecidableEq
+
+inductive ProbeAuth where
+  | anonymous
+  | gatewayKey
+  deriving DecidableEq
+
+/-- D29：自动发现成功后才选择探测方式。目录标签在共享网关中可缺席，显式启用时沿用同源网关 key。 -/
+def versionProbe (policy : CompressionPolicy) (remote marked : Bool) : Option ProbeAuth :=
+  match policy with
+  | .disabled => none
+  | .automatic => if remote && marked then some .anonymous else none
+  | .explicit => some .gatewayKey
+
+theorem probe_uses_key_only_with_explicit_consent (policy : CompressionPolicy) (remote marked : Bool)
+    (probe : versionProbe policy remote marked = some .gatewayKey) : policy = .explicit := by
+  cases policy <;> simp_all [versionProbe]
+
+example (remote : Bool) : versionProbe .explicit remote false = some .gatewayKey := by rfl
 
 /-- Anthropic 的总输入包含未缓存、缓存写入与缓存读取三部分。 -/
 def usedTokens (input cacheCreation cacheRead : Nat) : Nat :=
