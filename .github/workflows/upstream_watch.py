@@ -21,7 +21,7 @@ BOT = "github-actions[bot]"
 CONTENTS_MEDIA_TYPE = "application/vnd.github.object+json"
 PROJECT = re.compile(r"\[[^\]]+\]\(https://github\.com/([\w.-]+/[\w.-]+)\)")
 WATERMARK = re.compile(r"[0-9a-fA-F]{12,40}")
-COMMIT = re.compile(r"[\da-f]{40}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
 class ApiError(Exception):
@@ -90,9 +90,13 @@ def observe(upstream, watch):
     commits = upstream.request(history)
     if not isinstance(commits, list):
         raise ApiError(history, "expected a commit list")
-    head = commits[0].get("sha") if commits else None
-    if commits and not (isinstance(head, str) and COMMIT.fullmatch(head)):
-        raise ApiError(history, "expected a commit SHA")
+    head = None
+    if commits:
+        if not isinstance(commits[0], dict):
+            raise ApiError(history, "expected the first commit to be an object")
+        head = commits[0].get("sha")
+        if not (isinstance(head, str) and COMMIT.fullmatch(head)):
+            raise ApiError(history, "expected a 40-character lowercase hexadecimal commit SHA")
     if head and head.startswith(watch.tracked):
         return "unchanged", head
     contents = f"{base}/contents/{quote(watch.path.rstrip('/'))}"
@@ -137,10 +141,12 @@ def open_reports(github, repo):
     issues = {}
     page = 1
     while True:
-        batch = github.request(
-            f"repos/{repo}/issues?state=open&labels={LABEL}&per_page=100&page={page}"
-        )
-        for issue in batch:
+        path = f"repos/{repo}/issues?state=open&labels={LABEL}&per_page=100&page={page}"
+        batch = github.request(path)
+        if not isinstance(batch, list):
+            raise ApiError(path, "expected an issue list")
+        for index, issue in enumerate(batch, start=1):
+            validate_issue(path, index, issue)
             body = issue["body"] or ""
             if (
                 issue["user"]["login"] == BOT
@@ -151,6 +157,21 @@ def open_reports(github, repo):
         if len(batch) < 100:
             return issues
         page += 1
+
+
+def validate_issue(path, index, issue):
+    if not isinstance(issue, dict):
+        raise ApiError(path, f"issue {index}: expected an object")
+    if not isinstance(issue.get("title"), str):
+        raise ApiError(path, f"issue {index}: expected a string title")
+    number = issue.get("number")
+    if type(number) is not int or number <= 0:
+        raise ApiError(path, f"issue {index}: expected a positive integer number")
+    if "body" not in issue or not isinstance(issue["body"], (str, type(None))):
+        raise ApiError(path, f"issue {index}: expected a string or null body")
+    user = issue.get("user")
+    if not isinstance(user, dict) or not isinstance(user.get("login"), str):
+        raise ApiError(path, f"issue {index}: expected a user object with a string login")
 
 
 def ensure_label(github, repo):
