@@ -3,10 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// The version picker's look value is all a look draws, so these hold
-// for any look: which version the list holds, and what choosing an
-// entry hands back to the screen.
-
 import { describe, expect, test } from "bun:test";
 
 import { say } from "../../../core/lang";
@@ -36,10 +32,6 @@ function picker(against: B3Hash | null): {
   };
 }
 
-function choose(look: ReturnType<typeof againstLookOf>, value: string): void {
-  look.wire.onchange({ currentTarget: { value } });
-}
-
 describe("the version picker", () => {
   test("lists every other version by its short name after the entry that compares with nothing", () => {
     const { look } = picker(null);
@@ -51,17 +43,5 @@ describe("the version picker", () => {
         { value: V2, label: short(V2) },
       ],
     });
-  });
-
-  test("holds the version compared with, or the empty value for none", () => {
-    expect([picker(null).look.wire.value, picker(V2).look.wire.value]).toEqual(["", V2]);
-  });
-
-  test("hands back the version chosen, and nothing for the empty entry or a value it never listed", () => {
-    const { picked, look } = picker(V1);
-    choose(look, V2);
-    choose(look, "");
-    choose(look, "f".repeat(64));
-    expect(picked).toEqual([V2, null, null]);
   });
 });

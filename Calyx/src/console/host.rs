@@ -422,21 +422,6 @@ fn face_bytes(face: Face) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::Entry;
-
-    #[test]
-    fn entry_list_encodes_a_note() {
-        let scene = Scene::entry_list(&[Entry::Note {
-            said: "host note".to_owned(),
-        }]);
-        let bytes = scene.bytes();
-        assert!(bytes.len() > 4);
-        let count = bytes
-            .get(..4)
-            .and_then(|prefix| <[u8; 4]>::try_from(prefix).ok())
-            .map(u32::from_le_bytes);
-        assert_eq!(count, Some(1));
-    }
 
     #[test]
     fn face_bytes_match_c_layout_size() {

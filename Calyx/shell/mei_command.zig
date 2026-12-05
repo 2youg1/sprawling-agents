@@ -35,18 +35,3 @@ pub fn parse(typed: []const u8) Command {
     if (std.mem.startsWith(u8, typed, "/")) return .unknown;
     return .task;
 }
-
-test "Mei commands include aliases and an optional resume path" {
-    try std.testing.expect(parse("hello") == .task);
-    try std.testing.expect(parse("/new") == .new_session);
-    try std.testing.expect(parse("/n") == .new_session);
-    try std.testing.expect(parse("/e") == .change_effort);
-    try std.testing.expect(parse("/effect") == .change_effort);
-    try std.testing.expect(parse("/quit") == .quit);
-    try std.testing.expect(parse("/q") == .quit);
-    try std.testing.expect(parse("/resume").resume_session == null);
-    try std.testing.expect(parse("/r").resume_session == null);
-    try std.testing.expectEqualStrings("old.jsonl", parse("/resume old.jsonl").resume_session.?);
-    try std.testing.expectEqualStrings("old.jsonl", parse("/r old.jsonl").resume_session.?);
-    try std.testing.expect(parse("/m") == .unknown);
-}

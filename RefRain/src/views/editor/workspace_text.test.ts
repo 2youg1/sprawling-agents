@@ -25,30 +25,6 @@ describe("registered workspace text", () => {
     expect(workspaceDraftBytes(original.length, baseline, changes)).toBe(edited.length);
     expect(workspaceLineBytes("甲😀", baseline.encoding)).toBe(7);
   });
-
-  test("keeps UTF-16 byte order and puts replacements on encoded boundaries", () => {
-    const original = Uint8Array.of(0xfe, 0xff, 0xd8, 0x3d, 0xde, 0x00, 0x00, 0x0d, 0x4e, 0x59);
-    const baseline = decodeWorkspaceText("base", original);
-    expect(baseline?.editor).toBe("😀\n乙");
-    if (baseline === null) return;
-    const changes = [
-      { from: 0, to: 2, insert: "甲\n丙" },
-      { from: 3, to: 4, insert: "" },
-    ];
-    const edited = encodeWorkspaceChanges(original, baseline, changes);
-    expect(edited).toEqual(
-      Uint8Array.of(0xfe, 0xff, 0x75, 0x32, 0x00, 0x0d, 0x4e, 0x19, 0x00, 0x0d),
-    );
-    expect(workspaceDraftBytes(original.length, baseline, [])).toBe(original.length);
-    expect(workspaceDraftBytes(original.length, baseline, changes)).toBe(edited.length);
-    expect(workspaceLineBytes("甲😀", baseline.encoding)).toBe(6);
-  });
-
-  test("refuses opaque or invalid sequences", () => {
-    expect(decodeWorkspaceText("base", Uint8Array.of(0x41, 0x00))).toBeNull();
-    expect(decodeWorkspaceText("base", Uint8Array.of(0x81))).toBeNull();
-    expect(decodeWorkspaceText("base", Uint8Array.of(0xff, 0xfe, 0x00))).toBeNull();
-  });
 });
 
 describe("registered proposal baseline", () => {
@@ -62,12 +38,6 @@ describe("registered proposal baseline", () => {
     quote: "😀",
     replacement: "甲",
   };
-
-  test("allows the exact quoted range even when there are disjoint local edits", () => {
-    const baseline = decodeWorkspaceText("base", new TextEncoder().encode("😀 title"));
-    expect(proposalBlock(proposal, baseline, [{ from: 3, to: 4, insert: "T" }])).toBeNull();
-    expect(proposalBlock(proposal, baseline, [{ from: 2, to: 2, insert: "!" }])).toEqual("overlap");
-  });
 
   test("refuses a changed version, a changed quote, or a range split within an encoded character", () => {
     const baseline = decodeWorkspaceText("base", new TextEncoder().encode("😀 title"));

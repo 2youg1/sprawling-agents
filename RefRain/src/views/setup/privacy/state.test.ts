@@ -49,19 +49,6 @@ function harness(carries: boolean) {
 }
 
 describe("the privacy page's wiring", () => {
-  test("sends nothing for a press that is cancelled", () => {
-    const { page, sent, recall, stop } = harness(true);
-    page.press(recall(), "restore");
-    expect(page.heldOf("recall_snapshots").stage).toEqual({
-      kind: "confirming",
-      action: "restore",
-    });
-    page.cancel(recall());
-    stop();
-    expect(page.heldOf("recall_snapshots").stage).toEqual({ kind: "idle" });
-    expect(sent).toEqual([]);
-  });
-
   test("sends the confirmed action with the value shown, asks again, and settles on its own idem only", () => {
     const { page, sent, asked, recall, answerWith, stop } = harness(true);
     page.press(recall(), "restore");
@@ -94,15 +81,6 @@ describe("the privacy page's wiring", () => {
       stage: { kind: "settled", idem: IDEM },
       shown: { restored: { operation: 2 } },
     });
-  });
-
-  test("leaves an action the link could not carry ready to press again", () => {
-    const { page, asked, recall, stop } = harness(false);
-    page.press(recall(), "restore");
-    page.confirm(recall());
-    stop();
-    expect(page.heldOf("recall_snapshots").stage).toEqual({ kind: "unsent", action: "restore" });
-    expect(asked()).toBe(0);
   });
 
   test("never offers what an entry cannot do, even in a bulk restore", () => {

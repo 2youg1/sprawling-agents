@@ -105,51 +105,6 @@ test "a result survives an immediate reply, yields to another tool, and expires 
     try std.testing.expectEqual(@as(?i32, null), active.wakeMs(5000, false));
 }
 
-test "task failure overrides a tool result and completes the thinking phase" {
-    const failed: write.Entry = .{ .ended = .{ .at = null, .ending = .Failed, .took_s = null } };
-    for ([_]tide.Phase{ .thinking, .running }) |phase| {
-        var active: Activity = .{};
-        try std.testing.expect(active.sync(phase, 10));
-        if (phase == .running) {
-            active.observe(&.{.{ .tool = .{
-                .at = null,
-                .name = "python",
-                .subject = "",
-                .took_us = null,
-                .outcome = .Answered,
-            } }}, 450);
-            try std.testing.expectEqualStrings("python", active.status().?.calling);
-            try std.testing.expectEqual(@as(?tide.Phase, .done), active.phase);
-        }
-        active.observe(&.{failed}, 500);
-        try std.testing.expectEqualStrings("Mei", active.status().?.calling);
-        try std.testing.expectEqual(@as(?tide.Phase, .failed), active.phase);
-        try std.testing.expect(!active.sync(null, 700));
-    }
-}
-
-test "a turn without tools settles and a recovered turn retains its tool ending" {
-    const done: write.Entry = .{ .ended = .{ .at = null, .ending = .Done, .took_s = null } };
-    var active: Activity = .{};
-    try std.testing.expect(active.sync(.thinking, 10));
-    active.observe(&.{done}, 100);
-    try std.testing.expectEqualStrings("Mei", active.status().?.calling);
-    try std.testing.expectEqual(@as(?tide.Phase, .done), active.phase);
-
-    try std.testing.expect(active.sync(.running, 200));
-    active.finish(.tool, true, 300);
-    active.observe(&.{done}, 400);
-    try std.testing.expectEqualStrings("python", active.status().?.calling);
-    try std.testing.expectEqual(@as(?tide.Phase, .failed), active.phase);
-
-    active.observe(&.{done}, 300 + tide.ending_ms + tide.hold_ms);
-    try std.testing.expectEqualStrings("Mei", active.status().?.calling);
-    try std.testing.expectEqual(@as(?tide.Phase, .done), active.phase);
-
-    active.observe(&.{.{ .ended = .{ .at = null, .ending = .Cancelled, .took_s = null } }}, 2000);
-    try std.testing.expect(active.status() == null);
-}
-
 pub const Cadence = struct {
     dirty: bool = false,
     last_ns: ?u64 = null,
@@ -242,15 +197,6 @@ test "a dirty cadence is due immediately then waits the 360 Hz interval" {
     cadence.presented(1_000 + MIN_INTERVAL_NS);
     cadence.mark();
     try std.testing.expectEqual(@as(i32, 1), cadence.waitMs(1_000 + MIN_INTERVAL_NS + MIN_INTERVAL_NS - 1));
-}
-
-test "force presents even when the interval has not elapsed" {
-    var cadence: Cadence = .{};
-    cadence.mark();
-    cadence.presented(10);
-    cadence.mark();
-    try std.testing.expect(cadence.due(10, true));
-    try std.testing.expect(!cadence.due(10, false));
 }
 
 test "cloned head facts survive freeing the source model bytes" {

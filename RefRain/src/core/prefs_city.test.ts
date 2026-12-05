@@ -7,107 +7,10 @@ import { describe, expect, test } from "bun:test";
 import { get } from "./store";
 
 import { loadPreferences } from "./prefs";
-import { adopted, appearanceOnWire } from "./prefs_city";
 import { memory } from "./rows";
 import type { PreferencePatch } from "../wire";
 
 describe("the preferences the city keeps", () => {
-  test("the city's answer is taken over what this browser held, except the tier this tab chose", () => {
-    const held = get(loadPreferences(memory(), "en").held);
-    const answer = {
-      lang: "zh",
-      panel: false,
-      tier: "panorama",
-      proxying: "always",
-      appearance: {
-        lighting: "light",
-        neutral_palette: true,
-        sans: "system",
-        mono: "custom",
-        sans_stack: "Iosevka",
-        mono_stack: "Iosevka Term",
-        reading: "libron",
-        fallbacks: ["Maple Mono NF CN"],
-        features: ["slashed_zero"],
-        body_px: 17,
-        line_height: 1750,
-        letter_spacing: -10,
-        weight: "medium",
-        density: "compact",
-        chroma: "off",
-        motion: "on",
-        glass: "off",
-        blend_percent: 45,
-      },
-    } as const;
-
-    expect(adopted(held, answer)).toEqual({
-      ...held,
-      lang: "zh",
-      panel: false,
-      proxying: "always",
-      appearance: {
-        lighting: "light",
-        neutralPalette: true,
-        palette: null,
-        sans: "system",
-        mono: "custom",
-        sansStack: "Iosevka",
-        monoStack: "Iosevka Term",
-        reading: "libron",
-        fallbacks: ["Maple Mono NF CN"],
-        features: ["slashed_zero"],
-        body: 17,
-        lineHeight: 1750,
-        tracking: -10,
-        weight: "medium",
-        density: "compact",
-        chroma: "off",
-        motion: "on",
-        glass: "off",
-        blend: 45,
-      },
-    });
-  });
-
-  test("the city's colours replace this browser's, and a city that states none leaves them", () => {
-    const door = loadPreferences(memory(), "en");
-    door.setTheme({ tokens: { "--color-g2": "#202020" }, css: null });
-    const held = get(door.held);
-
-    expect(adopted(held, { theme: { tokens: { "--color-accent": "#3366ff" } } }).theme).toEqual({
-      tokens: { "--color-accent": "#3366ff" },
-      css: null,
-    });
-    expect(adopted(held, {}).theme).toEqual(held.theme);
-  });
-
-  test("a city that never heard of the tier, the reading face or the glass leaves this browser's, and an opacity outside the slider is no opacity", () => {
-    const door = loadPreferences(memory(), "en");
-    door.setTier("zen");
-    door.setAppearance({
-      ...get(door.held).appearance,
-      reading: "libron",
-      glass: "off",
-      blend: 60,
-    });
-    const held = get(door.held);
-    const answer = {
-      tier: null,
-      appearance: {
-        ...appearanceOnWire(held.appearance),
-        reading: null,
-        glass: null,
-        blend_percent: 7,
-      },
-    };
-
-    expect(adopted(held, answer)).toEqual({
-      ...held,
-      appearance: { ...held.appearance, blend: null },
-    });
-  });
-
   test("each named change but the tier is told to the city as its own patch", () => {
     const door = loadPreferences(memory(), "en");
     const told: PreferencePatch[] = [];

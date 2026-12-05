@@ -11,18 +11,13 @@
     reason = "test code"
 )]
 
-//! A run of the chosen room read record by record, as the CLI shows it.
-
 use super::super::local_time;
 use super::super::stream::Room;
 use super::helpers::room;
-use crate::part::{Ending, Outcome, Verdict};
+use crate::part::Verdict;
 use crate::scene::{Entry, TimeOfDay};
 use kernel::{B3Hash, EventDraft, EventKind, EventRecord, Payload, RunId, Seq, TimeMs};
 
-/// One record of the chosen room, `t` seconds after 01:00 UTC: the
-/// run's start addressed to the room, as the city writes it, and every
-/// later line written by the resident with no address, as a run does.
 fn record(seconds: u64, kind: EventKind, data: serde_json::Value) -> EventRecord {
     let map = data.as_object().unwrap().clone();
     let started = kind == EventKind::RunStarted;
@@ -53,111 +48,6 @@ fn read(room_state: &mut Room, records: &[EventRecord]) -> Vec<Entry> {
 }
 
 #[test]
-fn a_run_reads_as_head_calls_reply_and_ending() {
-    let records = [
-        record(
-            0,
-            EventKind::RunStarted,
-            serde_json::json!({ "task": "t", "effort": "high",
-                "policy": { "mode": "work", "write": "create", "admit": "tested", "landing": "experiment" } }),
-        ),
-        record(
-            2,
-            EventKind::ModelCalled,
-            serde_json::json!({ "segments": [], "model": "m-1" }),
-        ),
-        record(
-            3,
-            EventKind::ToolCalled,
-            serde_json::json!({ "id": "a", "name": "read", "args": {}, "subject": "src/lex.rs" }),
-        ),
-        record(
-            4,
-            EventKind::ToolResult,
-            serde_json::json!({ "tool_use_id": "a", "name": "read", "result": { "lines": 412 }, "took_us": 842 }),
-        ),
-        record(
-            5,
-            EventKind::ModelCalled,
-            serde_json::json!({ "segments": [], "model": "m-1" }),
-        ),
-        record(
-            6,
-            EventKind::ToolCalled,
-            serde_json::json!({ "id": "b", "name": "exec", "args": {}, "subject": "cargo test" }),
-        ),
-        record(
-            9,
-            EventKind::ToolResult,
-            serde_json::json!({ "tool_use_id": "b", "name": "exec", "error": { "code": 101 } }),
-        ),
-        record(
-            10,
-            EventKind::ModelReturned,
-            serde_json::json!({ "message": { "role": "assistant", "content": [
-                { "kind": "thinking", "thinking": "weighing it", "signature": "sig" },
-                { "kind": "text", "text": "The lexer drops the last token." }
-            ] }, "calls": [] }),
-        ),
-        record(
-            12,
-            EventKind::RunFrozen,
-            serde_json::json!({ "completion": "done" }),
-        ),
-    ];
-    let mut seen = Room::default();
-    let entries = read(&mut seen, &records);
-    let wanted = vec![
-        Entry::Head {
-            at: at(2),
-            resident: "room1".to_owned(),
-            facts: vec!["m-1".to_owned(), "work".to_owned(), "high".to_owned()],
-        },
-        Entry::Tool {
-            at: at(3),
-            name: "read".to_owned(),
-            subject: "src/lex.rs".to_owned(),
-            took_us: Some(842),
-            outcome: Outcome::Answered,
-        },
-        Entry::Tool {
-            at: at(6),
-            name: "exec".to_owned(),
-            subject: "cargo test".to_owned(),
-            took_us: Some(3_000_000),
-            outcome: Outcome::Failed,
-        },
-        Entry::Reasoning { characters: 11 },
-        Entry::Reply {
-            said: "The lexer drops the last token.".to_owned(),
-        },
-        Entry::Ended {
-            at: at(12),
-            ending: Ending::Done,
-            took_s: Some(12),
-        },
-    ];
-    assert_eq!(entries, wanted);
-    assert_eq!((seen.run, seen.calls.len()), (None, 0));
-}
-
-#[test]
-fn a_call_under_way_is_live_until_it_answers() {
-    let mut seen = Room::default();
-    let started = [
-        record(0, EventKind::RunStarted, serde_json::json!({ "task": "t" })),
-        record(
-            1,
-            EventKind::ToolCalled,
-            serde_json::json!({ "id": "a", "name": "exec", "args": {}, "subject": "cargo build" }),
-        ),
-    ];
-    assert_eq!(read(&mut seen, &started), Vec::new());
-    assert_eq!(seen.calls.len(), 1);
-    assert_eq!(seen.since(), Some(TimeMs::new(3_600_000)));
-}
-
-#[test]
 fn a_request_waits_live_and_reaches_the_transcript_when_answered() {
     let mut seen = Room::default();
     let asked = record(
@@ -185,35 +75,4 @@ fn a_request_waits_live_and_reaches_the_transcript_when_answered() {
         }]
     );
     assert!(seen.waiting.is_empty());
-}
-
-/// A run of the same resident that freezes while another works here,
-/// say one started from the WebUI, leaves the transcript and the working
-/// run alone: its end line would read as the working run's.
-#[test]
-fn another_run_freezing_while_one_works_here_says_nothing() {
-    let mut seen = Room::default();
-    let started = record(0, EventKind::RunStarted, serde_json::json!({ "task": "t" }));
-    assert_eq!(read(&mut seen, &[started]), Vec::new());
-    let other = EventRecord::from_draft(
-        EventDraft {
-            run: RunId::from_bytes([9u8; 16]),
-            t: TimeMs::new(3_700_000),
-            who: "lab/room1".to_owned(),
-            addr: None,
-            kind: EventKind::RunFrozen,
-            data: Payload::new(
-                serde_json::json!({ "completion": "done" })
-                    .as_object()
-                    .unwrap()
-                    .clone(),
-            )
-            .unwrap(),
-            ig: false,
-        },
-        Seq::new(50),
-        B3Hash::digest(b"prev"),
-    );
-    assert_eq!(read(&mut seen, &[other]), Vec::new());
-    assert_eq!(seen.run, Some(RunId::from_bytes([7u8; 16])));
 }

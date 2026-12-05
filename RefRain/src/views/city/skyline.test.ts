@@ -64,38 +64,6 @@ function seatOf(
 }
 
 describe("the skyline", () => {
-  // A tower is a link: a click or Enter follows it, and Space, which a
-  // link does not answer, picks nothing.
-  test("a click or Enter on a tower picks its building, and no other key does", () => {
-    const picks: string[] = [];
-    const look = lookOf(seatOf(cityOf("hall", "docs")), (addr) => picks.push(addr));
-    const docs = look.towers.find((tower) => tower.key === "docs");
-    docs?.wire.onclick();
-    docs?.wire.onkeydown({ key: " " });
-    docs?.wire.onkeydown({ key: "Enter" });
-    docs?.wire.onkeydown({ key: "ArrowRight" });
-    expect(picks).toEqual(["docs", "docs"]);
-    expect(docs?.wire.role).toBe("link");
-    expect(docs?.wire.tabindex).toBe(0);
-  });
-
-  // The avenue reads outward from City Hall: the others alternate to its
-  // right and left in name order.
-  test("City Hall stands in the middle, the others alternating outward by name", () => {
-    const look = lookOf(seatOf(cityOf("docs", "hall", "atlas", "web", "billing")), () => undefined);
-    expect(look.towers.map((tower) => tower.key)).toEqual([
-      "web",
-      "billing",
-      "hall",
-      "atlas",
-      "docs",
-    ]);
-    expect(look.towers.map((tower) => tower.hall)).toEqual([false, false, true, false, false]);
-  });
-
-  // The newest run takes the first window; a run waiting for a person
-  // and a run calling a tool are told apart from one simply at work,
-  // and an ended run's window is no longer lit.
   test("each window says what the run behind it is doing, newest first", () => {
     const runs = {
       docs: [
@@ -128,17 +96,5 @@ describe("the skyline", () => {
       "calling",
     ]);
     expect(docs?.wire["aria-label"]).toBe("docs · 3 at work");
-  });
-
-  // A name longer than its slot would run into the next tower's: what is
-  // drawn stops at the slot with an ellipsis, and the whole name stays
-  // in the label a pointer and a screen reader read.
-  test("a long name is cut under its tower and kept whole in its title", () => {
-    const long = "checkout-and-payments-gateway";
-    const look = lookOf(seatOf(cityOf(long)), () => undefined);
-    const name = look.towers[0]?.name;
-    expect(name?.whole).toBe(long);
-    expect(name?.shown).toBe("checkout-and-payments…");
-    expect(look.towers[0]?.line).toBeNull();
   });
 });

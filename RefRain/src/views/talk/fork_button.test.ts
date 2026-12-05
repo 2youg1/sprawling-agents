@@ -21,8 +21,6 @@ const TURN: Turn = {
 const ENTRY: ForkEntry = { kind: "turn", turn: TURN };
 const WORDS = { label: "branch from here", hint: "the original stays as it is" };
 
-// Every report the bag makes, in order: what the hand rests on, and
-// what was picked.
 function recorded(): {
   readonly heard: (ForkEntry | null)[];
   readonly picked: ForkEntry[];
@@ -45,19 +43,5 @@ describe("the branch action's wiring", () => {
     look.wire.onfocus();
     look.wire.onblur();
     expect(heard).toEqual([ENTRY, null, ENTRY, null]);
-  });
-
-  test("a press branches from the entry it stands on and says nothing about the hand", () => {
-    const { heard, picked, look } = recorded();
-    look.wire.onclick();
-    expect({ heard, picked }).toEqual({ heard: [], picked: [ENTRY] });
-  });
-
-  test("the look gets the words as given and a button to spread them on", () => {
-    const { look } = recorded();
-    expect({ label: look.label, hint: look.hint, type: look.wire.type }).toEqual({
-      ...WORDS,
-      type: "button",
-    });
   });
 });

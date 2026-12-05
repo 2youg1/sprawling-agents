@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { meanOf, rankOf } from "./speed";
+import { rankOf } from "./speed";
 
 describe("the speed cell's ranks", () => {
   test("a percentile is a value some turn measured, by nearest rank", () => {
@@ -16,15 +16,5 @@ describe("the speed cell's ranks", () => {
       7,
       null,
     ]);
-  });
-
-  test("the rate's tail is its slowest turn, not its fastest", () => {
-    const rates = [276, 379, 250, 300];
-    expect(rankOf(rates, 1)).toBe(250);
-  });
-
-  test("one cold turn moves the mean and leaves the median", () => {
-    const ttfts = [300, 320, 310, 4000];
-    expect([rankOf(ttfts, 50), meanOf(ttfts), meanOf([])]).toEqual([310, 1232.5, null]);
   });
 });

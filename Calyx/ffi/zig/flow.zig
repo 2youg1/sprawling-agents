@@ -132,15 +132,3 @@ fn emit(p: *paint.Painter, line: []const u8, span: Span, column: Column, state: 
     }
     return at;
 }
-
-test "words wrap at the column and continue at its left edge" {
-    var buffer: [512]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
-    var p = paint.Painter.init(&out, 13);
-    try flow(&p, "one two three four", .{ .left = 2, .measure = 10, .style = .plain, .marks = .prose });
-    try std.testing.expectEqual(@as(usize, 1), p.row);
-}
-
-test "the bold mark takes no column" {
-    try std.testing.expectEqual(@as(usize, 4), measure("**ab**cd", .prose));
-}

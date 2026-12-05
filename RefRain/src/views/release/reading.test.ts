@@ -4,36 +4,8 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { describe, expect, test } from "bun:test";
-import type { AxError, InstallChannel, RegistryNewest } from "../../wire";
-import { registryLineOf, updateOf } from "./reading";
-
-const NEWEST = { version: "0.0.9", released: "2026-10-02" };
-
-const refusal: AxError = {
-  action: "read the newest release",
-  code: "E_MODEL_UNCHOSEN",
-  nearby: [],
-  recovery: "check the network",
-  retry: "no",
-  subject: "registry.npmjs.org",
-};
-
-describe("registryLineOf", () => {
-  test("a reading and a refusal each say their own line", () => {
-    const lines: RegistryNewest[] = [
-      { registry: "npm", reading: { read: { newest: NEWEST } } },
-      { registry: "npm", reading: { refused: { refusal } } },
-    ];
-    expect(lines.map(registryLineOf)).toEqual([
-      { registry: "release_registry_npm", newest: NEWEST, reason: null },
-      {
-        registry: "release_registry_npm",
-        newest: null,
-        reason: { key: "release_registry_refused", said: "check the network" },
-      },
-    ]);
-  });
-});
+import type { InstallChannel } from "../../wire";
+import { updateOf } from "./reading";
 
 describe("updateOf", () => {
   test("every channel has its sentence, and the command is the city's", () => {

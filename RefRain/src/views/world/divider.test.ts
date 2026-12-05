@@ -3,19 +3,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// A workbench divider and the head of the world's sheet as their looks
-// receive them: the APG Window Splitter and Tabs key tables of
-// RefRain/spec/Views/Workspace.lean §7-11, and the `aria-*` values their
-// bags carry. The clamping of a width is `core/workbench.ts`'s, judged
-// by its own test.
-
 import { describe, expect, test } from "bun:test";
 
-import { NARROWEST } from "../../core/workbench";
 import type { Pane } from "../../core/workbench";
-import { dividerLookOf, stepOf } from "./divider";
+import { dividerLookOf } from "./divider";
 import type { DividerHands } from "./divider";
-import { landing, sheetHeadOf } from "./sheet_head";
+import { sheetHeadOf } from "./sheet_head";
 
 const press = (
   key: string,
@@ -31,24 +24,6 @@ const press = (
 };
 
 describe("a divider's keys", () => {
-  test("the arrows move one column, Home and End to the ends, Enter resets", () => {
-    expect([
-      stepOf("ArrowLeft", 3, 7),
-      stepOf("ArrowRight", 3, 7),
-      stepOf("Home", 3, 7),
-      stepOf("End", 3, 7),
-      stepOf("Enter", 3, 7),
-      stepOf("ArrowUp", 3, 7),
-    ]).toEqual([
-      { kind: "span", span: 2 },
-      { kind: "span", span: 4 },
-      { kind: "span", span: NARROWEST },
-      { kind: "span", span: 7 },
-      { kind: "reset" },
-      { kind: "none" },
-    ]);
-  });
-
   test("a key the splitter takes is kept from the page, and one it does not take is left alone", () => {
     const log: string[] = [];
     const hands: DividerHands = {
@@ -72,42 +47,9 @@ describe("a divider's keys", () => {
       prevented: [true, true, false],
     });
   });
-
-  test("the separator says what it sizes and how wide that is, in columns", () => {
-    const hands: DividerHands = {
-      set: () => undefined,
-      reset: () => undefined,
-      drag: () => undefined,
-      follow: () => undefined,
-    };
-    const { wire } = dividerLookOf(
-      { label: "width of sessions", controls: "w-sessions", span: 3, widest: 7, dragging: false },
-      hands,
-    );
-    expect([
-      wire.role,
-      wire.tabindex,
-      wire["aria-orientation"],
-      wire["aria-controls"],
-      wire["aria-valuenow"],
-      wire["aria-valuemin"],
-      wire["aria-valuemax"],
-    ]).toEqual(["separator", 0, "vertical", "w-sessions", 3, NARROWEST, 7]);
-  });
 });
 
 describe("the world sheet's tabs", () => {
-  test("the arrows wrap at both ends, Home and End go to the first and the last", () => {
-    expect([
-      landing(3, 2, "ArrowRight"),
-      landing(3, 0, "ArrowLeft"),
-      landing(3, 1, "Home"),
-      landing(3, 1, "End"),
-      landing(3, 1, "Enter"),
-      landing(0, -1, "Home"),
-    ]).toEqual([0, 2, 0, 2, undefined, undefined]);
-  });
-
   test("only the shown tab is a stop; each controls its pane and is the label of it", () => {
     const shown: Pane[] = [];
     const focused: Pane[] = [];

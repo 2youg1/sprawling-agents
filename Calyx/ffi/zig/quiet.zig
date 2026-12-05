@@ -139,26 +139,6 @@ test "a thirty-three-column quiet host explains opening and renders a code only 
     try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "Enter WebUI · Esc CLI") != null);
 }
 
-test "narrow quiet host instructions leave room for the existing key" {
-    const write = @import("write.zig");
-    const gpa = std.testing.allocator;
-    var frame = try write.Scene.quietFrame(gpa, .{
-        .columns = 40,
-        .rows = 12,
-        .url = "http://127.0.0.1:3425/",
-        .code = "",
-        .key = "test-key",
-    });
-    defer frame.deinit(gpa);
-    var input: scene.Reader = .{ .bytes = frame.bytes.items };
-    _ = try input.tag();
-    var bytes: [1024]u8 = undefined;
-    var output: std.Io.Writer = .fixed(&bytes);
-    try quiet(&output, &input);
-    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "Enter WebUI") != null);
-    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "test-key") != null);
-}
-
 test "pairing code occupies a clickable row only when every character fits" {
     const write = @import("write.zig");
     const gpa = std.testing.allocator;

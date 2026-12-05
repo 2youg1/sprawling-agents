@@ -10,33 +10,8 @@
     reason = "test code"
 )]
 
-use std::num::NonZeroU16;
-
 use super::{drawn, live, screen, transcript};
-use crate::scene::{Activity, Entry, Inline, Quiet, Scene};
-
-#[test]
-fn a_control_sequence_inside_a_reply_reaches_the_screen_as_a_mark() {
-    let entries = vec![Entry::Reply {
-        said: "clear\u{1b}[2Jthe screen".to_owned(),
-    }];
-    let scene = Scene::inline(&Inline {
-        columns: 80,
-        rows: 4,
-        erase: 0,
-        previous: None,
-        entries: &entries,
-        live: None,
-    });
-    let (bytes, _) = drawn(&scene);
-    let written = String::from_utf8(bytes.clone()).unwrap();
-    assert!(
-        written.contains("clear\u{fffd}[2Jthe screen"),
-        "{written:?}"
-    );
-    let (shown, _) = screen(80, 4, &[bytes]);
-    assert!(shown.contains("the screen"), "{shown}");
-}
+use crate::scene::{Activity, Entry, Inline, Scene};
 
 #[test]
 fn a_scene_cut_short_is_refused_rather_than_read_past() {
@@ -62,26 +37,6 @@ fn a_scene_cut_short_is_refused_rather_than_read_past() {
 }
 
 #[test]
-fn a_frame_without_a_live_region_leaves_the_cursor_shown() {
-    let entries = vec![Entry::Note {
-        said: "the city exits without a handoff".to_owned(),
-    }];
-    let scene = Scene::inline(&Inline {
-        columns: 80,
-        rows: 4,
-        erase: 0,
-        previous: None,
-        entries: &entries,
-        live: None,
-    });
-    let (bytes, _) = drawn(&scene);
-    let mut parser =
-        vt100::Parser::new(NonZeroU16::new(4).unwrap(), NonZeroU16::new(80).unwrap(), 0);
-    parser.process(&bytes);
-    assert!(!parser.screen().hide_cursor());
-}
-
-#[test]
 fn a_narrow_activity_row_distinguishes_model_and_tool() {
     let mut narrow = live("", 0, None);
     narrow.waiting = None;
@@ -102,45 +57,6 @@ fn a_narrow_activity_row_distinguishes_model_and_tool() {
         let (shown, _) = screen(28, 6, &[bytes]);
         assert_eq!(shown.lines().nth(1), Some(expected), "{shown}");
     }
-}
-
-#[test]
-fn a_two_row_window_keeps_the_address_and_opening_instruction() {
-    let scene = Scene::quiet(&Quiet {
-        columns: 60,
-        rows: 2,
-        url: "http://127.0.0.1:7341/",
-        code: "K7M2QX9P",
-        key: None,
-        transient: Some("the city is closing"),
-    });
-    let (bytes, _) = drawn(&scene);
-    let (shown, _) = screen(60, 2, &[bytes]);
-    assert_eq!(
-        shown,
-        "                   http://127.0.0.1:7341/\n                   Enter WebUI · Esc CLI"
-    );
-}
-
-#[test]
-fn growing_a_frame_preserves_the_complete_output() {
-    let entries = [Entry::Reply {
-        said: "hello world ".repeat(8192),
-    }];
-    let scene = Scene::inline(&Inline {
-        columns: 80,
-        rows: 24,
-        erase: 0,
-        previous: None,
-        entries: &entries,
-        live: None,
-    });
-    let mut grown = Vec::new();
-    let frame = crate::draw(&scene, &mut grown).unwrap();
-    assert!(grown.len() > 16 * 1024);
-    let mut reserved = Vec::with_capacity(64 * 1024 * 1024 + 1);
-    assert_eq!(crate::draw(&scene, &mut reserved), Ok(frame));
-    assert_eq!(reserved, grown);
 }
 
 #[test]

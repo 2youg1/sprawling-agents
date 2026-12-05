@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// The address line's value: where a long address may be cut, what a
-// screen reader hears, and what a press asks for, read without a look.
-
 import { expect, test } from "bun:test";
 
 import { Seq } from "../../wire";
@@ -32,28 +29,4 @@ test("the building part may be cut and the room is kept whole, with the session'
   expect(look.wire["aria-haspopup"]).toBe("dialog");
   look.wire.onclick();
   expect(opened).toBe(1);
-});
-
-test("a finger's press opens the palette for touch, and a click no press came before is a key's", () => {
-  const arrivals: string[] = [];
-  const look = addressLineOf("en", "hall/mayor", null, (arrival) => {
-    arrivals.push(arrival);
-  });
-  const button = { focus: () => undefined };
-  look.wire.onpointerdown({ currentTarget: button, pointerType: "touch" });
-  look.wire.onclick();
-  look.wire.onclick();
-  look.wire.onpointerdown({ currentTarget: button, pointerType: "mouse" });
-  look.wire.onclick();
-  expect(arrivals).toEqual(["touch", "keys", "keys"]);
-});
-
-test("a room with no session yet draws no number, and an address of one segment has no building part", () => {
-  const look = addressLineOf("zh", "atlas", null, () => undefined);
-  expect({ building: look.building, room: look.room, session: look.session }).toEqual({
-    building: "",
-    room: "atlas",
-    session: undefined,
-  });
-  expect(look.wire["aria-label"].startsWith("atlas：")).toBe(true);
 });

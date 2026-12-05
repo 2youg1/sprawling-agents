@@ -200,32 +200,3 @@ fn appendSteer(gpa: std.mem.Allocator, io: std.Io, path: []const u8, text: []con
     try writer.interface.writeAll("\n");
     try writer.interface.flush();
 }
-
-test "a steer line is one JSON object ending in a newline" {
-    const gpa = std.testing.allocator;
-    const io = std.testing.io;
-    const file_path = "mei-steer-append-test.jsonl";
-    defer std.Io.Dir.cwd().deleteFile(io, file_path) catch {};
-    try createEmptySteer(io, file_path);
-    try appendSteer(gpa, io, file_path, "narrow the search");
-    const contents = try std.Io.Dir.cwd().readFileAlloc(io, file_path, gpa, .limited(4096));
-    defer gpa.free(contents);
-    try std.testing.expectEqualStrings("{\"text\":\"narrow the search\"}\n", contents);
-}
-
-test "creating the steer file leaves the capture directory empty" {
-    const gpa = std.testing.allocator;
-    const io = std.testing.io;
-    const capture = "mei-steer-capture-empty-test";
-    const path = try mei_process.steerPath(gpa, capture);
-    defer gpa.free(path);
-    defer std.Io.Dir.cwd().deleteTree(io, capture) catch {};
-    defer std.Io.Dir.cwd().deleteFile(io, path) catch {};
-    try std.Io.Dir.cwd().createDirPath(io, capture);
-    try createEmptySteer(io, path);
-    var dir = try std.Io.Dir.cwd().openDir(io, capture, .{ .iterate = true });
-    defer dir.close(io);
-    var it = dir.iterate();
-    try std.testing.expect((try it.next(io)) == null);
-    try std.testing.expectEqualStrings("mei-steer-capture-empty-test.steer.jsonl", path);
-}

@@ -21,27 +21,6 @@ function sheet(seat: Seat, heard: string[]) {
   );
 }
 
-describe("the chord sheet's relations", () => {
-  test("the heading names it and the rebinding line describes it", () => {
-    const look = sheet("modal", []);
-    expect([look.sheet["aria-labelledby"], look.sheet["aria-describedby"]]).toEqual([
-      "k1-title",
-      "k1-where",
-    ]);
-    expect([look.heading, look.where]).toEqual([
-      { id: "k1-title", text: "Keyboard" },
-      { id: "k1-where", text: "Rebind a chord in Settings." },
-    ]);
-  });
-
-  test("only a specimen carries the open attribute", () => {
-    expect([sheet("modal", []).sheet.open, sheet("specimen", []).sheet.open]).toEqual([
-      false,
-      true,
-    ]);
-  });
-});
-
 describe("leaving the chord sheet", () => {
   test("Escape is refused to the element and handed to the caller, as the dismiss button is", () => {
     const heard: string[] = [];

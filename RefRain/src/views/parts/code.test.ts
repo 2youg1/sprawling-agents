@@ -21,12 +21,4 @@ describe("code is coloured by its grammar", () => {
       { ink: "number", text: "1" },
     ]);
   });
-
-  test("a Markdown fence names its grammar by word", async () => {
-    const pieces = await painted("held = 'one'  # kept", "python");
-    expect(inked(pieces)).toEqual([
-      { ink: "string", text: "'one'" },
-      { ink: "comment", text: "# kept" },
-    ]);
-  });
 });

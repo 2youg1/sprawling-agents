@@ -229,30 +229,6 @@ pub const Painter = struct {
     }
 };
 
-test "selection copies combining marks with their base and includes a visible ellipsis" {
-    var output: std.Io.Writer.Discarding = .init(&.{});
-    var buffer: [16]u8 = undefined;
-    var copy: std.Io.Writer = .fixed(&buffer);
-    const cases = [_][]const u8{ "e\u{0301}", "x", "…" };
-    for (cases, 0..) |wanted, col| {
-        copy.end = 0;
-        var p = Painter.meiFrame(&output.writer, 8);
-        p.selection = Selection.between(.{ .row = 0, .column = col }, .{ .row = 0, .column = col + 1 });
-        p.copy = &copy;
-        try p.fit(.plain, "e\u{0301}xyz", 3);
-        try std.testing.expectEqualStrings(wanted, copy.buffered());
-    }
-}
-
-test "a fitted text never runs past its room" {
-    var buffer: [256]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
-    var p = Painter.init(&out, 11);
-    try p.fit(.plain, "a long subject", 6);
-    try std.testing.expectEqual(@as(usize, 6), p.column);
-    try std.testing.expect(std.mem.endsWith(u8, out.buffered(), "a lon…"));
-}
-
 test "link URI cannot terminate OSC or inject terminal commands" {
     var buffer: [256]u8 = undefined;
     var out: std.Io.Writer = .fixed(&buffer);

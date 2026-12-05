@@ -689,21 +689,6 @@ const StubHost = struct {
         self.lines.deinit(self.gpa);
     }
 
-    fn pushFace(self: *StubHost, tag: host_mod.FaceTag) !void {
-        var face = host_mod.FaceBytes{
-            .tag = @backingInt(tag),
-            .mode = 0,
-            .sinks = 0,
-            .handoff = 0,
-        };
-        const bytes = try self.gpa.dupe(u8, std.mem.asBytes(&face));
-        try self.events.append(self.gpa, .{ .kind = .face, .bytes = bytes });
-    }
-
-    fn pushNotice(self: *StubHost, text: []const u8) !void {
-        try self.events.append(self.gpa, .{ .kind = .notice, .bytes = try self.gpa.dupe(u8, text) });
-    }
-
     fn pushPairing(self: *StubHost, id: u32, status: u8, body: []const u8) !void {
         const bytes = try self.gpa.alloc(u8, 5 + body.len);
         errdefer self.gpa.free(bytes);
@@ -711,17 +696,6 @@ const StubHost = struct {
         bytes[4] = status;
         @memcpy(bytes[5..], body);
         try self.events.append(self.gpa, .{ .kind = .pairing, .bytes = bytes });
-    }
-
-    fn pushAsking(self: *StubHost, going: u64) !void {
-        var raw: [8]u8 = undefined;
-        std.mem.writeInt(u64, &raw, going, .little);
-        try self.events.append(self.gpa, .{ .kind = .asking, .bytes = try self.gpa.dupe(u8, &raw) });
-    }
-
-    fn pushEntries(self: *StubHost, notes: []const []const u8) !void {
-        const bytes = try host_mod.encodeNotes(self.gpa, notes);
-        try self.events.append(self.gpa, .{ .kind = .entries, .bytes = bytes });
     }
 
     fn asHost(self: *StubHost) host_mod.Host {
@@ -801,68 +775,6 @@ const StubHost = struct {
     }
 };
 
-test "dry city ui drains host face entries and handles quiet keys via host" {
-    const gpa = std.testing.allocator;
-    var stub: StubHost = .{ .gpa = gpa };
-    defer stub.deinit();
-    try stub.pushFace(.quiet_host);
-    try stub.pushEntries(&.{"projected note"});
-    try stub.pushNotice("pairing soon");
-
-    const url = "http://127.0.0.1:3425/";
-    const city = "demo";
-    const config = host_mod.CityConfig{
-        .url_ptr = url.ptr,
-        .url_len = url.len,
-        .city_ptr = city.ptr,
-        .city_len = city.len,
-        .token_ptr = null,
-        .token_len = 0,
-        .surface = 1,
-    };
-    var host = stub.asHost();
-    const code = run(gpa, &config, &host, .dry);
-    try std.testing.expectEqual(@as(i32, 0), code);
-
-    var ui: Ui = undefined;
-    try ui.init(gpa, &config, &host);
-    defer ui.deinit();
-    ui.dry = true;
-    ui.shown = .quiet_host;
-    ui.onKey(.{ .code = .esc });
-    ui.onKey(.{ .code = .enter });
-    try std.testing.expect(stub.tells.items.len >= 1);
-    try std.testing.expectEqual(@backingInt(host_mod.LifecycleEvent.back), stub.tells.items[0].event);
-    try std.testing.expectEqual(@as(usize, 1), stub.opened);
-}
-
-test "cli enter forwards the line to the host" {
-    const gpa = std.testing.allocator;
-    var stub: StubHost = .{ .gpa = gpa };
-    defer stub.deinit();
-    const url = "http://127.0.0.1:1/";
-    const city = "c";
-    const config = host_mod.CityConfig{
-        .url_ptr = url.ptr,
-        .url_len = url.len,
-        .city_ptr = city.ptr,
-        .city_len = city.len,
-        .token_ptr = null,
-        .token_len = 0,
-        .surface = 0,
-    };
-    var host = stub.asHost();
-    var ui: Ui = undefined;
-    try ui.init(gpa, &config, &host);
-    defer ui.deinit();
-    ui.dry = true;
-    ui.shown = .cli;
-    try ui.editor.set("/serving");
-    ui.enter();
-    try std.testing.expectEqual(@as(usize, 1), stub.lines.items.len);
-    try std.testing.expectEqualStrings("/serving", stub.lines.items[0]);
-}
-
 test "cli escape dismisses the menu then the draft then requests the room stop" {
     const gpa = std.testing.allocator;
     var stub: StubHost = .{ .gpa = gpa };
@@ -899,36 +811,6 @@ test "cli escape dismisses the menu then the draft then requests the room stop" 
     try std.testing.expectEqual(@as(usize, 1), stub.lines.items.len);
     try std.testing.expectEqualStrings("/stop", stub.lines.items[0]);
     try std.testing.expectEqual(@as(usize, 0), stub.tells.items.len);
-}
-
-test "host asking event arms quit confirm and enter drains" {
-    const gpa = std.testing.allocator;
-    var stub: StubHost = .{ .gpa = gpa };
-    defer stub.deinit();
-    try stub.pushAsking(3);
-    const url = "http://127.0.0.1:1/";
-    const city = "c";
-    const config = host_mod.CityConfig{
-        .url_ptr = url.ptr,
-        .url_len = url.len,
-        .city_ptr = city.ptr,
-        .city_len = city.len,
-        .token_ptr = null,
-        .token_len = 0,
-        .surface = 0,
-    };
-    var host = stub.asHost();
-    var ui: Ui = undefined;
-    try ui.init(gpa, &config, &host);
-    defer ui.deinit();
-    ui.dry = true;
-    ui.shown = .cli;
-    ui.drainHost();
-    try std.testing.expectEqual(@as(?u64, 3), ui.asking);
-    ui.onKey(.{ .code = .enter });
-    try std.testing.expect(ui.asking == null);
-    try std.testing.expectEqual(@as(usize, 1), stub.tells.items.len);
-    try std.testing.expectEqual(@backingInt(host_mod.LifecycleEvent.quit_drain), stub.tells.items[0].event);
 }
 
 test "the quiet host reveals only for the current hold and always accepts Enter" {

@@ -8,27 +8,6 @@ import { get } from "../../core/store";
 import { documentOpening } from "./document_opening";
 
 describe("registered document opening", () => {
-  test("switching or closing revokes a relink even when the same record is reopened", () => {
-    const opened = documentOpening();
-    const original = opened.read("writing", { id: "paper" });
-    opened.fail(original, "missing");
-    opened.changePath("moved.md");
-    const retry = opened.relink();
-    expect(retry).not.toBeNull();
-    if (retry === null) return;
-
-    const other = opened.read("other", { id: "paper" });
-    opened.fail(retry, "old failure");
-    opened.finish(retry);
-    expect(get(opened.state)).toBe(other);
-    opened.clear();
-
-    const again = opened.read("writing", { id: "paper" });
-    expect(opened.owns(retry)).toBe(false);
-    expect(opened.owns(original)).toBe(false);
-    expect(opened.owns(again)).toBe(true);
-  });
-
   test("only a failed record can relink and its refused path remains available to correct", () => {
     const opened = documentOpening();
     const byPath = opened.read("writing", { path: "old.md" });

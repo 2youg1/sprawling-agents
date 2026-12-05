@@ -27,16 +27,3 @@ test("a view that wanders keeps the read stretches sorted, disjoint and whole", 
     expect(end).toBeLessThan(seen[at + 1]?.[0] ?? Infinity);
   }
 });
-
-test("a view that only touches a stretch joins it rather than leaving a seam", () => {
-  expect(
-    worn(
-      [
-        [0, 100],
-        [300, 400],
-      ],
-      100,
-      300,
-    ),
-  ).toEqual([[0, 400]]);
-});

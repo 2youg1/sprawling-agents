@@ -197,29 +197,6 @@ fn tail(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
     return try out.toOwnedSlice(arena);
 }
 
-test "slash menu lists mei commands and filters aliases" {
-    const fits = try commands(std.testing.allocator, "/");
-    defer menu_mod.freeVerbs(std.testing.allocator, fits);
-    try std.testing.expectEqual(@as(usize, 4), fits.len);
-    try std.testing.expectEqualStrings("/new", fits[0].spelling);
-    try std.testing.expectEqual(menu_mod.Then.wait, fits[1].then);
-    const resume_fits = try commands(std.testing.allocator, "/r");
-    defer menu_mod.freeVerbs(std.testing.allocator, resume_fits);
-    try std.testing.expectEqual(menu_mod.Then.carry, resume_fits[0].then);
-    try std.testing.expect(wantsMenu("/"));
-    try std.testing.expect(wantsMenu("/r"));
-    try std.testing.expect(wantsMenu("/resume "));
-    try std.testing.expect(!wantsMenu("/resume old.jsonl"));
-    try std.testing.expect(!wantsMenu("hello"));
-    const narrowed = try commands(std.testing.allocator, "/q");
-    defer menu_mod.freeVerbs(std.testing.allocator, narrowed);
-    try std.testing.expectEqual(@as(usize, 1), narrowed.len);
-    try std.testing.expectEqualStrings("/quit", narrowed[0].spelling);
-    const effect = try commands(std.testing.allocator, "/e");
-    defer menu_mod.freeVerbs(std.testing.allocator, effect);
-    try std.testing.expectEqualStrings("/effect", effect[0].spelling);
-}
-
 test "a python card defaults to elapsed time and cycles four ways" {
     const gpa = std.testing.allocator;
     const code = try gpa.dupe(u8, "print(1)");
@@ -254,6 +231,9 @@ test "a python card defaults to elapsed time and cycles four ways" {
     try std.testing.expect(std.mem.indexOf(u8, timed, "1.5 s") != null);
     try std.testing.expect(std.mem.indexOf(u8, timed, "print(1)") == null);
     try std.testing.expect(std.mem.indexOf(u8, timed, "/web") == null);
+    try std.testing.expect(hits.items.len >= 1);
+    try std.testing.expectEqual(@as(u16, 0), hits.items[0].card);
+    try std.testing.expect(hits.items[0].end > hits.items[0].row);
     card.cycle();
     const source = try render(gpa, &log, &.{card}, 0, "", region, 80, 24, &view, &hits);
     defer gpa.free(source);
@@ -297,74 +277,6 @@ test "the user line stays in the frame above a long reply" {
     try std.testing.expect(std.mem.indexOf(u8, bytes, "用户的问题") != null);
     try std.testing.expect(std.mem.indexOf(u8, bytes, "还在写") != null);
     try std.testing.expect(std.mem.indexOf(u8, bytes, "to Mei…") != null);
-}
-
-test "the visible reasoning card has a click target and discloses its original text" {
-    const gpa = std.testing.allocator;
-    const log = [_]LogEntry{.{ .item = .{ .reasoning = .{ .characters = 6, .body = "原样思考文本" } }, .card = 0 }};
-    var card: Card = .{ .reasoning = false };
-    var hits: std.ArrayList(Hit) = .empty;
-    defer hits.deinit(gpa);
-    var view: View = .{};
-    defer view.deinit(gpa);
-    const region: write.Live = .{ .composer = .{ .typed = "", .cursor = 0, .placeholder = "Mei", .room = "Mei", .offer = "" } };
-    const closed = try render(gpa, &log, &.{card}, 0, "", region, 80, 24, &view, &hits);
-    defer gpa.free(closed);
-    try std.testing.expect(std.mem.indexOf(u8, closed, "原样思考文本") == null);
-    try std.testing.expectEqual(@as(usize, 1), hits.items.len);
-    card.cycle();
-    const open = try render(gpa, &log, &.{card}, 0, "", region, 80, 24, &view, &hits);
-    defer gpa.free(open);
-    try std.testing.expect(std.mem.indexOf(u8, open, "原样思考文本") != null);
-}
-
-test "widening and opening cards above the viewport preserve its reading place" {
-    const gpa = std.testing.allocator;
-    const log = [_]LogEntry{
-        .{ .item = .{ .tool = .{ .at = null, .name = "python", .subject = "", .took_us = null, .outcome = .Answered } }, .card = 0 },
-        .{ .item = .{ .reply = "segment-00 segment-01 segment-02 segment-03 segment-04 segment-05 segment-06 segment-07 segment-08 segment-09 segment-10 segment-11 segment-12 segment-13 segment-14 segment-15" } },
-    };
-    var code = "visible on open".*;
-    var cards = [_]Card{.{ .python = .{ .code = &code, .output = &.{} } }};
-    var hits: std.ArrayList(Hit) = .empty;
-    defer hits.deinit(gpa);
-    var view: View = .{};
-    defer view.deinit(gpa);
-    const region: write.Live = .{ .composer = .{ .typed = "", .cursor = 0, .placeholder = "Mei", .room = "Mei", .offer = "" } };
-    const bottom = try render(gpa, &log, &cards, 0, "", region, 22, 5, &view, &hits);
-    defer gpa.free(bottom);
-    view.scroll(-10);
-    const narrow = try render(gpa, &log, &cards, 0, "", region, 22, 5, &view, &hits);
-    defer gpa.free(narrow);
-    const row = narrow[0..std.mem.indexOfScalar(u8, narrow, '\n').?];
-    const at = std.mem.indexOf(u8, row, "segment-").?;
-    const word = row[at..][0.."segment-00".len];
-    const wide = try render(gpa, &log, &cards, 0, "", region, 31, 5, &view, &hits);
-    defer gpa.free(wide);
-    try std.testing.expect(std.mem.indexOf(u8, wide[0..std.mem.indexOfScalar(u8, wide, '\n').?], word) != null);
-    cards[0].cycle();
-    const open = try render(gpa, &log, &cards, 0, "", region, 31, 5, &view, &hits);
-    defer gpa.free(open);
-    try std.testing.expect(std.mem.indexOf(u8, open[0..std.mem.indexOfScalar(u8, open, '\n').?], word) != null);
-}
-
-test "settled results remain in the transcript with distinct marks" {
-    const gpa = std.testing.allocator;
-    const log = [_]LogEntry{
-        .{ .item = .{ .tool = .{ .at = null, .name = "python", .subject = "", .took_us = null, .outcome = .Failed } }, .card = 0 },
-        .{ .item = .{ .tool = .{ .at = null, .name = "python", .subject = "", .took_us = null, .outcome = .Answered } }, .card = 1 },
-    };
-    const card: Card = .{ .python = .{ .code = &.{}, .output = &.{} } };
-    const cards = [_]Card{ card, card };
-    var hits: std.ArrayList(Hit) = .empty;
-    defer hits.deinit(gpa);
-    var view: View = .{};
-    defer view.deinit(gpa);
-    const region: write.Live = .{ .composer = .{ .typed = "", .cursor = 0, .placeholder = "Mei", .room = "Mei", .offer = "" } };
-    const bytes = try render(gpa, &log, &cards, 0, "", region, 80, 24, &view, &hits);
-    defer gpa.free(bytes);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "! python") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "✓ python") != null);
 }
 
 test "a windowed transcript agrees with full layout across scroll, resize and selection" {

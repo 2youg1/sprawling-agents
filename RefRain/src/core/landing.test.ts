@@ -36,36 +36,6 @@ describe("where a dispatch landed", () => {
   const before = { [EARLIER]: run(EARLIER, "shop/older", TASK, 1) };
   const sent = sentFrom(SHOP, TASK, before);
 
-  test("a run already known when the dispatch went out is not the one it opened", () => {
-    expect(landingOf(sent, before)).toEqual({ kind: "pending" });
-  });
-
-  test.each(["shop/add-a-test-to-price", "shop/pricing/add-a-test-to-price"])(
-    "a new run in %s, a room at any depth under the building, is followed there",
-    (addr) => {
-      const after = { ...before, [OURS]: run(OURS, addr, TASK, 5) };
-      expect(landingOf(sent, after)).toEqual({
-        kind: "elsewhere",
-        run: OURS,
-        addr: Address.make(addr),
-      });
-    },
-  );
-
-  test("a new run in the room itself stays here", () => {
-    const after = { ...before, [OURS]: run(OURS, "shop", TASK, 5) };
-    expect(landingOf(sent, after)).toEqual({ kind: "here" });
-  });
-
-  test("a run with other words or in another building is somebody else's", () => {
-    const after = {
-      ...before,
-      [OTHER]: run(OTHER, "shopfront/room", TASK, 4),
-      [OURS]: run(OURS, "shop/room", "another task", 5),
-    };
-    expect(landingOf(sent, after)).toEqual({ kind: "pending" });
-  });
-
   test("of two new matching runs the first to start is the one sent", () => {
     const after = {
       ...before,

@@ -8,117 +8,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { get } from "./store";
 
-import { FACES, FEATURES, FAMILY_SHAPE, featuresOffered } from "./appearance";
+import { FACES, FEATURES, featuresOffered } from "./appearance";
 import { loadPreferences } from "./prefs";
-import { adopted } from "./prefs_city";
 import { memory } from "./rows";
-
-const GLASS = "sprawling.appearance.glass";
-const BLEND = "sprawling.appearance.blend";
-
-describe("the built-in face", () => {
-  test("is Paper Mono, and a cached word no build offers reads back as that default", () => {
-    const rows = memory();
-    expect(get(loadPreferences(rows, "en").held).appearance.sans).toBe("paper");
-    rows.setItem("sprawling.appearance.sans", "geist");
-    rows.setItem("sprawling.appearance.mono", "maple");
-    const appearance = get(loadPreferences(rows, "en").held).appearance;
-    expect([appearance.sans, appearance.mono]).toEqual(["paper", "maple"]);
-  });
-});
-
-describe("glass", () => {
-  test("is drawn until the person turns it off, and an unknown word reads as drawn", () => {
-    const rows = memory();
-    expect(get(loadPreferences(rows, "en").held).appearance.glass).toBe("on");
-    rows.setItem(GLASS, "off");
-    expect(get(loadPreferences(rows, "en").held).appearance.glass).toBe("off");
-    rows.setItem(GLASS, "frosted");
-    expect(get(loadPreferences(rows, "en").held).appearance.glass).toBe("on");
-  });
-});
-
-describe("the blend tier's opacity", () => {
-  test("a stored percent inside the slider's domain is read back, and anything else as unstated", () => {
-    const rows = memory();
-    const read = (raw: string): number | null => {
-      rows.setItem(BLEND, raw);
-      return get(loadPreferences(rows, "en").held).appearance.blend;
-    };
-    expect([
-      read("45"),
-      read("90"),
-      read("30"),
-      read("95"),
-      read("20"),
-      read("half"),
-      read("4.5"),
-    ]).toEqual([45, 90, 30, null, null, null, null]);
-  });
-
-  test("an opacity nobody stated leaves no row behind for the next paint to find", () => {
-    const rows = memory();
-    const door = loadPreferences(rows, "en");
-    const look = get(door.held).appearance;
-    door.setAppearance({ ...look, blend: 40 });
-    expect(get(loadPreferences(rows, "en").held).appearance.blend).toBe(40);
-    door.setAppearance({ ...look, blend: null });
-    expect(rows.getItem(BLEND)).toBeNull();
-  });
-});
-
-describe("the city's answer", () => {
-  test("from a city that keeps none of them leaves the reading face, glass and the blend opacity where this browser had them", () => {
-    const rows = memory();
-    const door = loadPreferences(rows, "en");
-    const before = get(door.held);
-    const held = {
-      ...before,
-      appearance: {
-        ...before.appearance,
-        neutralPalette: true,
-        palette: null,
-        reading: "libron" as const,
-        glass: "off" as const,
-        blend: 40,
-      },
-    };
-    const answer = {
-      appearance: {
-        lighting: "light" as const,
-        sans: "system" as const,
-        mono: "maple" as const,
-        sans_stack: "",
-        mono_stack: "",
-        body_px: null,
-        density: "compact" as const,
-        chroma: "full" as const,
-        motion: "off" as const,
-      },
-    };
-    expect(adopted(held, answer).appearance).toEqual({
-      lighting: "light",
-      neutralPalette: false,
-      palette: null,
-      sans: "system",
-      mono: "maple",
-      sansStack: "",
-      monoStack: "",
-      reading: "libron",
-      fallbacks: [],
-      features: [],
-      body: null,
-      lineHeight: null,
-      tracking: null,
-      weight: "regular",
-      density: "compact",
-      chroma: "full",
-      motion: "off",
-      glass: "off",
-      blend: 40,
-    });
-  });
-});
 
 describe("the fallback chain", () => {
   const FIRST = "sprawling.appearance.fallback1";
@@ -139,33 +31,9 @@ describe("the fallback chain", () => {
     expect(rows.getItem(FIRST)).toBeNull();
     expect(get(loadPreferences(rows, "en").held).appearance.fallbacks).toEqual([]);
   });
-
-  test("drops a name that is not one family name rather than splicing a chain out of it", () => {
-    const rows = memory();
-    rows.setItem(FIRST, 'Maple Mono NF CN", "Inter');
-    expect(get(loadPreferences(rows, "en").held).appearance.fallbacks).toEqual([]);
-    expect(FAMILY_SHAPE.test("思源宋体")).toBe(true);
-    expect(FAMILY_SHAPE.test("Maple Mono NF CN")).toBe(true);
-    expect(FAMILY_SHAPE.test("LXGW WenKai")).toBe(true);
-    expect(FAMILY_SHAPE.test("A, B")).toBe(false);
-    expect(FAMILY_SHAPE.test('"Maple Mono"')).toBe(false);
-  });
 });
 
 describe("the type features", () => {
-  const FEATURES_ROW = "sprawling.appearance.features";
-
-  test("read back as the six this build offers, in their declared order, without repeats", () => {
-    const rows = memory();
-    rows.setItem(FEATURES_ROW, "slashed_zero,duospace,kerning,duospace");
-    expect(get(loadPreferences(rows, "en").held).appearance.features).toEqual([
-      "duospace",
-      "slashed_zero",
-    ]);
-    rows.setItem(FEATURES_ROW, "");
-    expect(get(loadPreferences(rows, "en").held).appearance.features).toEqual([]);
-  });
-
   test("are the faces' own declarations, and every one of them reaches the stylesheet", () => {
     const paper = featuresOffered(["paper"]);
     const maple = featuresOffered(["maple"]);

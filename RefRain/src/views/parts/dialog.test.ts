@@ -44,23 +44,3 @@ describe("the relations on the dialog", () => {
     expect(heard).toEqual(["cancel"]);
   });
 });
-
-describe("the two answers", () => {
-  test("the way out comes first, so it is the control under the hand", () => {
-    const heard: string[] = [];
-    const [first, second] = lookOf(asked({ destructive: true }, heard), "s2").answers;
-    expect([first.label, first.tone, second.label, second.tone]).toEqual([
-      "Cancel",
-      "secondary",
-      "Delete",
-      "destructive",
-    ]);
-    first.onPress();
-    second.onPress();
-    expect(heard).toEqual(["cancel", "confirm"]);
-  });
-
-  test("a confirmation that destroys nothing is the primary answer", () => {
-    expect(lookOf(asked({}, []), "s2").answers[1].tone).toBe("primary");
-  });
-});

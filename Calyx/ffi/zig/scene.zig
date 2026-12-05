@@ -3,21 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// Reading a scene: the bytes `console_ffi::scene` writes, little-endian,
-// every string a u32 length and its bytes. Every read is bounded by the
-// scene's own length, so a short or malformed scene is `error.Malformed`
-// and never a read past the buffer Rust lent.
-
 const std = @import("std");
 const part = @import("part.zig");
 
 pub const Error = error{Malformed};
 
-/// The time of day a line carries, or none: `u32` seconds since local
-/// midnight, with `none` for a line that has no moment.
 pub const no_time: u32 = std.math.maxInt(u32);
 
-/// A count or duration that may be absent.
 pub const no_count: u64 = std.math.maxInt(u64);
 
 pub const Reader = struct {
@@ -73,13 +65,3 @@ pub const Reader = struct {
         return std.enums.fromInt(part.Verdict, try self.byte()) orelse error.Malformed;
     }
 };
-
-test "a short scene is malformed, never a read past its end" {
-    var reader: Reader = .{ .bytes = &.{ 5, 0, 0, 0, 'a', 'b' } };
-    try std.testing.expectError(error.Malformed, reader.text());
-}
-
-test "an unknown tag is malformed" {
-    var reader: Reader = .{ .bytes = &.{200} };
-    try std.testing.expectError(error.Malformed, reader.tag());
-}

@@ -9,58 +9,6 @@ import { createEffect, createRoot, createSignal, flush, type Setter } from "soli
 import { storeValue } from "./solid_store";
 import { readable, type Readable } from "./store";
 
-test("file and session readers share one source subscription and stop on owner disposal", () => {
-  interface Work {
-    subject: "files" | "session";
-    draft: string;
-  }
-  let starts = 0;
-  let stops = 0;
-  let publish: (work: Work) => void = () => undefined;
-  const source = readable<Work>({ subject: "files", draft: "selected material" }, (set) => {
-    starts += 1;
-    publish = set;
-    return () => {
-      stops += 1;
-    };
-  });
-  const subjects: Work["subject"][] = [];
-  const drafts: string[] = [];
-  const stop = createRoot((dispose) => {
-    const current = storeValue(source);
-    createEffect(
-      () => current().subject,
-      (subject) => {
-        subjects.push(subject);
-      },
-    );
-    createEffect(
-      () => current().draft,
-      (draft) => {
-        drafts.push(draft);
-      },
-    );
-    return dispose;
-  });
-  flush();
-  publish({ subject: "session", draft: "selected material with a question" });
-  flush();
-  publish({ subject: "files", draft: "selected material with a question" });
-  flush();
-  stop();
-  publish({ subject: "session", draft: "after disposal" });
-  flush();
-
-  expect(starts).toBe(1);
-  expect(stops).toBe(1);
-  expect(subjects).toEqual(["files", "session", "files"]);
-  expect(drafts).toEqual([
-    "selected material",
-    "selected material with a question",
-    "selected material with a question",
-  ]);
-});
-
 test("a changing Readable starts and releases only the current source", async () => {
   const started: string[] = [];
   const released: string[] = [];

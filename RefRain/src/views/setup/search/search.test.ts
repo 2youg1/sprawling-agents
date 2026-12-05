@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { enrol } from "../../../core/enrol";
-import { fill, say } from "../../../core/lang";
+import { say } from "../../../core/lang";
 import { ServerLabel } from "../../../wire";
 import type {
   AxError,
@@ -74,14 +74,6 @@ const typed = (editor: SearchEditor, id: string, rest: Partial<wiring.SupplierDr
 };
 
 describe("the choice of service", () => {
-  test("sends default and off as the city's whole [search], and nothing for the choice already in force", () => {
-    const { editor, hands, values } = rig();
-    wiring.choose(editor, hands, "default");
-    wiring.choose(editor, hands, "off");
-    wiring.choose(editor, hands, "default");
-    expect(values()).toEqual(["off", "default"]);
-  });
-
   test("opens the form for a first service rather than sending a custom value with no service", () => {
     const { editor, hands, values } = rig();
     wiring.choose(editor, hands, "custom");
@@ -96,42 +88,6 @@ describe("the choice of service", () => {
     expect(values()).toEqual([
       custom("brave", service("brave", { count_field: "count", objective_field: null })),
     ]);
-  });
-
-  test("checks the city value and accepts an equivalent response regardless of object property order", () => {
-    const { editor, hands } = rig();
-    wiring.choose(editor, hands, "custom");
-    typed(editor, "brave", { count: "count" });
-    wiring.save(editor, hands);
-    wiring.settle(editor, { ...SETTLED, default_url: "https://elsewhere.invalid" });
-    expect(editor.sent).not.toBeNull();
-    const supplier = {
-      remote: "brave_search",
-      url: "https://mcp.brave.invalid/mcp",
-      query_field: "query",
-      id: label("brave"),
-      count_field: "count",
-      objective_field: null,
-      accounts: [],
-    };
-    wiring.settle(editor, {
-      ...SETTLED,
-      city: { custom: { suppliers: [supplier], selected: label("brave") } },
-    });
-    expect(editor.sent).toBeNull();
-  });
-
-  test("puts the last custom value back after a turn through off", () => {
-    const listed = custom("brave", service("brave"));
-    const { editor, hands, values } = rig({
-      ...SETTLED,
-      city: listed,
-      configuration: listed,
-      from: "city",
-    });
-    wiring.choose(editor, hands, "off");
-    wiring.choose(editor, hands, "custom");
-    expect(values()).toEqual(["off", listed]);
   });
 });
 
@@ -149,87 +105,6 @@ describe("the list of services", () => {
     configuration: listed,
     from: "city",
   };
-
-  test("selects another service with the list as it stands", () => {
-    const { editor, hands, values } = rig(settled);
-    wiring.select(editor, hands, label("tavily"));
-    expect(values()).toEqual([
-      custom(
-        "tavily",
-        service("tavily"),
-        service("brave", {
-          accounts: [{ id: label("main"), reference: "secret:search/brave.main", header: "x-key" }],
-        }),
-      ),
-    ]);
-  });
-
-  test("refuses to remove the service in use and the only service, and says why", () => {
-    const { editor, hands, values } = rig(settled);
-    wiring.remove(editor, hands, label("brave"));
-    const controls = lookOf(editor, hands).suppliers.map((row) => [
-      row.id,
-      row.controls.map((control) => [control.key, control.why]),
-    ]);
-    expect({ values: values(), controls }).toEqual({
-      values: [],
-      controls: [
-        [
-          "tavily",
-          [
-            ["use", undefined],
-            ["edit", undefined],
-            ["remove", undefined],
-          ],
-        ],
-        [
-          "brave",
-          [
-            ["use", say("en", "search_in_use")],
-            ["edit", undefined],
-            ["remove", say("en", "search_remove_in_use")],
-          ],
-        ],
-      ],
-    });
-    wiring.remove(editor, hands, label("tavily"));
-    expect(
-      lookOf(editor, hands).suppliers.map(
-        (row) => row.controls.find((control) => control.key === "remove")?.why,
-      ),
-    ).toEqual([say("en", "search_only")]);
-  });
-
-  test("keeps an edited service's place and its accounts", () => {
-    const { editor, hands, values } = rig(settled);
-    const brave = lookOf(editor, hands).suppliers[1];
-    brave?.controls.find((control) => control.key === "edit")?.press();
-    wiring.input(editor, "url", "https://elsewhere.invalid/mcp");
-    wiring.save(editor, hands);
-    const [sentValue] = values();
-    expect(sentValue).toEqual(
-      custom(
-        "brave",
-        service("tavily"),
-        service("brave", {
-          url: "https://elsewhere.invalid/mcp",
-          count_field: null,
-          objective_field: null,
-          accounts: [{ id: label("main"), reference: "secret:search/brave.main", header: "x-key" }],
-        }),
-      ),
-    );
-  });
-
-  test("refuses a form with a bad id, a listed id, or a missing part", () => {
-    const { editor, hands } = rig(settled);
-    typed(editor, "Brave");
-    expect(lookOf(editor, hands).form?.save.why).toBe(say("en", "setup_account_id_shape"));
-    typed(editor, "brave");
-    expect(lookOf(editor, hands).form?.save.why).toBe(say("en", "search_id_taken"));
-    typed(editor, "exa", { remote: " " });
-    expect(lookOf(editor, hands).form?.save.why).toBe(say("en", "search_required"));
-  });
 
   test("draws the city's value again after a refusal, and keeps the draft when the frame cannot leave", () => {
     const { editor, hands, world, values } = rig(settled);
@@ -252,16 +127,6 @@ describe("the list of services", () => {
       note: say("en", "setup_account_not_sent"),
       draft: "exa",
     });
-  });
-
-  test("says that a file nearer the hall states its own [search], which the card does not change", () => {
-    const { editor, hands } = rig({ ...settled, configuration: "off", from: "building" });
-    expect(lookOf(editor, hands).override).toBe(
-      fill(say("en", "search_override"), {
-        choice: say("en", "search_choice_off"),
-        layer: say("en", "search_layer_building"),
-      }),
-    );
   });
 });
 

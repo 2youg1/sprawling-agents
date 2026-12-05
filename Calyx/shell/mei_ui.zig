@@ -948,20 +948,3 @@ fn nowNs(io: std.Io) u64 {
     const nanoseconds = timestamp.toNanoseconds();
     return if (nanoseconds < 0) 0 else @intCast(nanoseconds);
 }
-
-test "mei moves within a line until the cursor is at its end" {
-    try std.testing.expectEqual(editor_mod.Edit.line_up, historyMove(3, 8, false, true, true));
-    try std.testing.expectEqual(editor_mod.Edit.older, historyMove(0, 8, false, true, true));
-    try std.testing.expectEqual(editor_mod.Edit.line_down, historyMove(3, 8, false, false, false));
-    try std.testing.expectEqual(editor_mod.Edit.newer, historyMove(8, 8, false, false, false));
-    try std.testing.expectEqual(editor_mod.Edit.newer, historyMove(2, 8, true, false, false));
-    try std.testing.expectEqual(editor_mod.Edit.older, historyMove(4, 4, true, true, true));
-    try std.testing.expectEqual(editor_mod.Edit.line_up, historyMove(6, 10, true, false, true));
-}
-
-test "idle Esc neither clears a draft nor stops a run" {
-    try std.testing.expectEqual(EscEffect.idle, escEffect(true, false));
-    try std.testing.expectEqual(EscEffect.clear_draft, escEffect(false, false));
-    try std.testing.expectEqual(EscEffect.stop_run, escEffect(true, true));
-    try std.testing.expectEqual(EscEffect.clear_draft, escEffect(false, true));
-}

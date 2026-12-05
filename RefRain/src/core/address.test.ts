@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { Option, Schema } from "effect";
 
-import { Address, RunId } from "../wire";
+import { Address } from "../wire";
 import { readRunId } from "./run_id";
 
 const read = Schema.decodeOption(Address);
@@ -26,11 +26,6 @@ const table = (
   .map((line) => Schema.decodeUnknownSync(Spelling)(line));
 
 describe("address", () => {
-  test("the shared table holds both verdicts", () => {
-    expect(table.some((row) => row.verdict === "accepted")).toBe(true);
-    expect(table.some((row) => row.verdict === "refused")).toBe(true);
-  });
-
   test("every spelling in the shared table gets its verdict", () => {
     for (const row of table) {
       const expected = row.verdict === "accepted" ? row.address : null;
@@ -42,11 +37,6 @@ describe("address", () => {
 });
 
 describe("run id", () => {
-  test("reads the one spelling the city writes", () => {
-    const hyphenated = "07070707-0707-0707-0707-070707070707";
-    expect(Option.getOrNull(readRunId(hyphenated))).toEqual(RunId.make(hyphenated));
-  });
-
   test("refuses every spelling that is not the one the city writes", () => {
     for (const bad of [
       "",

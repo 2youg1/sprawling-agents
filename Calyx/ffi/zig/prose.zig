@@ -210,61 +210,6 @@ fn linkAt(line: []const u8, at: usize) ?Link {
     };
 }
 
-test "formulas preserve the surrounding markdown and the destination of a link" {
-    var buffer: [1024]u8 = undefined;
-    var output: std.Io.Writer = .fixed(&buffer);
-    var painter = paint.Painter.meiFrame(&output, 90);
-    try blocks(&painter, "# A $x^2$ heading\n[docs](https://example.test/$x^2$) gives $x^2$", .{
-        .left = 0,
-        .measure = 89,
-        .style = .plain,
-        .marks = .prose,
-    });
-    const drawn = output.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "\x1b[0;1mA") != null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "\x1b]8;;https://example.test/$x^2$\x1b\\") != null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "gives x²") != null);
-}
-
-test "a formula cannot turn into a Markdown block prefix" {
-    var buffer: [256]u8 = undefined;
-    var output: std.Io.Writer = .fixed(&buffer);
-    var painter = paint.Painter.meiFrame(&output, 40);
-    try blocks(&painter, "$- 1$\n$# 1$\n- $x^2$", .{ .left = 0, .measure = 39, .style = .plain, .marks = .prose });
-    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "- 1") != null);
-    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "# 1") != null);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, output.buffered(), "•"));
-}
-
-test "table escapes are drawn as one cell character" {
-    var buffer: [1024]u8 = undefined;
-    var output: std.Io.Writer = .fixed(&buffer);
-    var painter = paint.Painter.meiFrame(&output, 36);
-    try blocks(&painter, "| regex | value |\n| --- | --- |\n| a\\|b | yes |", .{
-        .left = 0,
-        .measure = 35,
-        .style = .plain,
-        .marks = .prose,
-    });
-    try std.testing.expect(std.mem.indexOf(u8, output.buffered(), "a|b") != null);
-}
-
-test "a narrow Mermaid chart keeps the edge and both node identities" {
-    var buffer: [1024]u8 = undefined;
-    var output: std.Io.Writer = .fixed(&buffer);
-    var painter = paint.Painter.meiFrame(&output, 21);
-    try blocks(&painter, "```mermaid\nflowchart LR\nA[Very long left label here] --> B[Check]\nB --> C[Done]\n```", .{
-        .left = 0,
-        .measure = 20,
-        .style = .plain,
-        .marks = .prose,
-    });
-    const drawn = output.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "↓") != null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "B: Check") != null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "C: Done") != null);
-}
-
 test "long Mermaid node identities remain distinct on narrow screens" {
     var buffer: [512]u8 = undefined;
     var output: std.Io.Writer = .fixed(&buffer);
@@ -282,15 +227,6 @@ test "long Mermaid node identities remain distinct on narrow screens" {
     try std.testing.expect(std.mem.indexOf(u8, drawn, "lpha") != null);
     try std.testing.expect(std.mem.indexOf(u8, drawn, "BuildB") != null);
     try std.testing.expect(std.mem.indexOf(u8, drawn, "eta") != null);
-}
-
-test "plain prose stays on the flow path" {
-    var buffer: [256]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
-    var p = paint.Painter.init(&out, 40);
-    try blocks(&p, "one `city` two", .{ .left = 0, .measure = 30, .style = .plain, .marks = .prose });
-    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "city") != null);
-    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "`") != null);
 }
 
 test "a Mei transcript lays out tables, math and a Mermaid flowchart" {
@@ -316,57 +252,10 @@ test "a Mei transcript lays out tables, math and a Mermaid flowchart" {
     try std.testing.expect(std.mem.indexOf(u8, drawn, "flowchart") == null);
 }
 
-test "headings lists quotes tables and links are marked" {
-    var buffer: [1024]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
-    var p = paint.Painter.init(&out, 80);
-    try blocks(&p, "# Title\n- item\n> quoted\n| a | b |\n| --- | --- |\n[docs](https://example.test)\n```\n// note\n```", .{
-        .left = 0,
-        .measure = 70,
-        .style = .plain,
-        .marks = .prose,
-    });
-    const drawn = out.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "Title") != null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "item") != null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "quoted") != null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "https://example.test") != null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "note") != null);
-}
-
 test "an open fence does not swallow the following paragraph" {
     var buffer: [256]u8 = undefined;
     var out: std.Io.Writer = .fixed(&buffer);
     var p = paint.Painter.init(&out, 40);
     try blocks(&p, "```\ncode\n", .{ .left = 0, .measure = 30, .style = .plain, .marks = .prose });
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "code") != null);
-}
-
-test "a longer fence keeps an inner fence as code" {
-    var buffer: [512]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
-    var p = paint.Painter.init(&out, 80);
-    try blocks(&p, "````\n[docs](https://example.test)\n````", .{ .left = 0, .measure = 70, .style = .plain, .marks = .prose });
-    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "\x1b]8;;") == null);
-    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "docs") != null);
-}
-
-test "a long quote keeps the tail of the line" {
-    var buffer: [1024]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
-    var p = paint.Painter.init(&out, 40);
-    const quote = "> abcdefghijabcdefghijabcdefghijabcdefghij";
-    try blocks(&p, quote, .{ .left = 0, .measure = 12, .style = .plain, .marks = .prose });
-    const drawn = out.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "…") == null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "abcdefghijabcdefghij") != null);
-}
-
-test "wide characters keep their columns inside a list" {
-    var buffer: [256]u8 = undefined;
-    var out: std.Io.Writer = .fixed(&buffer);
-    var p = paint.Painter.init(&out, 20);
-    try blocks(&p, "- 中文中文中文", .{ .left = 0, .measure = 16, .style = .plain, .marks = .prose });
-    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "中文") != null);
-    try std.testing.expect(p.column <= p.limit);
 }

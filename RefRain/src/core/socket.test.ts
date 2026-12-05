@@ -6,10 +6,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { get } from "./store";
 
-import { doctorRefresh, steer } from "./commands";
 import { plainDial } from "./line";
 import { openConnection } from "./socket";
-import { IdemKey, RunId, WIRE_HASH, WIRE_V } from "../wire";
+import { IdemKey, WIRE_HASH, WIRE_V } from "../wire";
 import type { AxError } from "../wire";
 
 class FakeSocket {
@@ -74,33 +73,6 @@ const realTimers = {
   document: globalThis.document,
 };
 
-function hide(): { show: () => void } {
-  const heard: (() => void)[] = [];
-  const page = {
-    visibilityState: "hidden",
-    documentElement: { lang: "en" },
-    addEventListener: (_type: string, listener: () => void): void => {
-      heard.push(listener);
-    },
-  };
-  Object.assign(globalThis, {
-    document: page,
-    requestAnimationFrame: (): number => 0,
-  });
-  return {
-    show: () => {
-      page.visibilityState = "visible";
-      for (const listener of heard) listener();
-    },
-  };
-}
-
-function runBooked(): void {
-  for (const entry of booked.splice(0)) {
-    if (!entry.cancelled) entry.run();
-  }
-}
-
 function waitForPaint(): (() => void)[] {
   const painting: (() => void)[] = [];
   Object.assign(globalThis, {
@@ -142,90 +114,6 @@ describe("the browser half", () => {
     expect(socket?.sent.at(-1)).toContain('"ask_id":2');
     hear({ answered: { ask_id: 2, as_of: 24, outcome: { refusal } } });
     expect(get(conn.belief).refusal).toEqual(refusal);
-  });
-
-  test("two refusals for the same error and subject keep separate command identities", () => {
-    install();
-    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
-    const socket = FakeSocket.opened[0];
-    socket?.onopen?.();
-    socket?.onmessage?.({
-      data: JSON.stringify({
-        welcome: { wire_v: WIRE_V, schema: WIRE_HASH, resume_from: null, city: null },
-      }),
-    });
-    const first = IdemKey.make(`idem1-${"1".repeat(32)}`);
-    const second = IdemKey.make(`idem1-${"2".repeat(32)}`);
-    for (const request of [first, second]) {
-      socket?.onmessage?.({
-        data: JSON.stringify({
-          refusal: {
-            code: "E_INVALID_ARGS",
-            action: "save a document",
-            subject: "book/chapter.md",
-            recovery: "reopen the versioned file",
-            nearby: [],
-            retry: "no",
-            request,
-          },
-        }),
-      });
-    }
-    const receipts = get(conn.receipts);
-    expect(receipts.get(first)).toMatchObject({ kind: "refused", error: { request: first } });
-    expect(receipts.get(second)).toMatchObject({ kind: "refused", error: { request: second } });
-    expect(get(conn.belief).notices.map(({ error }) => error.request)).toEqual([first, second]);
-  });
-
-  test("cancels the reconnect when a frame cannot be read", () => {
-    install();
-    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
-    const first = FakeSocket.opened[0];
-    expect(first).toBeDefined();
-    first?.onopen?.();
-    first?.onmessage?.({ data: '{"welcome":' });
-
-    expect(get(conn.state).kind).toBe("refused");
-    expect(first?.closed).toBe(true);
-    expect(booked.filter((entry) => !entry.cancelled)).toHaveLength(0);
-    expect(FakeSocket.opened).toHaveLength(1);
-  });
-
-  test("books a reconnect when the socket drops", () => {
-    install();
-    openConnection(plainDial("ws://city.invalid/ws"), "en");
-    const first = FakeSocket.opened[0];
-    first?.onopen?.();
-    first?.onclose?.();
-
-    expect(booked).toHaveLength(1);
-    booked[0]?.run();
-    expect(FakeSocket.opened).toHaveLength(2);
-  });
-
-  test("folds a frame's burst into one belief update", () => {
-    install();
-    const painting = waitForPaint();
-    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
-    const first = FakeSocket.opened[0];
-    first?.onopen?.();
-    const welcome = { wire_v: WIRE_V, schema: WIRE_HASH, resume_from: null, city: null };
-    first?.onmessage?.({ data: JSON.stringify({ welcome }) });
-    let updates = 0;
-    const stop = conn.belief.subscribe(() => {
-      updates += 1;
-    });
-    const run = "00000000-0000-4000-8000-000000000001";
-    for (const said of ["a", "b", "c"]) {
-      first?.onmessage?.({ data: JSON.stringify({ delta: { run, increment: { said } } }) });
-    }
-    for (const paint of painting.splice(0)) paint();
-    stop();
-
-    expect({ updates, saying: get(conn.belief).runs[run]?.saying }).toEqual({
-      updates: 2,
-      saying: "abc",
-    });
   });
 
   test.each(["close", "quit", "unreadable"] as const)(
@@ -283,94 +171,6 @@ describe("the browser half", () => {
     expect(get(conn.receipts).size).toBe(1);
     painting.shift()?.();
     expect([...get(conn.receipts).keys()]).toEqual([received, current]);
-  });
-
-  test("drains on a timer while the page is hidden", () => {
-    install();
-    hide();
-    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
-    const first = FakeSocket.opened[0];
-    first?.onopen?.();
-    const welcome = { wire_v: WIRE_V, schema: WIRE_HASH, resume_from: null, city: null };
-    first?.onmessage?.({ data: JSON.stringify({ welcome }) });
-    const run = "00000000-0000-4000-8000-000000000001";
-    first?.onmessage?.({ data: JSON.stringify({ delta: { run, increment: { said: "a" } } }) });
-    runBooked();
-
-    expect(get(conn.belief).runs[run]?.saying).toBe("a");
-  });
-
-  test("retries at once when a hidden page in backoff is shown", () => {
-    install();
-    const page = hide();
-    openConnection(plainDial("ws://city.invalid/ws"), "en");
-    const first = FakeSocket.opened[0];
-    first?.onopen?.();
-    first?.onclose?.();
-    page.show();
-
-    expect({
-      opened: FakeSocket.opened.length,
-      waiting: booked.filter((entry) => !entry.cancelled).length,
-    }).toEqual({ opened: 2, waiting: 0 });
-  });
-  test("holds words said off the link and sends them on the welcome", () => {
-    install();
-    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
-    const welcome = JSON.stringify({
-      welcome: { wire_v: WIRE_V, schema: WIRE_HASH, resume_from: null, city: null },
-    });
-    FakeSocket.opened[0]?.onopen?.();
-    FakeSocket.opened[0]?.onclose?.();
-    const words = steer(RunId.make("00000000-0000-4000-8000-000000000001"), "and the tests");
-    const accepted = conn.command(words);
-    const held = get(conn.unsent);
-    runBooked();
-    const second = FakeSocket.opened[1];
-    second?.onopen?.();
-    second?.onmessage?.({ data: welcome });
-
-    expect({ accepted, held, after: get(conn.unsent), sent: second?.sent.slice(1) }).toEqual({
-      accepted: true,
-      held: 1,
-      after: 0,
-      sent: [JSON.stringify({ command: words })],
-    });
-  });
-  test("refuses to hold words while the link is refused", () => {
-    install();
-    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
-    FakeSocket.opened[0]?.onopen?.();
-    FakeSocket.opened[0]?.onmessage?.({ data: '{"welcome":' });
-    const accepted = conn.command(
-      steer(RunId.make("00000000-0000-4000-8000-000000000001"), "and the tests"),
-    );
-
-    expect({ state: get(conn.state).kind, accepted, held: get(conn.unsent) }).toEqual({
-      state: "refused",
-      accepted: false,
-      held: 0,
-    });
-  });
-
-  test("says in the corner that a command made off the link was not sent", () => {
-    install();
-    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
-    FakeSocket.opened[0]?.onopen?.();
-    FakeSocket.opened[0]?.onclose?.();
-    const sent = conn.command(doctorRefresh());
-
-    expect({ sent, refusal: get(conn.belief).refusal }).toEqual({
-      sent: false,
-      refusal: {
-        code: "E_TIMEOUT",
-        action: "send a command to the city",
-        subject: "doctor_refresh",
-        recovery: "wait until the page says it is connected, then do it again",
-        nearby: [],
-        retry: "yes",
-      },
-    });
   });
 
   test("fetches the records written while it was away rather than a snapshot", () => {

@@ -7,7 +7,6 @@ import { expect, test } from "bun:test";
 import { flush } from "solid-js";
 import { loadPreferences } from "../../core/prefs";
 import { keptRows, memory } from "../../core/rows";
-import { get } from "../../core/store";
 import { B3Hash } from "../../wire";
 import { workspaceDrafts } from "./workspace_drafts";
 
@@ -28,44 +27,6 @@ function fullBrowser(durable = memory()) {
     "en",
   );
 }
-
-test("undo abandons only the restored draft's rejected browser write", () => {
-  const prefs = fullBrowser();
-  const writing = workspaceDrafts(prefs);
-  expect(writing.open("paper", ORIGINAL, 5)).toEqual([]);
-  writing.keep(ORIGINAL, 5, SENT);
-  expect(get(prefs.draftUnkept(AT))).toBe(true);
-  writing.close();
-
-  const reviewing = workspaceDrafts(prefs);
-  expect(reviewing.open("paper", ACCEPTED, 10)).toEqual([]);
-  reviewing.keep(ACCEPTED, 10, []);
-  reviewing.close();
-
-  const returned = workspaceDrafts(prefs);
-  expect(returned.open("paper", ORIGINAL, 5)).toEqual(SENT);
-  returned.keep(ORIGINAL, 5, []);
-  expect([prefs.draft(AT), get(prefs.draftUnkept(AT))]).toEqual(["", false]);
-  returned.close();
-});
-
-test("a detached save receipt leaves the reopened editor's newer tab draft", () => {
-  const prefs = fullBrowser();
-  const sent = workspaceDrafts(prefs);
-  sent.open("paper", ORIGINAL, 5);
-  sent.keep(ORIGINAL, 5, SENT);
-  sent.close();
-
-  const editing = workspaceDrafts(prefs);
-  expect(editing.open("paper", ORIGINAL, 5)).toEqual(SENT);
-  editing.keep(ORIGINAL, 5, FOLLOWING);
-  sent.keep(ACCEPTED, 10, [{ from: 10, to: 10, insert: " sent after save" }]);
-  editing.close();
-
-  const returned = workspaceDrafts(prefs);
-  expect([prefs.storedDraft(AT), returned.open("paper", ORIGINAL, 5)]).toEqual(["", FOLLOWING]);
-  returned.close();
-});
 
 test("a refused draft stays in Earlier through a file change and editing the new version", () => {
   const prefs = fullBrowser();

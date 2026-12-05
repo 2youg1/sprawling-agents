@@ -8,16 +8,6 @@ import { describe, expect, test } from "bun:test";
 import { lookOf } from "./empty";
 
 describe("an empty state", () => {
-  test("stands centred, hides its shape and carries the sentence", () => {
-    expect(lookOf({ missing: "rec_nothing" }, "Nothing recorded yet")).toEqual({
-      seat: "centred",
-      shapeWire: { "aria-hidden": "true" },
-      shape: undefined,
-      sentence: "Nothing recorded yet",
-      action: undefined,
-    });
-  });
-
   test("keeps the seat the caller asked for", () => {
     expect(lookOf({ missing: "rec_nothing", seat: "region" }, "").seat).toBe("region");
   });

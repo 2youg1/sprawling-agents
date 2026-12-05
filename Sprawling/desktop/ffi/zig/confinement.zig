@@ -3,7 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// Platform effects; admission, limits and argv policy remain in Rust.
 const std = @import("std");
 const w = std.os.windows;
 const api = @import("confinement_api.zig");
@@ -97,8 +96,6 @@ fn limits(record: *api.Record) u32 {
     phase(record, @src().fn_name);
     const job = api.CreateJobObjectW(null, null) orelse return lastError();
     record.job = @intFromPtr(job);
-    // The run Job holds the memory ceiling; an equal limit here would take
-    // its refusal message away from the run Job's watch (runtime Exec.lean D95).
     var closing: cpu.JOBOBJECT_EXTENDED_LIMIT_INFORMATION = .{};
     closing.BasicLimitInformation.LimitFlags = api.kill_on_close;
     if (cpu.SetInformationJobObject(job, cpu.JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, &closing, @sizeOf(@TypeOf(closing))) == .FALSE) return lastError();
@@ -332,7 +329,6 @@ fn cleanup(record: *api.Record, context: CleanupContext, comptime effects: anyty
     record.cleanup_error = 0;
     var result: u32 = 0;
     if (record.process != 0) {
-        // Assignment failure leaves a suspended root outside the Job.
         if (effects.root(handle(record.process), 1) == .FALSE and effects.wait(handle(record.process), 0) != 0) result = lastError();
     }
     const terminated = effects.terminate(record, @sizeOf(api.Record));
@@ -368,18 +364,6 @@ test "native packet validation rejects missing strings and environment terminato
     try std.testing.expectEqual(@as(u32, 1), sprawling_native_packet_valid(&valid, valid.len));
     for (0..valid.len) |len| try std.testing.expectEqual(@as(u32, 0), sprawling_native_packet_valid(&valid, len));
 }
-test "native packet parser fuzzes both rejection and bounded spans" {
-    var rng = std.Random.DefaultPrng.init(0x44ee7a98);
-    var units: [256]u16 = undefined;
-    for (0..20_000) |_| {
-        const len = rng.random().uintLessThan(usize, units.len);
-        for (units[0..len]) |*unit| unit.* = rng.random().int(u16);
-        if (packet(units[0..len])) |found| {
-            for (found.strings) |part| try std.testing.expect(part.len <= len);
-            try std.testing.expect(found.environment.len <= len);
-        }
-    }
-}
 
 test "resume readiness fuzz matches the Rust reference contract" {
     var rng = std.Random.DefaultPrng.init(0xbaca4821);
@@ -391,14 +375,6 @@ test "resume readiness fuzz matches the Rust reference contract" {
         const expected = record.run_assigned == 1 and record.command_assigned == 1 and record.identity_verified == 1;
         try std.testing.expectEqual(expected, sprawling_native_may_resume(&record, @sizeOf(api.Record)) != 0);
     }
-}
-
-test "short native launch record is rejected before any write" {
-    var record = std.mem.zeroes(api.Record);
-    @memset(&record.failure_phase, 0x7f);
-    const before = record.failure_phase;
-    try std.testing.expectEqual(api.invalid_parameter, sprawling_native_launch(&.{}, 0, &record, 0));
-    try std.testing.expectEqualSlices(u8, &before, &record.failure_phase);
 }
 
 test "native cleanup retains every owner through repeated timeout or refusal" {

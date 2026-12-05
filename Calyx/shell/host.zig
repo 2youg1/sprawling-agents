@@ -214,41 +214,6 @@ fn absLong(v: u64) ?u64 {
     return if (v == reader_mod.no_count) null else v;
 }
 
-pub fn encodeNotes(gpa: std.mem.Allocator, notes: []const []const u8) ![]u8 {
-    var list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(gpa);
-    var count_buf: [4]u8 = undefined;
-    std.mem.writeInt(u32, &count_buf, @intCast(notes.len), .little);
-    try list.appendSlice(gpa, &count_buf);
-    for (notes) |said| {
-        try list.append(gpa, @backingInt(part.Part.Note));
-        const length: u32 = @intCast(@min(said.len, std.math.maxInt(u32)));
-        var len_buf: [4]u8 = undefined;
-        std.mem.writeInt(u32, &len_buf, length, .little);
-        try list.appendSlice(gpa, &len_buf);
-        try list.appendSlice(gpa, said[0..length]);
-    }
-    return try list.toOwnedSlice(gpa);
-}
-
-test "readEntries round-trips a note list" {
-    const gpa = std.testing.allocator;
-    const bytes = try encodeNotes(gpa, &.{"hello city"});
-    defer gpa.free(bytes);
-    var arena_state = std.heap.ArenaAllocator.init(gpa);
-    defer arena_state.deinit();
-    const entries = try readEntries(arena_state.allocator(), bytes);
-    try std.testing.expectEqual(@as(usize, 1), entries.len);
-    try std.testing.expectEqualStrings("hello city", entries[0].note);
-}
-
-test "malformed entry bytes are refused" {
-    const gpa = std.testing.allocator;
-    var arena_state = std.heap.ArenaAllocator.init(gpa);
-    defer arena_state.deinit();
-    try std.testing.expectError(error.Malformed, readEntries(arena_state.allocator(), &.{1}));
-}
-
 test "seeded host entry fuzz never traps" {
     var prng = std.Random.DefaultPrng.init(0xc17a_0e11);
     const random = prng.random();

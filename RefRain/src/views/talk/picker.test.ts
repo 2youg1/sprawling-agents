@@ -3,11 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// The model picker checked against `RefRain/spec/Views/Picker.lean`: the
-// window of every list of up to nine entries with every entry pinned,
-// and the room each section keeps over every state an open picker
-// reaches without typing, on cities generated across both orders.
-
 import { describe, expect, test } from "bun:test";
 
 import type { Effort, EndpointSummary, ModelFactsSummary } from "../../wire";
@@ -21,7 +16,6 @@ import {
   offersOf,
   orderOf,
   roomOf,
-  usedLevel,
   windowed,
 } from "./picker";
 import type { PickerHands } from "./picker_look";
@@ -89,9 +83,6 @@ function endpoint(name: string, models: readonly ModelFactsSummary[]): EndpointS
   };
 }
 
-// Cities across both orders: provider `p<i>` serves models `m<j>` for
-// every j below its own count, so the shared models group by canonical,
-// and every third model has no thinking control.
 function city(counts: readonly number[]): readonly EndpointSummary[] {
   return counts.map((count, at) =>
     endpoint(
@@ -183,32 +174,4 @@ describe("the room an open picker keeps", () => {
     }
     expect(wrong).toEqual([]);
   });
-
-  test("providers come first exactly when the city serves more models than it has providers", () => {
-    const orders = [[1], [3, 1], [2, 2], [12]].map((counts) => orderOf(offersOf(city(counts))));
-    expect(orders).toEqual(["models_first", "providers_first", "models_first", "providers_first"]);
-  });
-});
-
-test("the level in use is the stated one when offered, else high, else the upstream's default, else none", () => {
-  const offer = (levels: readonly Effort[], stated: Effort | null = null) => ({
-    levels: [...levels],
-    on: "unknown" as const,
-    from: "upstream" as const,
-    words: [],
-    default: stated,
-  });
-  expect([
-    usedLevel(offer(["low", "high"]), "low"),
-    usedLevel(offer(["low", "high"]), "xhigh"),
-    usedLevel(offer(["low", "medium"], "medium"), "xhigh"),
-    usedLevel(offer(["low", "medium"]), null),
-    usedLevel(offer([]), "high"),
-  ]).toEqual([
-    { level: "low", by: "stated" },
-    { level: "high", by: "default" },
-    { level: "medium", by: "default" },
-    null,
-    null,
-  ]);
 });

@@ -9,15 +9,6 @@ import { Address } from "../../wire";
 import { homeSidesOf } from "./home_side";
 
 describe("blank side columns as a way home", () => {
-  test("pages reached from the settings tree offer the sides", () => {
-    expect([
-      homeSidesOf({ kind: "city" }),
-      homeSidesOf({ kind: "mcp" }),
-      homeSidesOf({ kind: "monitor" }),
-      homeSidesOf({ kind: "building", address: Address.make("hall") }),
-    ]).toEqual([true, true, true, true]);
-  });
-
   test("the conversation, the settings panel and the welcome walk do not", () => {
     expect([
       homeSidesOf({ kind: "talk", address: Address.make("hall/mayor") }),

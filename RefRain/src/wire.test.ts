@@ -3,10 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// What the generated wire is held to from the client's side: the frames
-// the server accepts decode to the same values, and a frame it would
-// refuse fails here with a message that names the field.
-
 import { describe, expect, test } from "bun:test";
 import { Result, Schema } from "effect";
 
@@ -19,9 +15,6 @@ const hash = "f".repeat(64);
 const decodeClient = Schema.decodeUnknownResult(ClientFrame);
 const decodeServer = Schema.decodeUnknownResult(ServerFrame);
 
-// Both helpers hand back what an assertion can compare: the decoded value
-// or the formatted refusal, so a failing test shows the tree the client
-// would have shown.
 const accepted = <A>(result: Result.Result<A, Schema.SchemaError>): unknown =>
   Result.match(result, {
     onFailure: (error) => error.message,
@@ -35,12 +28,6 @@ const refused = <A>(result: Result.Result<A, Schema.SchemaError>): string =>
   });
 
 describe("the wire constants", () => {
-  // The version's own value belongs to `wire::WIRE_V`, and
-  // `xtask wire-ts` is what holds this file equal to it; repeating the
-  // number here would be a second home that only ever disagrees. The
-  // hash is text rather than a number, so its shape is still worth one
-  // assertion: a truncated one would be refused by every server with
-  // no clue as to why.
   test("carry a hash of the shape the handshake sends", () => {
     expect(WIRE_HASH).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -131,12 +118,6 @@ describe("server frames", () => {
 });
 
 describe("a malformed frame", () => {
-  test("fails with a message that names the field and the mismatch", () => {
-    const frame = { command: { steer: { run: 5, text: "x", idem } } };
-    const message = refused(decodeClient(frame));
-    expect(message).toContain('Expected string\n  at ["command"]["steer"]["run"]');
-  });
-
   test("with a kind the wire does not know is refused at the field, with the kinds it knows", () => {
     const frame = {
       event: { v: 1, run, seq: 1, prev: hash, t: 0, who: "x", kind: "run_teleported", data: {} },

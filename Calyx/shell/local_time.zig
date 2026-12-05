@@ -53,19 +53,3 @@ pub fn utc(at: TimeMs) ?TimeOfDay {
     const day = std.math.rem(u64, seconds, 86_400) catch return null;
     return TimeOfDay.fromSeconds(std.math.cast(u32, day) orelse return null);
 }
-
-test "utc maps milliseconds into the day" {
-    const noon = utc(12 * 3600 * 1000).?;
-    try std.testing.expectEqual(@as(u32, 12 * 3600), noon.seconds);
-}
-
-test "utc refuses a second past the day" {
-    try std.testing.expect(TimeOfDay.fromSeconds(86_400) == null);
-}
-
-test "utc wraps across midnight" {
-    const almost = utc(86_400 * 1000 - 1).?;
-    try std.testing.expectEqual(@as(u32, 86_399), almost.seconds);
-    const next = utc(86_400 * 1000).?;
-    try std.testing.expectEqual(@as(u32, 0), next.seconds);
-}

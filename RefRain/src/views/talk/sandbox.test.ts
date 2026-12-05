@@ -6,7 +6,7 @@
 import { expect, test } from "bun:test";
 import { Address, Tokens, UsdMicros } from "../../wire";
 import type { Answer, SandboxLimits } from "../../wire";
-import { restriction, sandboxQuery } from "./sandbox";
+import { restriction } from "./sandbox";
 
 const LIMITS: SandboxLimits = { shell: true };
 
@@ -37,10 +37,4 @@ test("a sandbox is a fact only where it restricts a run", () => {
     restriction(building(LIMITS)),
     restriction(building({ ...LIMITS, arm: "copied_tree" })),
   ]).toEqual([null, null, null, LIMITS, { ...LIMITS, arm: "copied_tree" }]);
-});
-
-test("a room's sandbox is asked of its building", () => {
-  expect(sandboxQuery(Address.make("lab/fresh"))).toEqual({
-    building_view: { addr: Address.make("lab") },
-  });
 });

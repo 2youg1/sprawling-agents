@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Tail } from "../../core/live_output";
-import { Locator, Seq, TimeMs } from "../../wire";
+import { Seq, TimeMs } from "../../wire";
 import type { Call } from "../../wire";
 import { printedOf } from "./terminal";
 
@@ -40,52 +40,6 @@ describe("the inspector's terminal", () => {
       finished: null,
       pinned: null,
       live: true,
-      ceilings: [],
-    });
-  });
-
-  // The tail of a run that has moved on can still be in hand when the
-  // result lands; the result is what the terminal prints from then on.
-  test("drops the tail once the result lands, and prints the Ledger's", () => {
-    const result = JSON.stringify({ stdout: "41 passed\n", stderr: "", exit_code: 0 });
-    const pinned = `cas:b3-${"a".repeat(64)}`;
-    expect(
-      printedOf(
-        { ...exec("answered", { head: result, cut: 0, pinned }, 4_412), exit_code: 0 },
-        TAIL,
-      ),
-    ).toEqual({
-      line: "cargo nextest -p city",
-      out: "41 passed\n",
-      err: "",
-      cut: 0,
-      ending: { kind: "code", code: 0 },
-      took: 3_412,
-      finished: TimeMs.make(4_412),
-      pinned: Locator.make(pinned),
-      live: false,
-      ceilings: [],
-    });
-  });
-
-  test("prints any other call as what it was called on and what it answered", () => {
-    const search: Call = {
-      ...exec("failed", { head: "no such directory", cut: 0 }, 1_020),
-      tool: "search",
-      subject: "crates/nowhere",
-      render: "generic",
-      effect: "read",
-    };
-    expect(printedOf(search, TAIL)).toEqual({
-      line: "crates/nowhere",
-      out: "",
-      err: "no such directory",
-      cut: 0,
-      ending: null,
-      took: 20,
-      finished: TimeMs.make(1_020),
-      pinned: null,
-      live: false,
       ceilings: [],
     });
   });

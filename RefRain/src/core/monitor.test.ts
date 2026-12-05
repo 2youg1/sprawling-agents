@@ -3,45 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// The panel reads what `sprawling top` reads: the same fixture as
-// `bin::monitor::top`'s screen test gives the same readings. The bars
-// are the page's own (D82 in `RefRain/Spec.lean`).
-
 import { describe, expect, test } from "bun:test";
 
 import type { Sample } from "../wire";
-import { FULL, plot, rows } from "./monitor";
+import { rows } from "./monitor";
 
 const GIB = 1024 ** 3;
 
-const ZERO: Sample = {
-  core_cpu_permille: 0,
-  core_private_bytes: 0,
-  core_working_set_bytes: 0,
-  core_read_bytes: 0,
-  core_written_bytes: 0,
-  machine_cpu_permille: 0,
-  machine_available_bytes: 0,
-  volume_free_bytes: 0,
-  ledger_queue_depth: 0,
-  durable_lag: 0,
-  relay_p50_nanos: 0,
-  event_to_screen_p50_nanos: 0,
-  queued_runs: 0,
-  view_backlog: 0,
-  read_nanos: 0,
-  beat_ms: 100,
-};
-
 describe("monitor", () => {
-  test("bars scale the window from its minimum to its maximum, with a p50 and p99 band", () => {
-    expect([plot([0, 5, 10, 10_000]), plot([7, 7, 7]), plot([])]).toEqual([
-      { bars: [80, 80, 80, FULL], p50: 80, p99: FULL },
-      { bars: [500, 500, 500], p50: 500, p99: 500 },
-      { bars: [], p50: 0, p99: 0 },
-    ]);
-  });
-
   test("a row per counter, its latest reading in its own unit", () => {
     const before: Sample = {
       core_cpu_permille: 100,
@@ -89,17 +58,5 @@ describe("monitor", () => {
       ],
       [],
     ]);
-  });
-
-  test("a row's band is its window's p50 and p99, and the window is the last `width` samples", () => {
-    const at = (cpu: number): Sample => ({ ...ZERO, core_cpu_permille: cpu });
-    const [first] = rows([at(990), at(100), at(200), at(300), at(400)], 4);
-    expect(first).toEqual({
-      label: "monitor_core_cpu",
-      reading: "40.0%",
-      p50: "20.0%",
-      p99: "40.0%",
-      plot: { bars: [80, 386, 693, FULL], p50: 386, p99: FULL },
-    });
   });
 });

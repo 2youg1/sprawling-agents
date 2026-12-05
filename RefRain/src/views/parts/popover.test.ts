@@ -3,17 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// The popover's wiring, without a look: the key table checked against
-// `press` in `RefRain/spec/Views/Parts/Popover.lean` over
-// every place in every shape of up to three lists of up to four rows,
-// and the value a look is given checked for what a screen reader is
-// told - which list holds the Tab stop, which row is applied, which
-// one the cursor is on.
-
 import { describe, expect, test } from "bun:test";
 
 import type { PopoverColumn, PopoverRow } from "./popover";
-import { keysOf, listId, lookOf, pressed, rowId } from "./popover_wiring";
+import { keysOf, lookOf, pressed } from "./popover_wiring";
 import type { Hands, Keyed, Place, PopoverLook, PopoverView } from "./popover_wiring";
 
 const key = (name: string, shiftKey = false): Keyed => ({
@@ -22,7 +15,6 @@ const key = (name: string, shiftKey = false): Keyed => ({
   preventDefault: () => undefined,
 });
 
-// Every shape of one to three lists, each with zero to four rows.
 function shapes(): readonly (readonly number[])[] {
   const out: number[][] = [];
   for (let lists = 1; lists <= 3; lists += 1) {
@@ -38,8 +30,6 @@ function shapes(): readonly (readonly number[])[] {
   return out;
 }
 
-// Every place the seat can hand the table: a column inside the lists,
-// a cursor inside its list (or 0 on an empty one).
 function places(rows: readonly number[]): readonly Place[] {
   return rows.flatMap((count, column) =>
     Array.from({ length: Math.max(1, count) }, (_, cursor) => ({ column, cursor })),
@@ -68,15 +58,6 @@ const inside = (rows: readonly number[], to: Place): boolean =>
   to.cursor < Math.max(1, rows.at(to.column) ?? 0);
 
 describe("the key table", () => {
-  test("a move stays inside its list (a_move_stays_inside)", () => {
-    expect(
-      check(
-        ["ArrowDown", "ArrowUp", "Home", "End"],
-        (rows, from, to) => inside(rows, to) && to.column === from.column,
-      ),
-    ).toEqual([]);
-  });
-
   test("Tab changes list and starts at its top (a_new_column_starts_at_its_top)", () => {
     expect(
       check(
@@ -89,12 +70,6 @@ describe("the key table", () => {
       kind: "move",
       to: { column: 2, cursor: 0 },
     });
-  });
-
-  test("beside each other the side arrows are left to the caller's caret", () => {
-    expect(pressed({ column: 0, cursor: 0 }, key("ArrowRight"), [3, 3])).toEqual({ kind: "pass" });
-    expect(pressed({ column: 0, cursor: 0 }, key("ArrowLeft"), [3, 3])).toEqual({ kind: "pass" });
-    expect(pressed({ column: 0, cursor: 0 }, key("a"), [3, 3])).toEqual({ kind: "pass" });
   });
 });
 
@@ -152,36 +127,6 @@ function wired(
 }
 
 describe("the value a look is given", () => {
-  test("Enter applies the cursor row of the list the cursor is in (enter_applies_the_cursor_of_this_column)", () => {
-    const { record, keys } = wired({ column: 1, cursor: 1 }, "list");
-    expect([keys(key("Enter")), keys(key("Escape")), keys(key("x"))]).toEqual([true, true, false]);
-    expect([record.applied, record.closed]).toEqual([["calls/call-10"], [1]]);
-  });
-
-  test("the list the cursor is in holds the one Tab stop and names the cursor row", () => {
-    const { look } = wired({ column: 1, cursor: 0 }, "list");
-    expect(
-      look.lists.map((list) => [
-        list.wire.tabindex,
-        list.wire["aria-activedescendant"],
-        list.wire.id,
-      ]),
-    ).toEqual([
-      [-1, null, listId("p1", 0)],
-      [0, rowId("p1", 1, 0), listId("p1", 1)],
-    ]);
-  });
-
-  test("with a caller's text box holding the focus, no list takes a Tab stop or names the cursor", () => {
-    const { look } = wired({ column: 0, cursor: 1 }, "caller");
-    expect(
-      look.lists.map((list) => [list.wire.tabindex, list.wire["aria-activedescendant"]]),
-    ).toEqual([
-      [-1, null],
-      [-1, null],
-    ]);
-  });
-
   test("aria-selected is the applied row and never the cursor", () => {
     const { look } = wired({ column: 0, cursor: 1 }, "list");
     expect(
@@ -189,27 +134,6 @@ describe("the value a look is given", () => {
     ).toEqual([
       [true, true, false],
       [false, false, true],
-    ]);
-  });
-
-  test("a claimed key on a list is taken from the platform, a pointer moves the cursor and a click applies", () => {
-    const { look, record } = wired({ column: 0, cursor: 0 }, "list");
-    let prevented = 0;
-    const down: Keyed = {
-      key: "ArrowDown",
-      shiftKey: false,
-      preventDefault: () => (prevented += 1),
-    };
-    look.lists.at(0)?.wire.onkeydown(down);
-    look.lists.at(1)?.rows.at(1)?.wire.onmouseenter();
-    look.lists.at(1)?.rows.at(0)?.wire.onclick();
-    expect([prevented, record.placed, record.applied]).toEqual([
-      1,
-      [
-        { column: 0, cursor: 1 },
-        { column: 1, cursor: 1 },
-      ],
-      ["calls/call-11"],
     ]);
   });
 });

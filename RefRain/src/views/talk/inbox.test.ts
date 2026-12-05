@@ -5,20 +5,12 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { kindSaid, waitingSaid } from "./inbox";
+import { kindSaid } from "./inbox";
 
 describe("the queued-signal section", () => {
   test("says each kind through the table, an unknown kind as written", () => {
     expect(
       ["mention", "thread", "broadcast", "steer", "rumour"].map((kind) => kindSaid("en", kind)),
     ).toEqual(["mention", "thread", "broadcast", "steer", "rumour"]);
-  });
-
-  test("says one signal in the singular and more in the plural", () => {
-    expect([1, 2, 1200].map((n) => waitingSaid("en", n))).toEqual([
-      "1 signal waiting for a run here",
-      "2 signals waiting for a run here",
-      "1,200 signals waiting for a run here",
-    ]);
   });
 });

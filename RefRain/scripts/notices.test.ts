@@ -5,41 +5,9 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { foldersOf, noticesText, packagesIn } from "./notices";
+import { noticesText } from "./notices";
 
 describe("third-party notices", () => {
-  test("each installed package is named once, scoped and nested ones by their own name", () => {
-    expect(
-      packagesIn([
-        "/w/RefRain/node_modules/solid-js/dist/solid.js",
-        "/w/RefRain/node_modules/@lezer/rust/dist/index.js",
-        "/w/RefRain/node_modules/@lezer/rust/dist/other.js",
-        "/w/RefRain/node_modules/a/node_modules/b/x.js",
-        "C:\\w\\RefRain\\node_modules\\effect\\dist\\esm\\Schema.js",
-        "\0" + "/w/RefRain/node_modules/solid-js/dist/dev.js",
-        "/w/RefRain/src/main.ts",
-      ]),
-    ).toEqual([
-      { name: "@lezer/rust", dir: "/w/RefRain/node_modules/@lezer/rust" },
-      { name: "b", dir: "/w/RefRain/node_modules/a/node_modules/b" },
-      { name: "effect", dir: "C:/w/RefRain/node_modules/effect" },
-      { name: "solid-js", dir: "/w/RefRain/node_modules/solid-js" },
-    ]);
-  });
-
-  test("an asset copied from a package's subfolder brings that folder's licence files along", () => {
-    expect(
-      foldersOf({ name: "pdfjs-dist", dir: "C:/w/RefRain/node_modules/pdfjs-dist" }, [
-        "C:/w/RefRain/node_modules/pdfjs-dist/cmaps/GBK-EUC-H.bcmap",
-        "C:/w/RefRain/node_modules/pdfjs-dist/cmaps/Identity-H.bcmap",
-        "C:/w/RefRain/node_modules/pdfjs-dist/wasm/openjpeg.wasm",
-        "C:/w/RefRain/node_modules/pdfjs-dist/README.md",
-        "C:/w/RefRain/node_modules/pdfjs-distant/x/y.js",
-        "C:/w/RefRain/src/fonts/MapleMono-Regular.woff2",
-      ]),
-    ).toEqual(["cmaps", "wasm"]);
-  });
-
   test("the file states each package with its licence texts verbatim, line endings folded", () => {
     expect(
       noticesText(

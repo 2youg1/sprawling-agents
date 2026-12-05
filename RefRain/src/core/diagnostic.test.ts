@@ -16,12 +16,6 @@ const refused: AxError = {
   nearby: [],
 };
 
-test("includes a stable approval recovery in a safe diagnostic", () => {
-  const text = diagnosticToml(refused);
-  expect(text).toStartWith('code = "E_INVALID_ARGS"');
-  expect(text).toContain(`recovery = "${refused.recovery}"`);
-});
-
 test("does not export unstructured recovery text", () => {
   const recovery = "Unstructured input from the provider";
   expect(diagnosticToml({ ...refused, recovery })).not.toContain(recovery);

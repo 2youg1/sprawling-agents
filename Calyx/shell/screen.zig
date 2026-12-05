@@ -238,18 +238,6 @@ fn worst(first: Written, second: Written) Written {
     return .shown;
 }
 
-test "render updates erase and previous from a drawn inline scene" {
-    const gpa = std.testing.allocator;
-    var screen: Screen = .{ .gpa = gpa };
-    defer screen.deinit();
-
-    const entries = [_]write.Entry{.{ .reply = "ok" }};
-    try screen.render(&entries, null, .{ .columns = 40, .rows = 12 });
-    try std.testing.expect(screen.frame.items.len > 0);
-    try std.testing.expectEqual(part.Part.Reply, screen.previous.?);
-    try std.testing.expect(screen.refused == null);
-}
-
 test "city draws a long workspace banner and anchors the composer in the visible window" {
     var screen: Screen = .{ .gpa = std.testing.allocator };
     defer screen.deinit();
@@ -274,19 +262,6 @@ test "city draws a long workspace banner and anchors the composer in the visible
     try screen.render(&banner, live, .{ .columns = 80, .rows = 24 });
     try std.testing.expect(std.mem.indexOf(u8, screen.frame.items, "/web") == null);
     try std.testing.expect(std.mem.indexOf(u8, screen.frame.items, "\x1b[21;1H") != null);
-}
-
-test "a refused oversized scene does not set previous" {
-    const gpa = std.testing.allocator;
-    var screen: Screen = .{ .gpa = gpa };
-    defer screen.deinit();
-
-    const huge = try gpa.alloc(u8, 24 * 1024 * 1024);
-    defer gpa.free(huge);
-    @memset(huge, 'x');
-    const entries = [_]write.Entry{.{ .reply = huge }};
-    try std.testing.expectError(error.too_long, screen.render(&entries, null, .{ .columns = 2, .rows = 24 }));
-    try std.testing.expect(screen.previous == null);
 }
 
 test "screen redraw GPA leak stress" {

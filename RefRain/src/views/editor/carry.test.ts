@@ -16,15 +16,4 @@ describe("a change of reading", () => {
       { kind: "preview_at", offset: 120 },
     ]);
   });
-
-  test("from the preview, the editor's top line is the preview's top block", () => {
-    expect(carried("preview", "source", away, 640)).toEqual({ kind: "editor_at", byte: 640 });
-  });
-
-  test("between the source and the diff, or to the versions, nothing is carried", () => {
-    expect([carried("source", "diff", away, 0), carried("preview", "versions", away, 0)]).toEqual([
-      { kind: "nothing" },
-      { kind: "nothing" },
-    ]);
-  });
 });

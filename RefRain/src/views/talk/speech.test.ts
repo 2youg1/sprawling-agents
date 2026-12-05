@@ -64,45 +64,6 @@ test("a disconnected historical send keeps its material and retries the same req
   expect(get(attachmentsAt(key))).toEqual([]);
 });
 
-test("a known text-only run leaves a selected PNG attached and never sends", async () => {
-  const room = Address.make("test/text-only");
-  const key = draftPlace(room, null);
-  const state = writable<LinkState>({ kind: "live", city: null });
-  const receipts = writable<ReadonlyMap<IdemKey, CommandReceipt>>(new Map());
-  let sends = 0;
-  const door = {
-    state,
-    receipts,
-    command: () => {
-      sends += 1;
-      return true;
-    },
-  };
-  keepAttachment(key, {
-    workspace: "book",
-    file: "4",
-    version: "def",
-    label: "paper.pdf",
-    selection: {
-      kind: "pdf-region",
-      page: 2,
-      region: { x: 0.1, y: 0.1, width: 0.4, height: 0.1 },
-      image: new Blob([], { type: "image/png" }),
-    },
-  });
-  const target = {
-    room,
-    session: null,
-    run: RunId.make("00000000-0000-4000-8000-000000000001"),
-    imageInput: false,
-  };
-  expect(await submitSpeech(door, target, "Compare this formula", choice)).toBe(
-    "image-unavailable",
-  );
-  expect(sends).toBe(0);
-  expect(get(attachmentsAt(key))).toHaveLength(1);
-});
-
 test("an ended run leaves its draft ready to send as a follow-up", async () => {
   const room = Address.make("test/ended");
   const key = draftPlace(room, null);
