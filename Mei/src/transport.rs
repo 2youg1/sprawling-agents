@@ -5,7 +5,7 @@
 
 use std::io::{ErrorKind, IoSlice, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 mod response;
@@ -48,7 +48,7 @@ pub struct Client {
     timeouts: Timeouts,
     probe: Timeouts,
     idle: Mutex<Option<TcpStream>>,
-    compression_probe: Option<OnceLock<bool>>,
+    compression_probe: Option<upload::Probe>,
 }
 
 impl Client {
@@ -116,10 +116,10 @@ impl Client {
     }
 
     pub fn discover(&mut self, now: u64) -> Result<Selection> {
-        let compress = upload::compression_enabled(&self.addresses)?;
+        let compression = upload::Compression::from_env(&self.addresses)?;
         let answer = self.get("/v1/models", &self.timeouts, Some(&self.key))?;
         let selection = catalog::select(&answer)?;
-        self.compression_probe = upload::catalog_probe(&answer, compress);
+        self.compression_probe = compression.probe(&answer);
         self.session = Some(format!("mei-{}-{now}", std::process::id()));
         Ok(selection)
     }
