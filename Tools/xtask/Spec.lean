@@ -1444,6 +1444,7 @@ Unix 上固定基线比较也包括普通文件的 owner 执行位，副本保�
 两种 base 互斥；`--full` 与 `--base` 互斥，与 `--scope-base` 可同时使用。固定基线与 owned manifest 只比较一次，结果同时供选择与文件作用域使用。无法解析的基线报告原修订与恢复办法，保留原比较和选择，不替换成空差异。
 所有基线 Git 读取使用 `--no-replace-objects`，不允许可变 `refs/replace` 在固定对象号下替换 tree 或 blob 字节。
 图覆盖门表中的源码门并加入外部节点，生产切片测试核对门表。只有 `length`／`comments`／`unsafe` 接收文件作用域，其他门保持整树结论。
+`translation-skill` 用 Bun 运行翻译技能的测试。翻译检查器、测试文件和固定 Bun 版本的 `RefRain/package.json` 都进入该节点的输入。
 命令行路径继续经 `source::Scope::new` 校验；捕获清单的仓库相对 UTF-8 路径直接成为有序作用域，保留 Unix 名称中的合法冒号与反斜杠。执行和内容键共享同一范围，不重新打开清单或读取 live diff。
 `source::Scope::paths()` 只读地暴露规范化有序清单，供键和实际调用共享；`PreparedAction` 持有该已验证值。
 没有基线时 `None` 保留全树迁移盘点，显式空名单是 `Some(empty)` 且严格判空；非空名单只判那些触改文件。

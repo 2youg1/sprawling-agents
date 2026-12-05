@@ -56,6 +56,11 @@ const NIGHTLY_TEST: &[Input] = &[
     Input::all(".github/workflows/nightly.yml"),
 ];
 const CHANNEL_TEST: &[Input] = &[Input::all("Tools/xtask/src/channel")];
+const TRANSLATION_TEST: &[Input] = &[
+    Input::all("Sprawling/city/skills/translation/check.ts"),
+    Input::all("Sprawling/city/tests/translation-skill.test.ts"),
+    Input::all("RefRain/package.json"),
+];
 const DESKTOP_ZIG: &[Input] = &[Input::all("Sprawling/desktop/ffi")];
 const CONSOLE_ZIG: &[Input] = &[Input::all("Calyx/ffi")];
 
@@ -162,6 +167,12 @@ pub(crate) const ACTIONS: &[Action] = &[
         "sh",
         &[".github/workflows/test-nightly-release.sh"],
         NIGHTLY_TEST,
+    ),
+    process(
+        "translation-skill",
+        "bun",
+        &["test", "Sprawling/city/tests/translation-skill.test.ts"],
+        TRANSLATION_TEST,
     ),
     just("desktop-zig", "check-desktop", DESKTOP_ZIG),
     just("console-zig", "check-console", CONSOLE_ZIG),
@@ -276,6 +287,15 @@ mod tests {
             ),
             ("ci-tools-contract", ".github/workflows/cache-prune.yml"),
             ("nightly-contract", ".github/workflows/nightly.yml"),
+            (
+                "translation-skill",
+                "Sprawling/city/skills/translation/check.ts",
+            ),
+            (
+                "translation-skill",
+                "Sprawling/city/tests/translation-skill.test.ts",
+            ),
+            ("translation-skill", "RefRain/package.json"),
         ];
         for (id, changed) in cases {
             let action = ACTIONS.iter().find(|action| action.id == id).unwrap();

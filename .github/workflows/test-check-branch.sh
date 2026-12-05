@@ -20,6 +20,7 @@ git() {
                     for ((i=0;i<12000;i++)); do printf 'docs/%s-%05d.md\0' "$suffix" "$i"; done
                     ;;
                 bad-selection:--name-only) printf '%s\0' 'Tools/xtask/src/main.rs' ;;
+                translation:--name-only) printf '%s\0' 'Sprawling/city/skills/translation/check.ts' ;;
                 no-dependent-tests:-U0) printf '+fn sample() {}\n' ;;
                 no-dependent-tests:--name-only) printf 'Sprawling/unit/src/sample.rs\n' ;;
             esac
@@ -30,7 +31,9 @@ git() {
 
 just() {
     printf '%s\n' "$1"
-    [[ "$BRANCH_CASE:$1" != bad-selection:branch-tests ]]
+    case "$BRANCH_CASE:$*" in
+        bad-selection:branch-tests*|"translation:verify-sources --full --scope-base base") return 1 ;;
+    esac
 }
 
 cargo() {
@@ -77,6 +80,11 @@ run unreadable-diff 2 check-branch
 run bad-selection 1 check-branch
 [[ ! -e "$marker" ]] || fail 'recorded a green verdict'
 grep -qx 'deny' "$work/output" || fail 'skipped an independent check after selection failed'
+run translation 1 check-branch
+grep -qx 'verify-sources' "$work/output" || fail 'omitted the source graph for a translation-only diff'
+grep -qx 'deny' "$work/output" || fail 'skipped an independent check after the source graph failed'
+if grep -qx 'client-checks' "$work/output"; then fail 'ran the client lane for a translation-only diff'; fi
+[[ ! -e "$marker" ]] || fail 'recorded a green verdict'
 run wide 0 check-branch
 for lane in build-web client-checks artifact-gates models; do
     grep -qx "$lane" "$work/output" || fail "omitted $lane for a wide diff"
