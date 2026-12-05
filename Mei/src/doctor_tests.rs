@@ -50,6 +50,7 @@ fn writable(environment: &Environment) {
     std::fs::write(&environment.uv.executable, []).unwrap();
 }
 
+#[cfg(unix)]
 #[expect(clippy::disallowed_methods, reason = "compile a standalone uv fixture")]
 fn compile_uv_fixture(directory: &Path) {
     std::fs::create_dir_all(directory).unwrap();
