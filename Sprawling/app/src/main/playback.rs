@@ -77,12 +77,21 @@ pub(super) fn check(read: &Arguments) -> ExitCode {
         Ok(files) => files,
         Err(err) => return report(err),
     };
+    let city = match read
+        .value("--city")
+        .map(Path::new)
+        .map(super::router::private_city)
+        .transpose()
+    {
+        Ok(city) => city,
+        Err(err) => return report(err),
+    };
     let found = accounting::playback::check(
         &file,
         &Asked {
             bundle: other.as_deref(),
-            city: read.value("--city").map(|city| City {
-                root: Path::new(city),
+            city: city.as_deref().map(|root| City {
+                root,
                 reader: person(read),
             }),
             observed: observed.as_deref(),
