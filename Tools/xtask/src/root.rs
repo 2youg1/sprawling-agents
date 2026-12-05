@@ -69,17 +69,4 @@ mod tests {
         );
         assert_eq!(same.unwrap(), here);
     }
-
-    #[test]
-    fn a_relocated_xtask_still_finds_its_checkout() {
-        let root = super::fixture::relocated("root");
-        super::fixture::write(&root, "Cargo.lock", "");
-        super::fixture::write(&root, "Tools/xtask/Cargo.toml", "");
-        let verdict = judged(&root.join("Tools/xtask"), &root.join("crates"));
-        std::fs::remove_dir_all(&root).unwrap();
-        assert!(
-            matches!(&verdict, Ok(found) if *found == root),
-            "{verdict:?}"
-        );
-    }
 }

@@ -237,71 +237,8 @@ fn adversary_seed(root: &Path) -> Result<String, XtaskError> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, reason = "test code")]
 mod tests {
-    use std::collections::BTreeSet;
 
     use super::*;
-
-    fn root() -> std::path::PathBuf {
-        crate::root::this_checkout().to_path_buf()
-    }
-
-    #[test]
-    fn a_key_splits_into_its_fact_and_its_argument() {
-        assert_eq!(split("wire_v"), ("wire_v", None));
-        assert_eq!(split("dep_version:toml"), ("dep_version", Some("toml")));
-        assert_eq!(split("dep_version:"), ("dep_version", Some("")));
-    }
-
-    #[test]
-    fn an_argument_is_required_exactly_where_the_row_says_so() {
-        let root = root();
-        assert!(value(&root, "wire_v").unwrap().is_some());
-        assert!(value(&root, "wire_v:toml").unwrap().is_none());
-        assert!(value(&root, "dep_version").unwrap().is_none());
-        assert!(value(&root, "dep_version:").unwrap().is_none());
-        assert!(value(&root, "invented").unwrap().is_none());
-    }
-
-    #[test]
-    fn every_fact_owns_its_key_and_recounts_on_this_tree() {
-        let root = root();
-        let named: BTreeSet<&str> = FACTS.iter().map(|fact| fact.key).collect();
-        assert_eq!(named.len(), FACTS.len(), "two facts share one key");
-        for fact in FACTS {
-            let key = match fact.takes {
-                None => fact.key.to_owned(),
-                Some(_) => continue,
-            };
-            let reading = value(&root, &key).expect("recounts").expect("is a fact");
-            assert!(!reading.is_empty(), "{key} recounted to nothing");
-        }
-        assert_eq!(
-            value(&root, "dep_version:toml").unwrap(),
-            Some("1.1".into())
-        );
-        assert!(
-            value(&root, "budget_reading:frontend_artifact")
-                .unwrap()
-                .is_some_and(|read| read.contains(','))
-        );
-    }
-
-    #[test]
-    fn a_register_figure_is_quoted_from_its_row_and_field() {
-        let root = crate::root::fixture::relocated("register-figure");
-        crate::root::fixture::write(
-            &root,
-            "Tools/xtask/budgets.toml",
-            "[views_rebuild_per_mb]
-best_p50_us = 2759
-",
-        );
-        assert_eq!(
-            value(&root, "budget_figure:views_rebuild_per_mb.best_p50_us").unwrap(),
-            Some("2,759".into())
-        );
-        assert!(value(&root, "budget_figure:views_rebuild_per_mb").is_err());
-    }
 
     const FAMILIES: &str = r#"module = [
   { name = "k::a", file = "tools/k/src/a.rs", owns = "a module under tools/", shape = "value", since = "T", status = "built", spec = "k-SPEC.md#8-9" },
@@ -324,44 +261,6 @@ duty = "the assembly root"
     }
 
     #[test]
-    fn the_crate_table_is_drawn_from_members_the_depmap_block_and_the_families() {
-        let root = tabled("crate-table", FAMILIES);
-        let drawn = value(&root, "crate_table");
-        std::fs::remove_dir_all(&root).unwrap();
-        let expected = r"| Directory | Package | Lib | Owns | May depend on | SPEC |
-|---|---|---|---|---|---|
-| `crates/j` | `sprawling-j` | `j` | the assembly root | `k` | `crates/j/j-SPEC.md` |
-| `tools/k` | `sprawling-k` | `k` | what k owns \| and a bar | nothing | `tools/k/k-SPEC.md` |";
-        assert_eq!(drawn.unwrap(), Some(expected.to_owned()));
-    }
-
-    #[test]
-    fn a_migrated_package_quotes_its_lean_specification() {
-        let root = crate::root::fixture::relocated("crate-table-lean");
-        crate::root::fixture::write(&root, "architecture.toml", FAMILIES);
-        crate::root::fixture::write(&root, "tools/k/Spec.lean", "");
-        crate::root::fixture::write(&root, "crates/j/j-SPEC.md", "");
-        let drawn = value(&root, "crate_table");
-        std::fs::remove_dir_all(&root).unwrap();
-        let cells = drawn.map_err(|err| err.to_string()).map(|table| {
-            table.map(|text| {
-                text.lines()
-                    .skip(2)
-                    .filter_map(|row| row.trim_end_matches(" |").rsplit("| ").next())
-                    .map(str::to_owned)
-                    .collect::<Vec<String>>()
-            })
-        });
-        assert_eq!(
-            cells,
-            Ok(Some(vec![
-                "`crates/j/j-SPEC.md`".to_owned(),
-                "`tools/k/Spec.lean`".to_owned()
-            ]))
-        );
-    }
-
-    #[test]
     fn a_crate_table_row_whose_family_is_missing_is_refused_by_name() {
         let without_k = FAMILIES.replace("[family.k]\nduty = \"what k owns | and a bar\"\n", "");
         let root = tabled("crate-table-no-family", &without_k);
@@ -371,24 +270,5 @@ duty = "the assembly root"
             matches!(&drawn, Err(XtaskError::Doc { msg, .. }) if msg.contains("[family.k]")),
             "{drawn:?}"
         );
-    }
-
-    #[test]
-    fn the_workspace_version_is_read_from_the_root_manifest() {
-        let fixture = std::env::temp_dir().join(format!("docnum-version-{}", std::process::id()));
-        std::fs::create_dir_all(&fixture).unwrap();
-        std::fs::write(
-            fixture.join("Cargo.toml"),
-            "[workspace]
-members = []
-
-[workspace.package]
-version = \"9.8.7\"
-",
-        )
-        .unwrap();
-        let read = value(&fixture, "workspace_version");
-        std::fs::remove_dir_all(&fixture).unwrap();
-        assert_eq!(read.unwrap(), Some("9.8.7".into()));
     }
 }

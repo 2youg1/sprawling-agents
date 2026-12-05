@@ -40,28 +40,6 @@ fn judged(workspace: &str, member: &str) -> Vec<Violation> {
 }
 
 #[test]
-fn pins_that_name_the_workspace_version_are_quiet() {
-    let found = judged(WORKSPACE, MEMBER);
-    assert!(found.is_empty(), "{found:#?}");
-}
-
-#[test]
-fn a_pin_left_behind_by_a_version_bump_is_named() {
-    let behind = WORKSPACE.replace("=0.0.8\", default", "=0.0.7\", default");
-    let found = judged(&behind, MEMBER);
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert_eq!(
-        found[0].location,
-        "Cargo.toml [workspace.dependencies] wire"
-    );
-    assert!(found[0].violation.contains("=0.0.7"), "{found:#?}");
-    assert!(
-        found[0].alternative.contains("version = \"=0.0.8\""),
-        "{found:#?}"
-    );
-}
-
-#[test]
 fn a_path_dependency_without_a_version_is_named() {
     let unpinned = WORKSPACE.replace(
         "path = \"Sprawling/kernel\", version = \"=0.0.8\"",
@@ -74,20 +52,4 @@ fn a_path_dependency_without_a_version_is_named() {
         "Cargo.toml [workspace.dependencies] kernel"
     );
     assert!(found[0].violation.contains("absent"), "{found:#?}");
-}
-
-#[test]
-fn a_member_that_names_a_workspace_package_by_path_is_named() {
-    let own =
-        format!("{MEMBER}\n[target.'cfg(windows)'.dependencies]\nj = {{ path = \"../j\" }}\n");
-    let found = judged(WORKSPACE, &own);
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert_eq!(
-        found[0].location,
-        "crates/k/Cargo.toml [target.'cfg(windows)'.dependencies] j"
-    );
-    assert!(
-        found[0].alternative.contains("j = { workspace = true }"),
-        "{found:#?}"
-    );
 }

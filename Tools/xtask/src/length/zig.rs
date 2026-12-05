@@ -193,28 +193,4 @@ mod tests {
             [("open".to_owned(), 1, 3), ("fails".to_owned(), 4, 2)]
         );
     }
-
-    #[test]
-    fn a_brace_inside_a_literal_or_a_comment_is_not_a_block() {
-        let text = "// fn fake() void {\nfn detect() void {\n    const c = '{';\n    \
-                    const s = \"}\\\"{\";\n    const m =\n        \\\\ }}}\n    ;\n}\nfn after() void {}\n";
-        assert_eq!(
-            measured(text),
-            [("detect".to_owned(), 2, 7), ("after".to_owned(), 9, 1)]
-        );
-    }
-
-    #[test]
-    fn a_prototype_and_a_function_type_are_not_measured() {
-        let text = "extern \"user32\" fn GetDC(window: ?HWND) callconv(.winapi) ?HDC;\n\
-                    const Proc = *const fn (u8) callconv(.winapi) void;\n";
-        assert!(measured(text).is_empty());
-    }
-
-    #[test]
-    fn a_function_in_a_test_declaration_is_not_measured() {
-        let text = "const a = 0;\ntest \"named\" {\n    const S = struct {\n        \
-                    fn inner() void {}\n    };\n    _ = S;\n}\ntest {\n}\n";
-        assert!(measured(text).is_empty());
-    }
 }

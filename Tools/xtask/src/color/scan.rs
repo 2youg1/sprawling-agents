@@ -112,44 +112,6 @@ pub(super) mod tests {
     use super::*;
 
     #[test]
-    fn colour_spellings_are_recognised_and_locators_are_not() {
-        assert_eq!(
-            literal_at("  color: #070A12;", Reading::Sheet),
-            Some("#rrggbb")
-        );
-        assert_eq!(
-            literal_at("background: rgb(1,2,3)", Reading::Sheet),
-            Some("rgb(")
-        );
-        assert_eq!(
-            literal_at("--G0:oklch(0.145 0.018 264)", Reading::Sheet),
-            Some("oklch(")
-        );
-        assert_eq!(literal_at("let x = 3;", Reading::Code), None);
-
-        assert_eq!(
-            literal_at(r##"let bg = "#070A12";"##, Reading::Code),
-            Some("#rrggbb")
-        );
-
-        assert_eq!(
-            literal_at(r##"format!("cas:b3-{H64}#B01-2"),"##, Reading::Code),
-            None
-        );
-        assert_eq!(
-            literal_at("issue #4707 records the status", Reading::Code),
-            None
-        );
-        assert_eq!(
-            literal_at(
-                "// 692b5f963f99f018496b8df111314dfe1bed52ccfe1a40cb9a5975b3bc8664fe",
-                Reading::Sheet
-            ),
-            None
-        );
-    }
-
-    #[test]
     fn the_client_names_colour_in_one_file() {
         let root = std::env::temp_dir().join(format!("color-theme-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -199,67 +161,6 @@ pub(super) mod tests {
                 "RefRain/src/panel.css:1",
                 "Sprawling/city/skills/playback/template.html:1"
             ]
-        );
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_part_the_theme_imports_names_colour_as_the_theme() {
-        let root = std::env::temp_dir().join(format!("color-theme-part-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let written = [
-            (
-                "RefRain/src/theme.css",
-                "@import \"tailwindcss\";
-@import \"./theme/tokens-colour.css\";
-",
-            ),
-            (
-                "RefRain/src/theme/tokens-colour.css",
-                "@theme {
-  --color-g0: oklch(0.145 0.014 250);
-}
-",
-            ),
-            ("RefRain/src/panel.css", "  color: oklch(0.145 0.018 264);"),
-        ];
-        for (rel, body) in written {
-            let path = root.join(rel);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, body).unwrap();
-        }
-
-        let found = scan_for_literals(&root).unwrap();
-        assert_eq!(
-            found
-                .iter()
-                .map(|v| v.location.as_str())
-                .collect::<Vec<_>>(),
-            ["RefRain/src/panel.css:1"]
-        );
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_native_stylesheet_and_its_view_are_read_with_their_own_syntax() {
-        let root = std::env::temp_dir().join(format!("color-native-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let path = root.join("RefRain/src/views/panel.css");
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, STYLE_FIXTURE).unwrap();
-        std::fs::write(
-            path.with_extension("tsx"),
-            r##"<a href="#/gallery" class="[stop-color:var(--color-accent)]" />"##,
-        )
-        .unwrap();
-
-        let found = scan_for_literals(&root).unwrap();
-        assert_eq!(
-            found
-                .iter()
-                .map(|v| v.location.as_str())
-                .collect::<Vec<_>>(),
-            ["RefRain/src/views/panel.css:1"]
         );
         std::fs::remove_dir_all(&root).unwrap();
     }

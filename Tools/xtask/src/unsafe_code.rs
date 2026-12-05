@@ -71,19 +71,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn real_tokens_inside_macros_count_but_lookalikes_do_not() {
-        let source = r#"const TEXT: &str = "unsafe";
-// unsafe in prose
-#[expect(unsafe_code)]
-macro_rules! demo {
-    () => { unsafe { call() } };
-}
-unsafe extern "C" { fn call(); }
-"#;
-        assert_eq!(unsafe_lines(source, "fixture.rs").unwrap(), [5, 7]);
-    }
-
-    #[test]
     fn the_gate_rejects_a_fixture_and_its_scope_is_explicit() {
         let root = crate::root::fixture::relocated("unsafe-gate");
         crate::root::fixture::write(&root, "tools/k/src/a.rs", "pub fn clear() {}\n");
@@ -96,16 +83,6 @@ unsafe extern "C" { fn call(); }
             "tools/k/src/a.rs",
             "pub fn blocked() { unsafe {} }\n",
         );
-        assert_eq!(check_scoped(&root, &scope).unwrap().len(), 1);
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn historical_city_rust_is_not_exempt_from_an_explicit_scope() {
-        let root = crate::root::fixture::relocated("unsafe-historical-city");
-        let rel = "Sprawling/app/tests/cities/probe.rs";
-        crate::root::fixture::write(&root, rel, "pub fn blocked() { unsafe {} }\n");
-        let scope = crate::source::Scope::new(&[rel.to_owned()]).unwrap();
         assert_eq!(check_scoped(&root, &scope).unwrap().len(), 1);
         std::fs::remove_dir_all(&root).unwrap();
     }

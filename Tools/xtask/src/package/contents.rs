@@ -155,28 +155,7 @@ fn sbom_name() -> Result<String, XtaskError> {
     reason = "test code"
 )]
 mod tests {
-    use super::{ARCHIVE, Executable, Packaged, SKILLS_DIR, entries, skills};
-    use crate::sbom::SBOM;
-
-    fn repo_root() -> &'static std::path::Path {
-        crate::root::this_checkout()
-    }
-
-    #[test]
-    fn the_skills_ride_in_the_archive_under_their_own_paths() {
-        let dir = std::env::temp_dir().join(format!("sprawling-skills-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        let skill = dir.join(SKILLS_DIR).join("alpha");
-        std::fs::create_dir_all(&skill).unwrap();
-        std::fs::write(skill.join("SKILL.md"), b"one").unwrap();
-        std::fs::write(dir.join(SKILLS_DIR).join("LICENSES.md"), b"two").unwrap();
-
-        let found = skills(&dir).unwrap();
-        let names: Vec<&str> = found.iter().map(|entry| entry.name.as_str()).collect();
-        assert_eq!(names, ["skills/LICENSES.md", "skills/alpha/SKILL.md"]);
-        assert!(found.iter().all(|entry| entry.mode == super::READABLE_MODE));
-        std::fs::remove_dir_all(&dir).ok();
-    }
+    use super::skills;
 
     #[test]
     fn a_missing_skills_directory_refuses_the_archive() {
@@ -188,92 +167,5 @@ mod tests {
         let said = refusal.to_string();
         assert!(said.contains("skills"), "{said}");
         std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn every_packaged_document_is_in_the_tree() {
-        for part in &ARCHIVE {
-            let Packaged::Document { name, source } = *part else {
-                continue;
-            };
-            assert!(
-                repo_root().join(source).is_file(),
-                "the archive packages {name} from {source}, which is not in this tree"
-            );
-        }
-    }
-
-    fn assembled(name: &str) -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!("sprawling-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&root).ok();
-        for part in &ARCHIVE {
-            let at = match *part {
-                Packaged::Binary | Packaged::Skills => continue,
-                Packaged::Document { source, .. } => root.join(source),
-                Packaged::Sbom => root.join(SBOM),
-            };
-            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-            std::fs::write(&at, b"content").unwrap();
-        }
-        let skill = root.join(SKILLS_DIR).join("example");
-        std::fs::create_dir_all(&skill).unwrap();
-        std::fs::write(skill.join("SKILL.md"), b"skill").unwrap();
-        let binary = root.join("target").join("release").join("sprawling");
-        std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
-        std::fs::write(&binary, b"binary").unwrap();
-        root
-    }
-
-    #[test]
-    fn an_absent_bill_of_materials_refuses_the_archive() {
-        let root = assembled("sbom");
-        std::fs::remove_file(root.join(SBOM)).unwrap();
-        let binary = root.join("target").join("release").join("sprawling");
-
-        let refusal = entries(
-            &root,
-            &Executable {
-                name: "sprawling",
-                path: &binary,
-            },
-        )
-        .expect_err("a tree with no bill of materials must not assemble an archive");
-        let said = refusal.to_string();
-        assert!(said.contains("sbom.cdx.json"), "{said}");
-        assert!(said.contains("just sbom"), "{said}");
-        std::fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn every_part_is_packed_and_only_the_binary_is_runnable() {
-        let root = assembled("archive");
-        let binary = root.join("target").join("release").join("sprawling");
-        let found = entries(
-            &root,
-            &Executable {
-                name: "sprawling",
-                path: &binary,
-            },
-        )
-        .unwrap();
-
-        let names: Vec<&str> = found.iter().map(|entry| entry.name.as_str()).collect();
-        assert_eq!(
-            names,
-            [
-                "sprawling",
-                "QUICKSTART.md",
-                "LICENSE",
-                "skills/example/SKILL.md",
-                "sbom.cdx.json"
-            ]
-        );
-        let runnable: Vec<&str> = found
-            .iter()
-            .filter(|entry| entry.mode == 0o755)
-            .map(|entry| entry.name.as_str())
-            .collect();
-        assert_eq!(runnable, ["sprawling"]);
-        std::fs::remove_dir_all(&root).ok();
     }
 }

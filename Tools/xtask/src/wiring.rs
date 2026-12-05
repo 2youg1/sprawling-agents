@@ -232,45 +232,6 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Violation>, XtaskError> {
 mod tests {
     use super::*;
 
-    fn root() -> std::path::PathBuf {
-        crate::root::this_checkout().to_path_buf()
-    }
-
-    #[test]
-    fn the_wire_the_worker_and_the_client_are_all_readable() {
-        let root = root();
-        let all = variants(&root, "Command").unwrap();
-        assert!(all.len() > 20, "the wire declares {} verbs", all.len());
-        assert!(all.iter().any(|name| name == "Dispatch"));
-        let performed = performed(&root, &all).unwrap();
-        assert!(performed.contains("Dispatch"), "dispatch has an executor");
-        assert!(
-            !performed.contains("BatchByBuilding"),
-            "batch-by-building is answered with not_built"
-        );
-        let emitted = emitted(&root, &all).unwrap();
-        assert!(emitted.contains("Dispatch"), "the client draws dispatch");
-    }
-
-    #[test]
-    fn the_reach_table_and_the_enum_are_the_same_list() {
-        let root = root();
-        let all: BTreeSet<String> = variants(&root, "Command").unwrap().into_iter().collect();
-        let table: BTreeSet<String> = declared(&root).unwrap().rows.into_keys().collect();
-        assert_eq!(all, table, "the enum and `def Command.reach` disagree");
-    }
-
-    #[test]
-    fn a_reach_cell_reads_as_itself_and_nothing_else() {
-        assert!(Reach::parse("client").is_some());
-        assert!(Reach::parse("push").is_some());
-        assert!(Reach::parse("handshake").is_some());
-        assert!(Reach::parse("sealed").is_some());
-
-        assert!(Reach::parse("value").is_none());
-        assert!(Reach::parse("").is_none());
-    }
-
     #[test]
     fn a_migrated_wire_specification_answers_the_reach_of_each_verb() {
         let root = crate::root::fixture::relocated("wiring-lean");

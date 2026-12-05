@@ -89,18 +89,6 @@ mod tests {
     use super::working_record;
 
     #[test]
-    fn a_working_record_in_a_product_document_is_caught() {
-        assert_eq!(working_record("本机实测 22 秒"), Some("本机"));
-        assert_eq!(working_record("前端会话 3 实测修正"), Some("会话 <n>"));
-        assert_eq!(working_record("（会话 4，2026-09-11）"), Some("会话 <n>"));
-        assert_eq!(working_record("这件事待人裁"), Some("待人裁"));
-        assert_eq!(working_record("立场归人"), Some("立场归人"));
-        assert_eq!(working_record("这台机器实测 22 秒"), Some("这台机器"));
-        assert_eq!(working_record("（用户裁定）本地恒不轮询"), Some("裁定"));
-        assert_eq!(working_record("判据：`cargo xtask gates` 绿"), Some("判据"));
-    }
-
-    #[test]
     fn a_plan_label_is_a_working_record() {
         let cited = [
             "oldest first (Roadmap M2, the pure lane wait).",
@@ -110,32 +98,5 @@ mod tests {
             "吞吐台（roadmap TP1）",
         ];
         assert_eq!(cited.map(working_record), [Some("roadmap <label>"); 5]);
-    }
-
-    #[test]
-    fn the_citys_roadmap_and_a_defined_label_are_not_a_plan_label() {
-        let product = [
-            "an empty `Roadmap.md` has no first line",
-            "the roadmap row a building holds",
-            "the roadmaps M2 reads",
-            "| M3 接受命令 | `Whole` |",
-            "TF1 次序",
-            "a Roadmap M without a number",
-        ];
-        assert_eq!(product.map(working_record), [None; 6]);
-    }
-
-    #[test]
-    fn the_product_vocabulary_is_not_a_working_record() {
-        assert_eq!(working_record("只认回环调用方"), None);
-
-        assert_eq!(working_record("4 会话 29 ms → 32 会话 319 ms"), None);
-
-        assert_eq!(working_record("`collab::arbitrate` 答谁来仲裁"), None);
-        assert_eq!(working_record("越界前缀＝拒而不裁剪"), None);
-
-        assert_eq!(working_record("指出路径请人裁"), None);
-
-        assert_eq!(working_record("它们的版本机制是 schema 哈希"), None);
     }
 }

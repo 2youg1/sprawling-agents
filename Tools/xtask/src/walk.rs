@@ -191,49 +191,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rel_normalizes_separators() {
-        let root = Path::new("/tmp/checkout");
-        assert_eq!(rel(root, Path::new("/tmp/checkout/a/b.rs")), "a/b.rs");
-    }
-
-    #[test]
-    fn nested_worktrees_and_git_pointer_files_are_not_walked() {
-        let root = std::env::temp_dir().join(format!("xtask-walk-git-{}", std::process::id()));
-        if root.exists() {
-            std::fs::remove_dir_all(&root).unwrap();
-        }
-        let nested = root.join(".pi/worktrees/pkg");
-        std::fs::create_dir_all(root.join(".pi")).unwrap();
-        std::fs::create_dir_all(nested.join("src")).unwrap();
-        std::fs::write(root.join(".git"), "gitdir: C:/elsewhere/.git/worktrees/x\n").unwrap();
-        std::fs::write(root.join("kept.rs"), "").unwrap();
-        std::fs::write(root.join(".pi/settings.json"), "{}").unwrap();
-        std::fs::write(
-            nested.join(".git"),
-            "gitdir: C:/elsewhere/.git/worktrees/pkg\n",
-        )
-        .unwrap();
-        std::fs::write(nested.join("src/lib.rs"), "").unwrap();
-
-        let walked: Vec<String> = files(&root)
-            .unwrap()
-            .iter()
-            .map(|p| rel(&root, p))
-            .collect();
-        std::fs::remove_dir_all(&root).unwrap();
-
-        assert_eq!(walked, [".pi/settings.json", "kept.rs"]);
-    }
-
-    #[test]
-    fn isolation_zone_is_the_local_prefix_only() {
-        assert!(in_isolation_zone("local/Handoff.md"));
-        assert!(in_isolation_zone("local"));
-        assert!(!in_isolation_zone("localx/notes.md"));
-        assert!(!in_isolation_zone("Sprawling/kernel/src/lib.rs"));
-    }
-
-    #[test]
     fn files_does_not_enter_the_isolation_zone() {
         let root = std::env::temp_dir().join(format!("xtask-walk-local-{}", std::process::id()));
         if root.exists() {

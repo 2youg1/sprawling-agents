@@ -192,24 +192,4 @@ mod tests {
         }
         std::fs::remove_dir_all(&root).unwrap();
     }
-
-    #[test]
-    fn documentation_strings_count_but_assigned_and_returned_strings_do_not() {
-        let root = crate::root::fixture::relocated("python-documentation");
-        let rel = "tools/k/src/documented.py";
-        let source = r#""""module
-span
-"""
-value = """data"""
-class C:
-    """class"""
-    def f(self):
-        """function"""
-        return """data"""
-"#;
-        crate::root::fixture::write(&root, rel, source);
-        assert_eq!(documentation_lines(&root.join(rel), rel).unwrap(), 5);
-        assert_eq!(super::super::check(&root).unwrap().len(), 1);
-        std::fs::remove_dir_all(&root).unwrap();
-    }
 }

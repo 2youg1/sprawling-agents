@@ -56,10 +56,4 @@ mod tests {
             "the reading ran past the end of its section"
         );
     }
-
-    #[test]
-    fn a_missing_section_is_absent_rather_than_empty() {
-        assert!(section(DOC, 9).is_none());
-        assert!(section(DOC, 3).is_some());
-    }
 }

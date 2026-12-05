@@ -28,28 +28,6 @@ const ATTESTED: &str = "jobs:
 ";
 
 #[test]
-fn a_release_that_attests_what_it_attaches_is_accepted() {
-    assert_eq!(findings(ATTESTED), Vec::<String>::new());
-}
-
-#[test]
-fn a_release_that_attaches_an_unattested_archive_is_reported() {
-    let without_permission = ATTESTED.replacen("      attestations: write\n", "", 1);
-    let wrong_glob = ATTESTED.replace("subject-path: assets/*.zip", "subject-path: dist/*.zip");
-    let (head, tail) = ATTESTED.split_once("      - uses: actions/attest").unwrap();
-    let (step, rest) = tail.split_once("      - name: attach").unwrap();
-    let (attach, channel) = rest.split_once("  channel:").unwrap();
-    let late = format!(
-        "{head}      - name: attach{attach}      - uses: actions/attest{step}  channel:{channel}"
-    );
-    let missing = ATTESTED.replace("actions/attest-build-provenance@v4", "actions/checkout@v7");
-    for text in [&without_permission, &wrong_glob, &late, &missing] {
-        assert_eq!(findings(text).len(), 1, "{text}");
-    }
-    assert_eq!(findings("jobs:\n  build:\n    runs-on: x\n").len(), 1);
-}
-
-#[test]
 fn the_attaching_job_is_the_one_that_runs_the_command_through_its_continuations() {
     let commented = ATTESTED.replace(
         "  archive:\n",

@@ -26,17 +26,6 @@ pub(super) struct Bundle {
     pub(super) files: Vec<(String, String)>,
 }
 
-impl Bundle {
-    #[cfg(test)]
-    pub(super) fn text(&self) -> String {
-        self.files
-            .iter()
-            .map(|(_, body)| body.as_str())
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-}
-
 const REF_PREFIX: &str = "#/$defs/";
 const CHUNK_BODY_LIMIT: usize = 400;
 const FILE_BODY_CAP: usize = 460;

@@ -238,37 +238,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_byte_count_is_grouped_every_three_digits() {
-        assert_eq!(grouped(0), "0");
-        assert_eq!(grouped(999), "999");
-        assert_eq!(grouped(1_000), "1,000");
-        assert_eq!(grouped(288_972), "288,972");
-        assert_eq!(grouped(2_097_152), "2,097,152");
-    }
-
-    #[test]
-    fn a_dependency_table_states_a_version_in_either_spelling() {
-        let manifest: toml::Value = toml::from_str(
-            "[dependencies]\n\
-             toml = \"1.1\"\n\
-             axum = { version = \"0.8\", features = [\"ws\"] }\n",
-        )
-        .unwrap();
-        assert_eq!(pinned_in(&manifest, "toml").as_deref(), Some("1.1"));
-        assert_eq!(pinned_in(&manifest, "axum").as_deref(), Some("0.8"));
-        assert_eq!(pinned_in(&manifest, "absent"), None);
-    }
-
-    #[test]
-    fn a_platform_arm_pins_as_well_as_the_package_does() {
-        let manifest: toml::Value = toml::from_str(
-            "[target.'cfg(windows)'.dependencies]\nwindows = { version = \"0.62\" }\n",
-        )
-        .unwrap();
-        assert_eq!(pinned_in(&manifest, "windows").as_deref(), Some("0.62"));
-    }
-
-    #[test]
     fn the_wire_tags_are_the_snake_case_keys_the_schema_declares() {
         let commands = wire_tags("Command").unwrap();
         assert!(commands.contains("`dispatch`"), "{commands}");

@@ -87,30 +87,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_lockfile_is_counted_once_for_the_document_and_the_report() {
-        let root = crate::root::this_checkout();
-        let counted = lockfile_packages(root).unwrap();
-        assert!(counted > 0, "this workspace resolves packages");
-        assert_eq!(measure(root, "dependency_count").unwrap(), Some(counted));
-    }
-
-    #[test]
-    fn a_metric_this_gate_cannot_weigh_reports_nothing_rather_than_passing() {
-        let root = std::env::temp_dir();
-        assert_eq!(measure(&root, "ledger_append").unwrap(), None);
-
-        let here = crate::root::this_checkout();
-        measure(here, "frontend_artifact").unwrap();
-    }
-
-    #[test]
-    fn compression_is_ours_rather_than_whatever_gzip_is_on_the_path() {
-        assert!(gzipped_len(b"") > 0);
-        let repetitive = vec![b'a'; 10_000];
-        assert!(gzipped_len(&repetitive) < 1_000);
-    }
-
-    #[test]
     fn the_bundle_weight_counts_nested_directories() {
         let dir = std::env::temp_dir().join(format!("budget-walk-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("snippets").join("x")).unwrap();

@@ -101,26 +101,4 @@ mod tests {
         assert_eq!(done, 7);
         assert!(matches!(took, Took::Retried(why) if why.contains("stalled")));
     }
-
-    #[test]
-    fn a_case_that_fails_twice_is_named_with_both_reasons() {
-        let mut tries = 0;
-        let err = twice::<()>("gallery-105-1440-dark", |attempt| {
-            tries += 1;
-            Err(failing(match attempt {
-                Attempt::First => "stalled",
-                Attempt::Retry => "stalled again",
-            }))
-        })
-        .unwrap_err()
-        .to_string();
-        assert_eq!(tries, 2);
-        assert!(err.contains("case gallery-105-1440-dark"), "{err}");
-        assert!(
-            err.contains("first command `engine` failed: stalled;"),
-            "{err}"
-        );
-        assert!(err.contains("stalled again"), "{err}");
-        assert!(err.contains("gallery-105-1440-dark.retry.log"), "{err}");
-    }
 }

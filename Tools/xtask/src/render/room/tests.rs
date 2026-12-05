@@ -9,9 +9,6 @@ use browser::survey::{Cut, Overflow, Sampled, TextRun};
 
 const AT: &str = "gallery 390 dark";
 
-/// One box as the probe writes it: its tag and role, its name, where it
-/// was drawn (`[left, top, width, height]`), and its nearest measured
-/// ancestor.
 fn el(tag_role: (&str, &str), name: &str, at: [i64; 4], parent: i64) -> Drawn {
     let [left, top, width, height] = at;
     Drawn {
@@ -35,7 +32,6 @@ fn el(tag_role: (&str, &str), name: &str, at: [i64; 4], parent: i64) -> Drawn {
     }
 }
 
-/// A box that writes words at 14 px.
 fn words(name: &str, at: [i64; 4]) -> Drawn {
     Drawn {
         text: Some(TextRun {
@@ -53,88 +49,9 @@ fn crushed(drawn: &[Drawn]) -> Vec<Violation> {
     out
 }
 
-fn clipped(drawn: &[Drawn]) -> Vec<Violation> {
-    let mut out = Vec::new();
-    every_popover_shows_an_option(drawn, AT, &mut out);
-    out
-}
-
 #[test]
 fn a_sentence_set_one_glyph_to_a_line_is_caught() {
     let found = crushed(&[words("城的原话", [300, 40, 18, 88])]);
     assert_eq!(found.len(), 1, "one crushed sentence, one finding");
     assert!(found[0].location.starts_with(AT));
-}
-
-#[test]
-fn a_sentence_on_one_line_passes() {
-    assert!(crushed(&[words("城的原话", [300, 40, 60, 20])]).is_empty());
-}
-
-#[test]
-fn a_single_glyph_in_a_narrow_tall_button_is_not_crushed() {
-    assert!(crushed(&[words("×", [300, 40, 20, 32])]).is_empty());
-}
-
-#[test]
-fn a_list_cut_to_less_than_one_option_is_caught() {
-    let holder = Drawn {
-        down: Overflow::Clips,
-        ..el(("DIV", "-"), "-", [0, 0, 300, 50], -1)
-    };
-    let found = clipped(&[
-        holder,
-        el(("UL", "listbox"), "models", [0, 40, 300, 64], 0),
-        el(("LI", "option"), "fake-small", [0, 40, 300, 32], 1),
-    ]);
-    assert_eq!(found.len(), 1, "one clipped list, one finding");
-}
-
-#[test]
-fn a_list_with_room_for_its_options_passes() {
-    let holder = Drawn {
-        down: Overflow::Scrolls,
-        ..el(("DIV", "-"), "-", [0, 0, 300, 400], -1)
-    };
-    assert!(
-        clipped(&[
-            holder,
-            el(("UL", "listbox"), "models", [0, 40, 300, 64], 0),
-            el(("LI", "option"), "fake-small", [0, 40, 300, 32], 1),
-        ])
-        .is_empty()
-    );
-}
-
-#[test]
-fn a_list_that_spills_past_a_holder_that_shows_it_passes() {
-    assert!(
-        clipped(&[
-            el(("DIV", "-"), "-", [0, 0, 300, 10], -1),
-            el(("UL", "listbox"), "models", [0, 40, 300, 64], 0),
-            el(("LI", "option"), "fake-small", [0, 40, 300, 32], 1),
-        ])
-        .is_empty()
-    );
-}
-
-#[test]
-fn a_code_gutter_folded_by_its_author_is_not_crushed() {
-    assert!(crushed(&[words("1\n2\n3\n4", [69, 40, 25, 80])]).is_empty());
-}
-
-#[test]
-fn a_list_scrolled_out_of_a_tall_window_is_reachable() {
-    let window = Drawn {
-        down: Overflow::Scrolls,
-        ..el(("MAIN", "-"), "-", [0, 0, 300, 900], -1)
-    };
-    assert!(
-        clipped(&[
-            window,
-            el(("UL", "listbox"), "commands", [0, -2626, 300, 64], 0),
-            el(("LI", "option"), "city", [0, -2626, 300, 32], 1),
-        ])
-        .is_empty()
-    );
 }

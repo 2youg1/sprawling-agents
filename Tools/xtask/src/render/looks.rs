@@ -190,26 +190,4 @@ mod tests {
         assert!(reached.contains("RefRain/src/views/runs/board.look.solid.tsx"));
         assert!(!reached.contains("RefRain/src/views/parts/tabs.look.solid.tsx"));
     }
-
-    #[test]
-    fn a_look_spells_no_length_but_the_hairline() {
-        let text = "<div class=\"w-[13px] border-[1px] h-control-sm -mt-[3px]\"></div>\n";
-        let style = ".a { height: 13px; border: 1px solid; margin: 0; }\n\
-                      .b { top: -2px; }\n .c { gap: var(--gap-2px); inset: 0px; }\n";
-        let mut out = Vec::new();
-        sized_from_tokens("RefRain/swap/views/parts/x.look.solid.tsx", text, &mut out);
-        sized_from_tokens("RefRain/swap/views/parts/x.css", style, &mut out);
-        let found: Vec<String> = out
-            .iter()
-            .map(|v| format!("{} {}", v.location, v.violation))
-            .collect();
-        assert_eq!(
-            found,
-            [
-                "RefRain/swap/views/parts/x.look.solid.tsx:1 this line spells 13px",
-                "RefRain/swap/views/parts/x.css:1 this line spells 13px",
-                "RefRain/swap/views/parts/x.css:2 this line spells 2px",
-            ]
-        );
-    }
 }

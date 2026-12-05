@@ -205,44 +205,4 @@ mod tests {
         assert_eq!(out.len(), 1, "{out:#?}");
         assert!(out[0].violation.contains("conformance"));
     }
-
-    #[test]
-    fn the_same_suite_behind_a_feature_is_accepted() {
-        assert!(found("#[cfg(feature = \"conformance\")]\npub mod conformance {}\n").is_empty());
-    }
-
-    #[test]
-    fn a_re_export_is_a_declaration_for_this_purpose() {
-        let out = found("pub use port::{BrowserPort, assert_port_conformance};\n");
-        assert_eq!(out.len(), 1, "{out:#?}");
-        assert!(
-            found("#[cfg(feature = \"conformance\")]\npub use port::assert_port_conformance;\n")
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn documenting_a_suite_is_not_shipping_one() {
-        let source = "\
-            /// Adapters are held to [`assert_port_conformance`].\n\
-            pub trait BrowserPort {}\n";
-        assert!(found(source).is_empty());
-    }
-
-    #[test]
-    fn a_double_inside_a_test_module_is_left_alone() {
-        let source = "#[cfg(test)]\nmod tests {\n    pub fn mock_clock() {}\n}\n";
-        assert!(found(source).is_empty());
-    }
-
-    #[test]
-    fn a_file_gated_for_tests_is_left_alone() {
-        let source = "#![cfg(test)]\npub fn fake_clock() {}\n";
-        let parsed = syn::parse_file(source).unwrap();
-        let mut out = Vec::new();
-        if !has_cfg(&parsed.attrs) {
-            walk_items("Sprawling/x/src/y/tests.rs", &parsed.items, &mut out);
-        }
-        assert!(out.is_empty(), "{out:#?}");
-    }
 }

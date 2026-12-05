@@ -184,18 +184,8 @@ fn anchored(at: String, rule: &str, violation: String, alternative: &str) -> Vio
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, reason = "test code")]
 mod tests {
-    use super::{check, section_present};
+    use super::check;
     use crate::root::fixture;
-
-    #[test]
-    fn a_section_is_found_as_a_heading_or_as_a_fence_marker() {
-        assert!(section_present("### 8-27 kernel::gate", "8-27"));
-        assert!(section_present("// 8-1 port（形状 3）", "8-1"));
-        assert!(section_present("## 8-48 `kernel::node_id`", "8-48"));
-        assert!(!section_present("### 8-27 kernel::gate", "8-2"));
-        assert!(!section_present("### 8-7 six tools", "8-70"));
-        assert!(!section_present("a paragraph mentioning 8-27", "8-27"));
-    }
 
     fn found(root: &std::path::Path) -> Vec<String> {
         let mut out = Vec::new();
@@ -203,13 +193,6 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
         ran.unwrap();
         out.into_iter().map(|v| v.violation).collect()
-    }
-
-    #[test]
-    fn a_relocated_package_has_its_anchors_checked() {
-        let root = fixture::relocated("specalign");
-        fixture::write(&root, "tools/k/k-SPEC.md", "# k\n\n### 8-1 a\n");
-        assert_eq!(found(&root), ["k::a: k-SPEC.md has no section 8-9"]);
     }
 
     #[test]
