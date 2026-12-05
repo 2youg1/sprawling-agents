@@ -14,7 +14,7 @@
 mod support;
 
 use serde_json::Value;
-use support::{serve, serve_with, tool_result_text};
+use support::serve;
 
 fn call(code: &str) -> Value {
     serde_json::json!({"stop_reason": "tool_use", "content": [
@@ -26,6 +26,9 @@ fn call(code: &str) -> Value {
 #[test]
 fn a_non_unicode_capture_root_round_trips_through_python() {
     use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+
+    use support::{serve_with, tool_result_text};
+
     let directory = tempfile::tempdir().unwrap();
     let mut bytes = directory.path().as_os_str().as_bytes().to_vec();
     bytes.extend_from_slice(b"/capture-\xff");
