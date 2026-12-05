@@ -45,7 +45,7 @@ Calling a face this city did not invent requires knowing the shape of the reques
 > commit out of the last two cells. The column shape is fixed and the
 > prose around it is not.
 
-**One row is one watched path.** The workflow sends the fourth cell to the commits API as a single path. Two paths therefore have two rows and two watermarks. The workflow keeps one open bot report per repository and path. Another move refreshes the existing report, and a path missing from the default branch prompts review of its replacement. An API failure is recorded in the run summary while other rows are checked.
+**One row is one watched path.** The workflow sends the fourth cell to the commits API as a single path. Two paths therefore have two rows and two watermarks. The workflow keeps one open bot report per repository and path. Another move refreshes the existing report, and a path missing from the default branch prompts review of its replacement. API failures enter the run summary while path checks continue. Issue writes require a successful read of the open reports.
 
 The CPython row's stdlib digest covers the `lib/` tree after the pinned guest has rebuilt its bytecode with `compileall` in `unchecked-hash` mode. To recalculate it, visit regular files in lexicographic order of their `/`-separated relative paths and hash each entry as `path bytes || 00 || file length as little-endian u64 || file bytes`; the BLAKE3 input is the concatenation of those entries. Neither the guest nor the stdlib is committed to this repository.
 

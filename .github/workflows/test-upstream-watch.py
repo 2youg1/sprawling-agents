@@ -100,6 +100,21 @@ class UpstreamWatchTest(unittest.TestCase):
         self.assertIn("missing from the default branch", update["body"])
         self.assertIn(f"{TRACKED}...{HEAD}", update["body"])
 
+    def test_observes_paths_without_writing_when_the_issue_list_fails(self):
+        github = Mock()
+        github.request.side_effect = ApiError("open reports", "HTTP 503", 503)
+        upstream = Mock()
+        upstream.request.side_effect = [
+            [{"sha": HEAD}],
+            {"type": "file"},
+            [{"sha": TRACKED + "c" * 28}],
+        ]
+        status, output = run_quietly(github, upstream, [FIRST, SECOND])
+        self.assertEqual(status, 1)
+        self.assertIn("HTTP 503", output)
+        self.assertIn("1 unchanged, 1 moved, 0 missing, 1 failed", output)
+        github.request.assert_called_once_with(OPEN_PAGE)
+
     def test_reads_the_repository_table(self):
         rows = list(watches(Path("docs/third-party.md").read_text(encoding="utf-8")))
         self.assertTrue(rows)

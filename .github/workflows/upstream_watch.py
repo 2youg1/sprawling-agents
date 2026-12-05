@@ -167,15 +167,18 @@ def ensure_label(github, repo):
 
 
 def run(github, upstream, repo, rows):
-    issues = open_reports(github, repo)
     counts = Counter()
+    try:
+        issues = open_reports(github, repo)
+    except ApiError as error:
+        issues = None
+        counts["failed"] += 1
+        print(f"Open reports unavailable. This run is read-only: {error}", file=sys.stderr)
     label_ready = False
     for watch in rows:
         try:
             state, head = observe(upstream, watch)
-            if state == "unchanged":
-                print(f"{watch.repo} {watch.path}: unchanged ({watch.tracked})")
-            else:
+            if state != "unchanged" and issues is not None:
                 body = issue_body(watch, state, head)
                 issue = issues.get(watch.title)
                 if issue is None:
@@ -190,7 +193,7 @@ def run(github, upstream, repo, rows):
                 elif issue["body"] != body:
                     github.request(f"repos/{repo}/issues/{issue['number']}", "PATCH", {"body": body})
                     issue["body"] = body
-                print(f"{watch.repo} {watch.path}: {state} ({head or 'no path history'})")
+            print(f"{watch.repo} {watch.path}: {state} ({head or 'no path history'})")
             counts[state] += 1
         except ApiError as error:
             counts["failed"] += 1
@@ -207,7 +210,7 @@ def main():
     try:
         rows = list(watches(Path("docs/third-party.md").read_text(encoding="utf-8")))
         return run(Github(os.environ["GH_TOKEN"]), Github(), repo, rows)
-    except (ApiError, ValueError) as error:
+    except ValueError as error:
         print(error, file=sys.stderr)
         return 1
 

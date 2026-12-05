@@ -223,7 +223,7 @@ fn explicit_compression_probes_the_shared_gateway_after_discovery() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let gateway = std::thread::spawn(move || {
-            let mut probes = 0;
+            let mut probed = false;
             let mut compressed = false;
             loop {
                 let (stream, _) = listener.accept().unwrap();
@@ -242,8 +242,8 @@ fn explicit_compression_probes_the_shared_gateway_after_discovery() {
                 let response = if headers.starts_with("GET /v1/models ") {
                     r#"{"data":[{"id":"group/review"}]}"#
                 } else if headers.starts_with("GET /api/hello ") {
-                    probes += 1;
-                    assert_eq!(probes, 1);
+                    assert!(!probed);
+                    probed = true;
                     if hello.is_empty() {
                         status = "403 Forbidden";
                     }
@@ -283,7 +283,7 @@ fn explicit_compression_probes_the_shared_gateway_after_discovery() {
                 )
                 .unwrap();
                 if headers.starts_with("GET /v1/magpie/route?session=mei-") {
-                    return (probes, compressed);
+                    return (probed, compressed);
                 }
             }
         });
@@ -300,7 +300,7 @@ fn explicit_compression_probes_the_shared_gateway_after_discovery() {
         assert!(!trace.contains("fixture-gateway-key"), "{trace}");
         assert_eq!(
             gateway.join().unwrap(),
-            (usize::from(expected_probe), expected_compression),
+            (expected_probe, expected_compression),
             "policy {policy}, identity {hello}"
         );
     }
