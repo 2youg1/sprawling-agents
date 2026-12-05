@@ -62,7 +62,7 @@ Verify the original language, edition, and availability. If only a relay is in h
 
 | Source size in characters | Preparation |
 |---|---|
-| Under 100K | Read all the text. A Charter message and translated file suffice. A workspace and scripts are optional. Keep the segment and audit disciplines. |
+| Under 100K | Read all the text. Use the short-text workflow below or the full workspace. |
 | 100K and up | Use `source/`, `segments/`, `translated/`, `charter.md`, `glossary.md`, `flags.md`, and `manifest.json`. Read the opening, ending, and densest chapter (about 10%). Run project scripts for segmentation, KWIC (every candidate occurrence ±50 words), repeated n-grams, and cast/name frequencies. Use the full concordance to settle terms. |
 | 150K and up | Apply the book workflow and plan for several context compressions. Schedule appendices and bibliography as the first production translation after approval. Use their name and term inventory in the Charter and settle flags after every chapter. Check recovery with a fresh session given only the workspace. |
 
@@ -79,6 +79,10 @@ Send the Charter in Chinese, record the User's ruling, and include the signed Ch
 
 ### 1. Segment loop
 
+**Short text without a workspace.** Keep the signed Charter in the conversation and write one translation file. Track expected segment IDs, term decisions, and flags in the Charter and audit. On resuming, reread those records, the verbatim source and the preceding section of the translation. Skip separate segment files, `glossary.md`, `flags.md`, the manifest, and `check.ts`. Compare each segment line by line and settle flags before delivery. Audit the complete file against the planned IDs and verify each ending and any apparent placeholders against the source. Report the same audit rows, counting punctuation and markers by hand if you work without scripts.
+
+With a workspace, use this loop for each segment.
+
 1. Quote the signed stance from memory as a state probe and verify that the verbatim source is in front of you. On either failure, after context compression, or on resuming a session, first reread `charter.md`, `glossary.md`, the manifest tail, and the preceding translation tail (about 10–12K in all). Disk is the authority during recovery.
 2. Read the segment verbatim from disk. Translate against it, using the approved glossary, anchor, and grammar.
 3. Compare line by line. Check sentences that sound smoother or stranger than their originals, term hits, quotation hierarchy, emphasis, footnote markers, final modality, and marker counts.
@@ -87,13 +91,13 @@ Send the Charter in Chinese, record the User's ruling, and include the signed Ch
 
 Batching may group complete loops. When the next segment exists, is fully readable, and can be completed within the remaining budget, read it next. Chapter boundaries, round numbers, merged drafts, appendices, and recent compression are regular continuation points. On a necessary stop report `已完成 X/Y；下一段 seg-XXX；workspace 绝对路径；真实原因一句。`
 
-### 1.5. Chapter and book settlement
+### 1.5. Chapter and book settlement with a workspace
 
 Adjudicate open flags for the chapter, append verdicts to the glossary, grep completed segments for newly banned variants, and repair them mechanically. Unify motifs against the n-gram list and clear settled flags. Settle again at book end. A fresh session given only the workspace must resume without a seam detectable by either the audit or a reader.
 
 ### 2. Mechanical audit
 
-Run `bun <skill-dir>/check.ts <workspace> <seg-id>...` for all expected IDs and compare the reported count to the chapter or book plan. Report every audit row. Use command-line scans for project rules beyond the shared checker.
+With a workspace, run `bun <skill-dir>/check.ts <workspace> <seg-id>...` for all expected IDs and compare the reported count to the chapter or book plan. Report every audit row. Use command-line scans for project rules beyond the shared checker.
 
 | Check | Evidence |
 |---|---|
@@ -103,7 +107,7 @@ Run `bun <skill-dir>/check.ts <workspace> <seg-id>...` for all expected IDs and 
 | Commas | Count within period-aligned pairs. Total drift may be at most one comma per 1,000 Chinese characters. Compare any excess directly with the source for lost clauses or added explanations. |
 | Script normalization | Scan for half-width punctuation adjacent to CJK and unpaired ellipses, honoring retained source-script spans. |
 | Duplication | Scan for artifacts such as 提供一个提供 and 相比比. |
-| Wholeness | Match manifest and plan, verify segment endings, and resolve each reported placeholder against the verbatim source. |
+| Wholeness | Account for every planned segment in the manifest or the short-text audit, verify segment endings, and resolve each apparent placeholder against the verbatim source. |
 
 Run mechanical scans before judging flagged passages. Resolve omissions and deliberate exceptions against the original.
 

@@ -9,7 +9,7 @@ Adapted from the Thermos plugin in [cursor/plugins](https://github.com/cursor/pl
 </provenance>
 
 <resolution>
-Identify the behaviour or contract the records disagree on. Read the complete diff and the records governing that decision. Apply the project's documented precedence. Ask for a ruling when equally authoritative records conflict and the evidence cannot settle which governs.
+Identify the behaviour or contract the records disagree on. Read the complete diff and the governing records. Apply the project's authority order. Sprawling defines its order in the [root AGENTS.md](https://github.com/2youg1/sprawling-agents/blob/main/AGENTS.md). Ask for a ruling when equally authoritative records conflict.
 
 Keep one source of truth. Move its readers and writers onto that authority and bring conflicting records into agreement. When the conflict can recur mechanically, encode the decision in the owning type, generator, or check.
 

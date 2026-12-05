@@ -4,7 +4,7 @@
 
 ## 0 Development tools
 
-If `just` is missing, bootstrap it with `cargo install just --locked`. Run `just prereqs` to identify missing tools and their install commands. Use `just --list` to find recipes. [Development tools](../Tools/README.md)
+If `just` is missing, run `cargo install just --locked --root local/tools` from the repository root and add `local/tools/bin` to your session's PATH. Run `just prereqs` to identify missing tools and use `just --list` to find recipes. Follow the repository's installation rule when using the suggested commands. [Installation rule](../AGENTS.md) · [Development tools](../Tools/README.md)
 
 ## 1 Read before you write
 
