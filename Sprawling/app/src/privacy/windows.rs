@@ -107,29 +107,6 @@ pub(super) fn bytes_of_hex(hex: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-#[cfg(test)]
-pub(crate) fn parses(script: &str) -> bool {
-    use crate::doctor::asking::{self, Ended};
-
-    let Ok(executable) = powershell() else {
-        return false;
-    };
-    let mut command = child::command(executable);
-    command
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "$errors = $null; [void][Management.Automation.Language.Parser]::ParseInput($env:SPRAWLING_SCRIPT, [ref]$null, [ref]$errors); if ($errors.Count -gt 0) { exit 1 }",
-        ])
-        .env("SPRAWLING_SCRIPT", script);
-    matches!(
-        asking::ask(&mut command, PATIENCE, |_| false),
-        Ended::Exited { code: Some(0), .. }
-    )
-}
-
 fn current_version() -> std::io::Result<RegKey> {
     RegKey::predef(HKEY_LOCAL_MACHINE)
         .open_subkey_with_flags(CURRENT_VERSION, KEY_QUERY_VALUE | KEY_WOW64_64KEY)

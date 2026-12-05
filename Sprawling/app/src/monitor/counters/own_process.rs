@@ -70,7 +70,7 @@ fn private_bytes(_memory: Option<&memory_stats::MemoryStats>) -> u64 {
         .unwrap_or(0)
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn kib_sum(text: &str, fields: &[&str]) -> Option<u64> {
     text.lines()
         .filter_map(|line| {
