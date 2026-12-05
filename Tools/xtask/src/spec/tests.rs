@@ -66,12 +66,10 @@ fn lean_spec_citations_must_follow_moved_evidence() -> Result<(), Box<dyn std::e
     std::fs::remove_dir_all(&root)?;
     result?;
 
-    assert_eq!(findings.len(), 1, "{findings:?}");
-    assert_eq!(findings[0].location, "tools/k/Spec.lean:2");
-    assert!(
-        findings[0]
-            .violation
-            .contains("`tools/k/tests/dispatch.rs`")
-    );
+    let [finding] = findings.as_slice() else {
+        return Err(format!("expected one stale citation, got {findings:?}").into());
+    };
+    assert_eq!(finding.location, "tools/k/Spec.lean:2");
+    assert!(finding.violation.contains("`tools/k/tests/dispatch.rs`"));
     Ok(())
 }
