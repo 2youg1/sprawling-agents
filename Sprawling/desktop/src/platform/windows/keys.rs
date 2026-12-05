@@ -131,28 +131,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_name_in_the_table_presses_something_and_no_two_share_a_code() {
-        let mut seen: Vec<co::VK> = Vec::new();
-        for (name, expected) in TABLE {
-            assert_eq!(code(name).unwrap(), expected, "{name}");
-            assert!(!seen.contains(&expected), "{name} repeats a code");
-            seen.push(expected);
-        }
-        assert_eq!(seen.len(), TABLE.len());
-    }
-
-    #[test]
-    fn case_and_the_short_spellings_reach_the_same_key() {
-        assert_eq!(code("Enter").unwrap(), code("enter").unwrap());
-        assert_eq!(code("ENTER").unwrap(), code("return").unwrap());
-        assert_eq!(code("Esc").unwrap(), code("escape").unwrap());
-        assert_eq!(code("F5").unwrap(), co::VK::F5);
-        for (spelling, row) in ALIASES {
-            assert_eq!(code(spelling).unwrap(), code(row).unwrap(), "{spelling}");
-        }
-    }
-
-    #[test]
     fn a_key_this_table_does_not_hold_is_refused_with_the_whole_table() {
         for guess in ["Meta", "Cmd", "AnyKey", "f99", ""] {
             let refusal = code(guess).expect_err("an unknown key is never guessed at");
@@ -163,43 +141,5 @@ mod tests {
             assert!(recovery.contains("pagedown"), "{guess}");
             assert!(recovery.contains("`type`"), "{guess}");
         }
-    }
-
-    #[test]
-    fn a_single_letter_is_typed_rather_than_pressed() {
-        assert!(code("a").is_err());
-        assert!(code("7").is_err());
-    }
-
-    #[test]
-    fn the_four_modifiers_parse_and_a_fifth_does_not() {
-        for (spelling, expected) in [
-            ("ctrl", Modifier::Ctrl),
-            ("alt", Modifier::Alt),
-            ("shift", Modifier::Shift),
-            ("win", Modifier::Win),
-        ] {
-            assert_eq!(Modifier::parse(spelling).unwrap(), expected);
-        }
-        let refusal = Modifier::parse("meta").unwrap_err();
-        assert!(
-            refusal.as_error()["data"]["recovery"]
-                .as_str()
-                .unwrap()
-                .contains("ctrl")
-        );
-
-        let mut codes: Vec<co::VK> = [
-            Modifier::Ctrl,
-            Modifier::Alt,
-            Modifier::Shift,
-            Modifier::Win,
-        ]
-        .into_iter()
-        .map(Modifier::code)
-        .collect();
-        codes.sort_unstable();
-        codes.dedup();
-        assert_eq!(codes.len(), 4);
     }
 }

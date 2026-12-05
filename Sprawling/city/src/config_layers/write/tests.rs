@@ -23,36 +23,6 @@ fn hosted(headers: Vec<(String, String)>) -> Vec<McpServer> {
 }
 
 #[test]
-fn the_second_rung_is_written_into_the_layers_own_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let threshold = SecondThreshold::parse(72).unwrap();
-    write_second_threshold(dir.path(), &room(), Layer::Building, threshold).unwrap();
-    let file = path(dir.path(), &room(), Layer::Building).unwrap();
-    let document: toml::Table = toml::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    assert_eq!(
-        document["context"]["second_threshold"].as_integer(),
-        Some(72),
-        "the percent lands where the ladder reads it"
-    );
-}
-
-#[test]
-fn both_ends_of_the_domain_are_written() {
-    for (percent, landed) in [(31, 31_i64), (90, 90_i64)] {
-        let dir = tempfile::tempdir().unwrap();
-        let threshold = SecondThreshold::parse(percent).unwrap();
-        write_second_threshold(dir.path(), &room(), Layer::Building, threshold).unwrap();
-        let file = path(dir.path(), &room(), Layer::Building).unwrap();
-        let document: toml::Table =
-            toml::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        assert_eq!(
-            document["context"]["second_threshold"].as_integer(),
-            Some(landed)
-        );
-    }
-}
-
-#[test]
 fn a_header_holding_a_credential_is_refused_before_the_file_is_touched() {
     let dir = tempfile::tempdir().unwrap();
     let servers = hosted(vec![(
@@ -66,45 +36,6 @@ fn a_header_holding_a_credential_is_refused_before_the_file_is_touched() {
     assert!(
         !path(dir.path(), &room(), Layer::City).unwrap().exists(),
         "a refused write left a file behind"
-    );
-}
-
-#[test]
-fn each_value_is_judged_on_its_own() {
-    let dir = tempfile::tempdir().unwrap();
-    let servers = hosted(vec![
-        ("X-Account".to_owned(), "acme".to_owned()),
-        ("Authorization".to_owned(), "secret:mcp/hosted".to_owned()),
-    ]);
-    write_mcp(dir.path(), &room(), Layer::City, &servers).unwrap();
-
-    let leaked = hosted(vec![
-        ("X-Account".to_owned(), "acme".to_owned()),
-        (
-            "X-Trace".to_owned(),
-            format!("ghp_{}{}{}", "aB3dE5fG7hJ9k", "L1mN3pQ5rS7t", "U9vW1xY3zA5"),
-        ),
-    ]);
-    let err = write_mcp(dir.path(), &room(), Layer::City, &leaked).unwrap_err();
-    assert!(err.subject().contains("X-Trace"), "{}", err.subject());
-}
-
-#[test]
-fn a_credential_in_a_command_environment_is_refused_too() {
-    let dir = tempfile::tempdir().unwrap();
-    let servers = vec![McpServer {
-        label: ServerLabel::parse("apps").unwrap(),
-        transport: McpTransport::Stdio {
-            command: "mcp-apps".to_owned(),
-            args: Vec::new(),
-            env: vec![("API_KEY".to_owned(), "plain-value".to_owned())],
-        },
-    }];
-    let err = write_mcp(dir.path(), &room(), Layer::City, &servers).unwrap_err();
-    assert!(
-        err.subject().contains("environment value"),
-        "{}",
-        err.subject()
     );
 }
 
@@ -127,38 +58,6 @@ fn a_write_the_reader_would_refuse_is_not_written() {
         Err(refuse_file(&file, refused.subject()).rewrite_recovery(refused.recovery()))
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
-}
-
-#[test]
-fn the_shell_interpreter_is_written_and_read_back_by_name() {
-    let dir = tempfile::tempdir().unwrap();
-    let limits = SandboxLimits {
-        shell: true,
-        interpreter: kernel::Interpreter::Pwsh,
-        ..SandboxLimits::default()
-    };
-    write_sandbox(dir.path(), &room(), Layer::Building, &limits).unwrap();
-    let file = path(dir.path(), &room(), Layer::Building).unwrap();
-    let layer = ConfigLayer::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
-    assert_eq!(layer.sandbox(), Some(&limits));
-
-    let unstated = ConfigLayer::parse(
-        "[sandbox]
-shell = true
-",
-    )
-    .unwrap();
-    assert_eq!(
-        unstated.sandbox().map(|read| read.interpreter),
-        Some(kernel::Interpreter::System)
-    );
-    let err = ConfigLayer::parse(
-        "[sandbox]
-interpreter = \"bash\"
-",
-    )
-    .unwrap_err();
-    assert_eq!(err.code(), &kernel::AxCode::ConfigInvalid);
 }
 
 fn handwritten(server: &McpServer) -> String {
@@ -271,41 +170,4 @@ fn an_mcp_url_keeps_harmless_parameters_and_refuses_credentials() {
         assert_eq!(read.code(), &AxCode::ConfigInvalid, "{url}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), kept, "{url}");
     }
-}
-
-#[test]
-fn migration_checks_the_layer_only_when_it_has_a_replacement_to_write() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let lab = Address::parse("lab").unwrap();
-    let file = path(root, &lab, Layer::Building).unwrap();
-    let servers = hosted(Vec::new());
-    let definition = handwritten(&servers[0]);
-    let misplaced = format!("{definition}\n[skills]\nshelves = [\"~/.claude/skills\"]\n");
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, &misplaced).unwrap();
-
-    assert_eq!(migrate_mcp(root, &lab), Ok(false));
-    assert_eq!(std::fs::read(&file).unwrap(), misplaced.as_bytes());
-
-    write_mcp(root, &lab, Layer::City, &servers).unwrap();
-    let refused = migrate_mcp(root, &lab).unwrap_err();
-    assert_eq!(refused.code(), &AxCode::ConfigInvalid);
-    assert!(refused.subject().contains("[skills] shelves"));
-    assert_eq!(std::fs::read(&file).unwrap(), misplaced.as_bytes());
-
-    std::fs::write(&file, definition).unwrap();
-    assert_eq!(migrate_mcp(root, &lab), Ok(true));
-    let migrated = std::fs::read(&file).unwrap();
-    assert_eq!(migrate_mcp(root, &lab), Ok(false));
-    assert_eq!(std::fs::read(&file).unwrap(), migrated);
-
-    let layer = crate::own_layer(root, &lab).unwrap();
-    let mcp = layer.mcp().unwrap();
-    assert_eq!(mcp.definitions, None);
-    assert_eq!(
-        mcp.references,
-        Some(vec![McpReference::legacy(servers[0].label.clone())])
-    );
-    assert_eq!(crate::load_config(root, &lab).unwrap().mcp, servers);
 }

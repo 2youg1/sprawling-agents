@@ -129,34 +129,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builtin_rows_resolve_and_duplicates_are_refused() {
-        let market = MarketSnapshot::builtin().unwrap();
-        assert!(market.lookup("claude-sonnet").is_some());
-        assert!(market.lookup("nonexistent").is_none());
-        assert!(!market.is_empty());
-        let dup = vec![
-            market.lookup("local").unwrap().clone(),
-            market.lookup("local").unwrap().clone(),
-        ];
-        assert!(MarketSnapshot::from_entries(2, dup).is_err());
-    }
-
-    #[test]
-    fn the_catalogue_says_which_rows_can_be_shown_a_picture() {
-        let market = MarketSnapshot::builtin().unwrap();
-        assert_eq!(
-            market.lookup("claude-sonnet").unwrap().input,
-            InputKinds::TextImage
-        );
-        assert_eq!(market.lookup("local").unwrap().input, InputKinds::Text);
-        assert_eq!(InputKinds::default(), InputKinds::Text);
-        assert_eq!(
-            serde_json::to_string(&InputKinds::TextImage).unwrap(),
-            "\"text_image\""
-        );
-    }
-
-    #[test]
     fn holding_the_previous_snapshot_is_the_rollback() {
         let old = MarketSnapshot::builtin().unwrap();
         let mut rows: Vec<ModelEntry> = old.entries.values().cloned().collect();

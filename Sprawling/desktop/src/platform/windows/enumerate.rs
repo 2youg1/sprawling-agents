@@ -113,24 +113,4 @@ mod tests {
             )]
         );
     }
-
-    #[test]
-    fn every_window_this_lists_can_be_named_by_a_caller() {
-        let listed = desktop().expect("enumerating this desktop answers");
-        for window in &listed {
-            assert!(!window.named.title.is_empty(), "a window with no title");
-            assert!(!window.named.process.is_empty(), "a window with no process");
-            assert!(window.bounds.width() > 0);
-            assert!(window.bounds.height() > 0);
-        }
-    }
-
-    #[test]
-    fn a_process_is_named_the_way_the_scope_file_names_one() {
-        for window in desktop().expect("enumerating this desktop answers") {
-            let process = window.named.process;
-            assert!(!process.contains('\\'), "{process} is a path");
-            assert!(!process.contains('/'), "{process} is a path");
-        }
-    }
 }

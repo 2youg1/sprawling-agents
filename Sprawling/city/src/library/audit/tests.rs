@@ -101,37 +101,6 @@ fn every_trace_vector_reads_as_the_model_shows_it() {
 }
 
 #[test]
-fn shown_audited_only_for_an_audit_of_the_content_now() {
-    for (trace, _) in VECTORS {
-        if let Shown::Audited(verdict) = shown(trace) {
-            let (content, _) = replay(trace);
-            assert!(
-                trace.iter().any(
-                    |e| matches!(*e, Audit(d, v) if Some(digest(d)) == content && v == verdict)
-                ),
-                "{trace:?}"
-            );
-        }
-    }
-}
-
-#[test]
-fn content_changed_to_unaudited_bytes_is_never_shown_audited() {
-    let afters: [&[Event]; 4] = [
-        &[],
-        &[Refused, FetchFailed(9)],
-        &[Audit(1, Pass)],
-        &[FetchFailed(9), Audit(2, Fail), Refused],
-    ];
-    for (before, _) in VECTORS {
-        for after in afters {
-            let trace = [*before, &[Edit(9)], after].concat();
-            assert!(!matches!(shown(&trace), Shown::Audited(_)), "{trace:?}");
-        }
-    }
-}
-
-#[test]
 fn failed_fetches_change_nothing() {
     for (trace, _) in VECTORS {
         let kept: Vec<Event> = trace

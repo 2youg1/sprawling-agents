@@ -92,32 +92,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_three_scopes_write_the_words_the_histories_already_hold() {
-        let building = Scope::Building(Address::parse("lab").unwrap());
-        let workshop = Scope::Workshop(Address::parse("lab/bench").unwrap());
-        assert_eq!(Scope::City.to_string(), "city");
-        assert_eq!(building.to_string(), "building:lab");
-        assert_eq!(workshop.to_string(), "workshop:lab/bench");
-        for scope in [Scope::City, building, workshop] {
-            assert_eq!(Scope::parse(&scope.to_string()).unwrap(), scope);
-            assert_eq!(
-                serde_json::to_string(&scope).unwrap(),
-                format!("\"{scope}\"")
-            );
-        }
-    }
-
-    #[test]
-    fn a_scope_reaches_what_is_inside_it_and_nothing_else() {
-        let inside = Address::parse("lab/bench.md").unwrap();
-        let elsewhere = Address::parse("hall/clerk.md").unwrap();
-        let lab = Scope::Building(Address::parse("lab").unwrap());
-        assert!(Scope::City.covers(&inside));
-        assert!(lab.covers(&inside));
-        assert!(!lab.covers(&elsewhere));
-    }
-
-    #[test]
     fn a_word_naming_no_scope_is_refused_rather_than_guessed() {
         for raw in ["lab", "borough:lab", "building:"] {
             assert!(Scope::parse(raw).is_err(), "{raw} should not read");

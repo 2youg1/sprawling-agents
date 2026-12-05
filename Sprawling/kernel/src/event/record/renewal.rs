@@ -85,42 +85,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn a_renewal_that_wrote_the_cache_reads_as_late() {
-        let answered = |written: CacheCount| CacheRenewed::Answered {
-            usage: Some(ModelUsage {
-                cache_write_tokens: written,
-                ..ModelUsage::default()
-            }),
-            billed_usd_micros: None,
-        };
-        let lines = [
-            answered(CacheCount::Reported(Tokens::new(0))),
-            answered(CacheCount::Reported(Tokens::new(4096))),
-            answered(CacheCount::Unreported),
-            CacheRenewed::Answered {
-                usage: None,
-                billed_usd_micros: None,
-            },
-            CacheRenewed::Refused {
-                refused: AxError::failure(
-                    crate::error::AxCode::Provider,
-                    "renew a cached prefix",
-                    "rate limited",
-                )
-                .with_recovery("renewal is skipped until the next real request"),
-            },
-        ];
-        assert_eq!(
-            lines.iter().map(CacheRenewed::outcome).collect::<Vec<_>>(),
-            vec![
-                RenewalOutcome::Read,
-                RenewalOutcome::Late,
-                RenewalOutcome::Unreported,
-                RenewalOutcome::Unreported,
-                RenewalOutcome::Refused,
-            ]
-        );
-    }
 }

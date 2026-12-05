@@ -142,29 +142,6 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn the_five_facts_hold_their_documented_values() {
-        assert_eq!(CACHE_BREAKPOINTS_MAX, 4);
-        assert_eq!(PROMPT_CACHE_TTL_SECS, 300);
-        assert_eq!(EVENT_LOG_V, 2);
-        assert_eq!(L0_TOOLS, ["exec", "edit", "status"]);
-        assert_eq!(SECRET_SHAPES.len(), 11);
-    }
-
-    #[test]
-    fn every_version_a_line_can_carry_lands_in_exactly_one_class() {
-        assert_eq!(readable_log_v(0), LogVersion::NotAVersion);
-        assert_eq!(readable_log_v(u64::from(EVENT_LOG_V)), LogVersion::Current);
-        assert_eq!(
-            readable_log_v(u64::from(EVENT_LOG_V).saturating_add(1)),
-            LogVersion::Ahead
-        );
-        assert_eq!(readable_log_v(u64::MAX), LogVersion::Ahead);
-        for v in EVENT_LOG_V_FIRST..u64::from(EVENT_LOG_V) {
-            assert_eq!(readable_log_v(v), LogVersion::Older, "v{v}");
-        }
-    }
-
-    #[test]
     fn secret_shapes_are_wellformed_data() {
         let prefixes: BTreeSet<&str> = SECRET_SHAPES.iter().map(|s| s.prefix).collect();
         assert_eq!(

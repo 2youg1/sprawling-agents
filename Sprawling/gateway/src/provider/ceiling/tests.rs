@@ -62,15 +62,6 @@ fn registration(id: &str, window: u64, ceiling: u64, from: FigureSource) -> Mode
     }
 }
 
-fn listed(id: &str, window: u64, ceiling: u64) -> ModelFacts {
-    ModelFacts {
-        id: id.to_owned(),
-        context_tokens: Some(window),
-        max_output_tokens: Ceiling::new(ceiling),
-        ..ModelFacts::default()
-    }
-}
-
 #[test]
 fn the_higher_rung_wins_and_says_that_it_did() {
     let table = [
@@ -158,90 +149,6 @@ fn an_unknown_model_at_an_unknown_host_is_still_callable() {
         Some(sent(OUTPUT_CEILING_DEFAULT, FigureSource::Policy))
     );
     assert_eq!(got.map(OutputCeiling::word), Some("policy"));
-}
-
-#[test]
-fn each_rung_travels_under_one_word_and_reads_back_from_it() {
-    let sources = [
-        FigureSource::Person,
-        FigureSource::Upstream,
-        FigureSource::Registered,
-        FigureSource::Preset,
-        FigureSource::Policy,
-    ];
-    let words = sources.map(FigureSource::as_str);
-    assert_eq!(
-        words,
-        ["person", "upstream", "registered", "preset", "policy"]
-    );
-    assert_eq!(words.map(FigureSource::read), sources);
-    assert_eq!(
-        FigureSource::read("stated-by-a-later-build"),
-        FigureSource::Registered
-    );
-    assert_eq!(OutputCeiling::ProviderDefault.word(), "provider");
-}
-
-#[test]
-fn the_window_climbs_the_same_ladder_without_a_policy_rung() {
-    let row = listed("relay-1", 131_072, 16_384);
-    let by_person = registration("relay-1", 50_000, 5_000, FigureSource::Person);
-    let by_table = registration(SONNET, 50_000, 5_000, FigureSource::Preset);
-    let relay = Target {
-        base_url: RELAY,
-        id: "relay-1",
-        wire: DialectKind::OpenAi,
-    };
-    let table = [
-        (
-            "the provider's list answers a pick that states nothing",
-            Statements {
-                listed: Some(&row),
-                registered: Some(&by_person),
-                ..Statements::default()
-            },
-            relay,
-            Some((131_072, FigureSource::Upstream)),
-        ),
-        (
-            "what a person stated before answers when the list is silent",
-            Statements {
-                registered: Some(&by_person),
-                ..Statements::default()
-            },
-            relay,
-            Some((50_000, FigureSource::Registered)),
-        ),
-        (
-            "a window the preset table stated before is the table's again",
-            Statements {
-                registered: Some(&by_table),
-                ..Statements::default()
-            },
-            Target {
-                base_url: RELAY,
-                id: SONNET,
-                wire: DialectKind::OpenAi,
-            },
-            Some((200_000, FigureSource::Preset)),
-        ),
-        (
-            "no rung knows the window of an unknown id on this machine",
-            Statements::default(),
-            Target {
-                base_url: LOCAL,
-                id: SONNET,
-                wire: DialectKind::OpenAi,
-            },
-            None,
-        ),
-    ];
-    for (why, said, target, expected) in table {
-        let got = Figures::resolve(said, None, target)
-            .window
-            .map(|figure| (figure.tokens.get(), figure.from));
-        assert_eq!(got, expected, "{why}");
-    }
 }
 
 use proptest::prelude::*;

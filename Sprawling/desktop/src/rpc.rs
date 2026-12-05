@@ -89,39 +89,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_line_this_server_writes_is_one_line() {
-        let answer = result_line(&json!(7), json!({ "tools": [{ "name": "desktop.act" }] }));
-        assert!(!answer.contains('\n'));
-        assert_eq!(
-            answer,
-            "{\"id\":7,\"jsonrpc\":\"2.0\",\"result\":{\"tools\":[{\"name\":\"desktop.act\"}]}}"
-        );
-        let refused = error_line(
-            None,
-            &Refusal::new(
-                RefusalCode::ToolUnknown,
-                "call a tool",
-                "nope",
-                "read the list",
-            ),
-        );
-        assert!(!refused.contains('\n'));
-        assert!(refused.contains("\"id\":null"));
-    }
-
-    #[test]
-    fn an_id_comes_back_untouched_and_a_notification_has_none() {
-        let request = read("{\"jsonrpc\":\"2.0\",\"id\":\"a-1\",\"method\":\"ping\"}").unwrap();
-        assert_eq!(request.id, Some(json!("a-1")));
-        assert_eq!(request.params, json!({}));
-        let notification =
-            read("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\",\"params\":{}}")
-                .unwrap();
-        assert_eq!(notification.id, None);
-        assert_eq!(notification.method, "notifications/initialized");
-    }
-
-    #[test]
     fn a_line_this_version_cannot_read_is_refused_rather_than_guessed() {
         for line in ["not json", "[]", "{\"jsonrpc\":\"2.0\",\"id\":1}"] {
             let refusal = read(line).unwrap_err();

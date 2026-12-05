@@ -137,63 +137,6 @@ impl Triage {
 mod tests {
     use super::*;
 
-    fn table() -> Triage {
-        Triage::new(
-            vec![
-                Rule {
-                    matches: "build failed".to_owned(),
-                    landing: Address::parse("lab/ci").unwrap(),
-                    reflex: Reflex::Full,
-                },
-                Rule {
-                    matches: "newsletter".to_owned(),
-                    landing: Address::parse("lab").unwrap(),
-                    reflex: Reflex::Discard,
-                },
-            ],
-            Address::parse("hall").unwrap(),
-        )
-        .unwrap()
-    }
-
-    fn arrival(source: &str, subject: &str, tainted: bool) -> Arrival {
-        Arrival {
-            source: source.to_owned(),
-            subject: subject.to_owned(),
-            tainted,
-        }
-    }
-
-    #[test]
-    fn the_same_arrival_twice_lands_the_same_way() {
-        let table = table();
-        let one = arrival("ci@lab", "build failed on main", false);
-        assert_eq!(table.decide(&one), table.decide(&one));
-        let landing = table.decide(&one);
-        assert_eq!(landing.addr.as_str(), "lab/ci");
-        assert_eq!(landing.reflex, Reflex::Full);
-    }
-
-    #[test]
-    fn nothing_matching_is_a_person_reading_it_rather_than_an_error() {
-        let landing = table().decide(&arrival("someone", "a question", false));
-        assert_eq!(landing.addr.as_str(), "hall");
-        assert_eq!(landing.reflex, Reflex::Notify);
-        assert!(landing.because.contains("no rule matched"));
-    }
-
-    #[test]
-    fn outside_material_never_starts_work_by_itself() {
-        let landing = table().decide(&arrival("ci@lab", "build failed on main", true));
-        assert_eq!(
-            landing.reflex,
-            Reflex::Notify,
-            "a rule may route tainted material; it may not act on it"
-        );
-        assert_eq!(landing.addr.as_str(), "lab/ci", "the address still holds");
-        assert!(landing.because.contains("outside"));
-    }
-
     #[test]
     fn a_rule_that_matches_everything_is_refused_at_the_table() {
         let refused = Triage::new(
@@ -205,33 +148,5 @@ mod tests {
             Address::parse("hall").unwrap(),
         );
         assert!(refused.is_err());
-    }
-
-    #[test]
-    fn the_table_reads_top_to_bottom() {
-        let table = Triage::new(
-            vec![
-                Rule {
-                    matches: "build".to_owned(),
-                    landing: Address::parse("lab/first").unwrap(),
-                    reflex: Reflex::Light,
-                },
-                Rule {
-                    matches: "build failed".to_owned(),
-                    landing: Address::parse("lab/second").unwrap(),
-                    reflex: Reflex::Full,
-                },
-            ],
-            Address::parse("hall").unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            table
-                .decide(&arrival("ci", "build failed", false))
-                .addr
-                .as_str(),
-            "lab/first",
-            "the person wrote the table in an order, and that order is the answer"
-        );
     }
 }

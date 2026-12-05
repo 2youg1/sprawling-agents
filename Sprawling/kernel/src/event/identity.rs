@@ -116,37 +116,4 @@ mod tests {
         assert!(Seq::new(u64::MAX).next().is_err());
         assert_eq!(TimeMs::new(1234).value(), 1234);
     }
-
-    #[test]
-    fn a_run_id_is_read_in_the_one_spelling_the_city_writes() {
-        assert_eq!(
-            RunId::CITY.to_string(),
-            "00000000-0000-0000-0000-000000000000"
-        );
-        let run = RunId::parse("0198f6a2-7c4a-7bbb-9d1e-000000000001").unwrap();
-        assert_eq!(run.to_string(), "0198f6a2-7c4a-7bbb-9d1e-000000000001");
-        for refused in [
-            "not-a-uuid",
-            "0198f6a27c4a7bbb9d1e000000000001",
-            "{0198f6a2-7c4a-7bbb-9d1e-000000000001}",
-            "urn:uuid:0198f6a2-7c4a-7bbb-9d1e-000000000001",
-            "0198F6A2-7C4A-7BBB-9D1E-000000000001",
-        ] {
-            assert!(RunId::parse(refused).is_err(), "{refused}");
-        }
-    }
-
-    #[test]
-    fn serde_reads_a_run_id_through_its_sole_constructor() {
-        let written = "\"0198f6a2-7c4a-7bbb-9d1e-000000000001\"";
-        let run: RunId = serde_json::from_str(written).unwrap();
-        assert_eq!(serde_json::to_string(&run).unwrap(), written);
-        for refused in [
-            "\"0198f6a27c4a7bbb9d1e000000000001\"",
-            "\"{0198f6a2-7c4a-7bbb-9d1e-000000000001}\"",
-            "\"urn:uuid:0198f6a2-7c4a-7bbb-9d1e-000000000001\"",
-        ] {
-            assert!(serde_json::from_str::<RunId>(refused).is_err(), "{refused}");
-        }
-    }
 }

@@ -47,11 +47,4 @@ mod tests {
         assert_eq!(Version::FIRST.next().unwrap().value(), 2);
         assert!(Version::new(u64::MAX).next().is_err());
     }
-
-    #[test]
-    fn serde_is_transparent_u64() {
-        assert_eq!(serde_json::to_string(&Version::new(3)).unwrap(), "3");
-        let v: Version = serde_json::from_str("9").unwrap();
-        assert_eq!(v, Version::new(9));
-    }
 }

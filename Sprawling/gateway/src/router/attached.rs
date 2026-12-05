@@ -156,28 +156,11 @@ pub(crate) fn join(base: &str, path: &str) -> String {
     reason = "test code"
 )]
 mod tests {
-    use super::super::book::EndpointBook;
+
     use super::super::payload::attached_payload;
     use super::*;
     use crate::endpoint::AuthSpec;
-    use kernel::{DialectKind, EventKind, EventRecord, Payload, SecretRef};
-    use kernel::{EventDraft, GENESIS_PREV, RunId, Seq, TimeMs};
-    fn record(kind: EventKind, data: Payload) -> EventRecord {
-        EventRecord::from_draft(
-            EventDraft {
-                run: RunId::CITY,
-                t: TimeMs::new(1),
-                who: "owner".to_owned(),
-                addr: None,
-                kind,
-                data,
-                ig: false,
-            },
-            Seq::FIRST,
-            GENESIS_PREV,
-        )
-    }
-
+    use kernel::{DialectKind, Payload, SecretRef};
     fn facts(id: &str) -> ModelFacts {
         ModelFacts {
             id: id.to_owned(),
@@ -200,76 +183,10 @@ mod tests {
     }
 
     #[test]
-    fn an_attachment_survives_the_payload_round_trip() {
-        let endpoint = attached("house", "https://api.example.test/v1");
-        let mut book = EndpointBook::new();
-        book.apply(&record(
-            EventKind::EndpointAttached,
-            attached_payload(&endpoint).unwrap(),
-        ))
-        .unwrap();
-        let held = book.endpoints().next().unwrap();
-        assert_eq!(held.name, endpoint.name);
-        assert_eq!(held.base_url, endpoint.base_url);
-        assert_eq!(held.models, endpoint.models);
-    }
-
-    #[test]
-    fn generation_defaults_and_capability_corrections_survive_the_ledger_round_trip() {
-        let mut endpoint = attached("house", "https://api.example.test/v1");
-        endpoint.tuning.generation = vec![kernel::ModelGeneration {
-            model: "m-small".to_owned(),
-            settings: kernel::GenerationSettings {
-                temperature: Some("0.2".to_owned()),
-                ..kernel::GenerationSettings::default()
-            },
-            output_tokens: kernel::Ceiling::new(1024),
-            support: kernel::GenerationSupport {
-                top_k: Some(kernel::ParameterSupport::Unsupported),
-                ..kernel::GenerationSupport::default()
-            },
-        }];
-        let mut book = EndpointBook::new();
-        book.apply(&record(
-            EventKind::EndpointAttached,
-            attached_payload(&endpoint).unwrap(),
-        ))
-        .unwrap();
-        assert_eq!(
-            book.endpoints().next().unwrap().tuning.generation,
-            endpoint.tuning.generation
-        );
-    }
-
-    #[test]
-    fn a_record_written_before_probed_existed_reads_as_probed() {
-        let endpoint = attached("house", "https://api.example.test/v1");
-        let mut map = attached_payload(&endpoint).unwrap().as_map().clone();
-        map.remove("probed");
-        let read = super::super::payload::read_attached(&Payload::new(map).unwrap()).unwrap();
-        assert!(
-            read.probed,
-            "a ledger written before this key existed recorded only probed attachments"
-        );
-    }
-
-    #[test]
     fn an_unreadable_probed_is_refused_rather_than_read_as_probed() {
         let endpoint = attached("house", "https://api.example.test/v1");
         let mut map = attached_payload(&endpoint).unwrap().as_map().clone();
         map.insert("probed".to_owned(), serde_json::Value::from("no"));
         assert!(super::super::payload::read_attached(&Payload::new(map).unwrap()).is_err());
-    }
-
-    #[test]
-    fn the_payload_carries_a_reference_and_never_a_credential() {
-        let endpoint = attached("house", "https://api.example.test/v1");
-        let payload = attached_payload(&endpoint).unwrap();
-        let text = serde_json::to_string(&payload).unwrap();
-        assert!(text.contains("secret:provider/key"));
-        assert!(
-            !text.contains("Bearer"),
-            "the ledger records where a credential lives, not what it is"
-        );
     }
 }

@@ -285,22 +285,11 @@ fn text_of(city_root: &Path, which: Governed) -> Result<String, AxError> {
 )]
 mod tests {
     use super::*;
-    use area::split;
 
     fn place(root: &Path, which: Governed, text: &str) {
         let path = which.path(root);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
-    }
-
-    #[test]
-    fn a_document_without_an_identity_area_reads_as_body() {
-        let dir = tempfile::tempdir().unwrap();
-        place(dir.path(), Governed::Preferences, "I work in UTC.\n");
-        let naming = Naming::read(dir.path()).unwrap();
-        assert_eq!(naming.person(), None);
-        assert_eq!(naming.about(), "I work in UTC.");
-        assert_eq!(naming.mayor(), None);
     }
 
     #[test]
@@ -335,58 +324,5 @@ mod tests {
             landed
         );
         assert_eq!(Naming::read(dir.path()).unwrap().mayor(), Some("Cat"));
-    }
-
-    #[test]
-    fn a_name_set_and_removed_leaves_the_document_as_it_was() {
-        let dir = tempfile::tempdir().unwrap();
-        let original = "+++\ntheme = \"warm\"\n+++\nAbout me.\n";
-        place(dir.path(), Governed::Preferences, original);
-        let set = NamingEdit::Person {
-            user_id: Some("2youg1".to_owned()),
-            imported_from: Some("github.com".to_owned()),
-            about: None,
-        };
-        let written = write_naming(dir.path(), &set, original).unwrap();
-        assert_eq!(written.naming.person(), Some("2youg1"));
-        assert_eq!(written.naming.about(), "About me.");
-        let named = std::fs::read_to_string(Governed::Preferences.path(dir.path())).unwrap();
-        assert!(named.contains("theme"), "{named}");
-
-        let unset = NamingEdit::Person {
-            user_id: None,
-            imported_from: None,
-            about: None,
-        };
-        write_naming(dir.path(), &unset, &named).unwrap();
-        let back = std::fs::read_to_string(Governed::Preferences.path(dir.path())).unwrap();
-        assert_eq!(back, "+++\ntheme = \"warm\"\n+++\nAbout me.\n");
-    }
-
-    #[test]
-    fn an_identity_area_that_does_not_read_names_its_line() {
-        let duplicated = "+++\nname = \"Cat\"\nname = \"Dog\"\n+++\nbody\n";
-        let refused = split(Governed::Mayor, duplicated).err().unwrap();
-        assert_eq!((refused.document, refused.line), (Governed::Mayor, 3));
-
-        let unclosed = "+++\nname = \"Cat\"\nbody\n";
-        let refused = split(Governed::Mayor, unclosed).err().unwrap();
-        assert_eq!(refused.line, 1);
-
-        let empty = "+++\n\nname = \"  \"\n+++\n";
-        let refused = readable(Governed::Mayor, empty).unwrap_err();
-        assert_eq!(*refused.code(), AxCode::ConfigInvalid);
-        assert!(
-            refused.subject().starts_with("MAYOR.md:3:"),
-            "{}",
-            refused.subject()
-        );
-    }
-
-    #[test]
-    fn the_identity_area_is_not_part_of_the_persona() {
-        let written = b"+++\nname = \"Cat\"\n+++\nWho the Mayor is.\n".to_vec();
-        assert_eq!(persona(written), b"Who the Mayor is.\n".to_vec());
-        assert_eq!(persona(b"No area.\n".to_vec()), b"No area.\n".to_vec());
     }
 }

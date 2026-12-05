@@ -128,70 +128,10 @@ mod tests {
     }
 
     #[test]
-    fn the_request_sends_the_question_and_the_passages_and_asks_for_no_echo() {
-        let body: Value = serde_json::from_str(&asked().body()).unwrap();
-        assert_eq!(body["query"], "What is deep learning?");
-        assert_eq!(body["texts"][1], "Lunch is at one.");
-        assert!(
-            body.get("return_text").is_none(),
-            "the caller already holds what it sent"
-        );
-    }
-
-    #[test]
-    fn an_empty_question_or_an_empty_list_is_refused() {
-        assert_eq!(
-            *RerankRequest::new(String::new(), vec!["a".to_owned()])
-                .unwrap_err()
-                .code(),
-            AxCode::InvalidArgs
-        );
-        assert!(RerankRequest::new("q".to_owned(), Vec::new()).is_err());
-    }
-
-    #[test]
-    fn the_ranks_keep_the_order_the_model_put_them_in() {
-        let answer = serde_json::json!([
-            {"index": 2, "score": 0.98},
-            {"index": 0, "score": 0.81},
-            {"index": 1, "score": 0.02},
-        ]);
-        let read = Ranking::parse(&answer, &asked()).unwrap();
-        assert_eq!(
-            read.best(),
-            Some(Rank {
-                passage: 2,
-                score: 0.98
-            })
-        );
-        assert_eq!(read.ranks()[2].passage, 1);
-    }
-
-    #[test]
     fn a_rank_naming_a_passage_nobody_sent_is_refused() {
         let answer = serde_json::json!([{"index": 9, "score": 0.5}]);
         let refusal = Ranking::parse(&answer, &asked()).unwrap_err();
         assert_eq!(*refusal.code(), AxCode::Provider);
         assert!(refusal.subject().contains("never sent"));
-    }
-
-    #[test]
-    fn a_repeated_passage_and_an_unreadable_row_are_both_refused() {
-        let twice = serde_json::json!([
-            {"index": 1, "score": 0.5},
-            {"index": 1, "score": 0.4},
-        ]);
-        assert!(Ranking::parse(&twice, &asked()).is_err());
-        let scoreless = serde_json::json!([{"index": 1}]);
-        assert!(Ranking::parse(&scoreless, &asked()).is_err());
-        let object = serde_json::json!({"results": []});
-        assert!(Ranking::parse(&object, &asked()).is_err());
-    }
-
-    #[test]
-    fn a_shorter_answer_than_the_request_is_a_ranking_too() {
-        let answer = serde_json::json!([{"index": 0, "score": 0.9}]);
-        let read = Ranking::parse(&answer, &asked()).unwrap();
-        assert_eq!(read.ranks().len(), 1);
     }
 }

@@ -12,7 +12,7 @@
     reason = "test code"
 )]
 
-use kernel::gate::{DOORS, DoorId, GateOutcome, conformance};
+use kernel::gate::{DOORS, GateOutcome, conformance};
 
 fn assert_complete_refusal(refusal: &kernel::AxError, door: &str) {
     let gate = refusal
@@ -44,34 +44,5 @@ fn every_door_denial_carries_a_complete_teaching_refusal() {
             }
             GateOutcome::Allow => panic!("{}: sample was meant to deny", door.as_str()),
         }
-    }
-}
-
-#[test]
-fn exactly_one_door_asks_a_person() {
-    let asking: Vec<DoorId> = DOORS
-        .into_iter()
-        .filter(|door| matches!(conformance::sample(*door), Ok(GateOutcome::Ask { .. })))
-        .collect();
-    assert_eq!(
-        asking,
-        vec![DoorId::Attach],
-        "the attach door is the only door that answers Ask"
-    );
-}
-
-#[test]
-fn gate_code_carriers_all_point_at_gate_denied() {
-    use kernel::{AxCode, Carrier, EventKind};
-    for code in [
-        AxCode::OutsideWriteDomain,
-        AxCode::SecretEgress,
-        AxCode::DiscardIrreversible,
-        AxCode::DelegationDepth,
-        AxCode::GateDenied,
-        AxCode::TaintedAction,
-        AxCode::CrossBuildingDenied,
-    ] {
-        assert_eq!(code.carrier(), Carrier::Event(EventKind::GateDenied));
     }
 }

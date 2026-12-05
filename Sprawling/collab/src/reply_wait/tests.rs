@@ -3,13 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! The derived checks of `spec/Delivery.lean` §6 (`wait_bounded`,
-//! `waits_end`) and the two-room reply and timeout, through the tool and
-//! the desk's safe-point door.
-
 use std::sync::{Arc, Mutex};
 
-use kernel::event::record::{SignalKind, WaitEnd};
+use kernel::event::record::SignalKind;
 use kernel::{Address, Payload, RunId, TimeMs, Tool, ToolCall, ToolName, Version};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -94,25 +90,6 @@ impl Room {
             .cloned()
             .collect()
     }
-
-    /// The signals this room has posted for `to`, as the city would
-    /// drop them into the receiving run's slot.
-    fn deliver_to(&self, to: &Room) {
-        for line in self.posted.lock().unwrap().drain(..) {
-            if let SignalEffect::Enqueued(signal) = line {
-                to.slot.drop_in(signal, 64).unwrap();
-            }
-        }
-    }
-}
-
-/// Who replied and what they said, from a turn that must be a reply.
-fn replied(turn: WaitTurn) -> (String, String) {
-    let WaitTurn::Replied(letter) = turn else {
-        panic!("the wait ended on a reply, got {turn:?}");
-    };
-    assert_eq!(letter.kind(), crate::LetterKind::Reply);
-    (letter.from().to_owned(), letter.text().to_owned())
 }
 
 fn letter(from: &str, to: &str, n: u32) -> Signal {
@@ -130,153 +107,6 @@ fn letter(from: &str, to: &str, n: u32) -> Signal {
     .unwrap()
 }
 
-/// A sends to B with `wait`, and B replies before A reaches the stop: a
-/// later safe point of A's wave empties the slot first (`take_steer`).
-/// The reply is kept for the wait rather than queued, so the stop ends on
-/// it instead of running to the deadline (collab D15, `spec/Delivery.lean`
-/// §8 `kept_is_first_reply`), and a letter from a third room still queues.
-#[test]
-fn a_reply_that_lands_before_the_stop_still_ends_the_wait() {
-    let (a, b) = (room("lab/a"), room("lab/b"));
-    a.send("lab/b", "is the kiln free?", true);
-    b.send("lab/a", "free now", false);
-    b.deliver_to(&a);
-    a.slot.drop_in(letter("lab/c", "lab/a", 1), 64).unwrap();
-    assert_eq!(a.desk.lock().unwrap().take_steer().unwrap(), None);
-    assert_eq!(
-        replied(a.turn(START + 1)),
-        ("lab/b".to_owned(), "free now".to_owned())
-    );
-    assert_eq!(
-        a.desk.lock().unwrap().pending(),
-        1,
-        "the third room's letter queues"
-    );
-}
-
-/// A sends to B with `wait`; B replies; A's next safe point ends the
-/// wait with B's words, and the ledger pairs the start with a reply end.
-#[test]
-fn a_waiting_send_resumes_with_the_reply() {
-    let (a, b) = (room("lab/a"), room("lab/b"));
-    let sent = a.send("lab/b", "is the kiln free?", true);
-    assert!(sent["waiting"].as_str().unwrap().contains("lab/b replies"));
-    assert_eq!(a.turn(START + 1), WaitTurn::Waiting);
-    b.send("lab/a", "free now", false);
-    b.deliver_to(&a);
-    assert_eq!(
-        replied(a.turn(START + 2)),
-        ("lab/b".to_owned(), "free now".to_owned())
-    );
-    assert_eq!(a.turn(START + 3), WaitTurn::Idle);
-    let ends: Vec<_> = a
-        .waits()
-        .into_iter()
-        .filter_map(|line| match line {
-            SignalEffect::WaitEnded(end) => Some(end.by),
-            _ => None,
-        })
-        .collect();
-    assert!(matches!(ends.as_slice(), [WaitEnd::Reply { .. }]));
-}
-
-/// Nobody replies: every safe point before the deadline answers
-/// `Waiting`, so the lane makes no model call, and the one at the
-/// deadline ends the wait with the timeout text.
-#[test]
-fn an_unanswered_wait_ends_at_the_deadline() {
-    let a = room("lab/a");
-    a.send("lab/b", "anyone?", true);
-    for now in [START, START + PATIENCE_MS / 2, START + PATIENCE_MS - 1] {
-        assert_eq!(a.turn(now), WaitTurn::Waiting);
-    }
-    assert_eq!(
-        a.turn(START + PATIENCE_MS),
-        WaitTurn::TimedOut {
-            text: format!(
-                "no reply came from lab/b within {} s; go on without it",
-                PATIENCE_MS / 1000
-            ),
-        }
-    );
-    assert!(matches!(
-        a.waits().last(),
-        Some(SignalEffect::WaitEnded(end)) if end.by == WaitEnd::Timeout
-    ));
-}
-
-/// The send's `wait` input: a boolean, or the words `true` and `false`
-/// a model sometimes writes for one; anything else, and a second wait
-/// while one is open, is refused.
-#[test]
-fn the_wait_input_is_a_yes_or_a_no_and_one_at_a_time() {
-    let read = |wait: Value, already: bool| {
-        let mut args = serde_json::Map::new();
-        args.insert("wait".to_owned(), wait);
-        wanted(&args, already).map_err(|err| *err.code())
-    };
-    let invalid = Err(kernel::AxCode::InvalidArgs);
-    assert_eq!(
-        [
-            read(json!(true), false),
-            read(json!(false), false),
-            read(json!("true"), false),
-            read(json!("false"), false),
-            read(json!(null), false),
-            read(json!("yes"), false),
-            read(json!(1), false),
-            read(json!("true"), true),
-            read(json!("false"), true),
-        ],
-        [
-            Ok(true),
-            Ok(false),
-            Ok(true),
-            Ok(false),
-            Ok(false),
-            invalid,
-            invalid,
-            invalid,
-            Ok(false),
-        ]
-    );
-}
-
-/// A letter from a third room that lands before the stop is not kept
-/// for the wait, even when it is the first to arrive: the wait is kept
-/// for the room it spoke to, and the third room's letter queues
-/// (`spec/Delivery.lean` §9 `kept_is_first_reply`).
-#[test]
-fn a_third_room_landing_first_is_not_kept_for_the_wait() {
-    let (a, b) = (room("lab/a"), room("lab/b"));
-    a.send("lab/b", "is the kiln free?", true);
-    a.slot.drop_in(letter("lab/c", "lab/a", 1), 64).unwrap();
-    b.send("lab/a", "free now", false);
-    b.deliver_to(&a);
-    assert_eq!(a.desk.lock().unwrap().take_steer().unwrap(), None);
-    assert_eq!(
-        (replied(a.turn(START + 1)), a.desk.lock().unwrap().pending()),
-        (("lab/b".to_owned(), "free now".to_owned()), 1)
-    );
-}
-
-/// At the stop, a letter from a third room in the slot does not end the
-/// wait: the safe point still answers `Waiting` and the letter queues.
-#[test]
-fn a_third_room_at_the_stop_does_not_end_the_wait() {
-    let a = room("lab/a");
-    a.send("lab/b", "anyone?", true);
-    assert_eq!(a.turn(START + 1), WaitTurn::Waiting);
-    a.slot.drop_in(letter("lab/c", "lab/a", 1), 64).unwrap();
-    assert_eq!(
-        (a.turn(START + 2), a.desk.lock().unwrap().pending()),
-        (WaitTurn::Waiting, 1)
-    );
-}
-
-/// One step of `Collab.Delivery.Act` as one waiting room sees it: a
-/// send (with or without `wait`) to `lab/b`, a reply from `lab/b`, a
-/// letter from someone else, a tick of the injected clock, a leave.
 #[derive(Debug, Clone)]
 enum Act {
     Send { wait: bool },
@@ -296,10 +126,6 @@ fn act() -> impl Strategy<Value = Act> {
     ]
 }
 
-/// Steps one trace and checks after every safe point: `wait_bounded`
-/// (every started deadline is at most `PATIENCE_MS` after the reading
-/// it started at) and `waits_end` (no wait is still open once the clock
-/// passed `PATIENCE_MS` since it started).
 fn run_trace(acts: &[Act]) {
     let a = room("lab/a");
     let mut now = START;

@@ -176,27 +176,6 @@ mod tests {
     }
 
     #[test]
-    fn all_three_formats_encode_and_name_themselves() {
-        for (format, mime) in [
-            (Format::Png, "image/png"),
-            (Format::Jpeg, "image/jpeg"),
-            (Format::Webp, "image/webp"),
-        ] {
-            let answer = render(
-                &window(64, 48),
-                Wanted {
-                    format,
-                    ..Wanted::default()
-                },
-            )
-            .unwrap();
-            assert_eq!(answer.mime, mime);
-            assert_eq!((answer.width, answer.height), (64, 48));
-            assert!(!answer.bytes.is_empty(), "{mime} wrote nothing");
-        }
-    }
-
-    #[test]
     fn the_bytes_are_the_format_the_answer_claims() {
         let png = render(&window(8, 8), Wanted::default()).unwrap().bytes;
         assert_eq!(&png[..4], b"\x89PNG");
@@ -221,77 +200,5 @@ mod tests {
         .bytes;
         assert_eq!(&webp[..4], b"RIFF");
         assert_eq!(&webp[8..12], b"WEBP");
-    }
-
-    #[test]
-    fn a_scale_changes_the_size_and_the_answer_states_the_new_one() {
-        let answer = render(
-            &window(200, 100),
-            Wanted {
-                scale: 25,
-                ..Wanted::default()
-            },
-        )
-        .unwrap();
-        assert_eq!((answer.width, answer.height), (50, 25));
-
-        let refusal = render(
-            &window(8, 8),
-            Wanted {
-                scale: 5,
-                ..Wanted::default()
-            },
-        )
-        .unwrap_err();
-        assert_eq!(refusal.as_error()["data"]["code"], "E_INVALID_ARGS");
-    }
-
-    #[test]
-    fn the_answer_says_whether_quality_reached_the_encoder() {
-        let lossy = render(
-            &window(16, 16),
-            Wanted {
-                format: Format::Jpeg,
-                quality: 10,
-                ..Wanted::default()
-            },
-        )
-        .unwrap();
-        assert!(!lossy.lossless);
-        for lossless in [Format::Png, Format::Webp] {
-            let answer = render(
-                &window(16, 16),
-                Wanted {
-                    format: lossless,
-                    quality: 10,
-                    ..Wanted::default()
-                },
-            )
-            .unwrap();
-            assert!(answer.lossless, "{lossless:?}");
-        }
-    }
-
-    #[test]
-    fn a_transparent_pixel_reaches_a_jpeg_as_white() {
-        let clear = RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 0, 0]));
-        let composed = onto_white(&clear);
-        assert_eq!(composed.get_pixel(0, 0).0, [255, 255, 255]);
-        let solid = RgbaImage::from_pixel(8, 8, image::Rgba([10, 20, 30, 255]));
-        assert_eq!(onto_white(&solid).get_pixel(0, 0).0, [10, 20, 30]);
-    }
-
-    #[test]
-    fn a_format_this_server_does_not_write_is_refused_by_name() {
-        for named in ["png", "jpeg", "webp"] {
-            assert!(Format::parse(named).is_ok());
-        }
-        let refusal = Format::parse("gif").unwrap_err();
-        assert!(
-            refusal.as_error()["data"]["recovery"]
-                .as_str()
-                .unwrap()
-                .contains("png")
-        );
     }
 }

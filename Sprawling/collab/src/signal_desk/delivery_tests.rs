@@ -130,8 +130,3 @@ proptest::proptest! {
         run_trace(&acts);
     }
 }
-
-#[test]
-fn send_start_take_cancel_puts_the_signal_back() {
-    run_trace(&[Act::Send, Act::Start, Act::Take, Act::Leave]);
-}

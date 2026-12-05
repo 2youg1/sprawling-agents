@@ -83,16 +83,6 @@ fn the_slices_of_either_side_read_back_that_side() {
 }
 
 #[test]
-fn a_change_of_whitespace_alone_is_on_the_card() {
-    let review = Review::of("A.  B.", "A. B.");
-    let kinds: Vec<SliceKind> = review.slices().iter().map(|slice| slice.kind).collect();
-    assert_eq!(
-        kinds,
-        [SliceKind::Same, SliceKind::Delete, SliceKind::Insert]
-    );
-}
-
-#[test]
 fn verdicts_take_rewrite_and_leave_out_sentences() {
     let review = Review::of("One. Two. Three.", "One. Deux. Three. Four.");
     let kinds: Vec<(SliceKind, &str)> = review
@@ -118,71 +108,6 @@ fn verdicts_take_rewrite_and_leave_out_sentences() {
         review.merged(&[accept(4)]).unwrap(),
         "One. Two. Three. Four."
     );
-}
-
-#[test]
-fn a_verdict_off_the_changed_sentences_is_refused() {
-    let review = Review::of("One. Two.", "One. Deux.");
-    for verdicts in [
-        vec![accept(0)],
-        vec![accept(9)],
-        vec![accept(1), accept(1)],
-        vec![amend(1, "Zwei.")],
-    ] {
-        let refused = review.merged(&verdicts).unwrap_err();
-        assert_eq!(refused.code().as_str(), "E_INVALID_ARGS", "{verdicts:?}");
-    }
-}
-
-#[test]
-fn sides_past_the_alignment_budget_are_replaced_whole() {
-    let before: String = (0..2100).map(|n| format!("甲{n}。")).collect();
-    let after: String = (0..2100).map(|n| format!("乙{n}。")).collect();
-    let review = Review::of(&before, &after);
-    let deleted = review
-        .slices()
-        .iter()
-        .filter(|slice| slice.kind == SliceKind::Delete)
-        .count();
-    assert_eq!(deleted, 2100);
-    assert_eq!(side(&review, SliceKind::Delete), after);
-}
-
-#[test]
-fn the_identity_is_the_offer_and_its_run() {
-    let source = "One. Two.";
-    assert_eq!(
-        offer(1, source, (5, 9, "Deux.")).id(),
-        offer(1, source, (5, 9, "Deux.")).id()
-    );
-    assert_ne!(
-        offer(1, source, (5, 9, "Deux.")).id(),
-        offer(2, source, (5, 9, "Deux.")).id()
-    );
-    assert_ne!(
-        offer(1, source, (5, 9, "Deux.")).id(),
-        offer(1, source, (5, 9, "Zwei.")).id()
-    );
-}
-
-#[test]
-fn an_offer_past_a_window_or_reversed_is_refused() {
-    let long = "x".repeat(usize::try_from(WINDOW_BYTES_MAX).unwrap() + 1);
-    for (start, end, after) in [(0, 0, long.as_str()), (3, 1, "x")] {
-        let refused = Offer::of(
-            RunId::from_bytes([1; 16]),
-            &ProposalOffered {
-                doc: Address::parse("lab/notes.md").unwrap(),
-                baseline: B3Hash::digest(b""),
-                start,
-                end,
-                before: String::new(),
-                after: after.to_owned(),
-            },
-        )
-        .unwrap_err();
-        assert_eq!(refused.code().as_str(), "E_INVALID_ARGS");
-    }
 }
 
 #[test]

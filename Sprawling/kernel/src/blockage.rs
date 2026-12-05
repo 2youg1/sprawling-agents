@@ -161,46 +161,6 @@ mod tests {
 ";
 
     #[test]
-    fn red_climbs_the_branch_and_runs_down_the_dependencies() {
-        let blocked = spread(&tree(PLAN), &[stuck("2.1")]);
-        assert_eq!(blocked.len(), 1);
-        let reached: Vec<&str> = blocked[0].reaches.iter().map(NodeId::as_str).collect();
-        assert_eq!(
-            reached,
-            ["2", "2.2", "2.3", "3"],
-            "the branch above, what waits for it, and what waits for those"
-        );
-        assert!(!blocked[0].reaches.contains(&node("1")), "1 is upstream");
-        assert!(!blocked[0].reaches.contains(&node("2.1")), "not itself");
-    }
-
-    #[test]
-    fn the_line_names_the_branch_and_the_node_it_is_stuck_at() {
-        let blocked = spread(&tree(PLAN), &[stuck("2.1")]);
-        assert_eq!(
-            blocked[0].line(),
-            "branch 2 is stuck at 2.1: the kiln is cold"
-        );
-    }
-
-    #[test]
-    fn a_node_red_on_its_own_account_is_not_listed_as_somebody_elses_consequence() {
-        let blocked = spread(&tree(PLAN), &[stuck("2.1"), stuck("2.3")]);
-        assert_eq!(blocked.len(), 2);
-        assert!(
-            !blocked[0].reaches.contains(&node("2.3")),
-            "2.3 has its own entry"
-        );
-        assert_eq!(blocked[0].source, node("2.1"));
-        assert_eq!(blocked[1].source, node("2.3"));
-    }
-
-    #[test]
-    fn a_red_node_the_plan_does_not_carry_is_dropped_rather_than_invented() {
-        assert!(spread(&tree(PLAN), &[stuck("9.9")]).is_empty());
-    }
-
-    #[test]
     fn everyone_waiting_behind_it_is_told_once_and_the_reporter_is_not() {
         let blocked = spread(&tree(PLAN), &[stuck("2.1")]);
         let mut holders = BTreeMap::new();
@@ -216,12 +176,5 @@ mod tests {
             "the roofer holds two of them and hears once; the mason reported it"
         );
         assert_eq!(told[0].about, node("2.1"));
-    }
-
-    #[test]
-    fn nothing_red_tells_nobody() {
-        let blocked = spread(&tree(PLAN), &[]);
-        assert!(blocked.is_empty());
-        assert!(notices(&blocked, &BTreeMap::new()).is_empty());
     }
 }

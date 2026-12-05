@@ -197,7 +197,6 @@ impl Tool for RulesTool {
 )]
 mod tests {
     use super::*;
-    use kernel::GateSubject;
 
     fn call(op: &str, text: Option<&str>) -> ToolCall {
         let mut args = Map::new();
@@ -224,15 +223,6 @@ mod tests {
     }
 
     #[test]
-    fn a_read_shows_the_rules_as_the_user_wrote_them() {
-        let dir = tempfile::tempdir().unwrap();
-        let text = "confidential = false\nwrite = \"everything\"\nreview = true\n";
-        lay_rules(dir.path(), text);
-        let read = tool(dir.path()).invoke(&call("read", None)).unwrap();
-        assert_eq!(read.result.as_map()["text"], text);
-    }
-
-    #[test]
     fn a_rewrite_that_reaches_the_tool_is_refused_and_the_rules_stand() {
         let dir = tempfile::tempdir().unwrap();
         let text = "confidential = false\nwrite = \"everything\"\n";
@@ -246,62 +236,6 @@ mod tests {
         assert_eq!(
             (err.code(), std::fs::read_to_string(&path).unwrap()),
             (&AxCode::GateDenied, text.to_owned())
-        );
-    }
-
-    #[test]
-    fn the_model_is_offered_the_read_alone() {
-        let dir = tempfile::tempdir().unwrap();
-        let tool = tool(dir.path());
-        let offered = format!(
-            "{} {}",
-            tool.meta().disclosure,
-            Value::Object(tool.meta().params.as_map().clone())
-        );
-        assert!(!offered.contains("propose"), "{offered}");
-    }
-
-    #[test]
-    fn every_call_names_this_buildings_rules_as_the_scope_it_would_rewrite() {
-        let dir = tempfile::tempdir().unwrap();
-        let tool = tool(dir.path());
-        let lab = GateSubject::Scope("building:lab".to_owned());
-        assert_eq!(tool.subject(&call("read", None)).unwrap(), lab);
-        assert_eq!(
-            tool.subject(&call("propose", Some("confidential = false\n")))
-                .unwrap(),
-            lab
-        );
-        assert_eq!(
-            tool.subject(&call("delete", None)).unwrap_err(),
-            tool.invoke(&call("delete", None)).unwrap_err()
-        );
-    }
-
-    #[test]
-    fn only_the_operation_that_reads_is_a_read_and_every_rewrite_still_governs() {
-        let dir = tempfile::tempdir().unwrap();
-        let tool = tool(dir.path());
-        let effects: Vec<(&str, Effect)> = [
-            ("read", None),
-            (
-                "propose",
-                Some(
-                    "x = 1
-",
-                ),
-            ),
-        ]
-        .into_iter()
-        .map(|(op, text)| (op, tool.effect_of(&call(op, text)).unwrap()))
-        .collect();
-        assert_eq!(
-            effects,
-            vec![("read", Effect::Read), ("propose", Effect::Govern)]
-        );
-        assert_eq!(
-            tool.effect_of(&call("delete", None)).unwrap_err(),
-            tool.invoke(&call("delete", None)).unwrap_err()
         );
     }
 

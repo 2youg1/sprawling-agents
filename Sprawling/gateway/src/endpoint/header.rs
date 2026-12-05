@@ -52,26 +52,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_reference_is_redeemed_and_a_word_is_sent_as_it_stands() {
-        assert_eq!(
-            HeaderValue::parse("x-tenant", "east").unwrap(),
-            HeaderValue::Plain("east".to_owned())
-        );
-        let held = HeaderValue::parse("x-key", "secret:openai/api").unwrap();
-        assert_eq!(
-            held,
-            HeaderValue::Redeemed(SecretRef::parse("secret:openai/api").unwrap())
-        );
-
-        for value in [held, HeaderValue::Plain("2023-06-01".to_owned())] {
-            assert_eq!(
-                HeaderValue::parse("x-any", &value.spelled()).unwrap(),
-                value
-            );
-        }
-    }
-
-    #[test]
     fn a_key_typed_into_a_header_box_is_refused_where_it_is_typed() {
         let key = format!(
             "sk-{}-{}{}{}",

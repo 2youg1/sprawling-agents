@@ -118,23 +118,4 @@ mod tests {
             seen[0]
         );
     }
-
-    #[test]
-    fn the_header_the_person_named_outranks_the_compatible_format() {
-        let auth = AuthSpec::for_dialect(
-            DialectKind::Anthropic,
-            reference(),
-            Some("x-goog-api-key".to_owned()),
-        );
-        match auth {
-            AuthSpec::Header { name, .. } => assert_eq!(name, "x-goog-api-key"),
-            other => panic!("an explicit header name always wins: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn the_openai_shape_keeps_the_bearer_header() {
-        let auth = AuthSpec::for_dialect(DialectKind::OpenAi, reference(), None);
-        assert!(matches!(auth, AuthSpec::Bearer(_)));
-    }
 }

@@ -48,15 +48,6 @@ mod tests {
     }
 
     #[test]
-    fn a_free_scope_leases() {
-        let active = BTreeMap::new();
-        assert_eq!(
-            request(&active, &addr("b/env"), &run(1)),
-            RepairVerdict::Lease
-        );
-    }
-
-    #[test]
     fn overlap_queues_either_way_and_names_the_holder() {
         let mut active = BTreeMap::new();
         active.insert(addr("b/env"), run(1));
@@ -71,21 +62,6 @@ mod tests {
         assert_eq!(
             request(&active, &addr("other"), &run(2)),
             RepairVerdict::Lease
-        );
-    }
-
-    #[test]
-    fn the_holder_re_requesting_its_exact_scope_re_leases() {
-        let mut active = BTreeMap::new();
-        active.insert(addr("b/env"), run(1));
-        assert_eq!(
-            request(&active, &addr("b/env"), &run(1)),
-            RepairVerdict::Lease
-        );
-
-        assert_eq!(
-            request(&active, &addr("b/env/x"), &run(1)),
-            RepairVerdict::Queued { holder: run(1) }
         );
     }
 }

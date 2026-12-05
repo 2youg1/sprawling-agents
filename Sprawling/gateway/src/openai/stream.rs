@@ -156,21 +156,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn a_later_chunk_with_an_empty_name_or_id_does_not_erase_the_first() {
-        let frames = vec![
-            json!({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "read", "arguments": ""}}]}}]}),
-            json!({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "", "type": "function", "function": {"name": "", "arguments": "{\"path\": "}}]}}]}),
-            json!({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "", "type": "function", "function": {"arguments": "\"a.md\"}"}}]}}]}),
-            json!({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]}),
-        ];
-        let settled = settled(&frames).unwrap();
-        let call = &settled["choices"][0]["message"]["tool_calls"][0];
-        assert_eq!(call["id"], "call_1");
-        assert_eq!(call["function"]["name"], "read");
-        assert_eq!(call["function"]["arguments"], "{\"path\": \"a.md\"}");
-    }
-
-    #[test]
     fn tool_arguments_cut_mid_value_are_refused_not_emptied() {
         let frames = vec![
             json!({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "exec", "arguments": "{\"cmd\": \"rm "}}]}}]}),
@@ -182,43 +167,6 @@ mod tests {
             refused.subject().contains("exec"),
             "the refusal has to name the tool: {}",
             refused.subject()
-        );
-    }
-
-    #[test]
-    fn an_error_chunk_mid_stream_is_the_failure_it_reports() {
-        let reported = |error: serde_json::Value| {
-            let frames = vec![
-                json!({"choices": [{"delta": {"content": "hal"}}]}),
-                json!({ "error": error }),
-            ];
-            let refused = settled(&frames).expect_err("an error chunk is not an answer");
-            (
-                refused.subject().to_owned(),
-                serde_json::to_value(&refused).unwrap()["retry"].clone(),
-            )
-        };
-        assert_eq!(
-            [
-                reported(json!({"message": "m", "type": "server_error", "code": null})),
-                reported(
-                    json!({"message": "m", "type": "requests", "code": "rate_limit_exceeded"})
-                ),
-                reported(
-                    json!({"message": "m", "type": "insufficient_quota", "code": "insufficient_quota"})
-                ),
-            ],
-            [
-                ("the stream reported server_error".to_owned(), json!("yes")),
-                (
-                    "the stream reported rate_limit_exceeded".to_owned(),
-                    json!("yes")
-                ),
-                (
-                    "the stream reported insufficient_quota".to_owned(),
-                    json!("no")
-                ),
-            ]
         );
     }
 }

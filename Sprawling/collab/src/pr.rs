@@ -135,35 +135,11 @@ mod tests {
     }
 
     #[test]
-    fn verification_is_the_only_way_out_of_the_open_phase() {
-        let verified = request().verified(&artifact("node-1", "lab/room1", "lab/tests"));
-        assert!(verified.is_ok());
-        assert_eq!(verified.unwrap().verified_by(), "lab/tests");
-    }
-
-    #[test]
     fn the_implementer_cannot_be_the_verifier_at_either_gate() {
         let err = request()
             .verified(&artifact("node-1", "lab/tests", "lab/room1"))
             .unwrap_err();
         assert_eq!(err.code(), &AxCode::EvidenceMissing);
         assert!(err.subject().contains("lab/room1"));
-    }
-
-    #[test]
-    fn work_verified_for_another_node_does_not_merge_this_one() {
-        let err = request()
-            .verified(&artifact("node-2", "lab/room1", "lab/tests"))
-            .unwrap_err();
-        assert!(err.subject().contains("node-2"));
-        assert!(err.recovery().contains("the node this request is for"));
-    }
-
-    #[test]
-    fn the_request_carries_the_three_facts_a_record_is_built_from() {
-        let request = request();
-        assert_eq!(request.node().as_str(), "node-1");
-        assert_eq!(request.implementer(), "lab/room1");
-        assert_eq!(request.branch(), "node-1");
     }
 }

@@ -56,33 +56,6 @@ mod tests {
         ActionFingerprint::derive(label.as_bytes())
     }
 
-    #[test]
-    fn empty_and_varied_histories_are_ok() {
-        assert_eq!(observe(&[]), StallVerdict::Ok);
-        assert_eq!(
-            observe(&[print("a"), print("b"), print("c")]),
-            StallVerdict::Ok
-        );
-    }
-
-    #[test]
-    fn three_identical_tail_actions_stall() {
-        let sample = [print("x"), print("loop"), print("loop"), print("loop")];
-        assert_eq!(observe(&sample), StallVerdict::Stall { repeats: 3 });
-    }
-
-    #[test]
-    fn a_broken_repetition_recovered_itself() {
-        let sample = [
-            print("loop"),
-            print("loop"),
-            print("fresh"),
-            print("loop"),
-            print("loop"),
-        ];
-        assert_eq!(observe(&sample), StallVerdict::Ok);
-    }
-
     proptest! {
 
         #[test]

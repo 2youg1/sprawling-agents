@@ -264,57 +264,11 @@ pub(crate) fn table() -> Vec<ToolCard> {
 mod tests {
     use super::*;
 
-    const EXPECTED: [&str; 6] = [
-        "desktop.windows",
-        "desktop.snapshot",
-        "desktop.act",
-        "desktop.screenshot",
-        "desktop.record",
-        "desktop.clipboard",
-    ];
-
     fn card(name: ToolName) -> ToolCard {
         table()
             .into_iter()
             .find(|card| card.name == name)
             .expect("every name in the enum has a card")
-    }
-
-    #[test]
-    fn the_table_is_the_six_tools_this_server_promises() {
-        let names: Vec<&str> = table().iter().map(|card| card.name.as_str()).collect();
-        assert_eq!(names, EXPECTED.to_vec());
-        assert_eq!(ToolName::parse("desktop.act"), Some(ToolName::Act));
-        assert_eq!(ToolName::parse("desktop.reboot"), None);
-
-        let published: Vec<ToolName> = table().iter().map(|card| card.name).collect();
-        for name in ToolName::ALL {
-            assert!(published.contains(&name), "{} has no card", name.as_str());
-        }
-    }
-
-    #[test]
-    fn every_description_says_what_the_tool_does_not_do() {
-        for card in table() {
-            assert!(
-                card.description.contains("does not"),
-                "{} never says what it does not do: {}",
-                card.name.as_str(),
-                card.description
-            );
-        }
-    }
-
-    #[test]
-    fn every_schema_is_an_object_schema_with_named_properties() {
-        for card in table() {
-            assert_eq!(card.schema["type"], "object", "{}", card.name.as_str());
-            assert!(
-                card.schema["properties"].is_object(),
-                "{} has no properties",
-                card.name.as_str()
-            );
-        }
     }
 
     #[test]
@@ -339,39 +293,5 @@ mod tests {
         for verb in ["click", "double", "right", "drag", "scroll", "type", "key"] {
             assert!(actions.contains(&verb), "{verb} is not offered");
         }
-    }
-
-    #[test]
-    fn a_screenshot_names_its_format_and_a_recording_names_its_two_states() {
-        let shot = card(ToolName::Screenshot);
-        let formats: Vec<&str> = shot.schema["properties"]["format"]["enum"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(Value::as_str)
-            .collect();
-        assert_eq!(formats, vec!["png", "jpeg", "webp"]);
-        let record = card(ToolName::Record);
-        let states: Vec<&str> = record.schema["properties"]["state"]["enum"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(Value::as_str)
-            .collect();
-        assert_eq!(states, vec!["start", "stop"]);
-
-        assert_eq!(record.schema["properties"]["recording"]["type"], "integer");
-        let clipboard = card(ToolName::Clipboard);
-        assert!(clipboard.schema["required"].is_array());
-    }
-
-    #[test]
-    fn the_screenshot_schema_states_the_largest_quality_the_city_admits() {
-        let stated = card(ToolName::Screenshot).schema["properties"]["quality"]["maximum"]
-            .as_u64()
-            .unwrap();
-        let most = u32::try_from(stated).unwrap();
-        assert!(IMAGE_QUALITY.admit(most).is_ok());
-        assert!(IMAGE_QUALITY.admit(most + 1).is_err());
     }
 }

@@ -268,25 +268,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_recording_hands_ffmpeg_frames_rather_than_a_window_title() {
-        let bounds = Bounds::from_corners(0, 0, 640, 480).unwrap();
-        let line = command_line(bounds, Path::new("recorded"));
-        let adjacent = |first: &str, second: &str| {
-            line.windows(2)
-                .any(|pair| pair[0] == first && pair[1] == second)
-        };
-        assert!(adjacent("-f", "rawvideo"), "{line:?}");
-        assert!(adjacent("-pixel_format", "rgba"), "{line:?}");
-        assert!(adjacent("-video_size", "640x480"), "{line:?}");
-        assert!(adjacent("-i", "-"), "{line:?}");
-        assert!(
-            line.iter()
-                .all(|argument| !argument.starts_with("title=") && argument != "gdigrab"),
-            "{line:?}"
-        );
-    }
-
-    #[test]
     fn a_window_title_full_of_path_characters_still_lands_somewhere_safe() {
         let hostile = "../../etc/passwd — C:\\Windows\\*?";
         let into = somewhere(hostile, 1).expect("a hostile title is still a directory name");

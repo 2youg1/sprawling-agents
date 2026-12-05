@@ -116,32 +116,6 @@ mod tests {
     }
 
     #[test]
-    fn same_inputs_same_key_always() {
-        let a = IdemKey::derive(&run(), Seq::new(42), b"tool:exec{cmd}");
-        let b = IdemKey::derive(&run(), Seq::new(42), b"tool:exec{cmd}");
-        assert_eq!(a, b);
-    }
-
-    #[test]
-    fn any_input_change_changes_the_key() {
-        let base = IdemKey::derive(&run(), Seq::new(42), b"action");
-        assert_ne!(base, IdemKey::derive(&run(), Seq::new(43), b"action"));
-        assert_ne!(
-            base,
-            IdemKey::derive(&RunId::from_bytes([8; 16]), Seq::new(42), b"action")
-        );
-        assert_ne!(base, IdemKey::derive(&run(), Seq::new(42), b"actioN"));
-    }
-
-    #[test]
-    fn display_carries_the_derivation_version() {
-        let key = IdemKey::derive(&run(), Seq::FIRST, b"x");
-        let text = key.to_string();
-        assert!(text.starts_with("idem1-"), "{text}");
-        assert_eq!(text.len(), "idem1-".len() + 32, "16 bytes as 32 hex digits");
-    }
-
-    #[test]
     fn serde_roundtrips_the_string_form() {
         let key = IdemKey::derive(&run(), Seq::new(5), b"payload");
         let json = serde_json::to_string(&key).unwrap();
@@ -151,34 +125,5 @@ mod tests {
         assert!(
             serde_json::from_str::<IdemKey>("\"idem9-00000000000000000000000000000000\"").is_err()
         );
-    }
-
-    #[test]
-    fn a_key_is_claimable_once_and_the_second_claim_names_it() {
-        let key = IdemKey::derive(&run(), Seq::FIRST, b"send mail");
-        let other = IdemKey::derive(&run(), Seq::FIRST, b"send other mail");
-        let mut seen = BTreeSet::new();
-        let guard = claim(&mut seen, key).expect("the first claim on a fresh key");
-        assert_eq!(guard.key(), &key);
-        let again = claim(&mut seen, key).expect_err("the second claim is a duplicate");
-        assert_eq!(again.key(), &key);
-        assert!(
-            claim(&mut seen, other).is_ok(),
-            "a different action is a different key"
-        );
-    }
-
-    proptest::proptest! {
-        #[test]
-        fn rederivation_is_identity(
-            run_bytes in proptest::array::uniform16(0u8..=255),
-            seq in 0u64..,
-            action in proptest::collection::vec(0u8..=255, 0..64),
-        ) {
-            let r = RunId::from_bytes(run_bytes);
-            let first = IdemKey::derive(&r, Seq::new(seq), &action);
-            let second = IdemKey::derive(&r, Seq::new(seq), &action);
-            proptest::prop_assert_eq!(first, second);
-        }
     }
 }

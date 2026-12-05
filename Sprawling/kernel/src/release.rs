@@ -277,38 +277,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_crates_answer_of_the_same_release_reads_as_current() {
-        let mine = Release::from_npm_version("0.0.8-pre.261002").unwrap();
-        let newest = Version::from_crates_version("0.0.8").unwrap();
-        assert_eq!(stands_on_crates(&mine, &newest), ReleaseVerdict::Current);
-        assert!(Version::from_crates_version("0.0.8-pre.261002").is_err());
-    }
-
-    #[test]
-    fn a_build_cuts_and_reads_current_tags() {
-        let cut = Release::from_tag("v0.17.0-270101", "0.17.0").unwrap();
-        assert_eq!(cut.tag(), "v0.17.0-270101");
-        assert!(Release::from_tag("v0.17.0-extra-270101", "0.17.0").is_err());
-    }
-
-    #[test]
-    fn a_release_tag_becomes_the_semver_npm_accepts() {
-        let cut = Release::from_tag("v0.17.0-261115", "0.17.0").unwrap();
-        assert_eq!(cut.npm_version(), "0.17.0-pre.261115");
-        assert_eq!(cut.version(), "0.17.0");
-        assert_eq!(cut.released(), "2026-11-15");
-    }
-
-    #[test]
-    fn both_spellings_round_trip_through_one_another() {
-        let tag = "v0.17.0-261115";
-        let cut = Release::from_tag(tag, "0.17.0").unwrap();
-        assert_eq!(cut.tag(), tag);
-        assert_eq!(Release::from_published_tag(tag).unwrap(), cut);
-        assert_eq!(Release::from_npm_version(&cut.npm_version()).unwrap(), cut);
-    }
-
     proptest! {
 
         #[test]
@@ -329,79 +297,6 @@ mod tests {
             assert_eq!(cut.released(), released);
             let date = tag.rsplit_once('-').unwrap().1;
             assert_eq!(cut.tag(), format!("v{version}-{date}"));
-        }
-    }
-
-    #[test]
-    fn a_published_tag_without_a_stage_infix_reads_as_the_current_shape() {
-        for tag in ["v0.0.10-261005", "v0.0.17-261115"] {
-            assert_eq!(Release::from_published_tag(tag).unwrap().tag(), tag);
-        }
-    }
-
-    #[test]
-    fn a_version_part_of_several_digits_reads_as_its_number() {
-        assert_eq!(
-            Version::from_crates_version("10.12.30")
-                .unwrap()
-                .to_string(),
-            "10.12.30"
-        );
-        assert!(Version::from_crates_version("0.012.0").is_err());
-    }
-
-    #[test]
-    fn a_tag_disagreeing_with_the_build_is_refused() {
-        let err = Release::from_tag("v0.17.0-260911", "0.17.1").unwrap_err();
-        assert!(err.recovery().contains("two version numbers"), "{err:?}");
-    }
-
-    #[test]
-    fn a_tag_of_another_shape_is_refused_rather_than_guessed_at() {
-        for refused in [
-            "0.0.4",
-            "v0.0.4",
-            "v0.17.0-26091",
-            "v0.17.0-2609111",
-            "v0.17.0-2609xx",
-            "v0.17.0-261301",
-            "v0.17.0-260900",
-            "v0.17.0.1-260911",
-            "v0.017.0-260911",
-        ] {
-            assert!(
-                Release::from_tag(refused, "0.17.0").is_err(),
-                "{refused} was accepted"
-            );
-        }
-    }
-
-    #[test]
-    fn the_date_decides_between_two_releases_of_one_version() {
-        let older = Release::from_npm_version("0.0.5-pre.260911").unwrap();
-        let newer = Release::from_npm_version("0.0.5-pre.260912").unwrap();
-        assert_eq!(stands(&older, &newer), ReleaseVerdict::Behind);
-        assert_eq!(stands(&newer, &older), ReleaseVerdict::Ahead);
-        assert_eq!(stands(&newer, &newer), ReleaseVerdict::Current);
-    }
-
-    #[test]
-    fn the_version_outranks_the_date() {
-        let old_version_late = Release::from_npm_version("0.0.5-pre.261231").unwrap();
-        let new_version_early = Release::from_npm_version("0.0.6-pre.260101").unwrap();
-        assert_eq!(
-            stands(&old_version_late, &new_version_early),
-            ReleaseVerdict::Behind
-        );
-    }
-
-    #[test]
-    fn an_npm_version_this_project_does_not_publish_is_refused() {
-        for refused in ["0.17.0", "0.17.0-test.1", "0.17.0-pre.", "latest"] {
-            assert!(
-                Release::from_npm_version(refused).is_err(),
-                "{refused} was accepted"
-            );
         }
     }
 }

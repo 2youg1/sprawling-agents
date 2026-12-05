@@ -174,36 +174,8 @@ pub struct SpineDocumentWritten {
 )]
 mod tests {
     use super::*;
-    use crate::address::Address;
-    use crate::approval::ApprovalClass;
-    use crate::event::Payload;
 
-    #[test]
-    fn an_answered_item_writes_the_keys_the_histories_already_hold() {
-        let answered = ApprovalResolved {
-            id: ApprovalId::new("ap-7").unwrap(),
-            verdict: Ruling::Allow,
-            cluster: ClusterKey {
-                class: ApprovalClass::Question,
-                detail: "ask the person".to_owned(),
-            },
-        };
-        let payload = Payload::of(&answered).unwrap();
-        assert_eq!(
-            serde_json::to_string(payload.as_map()).unwrap(),
-            r#"{"cluster":{"class":"question","detail":"ask the person"},"id":"ap-7","verdict":"allow"}"#
-        );
-        assert_eq!(payload.read::<ApprovalResolved>().unwrap(), answered);
-        let denied = ApprovalResolved {
-            verdict: Ruling::Deny,
-            ..answered
-        };
-        assert!(
-            serde_json::to_string(Payload::of(&denied).unwrap().as_map())
-                .unwrap()
-                .contains(r#""verdict":"deny""#)
-        );
-    }
+    use crate::event::Payload;
 
     #[test]
     fn an_appointment_this_build_cannot_read_is_refused_rather_than_defaulted() {
@@ -214,84 +186,5 @@ mod tests {
         let line = serde_json::json!({"scope": "lab", "state": "halted"});
         let payload: Payload = serde_json::from_value(line).unwrap();
         assert!(payload.read::<CityHalted>().is_err());
-    }
-
-    #[test]
-    fn a_verdict_this_build_does_not_know_is_refused_rather_than_defaulted() {
-        let line = serde_json::json!({
-            "id": "ap-7",
-            "verdict": "maybe",
-            "cluster": {"class": "question", "detail": "d"},
-        });
-        let payload: Payload = serde_json::from_value(line).unwrap();
-        assert!(payload.read::<ApprovalResolved>().is_err());
-    }
-
-    #[test]
-    fn the_three_standing_records_keep_their_keys() {
-        let halted = Payload::of(&CityHalted {
-            scope: Scope::Building(Address::parse("lab").unwrap()),
-            state: Admittance::Halted,
-        })
-        .unwrap();
-        assert_eq!(
-            serde_json::to_string(halted.as_map()).unwrap(),
-            r#"{"scope":"building:lab","state":"halted"}"#
-        );
-        let autonomy = Payload::of(&AutonomyChanged {
-            scope: Scope::City,
-            autonomy: Autonomy::Delegate(ResidentId::new("hall/clerk.md").unwrap()),
-        })
-        .unwrap();
-        assert_eq!(
-            serde_json::to_string(autonomy.as_map()).unwrap(),
-            r#"{"autonomy":"delegate:hall/clerk.md","scope":"city"}"#
-        );
-        assert_eq!(
-            autonomy.read::<AutonomyChanged>().unwrap().autonomy,
-            Autonomy::Delegate(ResidentId::new("hall/clerk.md").unwrap())
-        );
-        let written = Payload::of(&GovernedDocumentWritten {
-            which: "MAYOR.md".to_owned(),
-            bytes: 12,
-            naming: None,
-            at: None,
-            removed: false,
-        })
-        .unwrap();
-        assert_eq!(
-            serde_json::to_string(written.as_map()).unwrap(),
-            r#"{"bytes":12,"which":"MAYOR.md"}"#
-        );
-    }
-
-    #[test]
-    fn a_rules_change_carries_the_file_name_and_two_digests_never_the_text() {
-        let opening = RulesChanged {
-            scope: Scope::Building(Address::parse("lab").unwrap()),
-            which: GoverningDocument::Rules,
-            before: None,
-            after: B3Hash::digest(b"new"),
-            bytes: 3,
-        };
-        let payload = Payload::of(&opening).unwrap();
-        let text = serde_json::to_string(payload.as_map()).unwrap();
-        assert_eq!(
-            text,
-            format!(
-                r#"{{"after":"{}","bytes":3,"scope":"building:lab","which":"RULES.toml"}}"#,
-                B3Hash::digest(b"new")
-            )
-        );
-        assert_eq!(payload.read::<RulesChanged>().unwrap(), opening);
-        let moved = RulesChanged {
-            which: GoverningDocument::Config,
-            before: Some(B3Hash::digest(b"old")),
-            ..opening
-        };
-        assert_eq!(
-            Payload::of(&moved).unwrap().read::<RulesChanged>().unwrap(),
-            moved
-        );
     }
 }

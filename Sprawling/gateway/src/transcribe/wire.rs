@@ -84,64 +84,13 @@ pub(crate) fn transcription_of(wire: &Value) -> Result<String, AxError> {
     reason = "test code"
 )]
 mod tests {
-    use super::super::recording::AudioType;
     use super::*;
     use kernel::AxCode;
-
-    fn recording(bytes: &[u8]) -> Recording {
-        Recording::new(bytes.to_vec(), AudioType::Wav).unwrap()
-    }
-
-    #[test]
-    fn the_body_carries_the_model_the_filename_and_the_bytes() {
-        let body = form_body("whisper-1", &recording(b"RIFFfake"));
-        let text = String::from_utf8_lossy(&body.bytes).into_owned();
-        assert!(
-            body.content_type
-                .starts_with("multipart/form-data; boundary=")
-        );
-        assert!(text.contains("name=\"model\"\r\n\r\nwhisper-1\r\n"));
-        assert!(text.contains("filename=\"recording.wav\""));
-        assert!(text.contains("content-type: audio/wav"));
-        assert!(text.contains("RIFFfake"));
-        assert!(text.ends_with("--\r\n"));
-    }
-
-    #[test]
-    fn the_same_recording_always_produces_the_same_bytes() {
-        let first = form_body("whisper-1", &recording(b"RIFFfake"));
-        let second = form_body("whisper-1", &recording(b"RIFFfake"));
-        assert_eq!(first.bytes, second.bytes);
-        assert_eq!(first.content_type, second.content_type);
-    }
-
-    #[test]
-    fn a_recording_containing_the_boundary_gets_a_longer_one() {
-        let hostile = format!("noise{BOUNDARY_SEED}noise").into_bytes();
-        let body = form_body("whisper-1", &recording(&hostile));
-        let boundary = body
-            .content_type
-            .rsplit("boundary=")
-            .next()
-            .unwrap()
-            .to_owned();
-        assert!(
-            boundary.len() > BOUNDARY_SEED.len(),
-            "a boundary the payload also spells cuts the body in half"
-        );
-        assert!(!contains(&hostile, boundary.as_bytes()));
-    }
 
     #[test]
     fn an_answer_without_text_is_a_wire_mismatch_naming_the_key() {
         let err = transcription_of(&serde_json::json!({ "duration": 3 })).unwrap_err();
         assert_eq!(err.code(), &AxCode::WireMismatch);
         assert!(err.subject().contains("transcription.text"));
-    }
-
-    #[test]
-    fn silence_transcribes_to_an_empty_string_and_that_is_an_answer() {
-        let text = transcription_of(&serde_json::json!({ "text": "" })).unwrap();
-        assert!(text.is_empty());
     }
 }

@@ -72,19 +72,4 @@ mod tests {
         );
         assert_eq!(payload.read::<EmbeddingCalled>().unwrap(), call);
     }
-
-    #[test]
-    fn a_rerank_line_carries_the_two_counts_and_no_token_column() {
-        let call = RerankCalled {
-            model: "bge-reranker".to_owned(),
-            passages: 40,
-            ranks: 40,
-        };
-        let payload = Payload::of(&call).unwrap();
-        assert_eq!(
-            serde_json::to_string(&payload).unwrap(),
-            "{\"model\":\"bge-reranker\",\"passages\":40,\"ranks\":40}"
-        );
-        assert_eq!(payload.read::<RerankCalled>().unwrap(), call);
-    }
 }

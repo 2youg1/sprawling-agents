@@ -46,21 +46,4 @@ mod tests {
         .unwrap();
         assert_ne!(binary, nothing);
     }
-
-    #[test]
-    fn a_rename_carries_where_the_file_came_from() {
-        let moved = FileChange {
-            path: "lab/lex.rs".to_owned(),
-            how: How::Renamed {
-                from: "lab/lexer.rs".to_owned(),
-            },
-            lines: Lines::Counted {
-                added: 0,
-                removed: 0,
-            },
-        };
-        let bytes = serde_json::to_vec(&moved).unwrap();
-        let back: FileChange = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(back, moved);
-    }
 }

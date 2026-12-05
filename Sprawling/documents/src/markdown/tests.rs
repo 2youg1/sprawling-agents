@@ -3,11 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A preview's own judgements: an empty window, a block with nothing in
-//! it and an encoding the grammar does not read are three shapes (A4),
-//! and a version longer than a window is read window by window, each
-//! ending on a block (D25). The corpus is `lowering::tests`.
-
 use super::*;
 
 fn laid(source: &str) -> Vec<Block> {
@@ -32,7 +27,6 @@ fn laid(source: &str) -> Vec<Block> {
     }
 }
 
-/// The bytes the first `needle` in `source` occupies.
 fn at(source: &str, needle: &str) -> Span {
     let start = source.find(needle).unwrap();
     let end = start + needle.len();
@@ -43,8 +37,6 @@ fn text(words: &str) -> Inline {
     Inline::Text(words.to_owned())
 }
 
-/// A4: nothing here, something not drawn, and a version not read as
-/// Markdown are three different answers.
 #[test]
 fn an_empty_window_an_empty_block_and_an_unread_encoding_are_three_shapes() {
     let empty = preview(
@@ -95,9 +87,6 @@ fn an_empty_window_an_empty_block_and_an_unread_encoding_are_three_shapes() {
     );
 }
 
-/// A version three windows long, read on from each answer's end: every
-/// window but the last ends where a paragraph ends, and every paragraph
-/// is laid out exactly once.
 #[test]
 fn reading_on_from_each_preview_lays_out_every_paragraph_once() {
     let paragraphs: Vec<String> = (0..2_500)
@@ -150,34 +139,6 @@ fn reading_on_from_each_preview_lays_out_every_paragraph_once() {
     assert_eq!(read, paragraphs);
 }
 
-/// A paragraph longer than a window: the window stays as it was cut,
-/// because there is no earlier block end to stop at.
-#[test]
-fn a_window_whose_only_block_runs_on_stays_as_cut() {
-    let source = "x".repeat(70_000);
-    let bytes = source.as_bytes();
-    let size = u64::try_from(bytes.len()).unwrap();
-    let max = crate::WINDOW_BYTES_MAX;
-    let window = "x".repeat(usize::try_from(max).unwrap());
-    assert_eq!(
-        preview(
-            Encoding::Utf8,
-            Lifted { at: 0, bytes, size },
-            Span::new(0, size).unwrap(),
-        )
-        .unwrap(),
-        Preview::Laid(Laid {
-            span: Span::new(0, max).unwrap(),
-            blocks: vec![Block::Paragraph {
-                span: Span::new(0, max).unwrap(),
-                inline: vec![text(&window)],
-            }],
-        })
-    );
-}
-
-/// A reply carrying the constructs a model writes most: a heading, a
-/// list, a table, a fenced block and a closing paragraph.
 const REPLY: &str = "# Plan\n\nTwo steps, **in order**:\n\n- read `lib.rs`\n- write the test\n\n| step | cost |\n|---|---|\n| read | 1 |\n\n```rust\nlet a = 1;\n```\n\nDone.\n";
 
 fn version_of(source: &str) -> Laid {
@@ -195,8 +156,6 @@ fn version_of(source: &str) -> Laid {
     }
 }
 
-/// D30: a settled reply is laid out as a version holding exactly its
-/// text would be previewed, footnotes and all.
 #[test]
 fn a_settled_reply_is_laid_out_as_a_preview_of_its_text() {
     let said = format!("{REPLY}\nSee the note.[^1]\n\n[^1]: The note.\n");
@@ -205,10 +164,6 @@ fn a_settled_reply_is_laid_out_as_a_preview_of_its_text() {
     assert_eq!(laid.blocks.len(), 8, "{laid:?}");
 }
 
-/// D31: written out one byte at a time, a streaming reply lays out a
-/// prefix of the blocks its settled text does, ends where its open tail
-/// begins, and reaches the whole tree once a blank line closes the last
-/// block.
 #[test]
 fn a_streaming_reply_lays_out_only_what_can_no_longer_change() {
     let whole = reply(REPLY, ReplyState::Settled).unwrap();

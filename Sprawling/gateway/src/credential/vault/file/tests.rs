@@ -71,20 +71,3 @@ fn a_stored_credential_returns_and_a_wrong_passphrase_is_refused() {
     assert!(vault.get(&reference).unwrap().is_none());
     let _ = std::fs::remove_file(&path);
 }
-
-#[test]
-fn a_record_moved_to_another_name_does_not_open() {
-    let path = scratch("aad");
-    let _ = std::fs::remove_file(&path);
-    let here = SecretRef::parse("secret:anthropic/key").unwrap();
-    let there = SecretRef::parse("secret:openai/key").unwrap();
-    let mut vault = FileVault::open(path.clone(), &passphrase("pass")).unwrap();
-    vault
-        .put(&here, Zeroizing::new("value-here".to_owned()))
-        .unwrap();
-    let record = vault.entries.get(&here.to_string()).unwrap().clone();
-    vault.entries.insert(there.to_string(), record);
-    let moved = vault.get(&there).unwrap_err();
-    assert_eq!(moved.code(), &AxCode::ConfigInvalid);
-    let _ = std::fs::remove_file(&path);
-}

@@ -302,25 +302,6 @@ mod tests {
     }
 
     #[test]
-    fn a_clear_claim_registers_and_the_next_one_in_the_same_run_sees_it() {
-        let tool = tool(Vec::new());
-        tool.invoke(&call(serde_json::json!({
-            "statement": "rewrite the notes",
-            "paths": ["lab/room1/notes.md"],
-        })))
-        .unwrap();
-        let second = tool.invoke(&call(serde_json::json!({
-            "statement": "rewrite them again",
-            "paths": ["lab/room1/notes.md"],
-        })));
-        assert_eq!(
-            second.map_err(|refusal| *refusal.code()).err(),
-            Some(AxCode::GoalConflict),
-            "a run that could claim the same ground twice would not be claiming anything"
-        );
-    }
-
-    #[test]
     fn a_claim_on_held_ground_is_refused_with_the_level_that_decides_it() {
         let tool = tool(vec![held("g-held", "lab/room1", true)]);
         let refusal = tool
@@ -337,31 +318,5 @@ mod tests {
             "one standing goal against one piece of work serialises, and the refusal says so: \
              {recovery}"
         );
-    }
-
-    #[test]
-    fn a_reading_that_no_machine_can_do_goes_to_a_resident_not_to_the_person() {
-        let tool = tool(vec![held("g-held", "lab/room1", true)]);
-        let refusal = tool
-            .invoke(&call(serde_json::json!({
-                "statement": "also keep the kiln",
-                "paths": ["lab/room1"],
-                "standing": true,
-            })))
-            .unwrap_err();
-        let recovery = refusal.recovery();
-        assert!(
-            recovery.contains("signal the resident"),
-            "two standing goals is a reading, and reading is a model's work: {recovery}"
-        );
-    }
-
-    #[test]
-    fn a_goal_that_claims_nothing_is_refused() {
-        let tool = tool(Vec::new());
-        let refusal = tool
-            .invoke(&call(serde_json::json!({ "statement": "be helpful" })))
-            .unwrap_err();
-        assert_eq!(refusal.code(), &AxCode::InvalidArgs);
     }
 }

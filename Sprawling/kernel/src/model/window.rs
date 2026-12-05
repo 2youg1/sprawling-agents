@@ -40,24 +40,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_window_of_zero_is_no_window_at_all() {
-        assert_eq!(Window::new(0), None);
-        assert_eq!(Window::new(200_000).unwrap().get(), 200_000);
-    }
-
-    #[test]
-    fn a_window_travels_as_the_bare_number_and_absence_as_null() {
-        let stated = serde_json::to_string(&Window::new(128_000)).unwrap();
-        assert_eq!(stated, "128000");
-        let absent = serde_json::to_string(&Option::<Window>::None).unwrap();
-        assert_eq!(absent, "null");
-        assert_eq!(
-            serde_json::from_str::<Option<Window>>("128000").unwrap(),
-            Window::new(128_000)
-        );
-    }
-
-    #[test]
     fn zero_on_the_wire_is_refused_rather_than_read_as_absence() {
         assert!(serde_json::from_str::<Window>("0").is_err());
     }

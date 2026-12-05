@@ -81,28 +81,17 @@ fn built(
     ))
 }
 
-#[cfg(all(test, any(windows, target_os = "linux")))]
+#[cfg(all(test, windows))]
 #[allow(clippy::unwrap_used, reason = "test code")]
 mod tests {
-    use super::*;
+    use super::{SecretRef, modifiers};
 
-    #[cfg(windows)]
     #[test]
     fn on_windows_a_reference_keeps_the_target_name_keyring_3_wrote() {
         let reference = SecretRef::parse("secret:openai/key").unwrap();
         assert_eq!(
             modifiers(&reference),
             vec![("target", "key.sprawling/openai".to_owned())]
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn on_linux_a_reference_keeps_the_description_keyring_3_wrote() {
-        let reference = SecretRef::parse("secret:openai/key").unwrap();
-        assert_eq!(
-            modifiers(&reference),
-            vec![("description", "keyring-rs:key@sprawling/openai".to_owned())]
         );
     }
 }

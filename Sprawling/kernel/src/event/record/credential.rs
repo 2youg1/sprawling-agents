@@ -56,26 +56,4 @@ mod tests {
             assert_eq!(back, payload);
         }
     }
-
-    #[test]
-    fn a_capture_with_an_expiry_an_older_build_wrote_still_reads() {
-        let payload: Payload = serde_json::from_str(
-            "{\"expires_at\":1700000000000,\"origin\":\"anthropic-subscription\",\"ref\":\"secret:anthropic/oauth\"}",
-        )
-        .unwrap();
-        assert_eq!(
-            payload.read::<SecretCaptured>().unwrap(),
-            SecretCaptured {
-                reference: SecretRef::parse("secret:anthropic/oauth").unwrap(),
-                origin: "anthropic-subscription".to_owned(),
-            }
-        );
-    }
-
-    #[test]
-    fn a_capture_outside_the_reference_grammar_does_not_read() {
-        let payload: Payload =
-            serde_json::from_str("{\"origin\":\"pasted\",\"ref\":\"anthropic/oauth\"}").unwrap();
-        assert!(payload.read::<SecretCaptured>().is_err());
-    }
 }

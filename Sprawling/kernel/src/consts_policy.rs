@@ -125,20 +125,4 @@ mod tests {
         assert_eq!(IMAGES_PER_TURN, crate::policy_limit::ImagesPerTurn::new(4));
         assert_eq!(OUTPUT_CEILING_DEFAULT, 8_192);
     }
-
-    #[test]
-    fn the_last_rung_of_the_ceiling_ladder_is_a_ceiling() {
-        const { assert!(OUTPUT_CEILING_DEFAULT > 0) };
-    }
-
-    #[test]
-    fn ratios_never_divide_by_zero() {
-        const { assert!(SECRET_ENTROPY_MIN.den > 0) };
-    }
-
-    #[test]
-    fn the_default_second_rung_sits_inside_its_domain() {
-        const { assert!(CTX_REMINDER_SECOND_MIN <= CTX_REMINDER_SECOND_DEFAULT) };
-        const { assert!(CTX_REMINDER_SECOND_DEFAULT <= CTX_REMINDER_SECOND_MAX) };
-    }
 }

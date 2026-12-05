@@ -13,6 +13,4 @@ pub use request::request_wire;
 #[cfg(test)]
 pub(crate) use request::sample_request;
 pub(crate) use response::StreamFrames;
-#[cfg(test)]
-pub(crate) use response::response_wire;
 pub use response::{increment_of, response_from_wire};

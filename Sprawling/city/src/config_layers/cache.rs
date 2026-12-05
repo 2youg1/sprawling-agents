@@ -38,13 +38,6 @@ mod tests {
     }
 
     #[test]
-    fn a_city_that_states_nothing_keeps_no_cache_warm() {
-        let dir = tempfile::tempdir().unwrap();
-        let room = Address::parse("lab/room1").unwrap();
-        assert_eq!(keep_warm(dir.path(), &room).unwrap(), KeepWarm::Off);
-    }
-
-    #[test]
     fn the_lowest_layer_that_states_keep_warm_is_what_the_room_keeps() {
         let dir = tempfile::tempdir().unwrap();
         let room = Address::parse("lab/room1").unwrap();

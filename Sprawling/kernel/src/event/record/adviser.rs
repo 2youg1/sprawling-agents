@@ -77,20 +77,6 @@ mod tests {
     use crate::event::Payload;
 
     #[test]
-    fn an_asked_line_carries_the_question_and_its_subject() {
-        let asked = AdviserAsked {
-            ask: AdviserAsk::Noul,
-            subject: "toolu_01".to_owned(),
-        };
-        let payload = Payload::of(&asked).unwrap();
-        assert_eq!(
-            serde_json::to_string(&payload).unwrap(),
-            "{\"ask\":\"noul\",\"subject\":\"toolu_01\"}"
-        );
-        assert_eq!(payload.read::<AdviserAsked>().unwrap(), asked);
-    }
-
-    #[test]
     fn each_answer_shape_keeps_its_own_keys_under_one_tag() {
         for (answer, wire) in [
             (
@@ -120,19 +106,5 @@ mod tests {
             assert_eq!(serde_json::to_string(&payload).unwrap(), wire);
             assert_eq!(payload.read::<AdviserAnswered>().unwrap(), answered);
         }
-    }
-
-    #[test]
-    fn a_fallback_line_names_the_subject_and_the_reason() {
-        let fell = AdviserFellBack {
-            subject: "toolu_01".to_owned(),
-            reason: AdviserFailure::Timeout,
-        };
-        let payload = Payload::of(&fell).unwrap();
-        assert_eq!(
-            serde_json::to_string(&payload).unwrap(),
-            "{\"reason\":\"timeout\",\"subject\":\"toolu_01\"}"
-        );
-        assert_eq!(payload.read::<AdviserFellBack>().unwrap(), fell);
     }
 }

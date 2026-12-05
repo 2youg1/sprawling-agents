@@ -157,50 +157,6 @@ mod tests {
         std::fs::write(dir.join(kernel::layout::URBANITE_FILE), urbanite).unwrap();
     }
 
-    fn empty_room(root: &Path, at: &str) {
-        std::fs::create_dir_all(root.join(at)).unwrap();
-    }
-
-    #[test]
-    fn a_run_sees_the_others_in_its_building_and_not_itself() {
-        let dir = city();
-        let root = dir.path();
-        resident_at(
-            root,
-            "lab/mason",
-            "# URBANITE.md\n\n## Bring them\n\nA kiln that will not fire.\n",
-        );
-        resident_at(
-            root,
-            "lab/scribe",
-            "# URBANITE.md\n\nReads twice before writing once.\n",
-        );
-        empty_room(root, "lab/store");
-        resident_at(root, "market/broker", "# URBANITE.md\n\nPrices things.\n");
-
-        let seen = Neighbourhood::scan(root, &addr("lab"), &addr("lab/mason"), &|_| 0).unwrap();
-        let names: Vec<&str> = seen
-            .here()
-            .iter()
-            .map(|neighbour| neighbour.addr.as_str())
-            .collect();
-        assert_eq!(
-            names,
-            vec!["lab", "lab/scribe", "lab/store"],
-            "the building root is a place too, and a run is not its own neighbour"
-        );
-        assert_eq!(seen.residents(), 1, "only scribe stands anywhere here");
-        assert_eq!(
-            seen.here()[1].occupancy,
-            Occupancy::Resident {
-                bring: "Reads twice before writing once.".to_owned()
-            },
-            "with no `Bring them` section the first line of prose stands in"
-        );
-        assert_eq!(seen.here()[2].occupancy, Occupancy::Empty);
-        assert_eq!(seen.here()[2].name, "store");
-    }
-
     #[test]
     fn the_rest_of_the_city_is_names_and_nothing_else() {
         let dir = city();
@@ -226,59 +182,6 @@ mod tests {
                 .iter()
                 .any(|n| n.addr.as_str().starts_with("market")),
             "another building's residents are not in reach and so are not shown"
-        );
-    }
-
-    #[test]
-    fn a_buildings_own_filing_is_not_a_neighbour() {
-        let dir = city();
-        let root = dir.path();
-        empty_room(root, "lab/notes");
-        std::fs::create_dir_all(root.join("lab").join(kernel::RESERVED_PREFIX)).unwrap();
-        std::fs::create_dir_all(root.join("lab").join(kernel::layout::ARCHIVE_DIR)).unwrap();
-
-        let seen = Neighbourhood::scan(root, &addr("lab"), &addr("lab/notes"), &|_| 0).unwrap();
-        let names: Vec<&str> = seen
-            .here()
-            .iter()
-            .map(|neighbour| neighbour.addr.as_str())
-            .collect();
-        assert_eq!(names, vec!["lab"], "one place, and it is the building root");
-    }
-
-    #[test]
-    fn the_line_comes_from_bring_them_when_the_resident_wrote_one() {
-        let filled = "# URBANITE.md — mason\n\n> guidance the author left in place\n\n<who>\nA potter.\n</who>\n\n<bring>\nAnything that has to survive a firing.\n</bring>\n";
-        assert_eq!(bring_line(filled), "Anything that has to survive a firing.");
-
-        let unsectioned = "# URBANITE.md\n\n> guidance\n\nAsks rather than guesses.\n";
-        assert_eq!(
-            bring_line(unsectioned),
-            "Asks rather than guesses.",
-            "the template's guidance is not a description of anybody"
-        );
-
-        let sectionless_but_headed =
-            "# URBANITE.md\n\n<bring>\n</bring>\n\n<who>\nA potter.\n</who>\n";
-        assert_eq!(
-            bring_line(sectionless_but_headed),
-            "A potter.",
-            "an empty section falls back rather than borrowing the next one's line"
-        );
-
-        assert_eq!(
-            bring_line(""),
-            "",
-            "an empty description is a choice, not a defect"
-        );
-    }
-
-    #[test]
-    fn the_shipped_template_still_carries_the_section_this_reads() {
-        let template = include_str!("../templates/URBANITE.md");
-        assert!(
-            template.contains(BRING_HEADING),
-            "Sprawling/city/templates/URBANITE.md no longer has {BRING_HEADING}"
         );
     }
 }

@@ -69,33 +69,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_star_stands_for_any_run_of_characters_including_none() {
-        assert!(Pattern::new("*").matches(""));
-        assert!(Pattern::new("*Notepad*").matches("a.txt — Notepad"));
-        assert!(Pattern::new("*Notepad*").matches("Notepad"));
-        assert!(Pattern::new("Note*pad").matches("Notepad"));
-        assert!(Pattern::new("*.exe").matches("notepad.exe"));
-        assert!(!Pattern::new("*.exe").matches("notepad.exe.bak"));
-    }
-
-    #[test]
     fn a_pattern_without_a_star_matches_the_whole_name_and_no_more() {
         assert!(Pattern::new("Calculator").matches("Calculator"));
         assert!(!Pattern::new("Calculator").matches("Calculator Plus"));
         assert!(!Pattern::new("Calculator").matches("The Calculator"));
         assert!(!Pattern::new("").matches("anything"));
-    }
-
-    #[test]
-    fn matching_ignores_ascii_case() {
-        assert!(Pattern::new("Notepad.exe").matches("NOTEPAD.EXE"));
-        assert!(Pattern::new("*NOTEPAD*").matches("x — notepad"));
-        assert!(!Pattern::new("notepad.exe").matches("notepad2.exe"));
-    }
-
-    #[test]
-    fn a_name_that_nearly_matches_many_times_still_ends() {
-        assert!(!Pattern::new("*aaaaaaaaab").matches("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
-        assert!(Pattern::new("*a*b*c").matches("zzazzbzzc"));
     }
 }

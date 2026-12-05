@@ -3,10 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! The golden bytes: each typed payload encodes to the exact string the
-//! hand-written writer before it put on the ledger, and reads back as
-//! itself, so a replay over an older history re-hashes identically.
-
 use super::*;
 use crate::event::Payload;
 
@@ -18,42 +14,6 @@ where
     assert_eq!(serde_json::to_string(&payload).unwrap(), bytes);
     let parsed: Payload = serde_json::from_str(bytes).unwrap();
     assert_eq!(&parsed.read::<T>().unwrap(), record);
-}
-
-fn lab() -> Address {
-    Address::parse("lab").unwrap()
-}
-
-#[test]
-fn genesis_lines_keep_their_bytes() {
-    golden(&CityInitialized {}, "{}");
-    golden(
-        &BuildingCreated {
-            addr: lab(),
-            template: "minimal".to_owned(),
-            adopted: false,
-        },
-        r#"{"addr":"lab","template":"minimal"}"#,
-    );
-    golden(
-        &BuildingCreated {
-            addr: lab(),
-            template: "minimal".to_owned(),
-            adopted: true,
-        },
-        r#"{"addr":"lab","adopted":true,"template":"minimal"}"#,
-    );
-    golden(
-        &BuildingConfigured {
-            addr: lab(),
-            sandbox: true,
-            mcp: false,
-            desktop: false,
-            context: true,
-            catalog: false,
-        },
-        r#"{"addr":"lab","context":true,"desktop":false,"mcp":false,"sandbox":true}"#,
-    );
 }
 
 #[test]

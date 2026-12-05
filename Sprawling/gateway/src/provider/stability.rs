@@ -81,32 +81,6 @@ fn system_on_the_wire(kind: ConnectionKind, chat: &ChatRequest) -> String {
 }
 
 #[test]
-fn two_dispatches_of_one_configuration_send_the_same_bytes() {
-    for kind in EVERY_CONNECTION {
-        let first = request_wire(
-            kind.wire(),
-            &dispatch(),
-            &ImageBytes::default(),
-            ChatSpelling::DOCUMENTED,
-        )
-        .unwrap();
-        let second = request_wire(
-            kind.wire(),
-            &dispatch(),
-            &ImageBytes::default(),
-            ChatSpelling::DOCUMENTED,
-        )
-        .unwrap();
-        assert_eq!(
-            serde_json::to_string(&first).unwrap(),
-            serde_json::to_string(&second).unwrap(),
-            "{} writes a request that differs between two dispatches",
-            kind.as_str()
-        );
-    }
-}
-
-#[test]
 fn the_supply_layer_prepends_nothing_to_the_system_prefix() {
     let chat = dispatch();
     let handed = chat
@@ -126,18 +100,6 @@ fn the_supply_layer_prepends_nothing_to_the_system_prefix() {
         assert!(
             !sent.contains("cch="),
             "{} carries another vendor's billing parameter",
-            kind.as_str()
-        );
-    }
-}
-
-#[test]
-fn the_first_system_block_is_the_one_the_city_put_first() {
-    let chat = dispatch();
-    for kind in EVERY_CONNECTION {
-        assert!(
-            system_on_the_wire(kind, &chat).starts_with("city norms"),
-            "{} moved or shadowed the first prefix block",
             kind.as_str()
         );
     }

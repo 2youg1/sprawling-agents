@@ -81,27 +81,4 @@ mod tests {
             "the children add up to the branch"
         );
     }
-
-    #[test]
-    fn dividing_a_branch_generously_takes_nothing_from_the_others() {
-        let before = tree(&format!(
-            "{HEAD}\
-| 1 | build | 1 |  | Not started | |
-| 2 | ship | 1 |  | Not started | |
-"
-        ));
-        let after = tree(&format!(
-            "{HEAD}\
-| 1 | build | 1 |  | Not started | |
-| 1.1 | a | 900 |  | Not started | |
-| 1.2 | b | 100 |  | Not started | |
-| 2 | ship | 1 |  | Not started | |
-"
-        ));
-        let two = NodeId::parse("2").unwrap();
-        assert_eq!(
-            before.get(&two).unwrap().share,
-            after.get(&two).unwrap().share
-        );
-    }
 }

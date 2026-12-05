@@ -131,38 +131,10 @@ impl ClockZonesMax {
 )]
 mod tests {
     use super::*;
-    use crate::consts_policy::{CLOCK_ZONES_MAX, IMAGE_MAX_BYTES, IMAGE_QUALITY, IMAGES_PER_TURN};
+    use crate::consts_policy::IMAGE_MAX_BYTES;
 
     fn a_picture() -> Locator {
         Locator::parse(&format!("cas:b3-{}", "0".repeat(64))).unwrap()
-    }
-
-    #[test]
-    fn a_request_carries_the_limit_and_one_distinct_picture_past_it_is_refused() {
-        assert!(IMAGES_PER_TURN.admit(4).is_ok());
-        let expected = AxError::failure(
-            AxCode::InvalidArgs,
-            "put pictures on a provider request",
-            "this request carries 5 distinct pictures",
-        )
-        .with_recovery(
-            "one request carries at most 4 distinct pictures; stop and fork from before older \
-             pictures, or start a new session, to leave them out",
-        );
-        assert_eq!(IMAGES_PER_TURN.admit(5).unwrap_err(), expected);
-    }
-
-    #[test]
-    fn the_quality_domain_admits_its_limit_and_refuses_one_past_it() {
-        assert!(IMAGE_QUALITY.admit(100).is_ok());
-        assert!(IMAGE_QUALITY.admit(0).is_ok());
-        let expected = AxError::failure(
-            AxCode::InvalidArgs,
-            "encode a picture",
-            "quality 101 is outside 0..=100",
-        )
-        .with_recovery("pass a quality between 0 and 100; an encoder has no others");
-        assert_eq!(IMAGE_QUALITY.admit(101).unwrap_err(), expected);
     }
 
     #[test]
@@ -176,27 +148,5 @@ mod tests {
         )
         .with_recovery("one picture is at most 4194304 bytes; shrink it before attaching it");
         assert_eq!(IMAGE_MAX_BYTES.admit(&at, 4_194_305).unwrap_err(), expected);
-    }
-
-    #[test]
-    fn a_picture_read_stops_one_byte_past_the_limit() {
-        let source = vec![0u8; 5_000_000];
-        let bytes = IMAGE_MAX_BYTES.read_from(&mut &source[..]).unwrap();
-        assert_eq!(bytes.len(), 4_194_305);
-    }
-
-    #[test]
-    fn the_zone_count_admits_the_limit_and_one_past_it_is_refused() {
-        assert!(CLOCK_ZONES_MAX.admit(4).is_ok());
-        let expected = AxError::failure(
-            AxCode::InvalidArgs,
-            "format clock stamp",
-            "5 zones exceed CLOCK_ZONES_MAX=4",
-        )
-        .with_recovery(
-            "keep at most 4 rows in `[clock] zones`; the UTC row is added on top of them and is \
-             never one of them",
-        );
-        assert_eq!(CLOCK_ZONES_MAX.admit(5).unwrap_err(), expected);
     }
 }

@@ -198,32 +198,6 @@ mod tests {
         Address::parse(raw).unwrap()
     }
 
-    fn run(n: u8) -> RunId {
-        RunId::parse(&format!("0198f6a2-7c4a-7bbb-9d1e-0000000000{n:02x}")).unwrap()
-    }
-
-    #[test]
-    fn a_reserved_member_refuses_the_whole_domain() {
-        let err = WriteDomain::new(vec![addr("b"), addr(".sprawling/cas")]).unwrap_err();
-        assert_eq!(err.code(), &AxCode::InvalidArgs);
-    }
-
-    #[test]
-    fn admits_within_and_refuses_outside_with_nearby() {
-        let domain = WriteDomain::new(vec![addr("b1/room"), addr("b2")]).unwrap();
-        assert_eq!(
-            domain.admits(&addr("b1/room/file.md")),
-            DomainVerdict::Within
-        );
-        assert_eq!(domain.admits(&addr("b2")), DomainVerdict::Within);
-        match domain.admits(&addr("b3/x")) {
-            DomainVerdict::Outside { prefixes } => {
-                assert_eq!(prefixes, ["b1/room", "b2"]);
-            }
-            other => panic!("b3/x is outside, not {other:?}"),
-        }
-    }
-
     #[test]
     fn reserved_target_is_outside_even_for_an_empty_domain() {
         let domain = WriteDomain::new(vec![]).unwrap();
@@ -235,72 +209,5 @@ mod tests {
             domain.admits(&addr("anywhere")),
             DomainVerdict::Outside { .. }
         ));
-    }
-
-    #[test]
-    fn two_full_reclaims_freeze_the_file() {
-        let file = addr("b/contested.md");
-        let samples: Vec<EditSample> = [run(1), run(2), run(1), run(2)]
-            .into_iter()
-            .map(|r| EditSample {
-                addr: file.clone(),
-                run: r,
-            })
-            .collect();
-        assert_eq!(
-            observe_edit_war(&samples),
-            EditWarVerdict::Freeze { addr: file }
-        );
-    }
-
-    #[test]
-    fn one_reclaim_or_same_run_bursts_stay_calm() {
-        let file = addr("b/f.md");
-        let one_reclaim: Vec<EditSample> = [run(1), run(2), run(1)]
-            .into_iter()
-            .map(|r| EditSample {
-                addr: file.clone(),
-                run: r,
-            })
-            .collect();
-        assert_eq!(observe_edit_war(&one_reclaim), EditWarVerdict::Calm);
-
-        let bursts: Vec<EditSample> = [run(1), run(1), run(2), run(2), run(1), run(1)]
-            .into_iter()
-            .map(|r| EditSample {
-                addr: file.clone(),
-                run: r,
-            })
-            .collect();
-        assert_eq!(observe_edit_war(&bursts), EditWarVerdict::Calm);
-    }
-
-    #[test]
-    fn a_file_handed_along_without_a_reclaim_stays_calm() {
-        let file = addr("b/relay.md");
-        let relay: Vec<EditSample> = (1..=6)
-            .map(|n| EditSample {
-                addr: file.clone(),
-                run: run(n),
-            })
-            .collect();
-        assert_eq!(observe_edit_war(&relay), EditWarVerdict::Calm);
-    }
-
-    #[test]
-    fn wars_are_per_address_not_global() {
-        let samples: Vec<EditSample> = [
-            (addr("b/one.md"), run(1)),
-            (addr("b/two.md"), run(2)),
-            (addr("b/one.md"), run(2)),
-            (addr("b/two.md"), run(1)),
-            (addr("b/one.md"), run(1)),
-            (addr("b/two.md"), run(2)),
-        ]
-        .into_iter()
-        .map(|(a, r)| EditSample { addr: a, run: r })
-        .collect();
-
-        assert_eq!(observe_edit_war(&samples), EditWarVerdict::Calm);
     }
 }

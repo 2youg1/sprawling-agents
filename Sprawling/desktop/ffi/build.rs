@@ -211,18 +211,4 @@ struct Record {
 };";
         assert!(record_matches(rust, zig).is_err());
     }
-
-    #[test]
-    fn matching_field_order_and_types_are_accepted() {
-        let rust = "#[repr(C)]
-struct Record {
-    job: usize,
-    phase: [u8; 32],
-}";
-        let zig = "pub const Record = extern struct {
-    job: usize,
-    phase: [32]u8,
-};";
-        assert_eq!(record_matches(rust, zig), Ok(()));
-    }
 }

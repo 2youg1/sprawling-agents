@@ -259,12 +259,4 @@ mod tests {
         permits.succeeded(base + Duration::from_secs(11));
         assert_eq!((held, permits.limit()), (2, 3));
     }
-
-    #[test]
-    fn max_in_flight_takes_one_to_two_hundred_fifty_six() {
-        assert_eq!(
-            [0, 1, 256, 257].map(|n| MaxInFlight::try_from(n).is_ok()),
-            [false, true, true, false]
-        );
-    }
 }

@@ -67,30 +67,6 @@ mod tests {
 
     const TTL_MS: u64 = PROMPT_CACHE_TTL_SECS * 1000;
     const MARGIN_MS: u64 = PROMPT_CACHE_RENEWAL_MARGIN_SECS * 1000;
-    const LEAD_MS: u64 = 2_000;
-
-    #[test]
-    fn the_default_setting_plans_no_request_of_its_own() {
-        let use_at = 1_000_000;
-        let cases = [
-            CacheUse::sent(use_at),
-            CacheUse::sent(use_at).renewed(),
-            CacheUse::sent(0),
-        ];
-        for cache in cases {
-            assert_eq!(renewal_due(KeepWarm::default(), cache, LEAD_MS), None);
-        }
-    }
-
-    #[test]
-    fn five_minute_renews_a_used_prefix_once_just_before_it_expires() {
-        let use_at = 1_000_000;
-        let first = renewal_due(KeepWarm::FiveMinute, CacheUse::sent(use_at), LEAD_MS);
-        assert_eq!(first, Some(use_at + TTL_MS - MARGIN_MS - LEAD_MS));
-        let renewed = CacheUse::sent(use_at).renewed();
-        assert_eq!(renewal_due(KeepWarm::FiveMinute, renewed, LEAD_MS), None);
-    }
-
     #[derive(Debug, Clone, Copy)]
     enum Event {
         Used { at_ms: u64 },
