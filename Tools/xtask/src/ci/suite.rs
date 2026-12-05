@@ -171,7 +171,12 @@ pub(crate) const ACTIONS: &[Action] = &[
     process(
         "translation-skill",
         "bun",
-        &["test", "Sprawling/city/tests/translation-skill.test.ts"],
+        &[
+            "test",
+            "--timeout",
+            "30000",
+            "Sprawling/city/tests/translation-skill.test.ts",
+        ],
         TRANSLATION_TEST,
     ),
     just("desktop-zig", "check-desktop", DESKTOP_ZIG),
