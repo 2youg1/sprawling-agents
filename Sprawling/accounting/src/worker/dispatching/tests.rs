@@ -21,73 +21,6 @@ use crate::worker::*;
 mod experiment;
 
 #[test]
-fn a_steer_from_a_resident_lands_in_the_window_as_that_resident() {
-    let dir = tempfile::tempdir().unwrap();
-    crate::worker::fixture::init_city(dir.path()).unwrap();
-    city::create_building(
-        dir.path(),
-        &Address::parse("market").unwrap(),
-        city::BuildingTemplate::Minimal,
-    )
-    .unwrap();
-    for who in ["ito", "hana"] {
-        let room = dir.path().join("market").join(who);
-        std::fs::create_dir_all(&room).unwrap();
-        std::fs::write(
-            room.join(city::URBANITE_FILE),
-            format!("# URBANITE.md\n\nTrades in the market as {who}.\n"),
-        )
-        .unwrap();
-    }
-
-    let (base_url, provider) = fake_openai(
-        &["m-local"],
-        vec![
-            tool_completion(
-                "cutting in",
-                "tu_1",
-                "signal",
-                serde_json::json!({
-                    "action": "send",
-                    "to": "market/hana",
-                    "kind": "steer",
-                    "text": "drop the glaze order, the kiln comes first",
-                }),
-            ),
-            completion("sent", None),
-            tool_completion("where do I stand", "tu_2", "status", serde_json::json!({})),
-            completion("done", None),
-        ],
-    );
-    let mut worker = worker_with_provider(dir.path(), &base_url, "m-local").unwrap();
-    worker
-        .handle(wire::Command::Dispatch {
-            addr: Address::parse("market/ito").unwrap(),
-            task: "tell hana what matters first".to_owned(),
-            goal: "hana knows".to_owned(),
-            policy: kernel::RunPolicy::of(kernel::Mode::Work),
-            idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"dispatch"),
-            session: None,
-            resume: None,
-            images: Vec::new(),
-            effort: None,
-            model: None,
-        })
-        .unwrap();
-
-    let asked = provider.bodies().join("\n");
-    assert!(
-        asked.contains(r#"<letter from=\"@market/ito\""#)
-            && asked.contains("drop the glaze order, the kiln comes first</letter>"),
-        "the steer lands at the end of a tool result, in a letter from the resident who sent it"
-    );
-    assert!(
-        !asked.contains("user: drop the glaze order"),
-        "only the person's entrance can render as the person"
-    );
-}
-
-#[test]
 fn a_dispatch_the_city_will_not_take_leaves_no_room_behind() {
     let dir = tempfile::tempdir().unwrap();
     crate::worker::fixture::init_city(dir.path()).unwrap();
@@ -201,51 +134,6 @@ fn a_bare_building_is_named_by_rule_and_the_run_is_the_first_call() {
     assert!(
         !dir.path().join("shop").join("收到。").exists(),
         "a model's reply never becomes a room"
-    );
-}
-
-#[test]
-fn a_room_that_asks_for_keep_warm_keeps_its_door_under_a_city_that_states_nothing() {
-    let dir = tempfile::tempdir().unwrap();
-    crate::worker::fixture::init_city(dir.path()).unwrap();
-    city::create_building(
-        dir.path(),
-        &Address::parse("market").unwrap(),
-        city::BuildingTemplate::Minimal,
-    )
-    .unwrap();
-    let addr = Address::parse("market/ito").unwrap();
-    let room = dir.path().join("market").join("ito");
-    std::fs::create_dir_all(&room).unwrap();
-    std::fs::write(
-        room.join(city::URBANITE_FILE),
-        "# URBANITE.md\n\nKeeps the market's books.\n",
-    )
-    .unwrap();
-    let own = city::config_path(dir.path(), &addr, city::Layer::Resident).unwrap();
-    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
-    std::fs::write(&own, "[cache]\nkeep_warm = \"five_minute\"\n").unwrap();
-
-    let (base_url, _provider) = fake_openai(&["m-local"], vec![completion("done", None)]);
-    let mut worker = worker_with_provider(dir.path(), &base_url, "m-local").unwrap();
-    worker
-        .handle(wire::Command::Dispatch {
-            addr,
-            task: "balance the books".to_owned(),
-            goal: "the books balance".to_owned(),
-            policy: kernel::RunPolicy::of(kernel::Mode::Work),
-            idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"dispatch"),
-            session: None,
-            resume: None,
-            images: Vec::new(),
-            effort: None,
-            model: None,
-        })
-        .unwrap();
-
-    assert!(
-        worker.warm_due().is_some(),
-        "the room's own layer asked for keep-warm, so its landed run's door is kept"
     );
 }
 

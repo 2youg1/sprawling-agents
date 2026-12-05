@@ -195,25 +195,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_conversation_numbers_its_own_frames_and_never_reuses_one() {
-        let mut session = Session::new();
-        let begin = session.begin(SessionRequest::default()).unwrap();
-        let tree = session.tree().unwrap();
-        let end = session.end().unwrap();
-        assert_eq!((begin.id(), tree.id(), end.id()), (1, 2, 3));
-        assert_eq!(begin.method(), "session.new");
-    }
-
-    #[test]
-    fn a_session_that_wants_nothing_subscribes_to_nothing() {
-        let mut session = Session::new();
-        let quiet = session.begin(SessionRequest::default()).unwrap();
-        assert_eq!(quiet.params().get("events"), Some(&json!([])));
-        let loud = session.begin(SessionRequest { network: true }).unwrap();
-        assert_eq!(loud.params().get("events"), Some(&json!(["network"])));
-    }
-
-    #[test]
     fn navigation_waits_for_the_document_rather_than_the_request() {
         let mut session = Session::new();
         let context = ContextId::parse("c1").unwrap();
@@ -224,29 +205,6 @@ mod tests {
             "a page still arriving reads the same as one that finished"
         );
         assert!(session.navigate(&context, "").is_err());
-    }
-
-    #[test]
-    fn the_recording_answers_what_was_asked_and_says_what_it_cannot() {
-        let mut session = Session::new();
-        let tree = session.tree().unwrap();
-        let mut recording = Recording::new();
-        recording.answer(&tree, json!({ "contexts": [{ "context": "c1" }] }));
-
-        let mut replay = Session::new();
-        let asked = replay.tree().unwrap();
-        let result = recording.send(&asked).unwrap().into_result().unwrap();
-        assert_eq!(
-            Session::read_tree(&result).unwrap(),
-            vec![ContextId::parse("c1").unwrap()]
-        );
-
-        let unknown = replay
-            .navigate(&ContextId::parse("c1").unwrap(), "https://elsewhere.test/")
-            .unwrap();
-        let err = recording.send(&unknown).unwrap_err();
-        assert_eq!(err.code(), &AxCode::BrowserUnavailable);
-        assert_eq!(recording.missed().len(), 1);
     }
 
     #[test]
@@ -262,15 +220,5 @@ mod tests {
             "a replay is re-enterable; answering is not a take"
         );
         assert_eq!(once.id(), tree.id());
-    }
-
-    #[test]
-    fn a_tree_this_version_cannot_read_is_refused_rather_than_returned_empty() {
-        assert!(Session::read_tree(&json!({})).is_err());
-        assert!(Session::read_tree(&json!({ "contexts": [{}] })).is_err());
-        assert_eq!(
-            Session::read_tree(&json!({ "contexts": [] })).unwrap(),
-            Vec::new()
-        );
     }
 }

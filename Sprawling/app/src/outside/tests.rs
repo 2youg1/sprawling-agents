@@ -27,8 +27,6 @@ use super::conduit::{Conduit, Step};
 use super::console::{Lasting, RemoteLine, parse};
 use super::keeper::{CityKey, Doorway, Keeping, Revoking, Senses};
 
-mod expiry;
-
 #[derive(Clone, Default)]
 struct Written(Arc<Mutex<Vec<EventKind>>>);
 
@@ -366,3 +364,5 @@ fn a_remote_line_reads_as_the_verb_it_names() {
         )
     );
 }
+
+mod expiry;

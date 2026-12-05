@@ -81,17 +81,6 @@ impl CoreThread {
         }
     }
 
-    #[cfg(test)]
-    fn raised_with(lower: fn() -> Result<Standing, thread_priority::Error>, now: Instant) -> Self {
-        Self {
-            name: "test",
-            standing: Standing::Raised,
-            valve: Valve::new(BUSY_LIMIT, now),
-            lower,
-            lowering: Lowering::Owed,
-        }
-    }
-
     pub(crate) fn record_turn_lowering_when_busy(&mut self, woke: Instant, slept: Instant) {
         self.valve.record(woke, slept);
         if self.standing == Standing::Raised

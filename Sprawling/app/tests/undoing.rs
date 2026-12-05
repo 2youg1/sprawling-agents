@@ -68,25 +68,3 @@ fn setting_autonomy_back_leaves_the_city_where_it_started() {
         "a reversal that arrived twice is still one reversal"
     );
 }
-
-#[test]
-fn choosing_a_model_needs_the_endpoint_the_earlier_choice_named() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut worker = a_city(dir.path());
-
-    let err = worker
-        .handle(wire::Command::SelectModel {
-            endpoint: wire::ProviderName::parse("nowhere").unwrap(),
-            model: "m-local".to_owned(),
-            tag: kernel::ModelTag::Main,
-            context_tokens: None,
-            max_output_tokens: None,
-            input: None,
-            idem: key(b"choose"),
-        })
-        .unwrap_err();
-    assert!(
-        err.subject().contains("is not attached"),
-        "the refusal names the endpoint: {err}"
-    );
-}

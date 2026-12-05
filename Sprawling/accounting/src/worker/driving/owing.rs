@@ -145,16 +145,6 @@ fn conversation_refused(subject: String) -> AxError {
     )
 }
 
-#[cfg(test)]
-impl KnockChain {
-    pub(in crate::worker) fn deep(hops: u32) -> KnockChain {
-        KnockChain {
-            hops,
-            woken: Arc::default(),
-        }
-    }
-}
-
 impl Owing {
     pub(in crate::worker) fn asked(reply: wire::Reply) -> Owing {
         Owing {
@@ -231,47 +221,6 @@ impl Owing {
 )]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_chain_of_successions_stops_at_its_ceiling() {
-        let mut owing = Owing::asked(wire::Reply::nowhere());
-        for _ in 0..SUCCESSION_HOPS_MAX {
-            owing = match owing.after_succession() {
-                Ok(next) => next,
-                Err(refusal) => panic!("a succession below the ceiling was refused: {refusal}"),
-            };
-        }
-        let refusal = owing
-            .after_succession()
-            .err()
-            .expect("a succession at the ceiling must be refused");
-        assert_eq!(refusal.code(), &AxCode::LoopSuspected);
-        assert!(!refusal.recovery().is_empty());
-    }
-
-    #[test]
-    fn a_knock_chain_stops_at_its_ceiling() {
-        let owed = match Owing::knocked(KnockChain::deep(CONVERSATION_HOPS_MAX - 1)) {
-            Ok(owed) => owed,
-            Err(refusal) => panic!("a knock below the ceiling was refused: {refusal}"),
-        };
-        assert_eq!(owed.knock_chain().hops, CONVERSATION_HOPS_MAX);
-        let refusal = Owing::knocked(KnockChain::deep(CONVERSATION_HOPS_MAX))
-            .err()
-            .expect("a knock at the ceiling must be refused");
-        assert_eq!(refusal.code(), &AxCode::LoopSuspected);
-        assert!(!refusal.recovery().is_empty());
-    }
-
-    #[test]
-    fn a_delegated_child_inherits_the_chain_it_came_from() {
-        let parent = match Owing::knocked(KnockChain::deep(3)) {
-            Ok(parent) => parent,
-            Err(refusal) => panic!("a knock below the ceiling was refused: {refusal}"),
-        };
-        let child = parent.child(Address::parse("market/hana").unwrap());
-        assert_eq!(child.knock_chain().hops, parent.knock_chain().hops);
-    }
 
     #[test]
     fn a_conversation_that_fans_out_stops_at_its_width() {

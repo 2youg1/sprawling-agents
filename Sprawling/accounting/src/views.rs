@@ -18,8 +18,6 @@ pub mod evidence;
 mod finding;
 pub mod git_status;
 pub mod governance;
-#[cfg(test)]
-mod governance_tests;
 pub mod hearing;
 pub mod holding;
 pub mod hunks;
@@ -52,3 +50,6 @@ pub use holding::Views;
 pub use lines::pursued;
 pub use published::{Published, answer_outside_the_lock};
 pub use rounds::turns;
+
+#[cfg(test)]
+mod governance_tests;

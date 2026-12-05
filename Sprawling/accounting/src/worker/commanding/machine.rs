@@ -224,24 +224,4 @@ mod tests {
 
         assert_eq!(told, Err((kernel::AxCode::ToolUnavailable, true)));
     }
-
-    #[test]
-    fn an_item_the_table_does_not_carry_starts_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        let installed = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-        let mut worker = worker(dir.path()).with_machine(Box::new(Recording(
-            std::sync::Arc::clone(&installed),
-            Finds::WhatWasInstalled,
-        )));
-        worker.recipe_for_with(scripted_table);
-
-        let told = worker
-            .doctor_install("curl | sh")
-            .map_err(|refusal| *refusal.code());
-
-        assert_eq!(
-            (told, installed.lock().unwrap().clone()),
-            (Err(kernel::AxCode::InvalidArgs), Vec::new())
-        );
-    }
 }

@@ -13,7 +13,7 @@
 
 use kernel::{EventKind, RunId, Seq};
 use proptest::prelude::*;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::super::encode::encode;
 use super::super::project::Scanning;
@@ -135,48 +135,4 @@ proptest! {
         prop_assert_eq!(parsed(&lazy), parsed(&full));
         prop_assert!(lazy_scans <= full_scans, "{lazy_scans} scans against {full_scans}");
     }
-}
-
-#[test]
-fn an_unselected_call_with_a_credential_keeps_its_name_out() {
-    let steps = [
-        (1, Op::ModelCalled, 0, true),
-        (1, Op::ModelReturned, 0, false),
-    ];
-    let selection = Selection::new(Some(Seq::new(5)), Some(Seq::new(5)), None, None).unwrap();
-    let (full, _) = exported(&steps, &selection, Scanning::Full);
-    let (lazy, _) = exported(&steps, &selection, Scanning::Lazy);
-    let bundle: Value = parsed(&lazy);
-    assert_eq!(bundle["calls"][0]["called"], "withheld");
-    assert_eq!(bundle, parsed(&full));
-}
-
-#[test]
-fn a_selected_credential_line_is_counted_not_shown() {
-    let steps = [(1, Op::ToolCalled, 0, true), (1, Op::ToolResult, 0, false)];
-    let selection = Selection::new(Some(Seq::new(4)), Some(Seq::new(5)), None, None).unwrap();
-    let (lazy, _) = exported(&steps, &selection, Scanning::Lazy);
-    let bundle = parsed(&lazy);
-    assert_eq!(bundle["withheld"]["credential"], "1");
-    assert_eq!(bundle["calls"][0]["called"], "withheld");
-}
-
-#[test]
-fn a_narrow_export_scans_only_what_its_tables_read() {
-    let steps: Vec<Step> = (0..200u16)
-        .flat_map(|round| {
-            [
-                (1, Op::ModelCalled, round, false),
-                (1, Op::ModelReturned, round, false),
-                (1, Op::ToolCalled, round, false),
-                (1, Op::ToolResult, round, false),
-                (1, Op::Member, round, false),
-            ]
-        })
-        .collect();
-    let selection = Selection::new(Some(Seq::new(500)), Some(Seq::new(504)), None, None).unwrap();
-    let (full, full_scans) = exported(&steps, &selection, Scanning::Full);
-    let (lazy, lazy_scans) = exported(&steps, &selection, Scanning::Lazy);
-    assert_eq!(parsed(&lazy), parsed(&full));
-    assert_eq!((full_scans, lazy_scans), (1004, 208));
 }

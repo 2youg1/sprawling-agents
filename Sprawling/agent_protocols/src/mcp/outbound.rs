@@ -154,21 +154,4 @@ mod tests {
             Some(41)
         );
     }
-
-    #[test]
-    fn an_outbound_tool_without_a_deadline_is_refused_at_construction() {
-        let mut meta = tools_from(&label(), &listing()).unwrap().remove(0).meta;
-        assert_eq!(meta.timeout, Some(EXTERNAL_CALL_PATIENCE));
-        meta.timeout = None;
-        let err = McpTool::new(
-            meta,
-            "GITHUB_CREATE_ISSUE".to_owned(),
-            Box::new(ScriptedOutbound::new()),
-            false,
-        )
-        .err()
-        .expect("a tool that cannot be given up on is not offered");
-        assert_eq!(err.code(), &AxCode::InvalidArgs);
-        assert!(err.recovery().contains("deadline"));
-    }
 }

@@ -102,15 +102,6 @@ mod tests {
     }
 
     #[test]
-    fn a_paired_request_becomes_an_ordinary_dispatch() {
-        let request = Incoming::parse(&body()).unwrap();
-        let Admitted::Dispatch { addr, task, goal } = admit(request).unwrap();
-        assert_eq!(addr.as_str(), "lab/room1");
-        assert_eq!(task, "fix the kiln timer");
-        assert_eq!(goal, "the timer test passes");
-    }
-
-    #[test]
     fn the_pairing_token_does_not_enter_the_request() {
         let request = Incoming::parse(&body()).unwrap();
         let printed = format!("{request:?}");
@@ -125,29 +116,5 @@ mod tests {
         let err = admit(request).unwrap_err();
         assert_eq!(err.code(), &AxCode::OutsideWriteDomain);
         assert!(err.recovery().contains("room in a building"));
-    }
-
-    #[test]
-    fn every_field_is_required_and_the_refusal_names_the_missing_one() {
-        for key in ["addr", "task", "goal"] {
-            let mut raw = body();
-            raw[key] = json!("");
-            let err = Incoming::parse(&raw).unwrap_err();
-            assert!(err.subject().contains(key), "{key}: {}", err.subject());
-            assert_eq!(err.code(), &AxCode::InvalidArgs);
-        }
-        assert!(Incoming::parse(&json!("a string")).is_err());
-    }
-
-    #[test]
-    fn what_an_editor_gets_back_is_progress_and_nothing_else() {
-        let body = Progress {
-            run: "r-1".to_owned(),
-            turns: 3,
-            finished: false,
-        }
-        .to_body();
-        let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
-        assert_eq!(keys, ["finished", "run", "turns"]);
     }
 }

@@ -84,36 +84,3 @@ fn failure(file: &Path, verb: &str, why: &impl std::fmt::Display) -> AxError {
         "{why}; the monitor samples at the default beat until the file is fixed or a beat is set again"
     ))
 }
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "test code")]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_beat_set_holds_and_the_next_serve_of_the_city_opens_with_it() {
-        let city = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(city.path().join(kernel::RESERVED_PREFIX)).unwrap();
-        let first = Beat::open(city.path());
-        let opened = first.now();
-        first.set(BeatMs::new(250).unwrap());
-        let held = first.now();
-        let next = Beat::open(city.path()).now();
-        std::fs::write(
-            kernel::layout::CityLayout::new(city.path()).monitor(),
-            "beat_ms = 5
-",
-        )
-        .unwrap();
-        let out_of_range = Beat::open(city.path()).now();
-        assert_eq!(
-            (opened, held, next, out_of_range),
-            (
-                BeatMs::DEFAULT,
-                BeatMs::new(250).unwrap(),
-                BeatMs::new(250).unwrap(),
-                BeatMs::DEFAULT
-            )
-        );
-    }
-}

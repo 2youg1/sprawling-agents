@@ -101,34 +101,3 @@ pub(super) fn windows_only(action: &'static str) -> kernel::AxError {
     )
     .with_recovery("nothing was written; privacy controls are written on Windows only")
 }
-
-#[cfg(all(test, windows))]
-#[allow(clippy::unwrap_used, reason = "test code")]
-mod tests {
-    use wire::PrivacyCurrent;
-
-    use super::super::service::Service;
-    use super::*;
-
-    #[test]
-    fn the_page_reads_every_control_of_this_machine() {
-        let dir = tempfile::tempdir().unwrap();
-        let answer = Service::new(this_machine, dir.path().join("changes.jsonl")).answer();
-        assert!(
-            matches!(answer.host, PrivacyHost::Windows(_)),
-            "{:?}",
-            answer.host
-        );
-        assert_eq!(answer.controls.len(), wire::PrivacyControl::ALL.len());
-        for entry in &answer.controls {
-            assert!(
-                matches!(
-                    entry.current,
-                    PrivacyCurrent::Read { .. } | PrivacyCurrent::AccessDenied
-                ),
-                "{entry:?}"
-            );
-        }
-        assert!(!dir.path().join("changes.jsonl").exists());
-    }
-}

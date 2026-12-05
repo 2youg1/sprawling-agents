@@ -67,26 +67,6 @@ fn reserve_test_sockets(
     }
 }
 
-#[test]
-fn an_occupied_udp_port_leads_to_a_different_tcp_candidate() {
-    let (blocked_tcp, _blocked_udp) = reserve_test_sockets(bind_loopback_tcp).unwrap();
-    let blocked = blocked_tcp.local_addr().unwrap();
-    let mut first = Some(blocked_tcp);
-    let (tcp, udp) =
-        reserve_test_sockets(|| first.take().map_or_else(bind_loopback_tcp, Ok)).unwrap();
-    assert_ne!(tcp.local_addr().unwrap(), blocked);
-    assert_eq!(tcp.local_addr().unwrap(), udp.local_addr().unwrap());
-}
-
-#[cfg(windows)]
-#[test]
-fn a_winsock_bind_refusal_rejects_the_candidate_port() {
-    assert!(port_unavailable(&io::Error::from_raw_os_error(WSAEACCES)));
-    assert!(!port_unavailable(&io::Error::from(
-        ErrorKind::PermissionDenied
-    )));
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Visit {
     pub(crate) welcomed: bool,

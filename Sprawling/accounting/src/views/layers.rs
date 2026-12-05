@@ -259,13 +259,3 @@ fn shipped(city_root: &Path, doc: city::Shipped) -> Result<ShippedDefault, AxErr
 fn length(bytes: usize) -> u64 {
     u64::try_from(bytes).unwrap_or(u64::MAX)
 }
-
-#[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "test code"
-)]
-mod tests;

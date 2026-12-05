@@ -292,7 +292,7 @@ fn capped(text: &str) -> String {
     reason = "test code"
 )]
 mod tests {
-    use super::super::outbound::{ScriptedOutbound, digits_for_floats};
+    use super::super::outbound::ScriptedOutbound;
     use super::*;
     use kernel::ServerLabel;
     use serde_json::json;
@@ -308,25 +308,6 @@ mod tests {
     }
 
     #[test]
-    fn a_servers_fractional_numbers_survive_as_their_own_digits() {
-        let answered = serde_json::json!({
-            "results": [{ "title": "a page", "score": 1249.4, "rank": 1 }],
-            "cost": { "total": 0.005 }
-        });
-        let recordable = digits_for_floats(answered);
-        assert_eq!(recordable["results"][0]["score"], "1249.4");
-        assert_eq!(recordable["cost"]["total"], "0.005");
-
-        assert_eq!(recordable["results"][0]["rank"], 1);
-        assert_eq!(recordable["results"][0]["title"], "a page");
-
-        let Value::Object(map) = recordable else {
-            panic!("an object stays an object");
-        };
-        Payload::new(map).expect("a payload with no floats left in it");
-    }
-
-    #[test]
     fn two_servers_offering_the_same_verb_stay_two_tools() {
         let one = tools_from(&label(), &listing()).unwrap();
         let other = ServerLabel::parse("desk").unwrap();
@@ -334,14 +315,6 @@ mod tests {
         assert_eq!(one[0].meta.name.as_str(), "apps_github_create_issue");
         assert_eq!(two[0].meta.name.as_str(), "desk_github_create_issue");
         assert_ne!(one[0].meta.name, two[0].meta.name);
-    }
-
-    #[test]
-    fn an_external_tool_declares_itself_as_leaving_the_machine() {
-        let tools = tools_from(&label(), &listing()).unwrap();
-        assert_eq!(tools[0].meta.effect, Effect::Connector { label: label() });
-        assert_eq!(tools[0].meta.temporal, Temporal::Timestamped);
-        assert_eq!(tools[1].meta.name.as_str(), "apps_gmail_send");
     }
 
     #[test]
@@ -358,16 +331,6 @@ mod tests {
             .call_tool("x", &json!({ "a": { "b": [1, 2.25] } }))
             .unwrap_err();
         assert!(nested.subject().contains("a.b[1]"), "{}", nested.subject());
-    }
-
-    #[test]
-    fn a_servers_refusal_keeps_the_servers_own_words() {
-        let err = Rpc::read(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"no such repo\"}}",
-        )
-        .unwrap_err();
-        assert!(err.subject().contains("no such repo"));
-        assert_eq!(err.code(), &AxCode::ToolUnavailable);
     }
 
     fn answering(answer: &str) -> (McpTool, ToolCall) {

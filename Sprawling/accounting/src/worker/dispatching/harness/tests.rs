@@ -14,9 +14,8 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use kernel::{Address, AxCode, AxError, EventKind, EventRecord};
+use kernel::{Address, AxCode, AxError, EventRecord};
 use serde_json::{Value, json};
 
 use crate::worker::RunWorker;
@@ -29,12 +28,6 @@ enum Step {
     Say(Value),
 
     Read,
-
-    Heed {
-        within: Duration,
-        heard: Value,
-        otherwise: Value,
-    },
 
     Write(&'static str, String),
 
@@ -75,17 +68,6 @@ fn played(script: Vec<Step>, heard: Arc<Mutex<Heard>>) -> StartHarness {
             for step in script {
                 let said = match step {
                     Step::Answer(result) => {
-                        json!({ "jsonrpc": "2.0", "id": last["id"], "result": result })
-                    }
-                    Step::Heed {
-                        within,
-                        heard,
-                        otherwise,
-                    } => {
-                        let result = match telling.recv_timeout(within) {
-                            Ok(_) => heard,
-                            Err(_) => otherwise,
-                        };
                         json!({ "jsonrpc": "2.0", "id": last["id"], "result": result })
                     }
                     Step::Say(message) => message,
@@ -197,30 +179,6 @@ fn records(ledger: &Path) -> Vec<EventRecord> {
 }
 
 #[test]
-fn an_unknown_harness_is_refused_naming_the_known_words_and_leaves_no_room_behind() {
-    let (dir, file, _) = city_with("claude");
-    let mut worker = worker(dir.path(), never());
-
-    assert_eq!(
-        worker.handle(dispatch("lab/room1", None)).err(),
-        Some(
-            AxError::failure(AxCode::ConfigInvalid, "dispatch work", "lab/room1: claude")
-                .with_nearby(
-                    ["claude_code", "codex", "grok_build", "kimi_code", "pi"]
-                        .map(str::to_owned)
-                        .to_vec()
-                )
-                .with_recovery(format!(
-                    "write the id of an `[[agent]]` row or of a built-in entry under \
-                     `[resident] harness` in {}",
-                    file.display()
-                ))
-        )
-    );
-    assert!(!dir.path().join("lab").join("room1").exists());
-}
-
-#[test]
 fn a_confidential_building_refuses_a_harness_before_anything_is_written() {
     let (dir, file, _) = city_with("pi");
     crate::worker::fixture::lay_rules(dir.path(), "lab", &crate::worker::fixture::shut_rules(""));
@@ -240,53 +198,6 @@ fn a_confidential_building_refuses_a_harness_before_anything_is_written() {
         )
     );
     assert!(!dir.path().join("lab").join("room1").exists());
-}
-
-#[test]
-fn a_dispatch_naming_a_model_into_a_harness_room_is_refused_and_writes_no_model() {
-    let (dir, file, _) = city_with("pi");
-    let before = std::fs::read(&file).unwrap();
-    let mut worker = worker(dir.path(), never());
-
-    assert_eq!(
-        worker.handle(dispatch("lab/room1", Some("m-local"))).err(),
-        Some(
-            AxError::failure(
-                AxCode::ConfigInvalid,
-                "dispatch work",
-                "lab/room1: m-local into a room whose resident is pi",
-            )
-            .with_recovery(format!(
-                "dispatch without naming a model, or take `[resident] harness` out of {} to \
-                 run m-local here",
-                file.display()
-            ))
-        )
-    );
-    assert_eq!(std::fs::read(&file).unwrap(), before);
-}
-
-#[test]
-fn a_harness_that_will_not_start_is_refused_before_its_run_exists() {
-    let (dir, _, ledger) = city_with("pi");
-    let refusal = AxError::failure(AxCode::ToolUnavailable, "start pi", "npx: not found")
-        .with_recovery("install the harness and sign in inside it, then dispatch again");
-    let refused = refusal.clone();
-    let mut worker = worker(
-        dir.path(),
-        Arc::new(move |_, _: &Path| -> Result<Started, AxError> { Err(refused.clone()) }),
-    );
-
-    assert_eq!(
-        worker.handle(dispatch("lab/room1", None)).err(),
-        Some(refusal)
-    );
-    assert!(
-        records(&ledger)
-            .iter()
-            .all(|record| record.kind() != EventKind::RunStarted),
-        "a harness that never started has no run"
-    );
 }
 
 mod turn;

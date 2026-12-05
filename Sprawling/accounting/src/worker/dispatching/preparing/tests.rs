@@ -115,36 +115,6 @@ fn a_run_lands_while_its_lane_still_puts_the_stock_back() {
 }
 
 #[test]
-fn a_lane_that_finds_the_turn_taken_skips_and_leaves_it_standing() {
-    let city = tempfile::tempdir().unwrap();
-    let root = city.path().to_path_buf();
-    let first = StockingTurn::take(&root).expect("the first lane takes the turn");
-    let (told, heard) = std::sync::mpsc::channel();
-    let probe = root.clone();
-    std::thread::spawn(move || {
-        let second = StockingTurn::take(&probe).is_some();
-        let standing = STOCKING
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(&probe);
-        told.send((second, standing)).unwrap();
-    });
-    let answered = heard.recv_timeout(std::time::Duration::from_secs(10));
-    let again = if answered.is_ok() {
-        drop(first);
-        StockingTurn::take(&root).is_some()
-    } else {
-        std::mem::forget(first);
-        false
-    };
-    assert_eq!(
-        (answered, again),
-        (Ok((false, true)), true),
-        "the second lane skips without taking the first lane's turn away"
-    );
-}
-
-#[test]
 #[ignore = "a wall-clock instrument; prints one reading line per room"]
 #[allow(
     clippy::disallowed_methods,

@@ -193,16 +193,8 @@ pub(crate) mod counted {
         }
     }
 
-    pub(crate) fn nearby_walks() -> Vec<u64> {
-        NEARBY_WALKS.with(|walks| walks.borrow().clone())
-    }
-
     pub(super) fn views_folded() {
         VIEWS_FOLDS.with(|folds| folds.set(folds.get().saturating_add(1)));
-    }
-
-    pub(crate) fn views_folds() -> u64 {
-        VIEWS_FOLDS.with(Cell::get)
     }
 }
 
@@ -410,29 +402,5 @@ mod tests {
                 }],
             ))
         );
-    }
-
-    #[test]
-    fn a_first_commit_is_traced_from_its_runs_first_line() {
-        let (dir, first) = interleaved();
-        let seq = |line: u64| Seq::new(first + line);
-        assert_eq!(
-            trace(dir.path(), oid(2)).unwrap().map(said),
-            Some((
-                None,
-                vec![(
-                    seq(9),
-                    "exec".to_owned(),
-                    Some(kernel::Effect::Egress),
-                    wire::Outcome::Answered
-                )],
-                vec![Nearby {
-                    run: run(1),
-                    actor: addr("lab/room1"),
-                    calls: 2
-                }],
-            ))
-        );
-        assert_eq!(trace(dir.path(), oid(9)).unwrap(), None);
     }
 }

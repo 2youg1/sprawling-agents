@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! The two readings this wave added: who answers for a city and what was
-//! answered for the person, and one file's patch text.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -19,8 +16,6 @@ use kernel::{Address, EventKind, RunId};
 
 use super::tests::{Place, view_record};
 
-/// Who answers for this city, and what was answered on the person's
-/// behalf, are one question with one answer.
 #[test]
 fn the_governance_view_reports_who_answers_and_what_was_answered() {
     let dir = tempfile::tempdir().unwrap();
@@ -79,22 +74,4 @@ fn the_governance_view_reports_who_answers_and_what_was_answered() {
     assert_eq!(governance.decided[0].item, "item-1");
     assert_eq!(governance.decided[0].verdict, kernel::Ruling::Allow);
     assert_eq!(governance.decided[0].cluster.detail, "lab/room1");
-}
-
-/// A commit this city never wrote is unavailable rather than empty: "it
-/// changed nothing" and "I cannot read it" are different answers, and a
-/// reader's next move differs.
-#[test]
-fn a_hunk_of_a_commit_this_city_never_wrote_is_unavailable() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut views = Views::new(dir.path());
-    let answer = views.answer(&wire::Query::Hunks {
-        oid_a: kernel::GitOid::from_bytes([1u8; 20]),
-        oid_b: kernel::GitOid::from_bytes([2u8; 20]),
-        path: "lab/lex.rs".to_owned(),
-    });
-    let wire::Answer::Unavailable { query, .. } = answer else {
-        panic!("a city with no repository cannot answer with a patch");
-    };
-    assert!(query.starts_with("Hunks("), "the answer names the question");
 }

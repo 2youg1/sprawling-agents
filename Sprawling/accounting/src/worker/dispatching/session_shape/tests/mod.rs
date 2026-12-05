@@ -77,14 +77,6 @@ fn ask(addr: &Address, effort: Option<kernel::Effort>, key: &[u8]) -> wire::Comm
     }
 }
 
-fn ask_on(addr: &Address, model: &str, key: &[u8]) -> wire::Command {
-    let mut dispatch = ask(addr, None, key);
-    if let wire::Command::Dispatch { model: named, .. } = &mut dispatch {
-        *named = Some(model.to_owned());
-    }
-    dispatch
-}
-
 fn choose(worker: &mut RunWorker, model: &str, key: &[u8]) {
     worker
         .handle(wire::Command::SelectModel {
@@ -95,49 +87,6 @@ fn choose(worker: &mut RunWorker, model: &str, key: &[u8]) {
             max_output_tokens: kernel::Ceiling::new(4_096),
             input: None,
             idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, key),
-        })
-        .unwrap();
-}
-
-fn set_temperature(worker: &mut RunWorker, temperature: &str) {
-    let endpoint = worker
-        .credentials
-        .book
-        .endpoints()
-        .find(|endpoint| endpoint.name == "house")
-        .unwrap()
-        .clone();
-    let mut tuning = crate::tuning::tuning_as_attached(&endpoint.tuning);
-    tuning.accounts = None;
-    tuning.generation = vec![kernel::ModelGeneration {
-        model: "m-local".to_owned(),
-        settings: kernel::GenerationSettings {
-            temperature: Some(temperature.to_owned()),
-            ..kernel::GenerationSettings::default()
-        },
-        ..kernel::ModelGeneration::default()
-    }];
-    worker
-        .handle(wire::Command::AttachEndpoint {
-            name: wire::ProviderName::parse("house").unwrap(),
-            base_url: endpoint.base_url,
-            dialect: endpoint.dialect,
-            secret: None,
-            auth_header: None,
-            admit: endpoint
-                .models
-                .iter()
-                .filter(|row| row.listing == kernel::event::record::Listing::Listed)
-                .map(|row| row.id.clone())
-                .collect(),
-            named: endpoint
-                .models
-                .iter()
-                .filter(|row| row.listing == kernel::event::record::Listing::Named)
-                .map(|row| row.id.clone())
-                .collect(),
-            tuning,
-            idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, temperature.as_bytes()),
         })
         .unwrap();
 }
@@ -153,5 +102,4 @@ fn open_lab(dir: &std::path::Path) {
 }
 
 mod model;
-mod resume;
 mod shape;

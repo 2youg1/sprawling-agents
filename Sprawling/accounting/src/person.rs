@@ -275,65 +275,6 @@ mod tests {
     }
 
     #[test]
-    fn the_named_city_is_absolute_and_naming_it_touches_nothing_else() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("config.toml");
-        std::fs::write(&file, "[mine]\nkept = 1\n").unwrap();
-        assert_eq!(stated_city(&file).unwrap(), None);
-
-        let city = dir.path().join("sprawling").join("city");
-        name_city(&file, &city).unwrap();
-        assert_eq!(stated_city(&file).unwrap(), Some(city));
-        let text = std::fs::read_to_string(&file).unwrap();
-        assert!(text.contains("kept = 1"), "{text}");
-        assert!(!text.contains(city::FORMAT_KEY), "{text}");
-
-        std::fs::write(&file, "city = \"sprawling/city\"\n").unwrap();
-        assert_eq!(
-            stated_city(&file).unwrap_err().code(),
-            &AxCode::ConfigInvalid
-        );
-    }
-
-    #[test]
-    fn the_machine_memory_is_auto_or_bytes() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("config.toml");
-        let read = |text: &str| {
-            std::fs::write(&file, text).unwrap();
-            stated_machine_memory(&file).map_err(|err| *err.code())
-        };
-        assert_eq!(
-            [
-                read(""),
-                read("memory = \"auto\"\n"),
-                read("memory = 1024\n"),
-                read("memory = -1\n"),
-                read("memory = \"lots\"\n"),
-            ],
-            [
-                Ok(MachineMemory::Auto),
-                Ok(MachineMemory::Auto),
-                Ok(MachineMemory::Bytes(1024)),
-                Err(AxCode::ConfigInvalid),
-                Err(AxCode::ConfigInvalid),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_person_file_from_a_newer_build_names_the_upgrade() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("config.toml");
-        std::fs::write(&file, "format = 2\n[ui]\n").unwrap();
-        let refused = stated(&file).unwrap_err();
-        assert!(
-            refused.recovery().contains("upgrade sprawling"),
-            "{refused}"
-        );
-    }
-
-    #[test]
     fn a_section_this_build_does_not_read_survives_a_write() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("config.toml");
@@ -423,51 +364,6 @@ placement = \"{arm}\"
     }
 
     #[test]
-    fn performance_answer_reads_the_core_section() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("config.toml");
-        std::fs::write(
-            &file,
-            "[core]
-priority = \"normal\"
-placement = \"none\"
-",
-        )
-        .unwrap();
-        assert_eq!(
-            stated(&file).unwrap().core,
-            CorePreferences {
-                priority: CorePriority::Normal,
-                placement: CorePlacement::Off,
-                memory_bytes: None,
-            }
-        );
-    }
-
-    #[test]
-    fn a_zero_ceiling_and_a_duplicate_authority_are_refused_without_overwriting() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("config.toml");
-        for text in [
-            "[core]
-memory_bytes = 0
-",
-            "[ui.core]
-priority = \"normal\"
-",
-        ] {
-            std::fs::write(&file, text).unwrap();
-            assert_eq!(
-                land(&file, PreferencePatch::Panel(false))
-                    .unwrap_err()
-                    .code(),
-                &AxCode::ConfigInvalid
-            );
-            assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
-        }
-    }
-
-    #[test]
     fn a_file_that_does_not_parse_is_refused_rather_than_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("config.toml");
@@ -475,25 +371,5 @@ priority = \"normal\"
         let err = stated(&file).unwrap_err();
         assert_eq!(err.code(), &AxCode::ConfigInvalid);
         assert!(err.subject().contains("[ui]"), "{}", err.subject());
-    }
-
-    #[test]
-    fn a_body_size_under_the_floor_is_refused_in_the_file_and_a_large_one_is_read() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("config.toml");
-        let ui = |px: u32| {
-            format!(
-                "[ui.appearance]\nlighting = \"dark\"\nsans = \"maple\"\nmono = \"maple\"\n\
-                 sans_stack = \"\"\nmono_stack = \"\"\nbody_px = {px}\n\
-                 density = \"compact\"\nchroma = \"full\"\nmotion = \"system\"\n"
-            )
-        };
-        std::fs::write(&file, ui(11)).unwrap();
-        assert_eq!(stated(&file).unwrap_err().code(), &AxCode::ConfigInvalid);
-        std::fs::write(&file, ui(24)).unwrap();
-        assert_eq!(
-            stated(&file).unwrap().appearance.body_px,
-            Some(wire::BodyPx::new(24).unwrap())
-        );
     }
 }

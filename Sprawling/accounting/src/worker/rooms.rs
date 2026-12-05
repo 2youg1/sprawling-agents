@@ -200,23 +200,6 @@ impl RoomQueues {
 
 #[cfg(test)]
 impl RoomQueues {
-    pub(in crate::worker) fn at_home(&self, addr: &Address) -> Option<&collab::Inbox> {
-        match self.rooms.get(addr) {
-            Some(RoomQueue::Home(inbox)) => Some(inbox),
-            Some(RoomQueue::Lent { .. }) | None => None,
-        }
-    }
-
-    pub(in crate::worker) fn pull_at_home(
-        &mut self,
-        addr: &Address,
-    ) -> Result<Vec<collab::Signal>, AxError> {
-        match self.rooms.get_mut(addr) {
-            Some(RoomQueue::Home(inbox)) => inbox.pull(),
-            Some(RoomQueue::Lent { .. }) | None => Ok(Vec::new()),
-        }
-    }
-
     pub(in crate::worker) fn queued(&self) -> BTreeMap<Address, u32> {
         self.rooms
             .iter()
@@ -242,9 +225,6 @@ fn admitted(admission: Admission, signal: &collab::Signal) -> Result<(), AxError
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 fn not_the_holder(addr: &Address, from: RunId, holder: &str) -> AxError {
     AxError::failure(
         AxCode::StorageFatal,
@@ -253,3 +233,6 @@ fn not_the_holder(addr: &Address, from: RunId, holder: &str) -> AxError {
     )
     .with_recovery("report this: a room's queue is lent to one run and returned by that run")
 }
+
+#[cfg(test)]
+mod tests;

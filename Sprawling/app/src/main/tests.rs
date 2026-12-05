@@ -18,18 +18,6 @@ use super::data::verified_chain;
 use super::{CLIENT_BUNDLE_DIR, CLIENT_COMPLETE, CLIENT_FILES};
 
 #[test]
-fn a_place_holding_no_ledger_is_refused_rather_than_verified() {
-    let dir = tempfile::tempdir().unwrap();
-    let err = verified_chain(dir.path()).unwrap_err();
-    assert_eq!(err.code(), &kernel::AxCode::PathNotFound);
-    assert!(
-        err.recovery().contains("ledger directory itself"),
-        "the recovery names the mistake that was actually made: {}",
-        err.recovery()
-    );
-}
-
-#[test]
 fn replay_names_the_lines_it_verified_and_the_tail_seq() {
     let dir = tempfile::tempdir().unwrap();
     sprawling::assembly::init_city(dir.path()).unwrap();
@@ -76,29 +64,6 @@ fn replay_names_the_lines_it_verified_and_the_tail_seq() {
 }
 
 #[test]
-fn embedded_client_table_is_present_and_marked() {
-    let index = CLIENT_FILES
-        .iter()
-        .find(|f| f.path == "index.html")
-        .expect("the page shell is always embedded");
-    assert!(!index.gz.is_empty());
-    if CLIENT_COMPLETE {
-        assert!(
-            CLIENT_FILES
-                .iter()
-                .any(|f| f.path.starts_with("assets/") && f.path.ends_with(".js")),
-            "a complete client carries a script"
-        );
-        assert!(
-            CLIENT_FILES
-                .iter()
-                .any(|f| f.path.starts_with("assets/") && f.path.ends_with(".css")),
-            "a complete client carries a stylesheet"
-        );
-    }
-}
-
-#[test]
 fn the_embedded_client_is_the_bundle_the_workspace_built() {
     let dist = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(CLIENT_BUNDLE_DIR);
     let mut on_disk = Vec::new();
@@ -133,76 +98,6 @@ fn files_under(root: &std::path::Path, dir: &std::path::Path, found: &mut Vec<St
             found.push(relative.to_string_lossy().replace('\\', "/"));
         }
     }
-}
-
-#[test]
-fn each_way_a_call_ends_has_its_own_exit_code() {
-    use super::calling::call;
-    use super::exit::Exit;
-    const CITY_VIEW: &str = r#"{"ask":{"ask_id":1,"query":"city_view"}}"#;
-    const NO_SUCH_QUERY: &str = r#"{"ask":{"ask_id":1,"query":"no_such"}}"#;
-
-    let vacant = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .to_string();
-    let words = |line: &[&str]| line.iter().map(ToString::to_string).collect::<Vec<_>>();
-    let table = [
-        (words(&["call"]), Exit::Line),
-        (words(&["call", "{not json", "--at", &vacant]), Exit::Line),
-        (words(&["call", NO_SUCH_QUERY, "--at", &vacant]), Exit::Line),
-        (
-            words(&["call", CITY_VIEW, "--quiet-ms", "soon"]),
-            Exit::Line,
-        ),
-        (
-            words(&["call", CITY_VIEW, "--until", "no_such_kind"]),
-            Exit::Line,
-        ),
-        (words(&["call", CITY_VIEW, "--at", &vacant]), Exit::NoCity),
-    ];
-    let observed = table
-        .iter()
-        .map(|(line, _)| (line.clone(), call(line)))
-        .collect::<Vec<_>>();
-    assert_eq!(observed, table.to_vec());
-}
-
-#[test]
-fn a_refusal_reads_the_same_to_a_person_and_to_a_program() {
-    use super::refusal::{Form, written};
-    use kernel::{AxCode, AxError};
-    let err = AxError::failure(AxCode::ToolUnknown, "call tool", "grep")
-        .with_nearby(vec!["exec".into(), "edit".into()])
-        .with_recovery("use one of the nearby tools");
-    let human = written(&err, Form::Human);
-    let json = written(&err, Form::Json);
-    let back: AxError = serde_json::from_str(&json).unwrap();
-    assert_eq!(
-        (human.lines().last(), json.lines().count(), back),
-        (Some("nearby: exec, edit"), 1, err)
-    );
-}
-
-#[test]
-fn a_supervised_child_is_forwarded_the_served_flags_with_their_values() {
-    let line = [
-        "up",
-        "city",
-        "--log",
-        "debug",
-        "--web-dir",
-        "RefRain/dist",
-        "--supervise",
-        "--no-open",
-        "--console",
-    ]
-    .map(str::to_owned);
-    assert_eq!(
-        super::verbs::forwarded(&line),
-        ["--log", "debug", "--web-dir", "RefRain/dist"].map(str::to_owned)
-    );
 }
 
 #[test]

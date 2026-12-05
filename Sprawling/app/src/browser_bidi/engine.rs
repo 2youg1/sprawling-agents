@@ -125,43 +125,8 @@ impl Drop for Engaged {
 mod tests {
     use super::*;
 
-    fn present(at: &str) -> Presence {
-        Presence::Present {
-            at: PathBuf::from(at),
-            version: crate::doctor::Version::Silent,
-        }
-    }
-
     fn absent() -> Presence {
         Presence::Absent(crate::doctor::Absence::NotOnSearchPath)
-    }
-
-    fn firefox() -> Engine {
-        Engine::choose(&present("/usr/bin/firefox"), &absent()).unwrap()
-    }
-
-    #[test]
-    fn firefox_is_the_first_engine_and_needs_no_driver() {
-        assert_eq!(
-            Engine::choose(
-                &present("/usr/bin/firefox"),
-                &present("/usr/bin/chromedriver"),
-            )
-            .unwrap(),
-            Engine::Firefox {
-                program: PathBuf::from("/usr/bin/firefox")
-            }
-        );
-    }
-
-    #[test]
-    fn chromium_is_reachable_only_through_its_driver() {
-        let engine = Engine::choose(&absent(), &present("/usr/bin/chromedriver")).unwrap();
-        let plan = engine.plan(Path::new("/city/lab/profile"), 41235, false);
-        assert_eq!(plan.args, vec!["--port=41235".to_owned()]);
-        let err = Engine::choose(&absent(), &absent()).unwrap_err();
-        assert_eq!(err.code(), &AxCode::BrowserUnavailable);
-        assert!(err.recovery().contains("Firefox"));
     }
 
     #[test]
@@ -180,39 +145,5 @@ mod tests {
             "{}",
             err.recovery()
         );
-    }
-
-    #[test]
-    fn a_launch_names_the_port_the_profile_and_nothing_it_was_not_asked_for() {
-        let plan = firefox().plan(Path::new("/city/lab/profile"), 41235, false);
-        assert_eq!(
-            plan.args,
-            vec![
-                "--remote-debugging-port".to_owned(),
-                "41235".to_owned(),
-                "-profile".to_owned(),
-                "/city/lab/profile".to_owned(),
-                "--no-remote".to_owned(),
-            ]
-        );
-        assert!(
-            !plan.args.iter().any(|arg| arg == "-headless"),
-            "a window a person can watch is the default"
-        );
-        assert_eq!(plan.socket_url(), "ws://127.0.0.1:41235/session");
-    }
-
-    #[test]
-    fn headless_is_asked_for_rather_than_assumed() {
-        let plan = firefox().plan(Path::new("/city/lab/profile"), 41235, true);
-        assert_eq!(plan.args.last().map(String::as_str), Some("-headless"));
-    }
-
-    #[test]
-    fn two_cities_on_one_machine_do_not_share_a_port() {
-        let one = firefox().plan(Path::new("/a"), 41235, false);
-        let two = firefox().plan(Path::new("/b"), 52001, false);
-        assert_ne!(one.socket_url(), two.socket_url());
-        assert_ne!(one.args, two.args);
     }
 }

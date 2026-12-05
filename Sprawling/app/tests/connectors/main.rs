@@ -121,49 +121,6 @@ impl accounting::ModelFactory for Listeners {
 
 pub(crate) struct Scripted(String);
 
-pub(crate) type Listing = Arc<Mutex<Option<String>>>;
-pub(crate) struct Revisions(Listing);
-
-impl accounting::Connectors for Revisions {
-    fn connect(
-        &self,
-        server: &kernel::McpServer,
-        _write_root: &std::path::Path,
-        confidential: bool,
-        _resolve: &gateway::SecretResolver,
-    ) -> Result<(Vec<agent_protocols::McpTool>, accounting::Reached), AxError> {
-        let listing = self.0.lock().unwrap().clone().ok_or_else(|| {
-            AxError::failure(
-                kernel::AxCode::ToolUnavailable,
-                "list a scripted connector",
-                server.label.as_str(),
-            )
-            .with_recovery("restore the scripted listing")
-        })?;
-        let tools =
-            agent_protocols::tools_from(&server.label, &agent_protocols::Rpc::read(&listing)?)?
-                .into_iter()
-                .map(|entry| {
-                    agent_protocols::McpTool::new(
-                        entry.meta,
-                        entry.remote,
-                        Box::new(agent_protocols::ScriptedOutbound::new()),
-                        confidential,
-                    )
-                })
-                .collect::<Result<Vec<_>, AxError>>()?;
-        Ok((
-            tools,
-            accounting::Reached::Connected(agent_protocols::Handshake {
-                protocol_version: agent_protocols::PROTOCOL_VERSION.to_owned(),
-                server: "revisions".to_owned(),
-            }),
-        ))
-    }
-
-    fn invalidate(&self, _reference: &kernel::SecretRef) {}
-}
-
 impl accounting::Connectors for Scripted {
     fn connect(
         &self,
@@ -222,37 +179,6 @@ pub(crate) fn name_an_absent_server(city_root: &std::path::Path) {
             b"\n[[mcp]]\nlabel = \"apps\"\ncommand = \"sprawling-no-such-server\"\nargs = []\n",
         )
         .unwrap();
-}
-
-pub(crate) fn listing(tools: &[(&str, &str)]) -> String {
-    let tools: Vec<serde_json::Value> = tools
-        .iter()
-        .map(|(name, description)| {
-            serde_json::json!({
-                "name": name,
-                "description": description,
-                "inputSchema": {"type": "object"},
-            })
-        })
-        .collect();
-    serde_json::json!({"jsonrpc": "2.0", "id": 1, "result": {"tools": tools}}).to_string()
-}
-
-pub(crate) fn revision_city(
-    initial: &str,
-) -> (
-    tempfile::TempDir,
-    accounting::worker::RunWorker,
-    Listing,
-    Arc<Mutex<Vec<String>>>,
-) {
-    let listing = Arc::new(Mutex::new(Some(initial.to_owned())));
-    let offered = Arc::new(Mutex::new(Vec::new()));
-    let (dir, worker) = lab_city(
-        Box::new(Listeners(Arc::clone(&offered))),
-        Box::new(Revisions(Arc::clone(&listing))),
-    );
-    (dir, worker, listing, offered)
 }
 
 pub(crate) fn dispatch_one_run(

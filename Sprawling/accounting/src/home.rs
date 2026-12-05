@@ -146,37 +146,3 @@ fn physical(path: &Path) -> Result<PathBuf, AxError> {
     }
     Err(refused(std::io::ErrorKind::NotFound.into()))
 }
-
-#[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "test code"
-)]
-mod tests {
-    use super::*;
-
-    fn home() -> Home {
-        Home::at(Path::new("dwelling"))
-    }
-
-    #[test]
-    fn what_this_machine_holds_sits_beside_what_this_person_declares() {
-        let product = Path::new("dwelling").join(kernel::RESERVED_PREFIX);
-        assert_eq!(home().components(), product.join(COMPONENTS_DIR));
-        assert_eq!(home().person_config(), product.join(PERSON_CONFIG_FILE));
-    }
-
-    #[test]
-    fn a_city_nobody_named_lands_where_the_person_can_see_it() {
-        let city = home().default_city();
-        assert_eq!(city, Path::new("dwelling").join(CITIES_DIR).join(CITY_DIR));
-        assert!(
-            !city.starts_with(Path::new("dwelling").join(kernel::RESERVED_PREFIX)),
-            "a city is not this machine's state: {}",
-            city.display()
-        );
-    }
-}

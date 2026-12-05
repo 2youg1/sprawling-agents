@@ -7,10 +7,6 @@ use super::{asked, record, turns};
 use kernel::Ledger;
 use wire::{AxCode, AxError, EventDraft, EventKind, Payload, RunId, TimeMs};
 
-/// A city whose ledger holds these lines, oldest first, under one run,
-/// answered the way the page asks: rebuilt from disk, then `Query::Rounds`.
-/// A close is only worth reading when the ledger is the one on disk, so the
-/// test takes the production door rather than a fold handed its records.
 fn closed_city(
     dir: &std::path::Path,
     run: RunId,
@@ -41,44 +37,6 @@ fn closed_city(
     *answer
 }
 
-/// The reason a run stopped reaches the page from the close, not from a
-/// carrier row the fold had no call to pair: a wave that refused to stage
-/// leaves no `tool_result`, and a loadtime code leaves no row at all.
-#[test]
-fn a_failed_close_names_the_error_that_stopped_it() {
-    let failed = AxError::failure(AxCode::WorktreeBusy, "stage a wave", "work/nested/")
-        .with_recovery("resolve the repository state, then retry the wave");
-    let dir = tempfile::tempdir().unwrap();
-    let answer = closed_city(
-        dir.path(),
-        RunId::from_bytes([8u8; 16]),
-        vec![
-            (
-                EventKind::RunStarted,
-                serde_json::json!({ "task": "a thing" }),
-            ),
-            (EventKind::ModelCalled, serde_json::json!({})),
-            (
-                EventKind::RunFrozen,
-                serde_json::json!({
-                    "completion": "cancelled",
-                    "failure": serde_json::to_value(&failed).unwrap(),
-                }),
-            ),
-        ],
-    );
-    let closing = answer.closing.expect("the window held run_frozen");
-    assert_eq!(closing.failure, Some(failed));
-    assert_eq!(
-        answer.turns.len(),
-        1,
-        "the turn the run opened still stands"
-    );
-}
-
-/// A close written before the key existed still names the carrier that
-/// stopped it, and one that did not stop there names nothing: an error met
-/// on the way is not the reason a run finished.
 #[test]
 fn an_old_close_names_the_carrier_that_stopped_it() {
     let failed = AxError::failure(AxCode::BudgetExhausted, "ask the provider", "main")

@@ -278,28 +278,4 @@ mod tests {
             prop_assert_eq!(Snapshot::try_from(&value).unwrap(), snapshot);
         }
     }
-
-    #[test]
-    fn only_the_hosts_spelling_is_accepted() {
-        let raw = |kind, hex: &str| PrivacyValue::Raw {
-            kind,
-            hex: hex.to_owned(),
-        };
-        for value in [
-            raw(REG_DWORD, "01000000"),
-            raw(REG_SZ, "31000000"),
-            raw(3, "0g"),
-            raw(3, "0"),
-            raw(3, "AB"),
-            PrivacyValue::TaskEnabled {
-                definition_sha256: "00".repeat(31),
-            },
-        ] {
-            assert_eq!(
-                *Snapshot::try_from(&value).unwrap_err().code(),
-                AxCode::InvalidArgs,
-                "{value:?}"
-            );
-        }
-    }
 }

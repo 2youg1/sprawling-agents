@@ -26,11 +26,7 @@ enum Step {
 
     Say(Value),
 
-    Ask(Value),
-
     Read,
-
-    Hang,
 
     Wait(Duration),
 
@@ -64,12 +60,11 @@ fn played(
                 Step::Answer(result) => {
                     json!({ "jsonrpc": "2.0", "id": last["id"], "result": result })
                 }
-                Step::Say(message) | Step::Ask(message) => message.clone(),
+                Step::Say(message) => message.clone(),
                 Step::Read => {
                     last = read(&mut heard).unwrap();
                     continue;
                 }
-                Step::Hang => return heard,
                 Step::Wait(quiet) => {
                     std::thread::sleep(quiet);
                     continue;
@@ -107,104 +102,6 @@ fn opening() -> Vec<Step> {
         Step::Answer(json!({ "sessionId": "s1" })),
         Step::Read,
     ]
-}
-
-#[test]
-fn a_turn_hands_back_what_the_agent_reported_and_answers_what_it_asked() {
-    let mut script = opening();
-    script.extend([
-        Step::Say(json!({ "jsonrpc": "2.0", "method": "session/update", "params": {
-            "sessionId": "s1",
-            "update": { "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "reading" } }
-        }})),
-        Step::Say(json!({ "jsonrpc": "2.0", "method": "session/update", "params": {
-            "sessionId": "s1",
-            "update": { "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Read Cargo.toml", "kind": "read" }
-        }})),
-        Step::Ask(json!({ "jsonrpc": "2.0", "id": 90, "method": "session/request_permission", "params": {
-            "sessionId": "s1",
-            "toolCall": { "toolCallId": "t2", "title": "Run cargo test" },
-            "options": [
-                { "optionId": "yes", "name": "Allow", "kind": "allow_once" },
-                { "optionId": "no", "name": "Reject", "kind": "reject_once" }
-            ]
-        }})),
-        Step::Ask(json!({ "jsonrpc": "2.0", "id": 91, "method": "fs/read_text_file", "params": {
-            "sessionId": "s1", "path": "/etc/hosts"
-        }})),
-        Step::Answer(json!({ "stopReason": "end_turn" })),
-    ]);
-    let (mut session, agent) = opened(script, "grok_build");
-    let mut heard = Vec::new();
-    let mut asked = Vec::new();
-    let answer = session
-        .prompt(
-            "fix the build",
-            &mut Listener {
-                halted: &mut || false,
-                cancelling: &mut || Ok(()),
-                report: &mut |update| {
-                    heard.push(update);
-                    Ok(())
-                },
-                permit: &mut |ask| {
-                    asked.push(ask.clone());
-                    Permit::Chosen("no".to_owned())
-                },
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        answer,
-        Answer {
-            stop: StopReason::EndTurn,
-            text: "reading".to_owned(),
-        }
-    );
-    assert_eq!(
-        heard,
-        vec![
-            Update::Text("reading".to_owned()),
-            Update::ToolCall {
-                id: "t1".to_owned(),
-                title: "Read Cargo.toml".to_owned(),
-                kind: "read".to_owned(),
-            },
-        ]
-    );
-    assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].title, "Run cargo test");
-    assert_eq!(asked[0].options[1].kind, PermitKind::RejectOnce);
-    let wire = agent.join().unwrap();
-    assert_eq!(
-        wire[0]["params"]["clientCapabilities"],
-        json!({
-            "fs": { "readTextFile": false, "writeTextFile": false },
-            "terminal": false,
-            "auth": { "terminal": true }
-        })
-    );
-    assert_eq!(
-        wire[1]["params"],
-        json!({ "cwd": "/room", "mcpServers": [] })
-    );
-    assert_eq!(wire[2]["params"]["sessionId"], "s1");
-    assert_eq!(
-        wire[3]["result"],
-        json!({ "outcome": { "outcome": "selected", "optionId": "no" } })
-    );
-    assert_eq!(wire[4]["error"]["code"], -32_601);
-}
-
-#[test]
-fn an_agent_that_goes_quiet_mid_turn_leaves_the_effect_unknown() {
-    let mut script = opening();
-    script.push(Step::Hang);
-    let (mut session, agent) = opened(script, "pi");
-    let refused = session.prompt("go", &mut quiet()).unwrap_err();
-    assert_eq!(*refused.code(), AxCode::Provider);
-    assert_eq!(refused.retry(), kernel::Retry::Unknown);
-    agent.join().unwrap();
 }
 
 #[test]

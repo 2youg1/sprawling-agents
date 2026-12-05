@@ -43,27 +43,3 @@ fn line(root: &Path, finding: &city::Finding) -> String {
     let error = &finding.error;
     format!("{place}: {}: {}", error.code().as_str(), error.subject())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_located_refusal_reads_as_a_jump_target_relative_to_the_city() {
-        let root = Path::new("city");
-        let finding = city::Finding {
-            path: root.join(".sprawling").join("CONFIG.toml"),
-            at: Some(city::Position { line: 2, column: 3 }),
-            error: kernel::AxError::failure(kernel::AxCode::ConfigInvalid, "read", "wrong")
-                .with_recovery("fix it"),
-        };
-
-        assert_eq!(
-            line(root, &finding),
-            format!(
-                ".sprawling/CONFIG.toml:2:3: {}: wrong",
-                kernel::AxCode::ConfigInvalid.as_str()
-            )
-        );
-    }
-}

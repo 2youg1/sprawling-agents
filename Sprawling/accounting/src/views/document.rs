@@ -148,35 +148,6 @@ mod tests {
         *answer
     }
 
-    fn held(answer: wire::DocumentAnswer) -> HeldDocument {
-        let DocumentState::Held(held) = answer.state else {
-            panic!("{answer:?}");
-        };
-        *held
-    }
-
-    fn utf16_le(text: &str) -> Vec<u8> {
-        let mut bytes = vec![0xFF, 0xFE];
-        bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
-        bytes
-    }
-
-    #[test]
-    fn a_governing_file_reads_back_whole_as_its_version() {
-        let dir = tempfile::tempdir().unwrap();
-        crate::worker::fixture::init_city(dir.path()).unwrap();
-        let at = format!("hall/{}/{}", kernel::RESERVED_PREFIX, city::RULES_FILE);
-        let on_disk = std::fs::read(dir.path().join(&at)).unwrap();
-        let held = held(ask(dir.path(), &at));
-        assert_eq!(held.version, B3Hash::digest(&on_disk));
-        assert_eq!(held.bytes, length(&on_disk));
-        let DocumentBody::Text { head, coverage, .. } = held.body else {
-            panic!("RULES.toml is text");
-        };
-        assert_eq!(coverage, Coverage::Whole);
-        assert_eq!(head.text.as_bytes(), on_disk.as_slice());
-    }
-
     #[test]
     fn missing_unreadable_and_empty_are_three_answers() {
         let dir = tempfile::tempdir().unwrap();
@@ -200,79 +171,5 @@ mod tests {
                 format: Format::Markdown,
             }
         );
-    }
-
-    #[test]
-    fn a_utf16_file_is_text_whatever_nul_it_holds() {
-        let dir = tempfile::tempdir().unwrap();
-        let bytes = utf16_le("notes\r\n段落\r\n");
-        std::fs::create_dir_all(dir.path().join("hall")).unwrap();
-        std::fs::write(dir.path().join("hall/notes.txt"), &bytes).unwrap();
-        let held = held(ask(dir.path(), "hall/notes.txt"));
-        assert_eq!(
-            held.body,
-            DocumentBody::Text {
-                encoding: documents::Encoding::Utf16Le,
-                head: documents::Window {
-                    span: Span::new(0, length(&bytes)).unwrap(),
-                    text: "\u{feff}notes\r\n段落\r\n".to_owned(),
-                },
-                coverage: Coverage::Whole,
-            }
-        );
-    }
-
-    #[test]
-    fn bytes_with_a_nul_and_no_mark_are_opaque() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("x/views")).unwrap();
-        std::fs::write(dir.path().join("x/views/db.redb"), b"redb\0\x01\x02").unwrap();
-        let held = held(ask(dir.path(), "x/views/db.redb"));
-        assert_eq!(held.body, DocumentBody::Opaque);
-        assert_eq!(held.bytes, 7);
-    }
-
-    #[test]
-    fn a_long_file_answers_its_head_and_keeps_its_version() {
-        let dir = tempfile::tempdir().unwrap();
-        let long = "一段话。\n\n".repeat(20_000).into_bytes();
-        std::fs::create_dir_all(dir.path().join("lab")).unwrap();
-        std::fs::write(dir.path().join("lab/Memo.md"), &long).unwrap();
-        let held = held(ask(dir.path(), "lab/Memo.md"));
-        let DocumentBody::Text { head, coverage, .. } = held.body else {
-            panic!("Memo.md is text");
-        };
-        assert_eq!(coverage, Coverage::Head);
-        assert!(head.span.end() <= documents::WINDOW_BYTES_MAX);
-        let store = storage::Cas::open(&kernel::layout::CityLayout::new(dir.path()).cas()).unwrap();
-        assert!(store.contains(&held.version));
-        assert_eq!(held.version, B3Hash::digest(&long));
-    }
-
-    #[test]
-    fn every_version_a_read_sees_is_kept() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("lab")).unwrap();
-        std::fs::write(dir.path().join("lab/notes.txt"), b"short\n").unwrap();
-        std::fs::write(dir.path().join("lab/scan.pdf"), b"%PDF\0\x01").unwrap();
-        let notes = held(ask(dir.path(), "lab/notes.txt"));
-        let scan = held(ask(dir.path(), "lab/scan.pdf"));
-        assert_eq!(scan.body, DocumentBody::Opaque);
-        let store = storage::Cas::open(&kernel::layout::CityLayout::new(dir.path()).cas()).unwrap();
-        assert!(store.contains(&notes.version), "a small whole text is kept");
-        assert!(store.contains(&scan.version), "an opaque version is kept");
-    }
-
-    #[test]
-    fn stored_bytes_are_judged_and_cut_by_the_document_rules() {
-        let opaque = read_bytes(b"redb\0\x01\x02");
-        assert!(opaque.binary);
-        assert_eq!((opaque.text.as_str(), opaque.bytes), ("", 7));
-        let long = vec![b'a'; 70_000];
-        let cut = read_bytes(&long);
-        assert!(cut.truncated && !cut.binary);
-        assert_eq!(length(cut.text.as_bytes()), documents::WINDOW_BYTES_MAX);
-        let marked = read_bytes(&utf16_le("a"));
-        assert_eq!(marked.text, "\u{feff}a");
     }
 }

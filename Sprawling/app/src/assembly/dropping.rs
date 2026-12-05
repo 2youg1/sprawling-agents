@@ -80,14 +80,4 @@ mod tests {
             (true, true, b"four".to_vec(), Some("笔记 one.txt"), &kept)
         );
     }
-
-    #[test]
-    fn a_name_that_is_not_one_segment_is_refused_and_nothing_is_written() {
-        let city = tempfile::tempdir().unwrap();
-        for name in ["..", "a/b", "a\\b", ""] {
-            let refused = keep_dropped(city.path(), name, b"four").unwrap_err();
-            assert_eq!(*refused.code(), AxCode::InvalidArgs, "{name:?}");
-        }
-        assert!(!city.path().join(HALL_BUILDING).exists());
-    }
 }

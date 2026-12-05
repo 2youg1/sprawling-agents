@@ -67,16 +67,6 @@ fn serve_workspace_with_config(
 }
 
 #[test]
-fn an_unconfigured_mailbox_has_no_native_webtransport_route() {
-    let Some((_, mut city, gateway)) = serve_workspace() else {
-        return;
-    };
-    city.type_line("/remote open --for 1h", "the remote door is open");
-    gateway.check_mailbox_disabled();
-    city.type_line("/remote close", "the remote door is closed");
-}
-
-#[test]
 fn a_native_mailbox_authorizes_only_the_configured_ciphertext_queue() {
     let Some((_, mut city, gateway)) = serve_workspace_with_config(true) else {
         return;

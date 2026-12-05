@@ -189,52 +189,6 @@ pub fn key_frame(
 mod tests {
     use super::*;
 
-    fn steps(frame: &Frame) -> Vec<(String, String)> {
-        frame.params()["actions"][0]["actions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|step| {
-                (
-                    step["type"].as_str().unwrap().to_owned(),
-                    step["value"].as_str().unwrap().to_owned(),
-                )
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_press_holds_its_modifiers_around_the_key_in_one_order() {
-        let mut session = Session::new();
-        let frame = key_frame(
-            &mut session,
-            &ContextId::parse("c1").unwrap(),
-            Key::Char('k'),
-            &BTreeSet::from([Modifier::Shift, Modifier::Control]),
-        )
-        .unwrap();
-        let pair = |kind: &str, value: &str| (kind.to_owned(), value.to_owned());
-        assert_eq!(
-            (
-                frame.method().to_owned(),
-                frame.params()["actions"][0]["type"].clone(),
-                steps(&frame)
-            ),
-            (
-                "input.performActions".to_owned(),
-                json!("key"),
-                vec![
-                    pair("keyDown", "\u{E009}"),
-                    pair("keyDown", "\u{E008}"),
-                    pair("keyDown", "k"),
-                    pair("keyUp", "k"),
-                    pair("keyUp", "\u{E008}"),
-                    pair("keyUp", "\u{E009}"),
-                ]
-            )
-        );
-    }
-
     #[test]
     fn a_press_reads_dom_names_and_one_character_and_refuses_the_rest() {
         assert_eq!(

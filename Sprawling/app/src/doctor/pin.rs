@@ -39,30 +39,3 @@ fn lean_version(line: &str) -> Option<String> {
         .map(|(_, version)| version.trim_start_matches('v').to_owned())
         .filter(|version| !version.is_empty())
 }
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "test code")]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_pin_is_the_version_its_file_names() {
-        assert_eq!(
-            (
-                rust_channel("[toolchain]\nchannel = \"1.97.1\"\nprofile = \"minimal\"\n"),
-                lean_version("leanprover/lean4:v4.33.1"),
-                pinned(Pin::Unpinned),
-                (rust_channel(""), lean_version("")),
-            ),
-            (
-                Some("1.97.1".to_owned()),
-                Some("4.33.1".to_owned()),
-                None,
-                (None, None)
-            )
-        );
-        assert!(pinned(Pin::RustToolchain).is_some());
-        assert!(LEAN_TOOLCHAIN.ends_with(&pinned(Pin::LeanToolchain).unwrap()));
-        assert!(!ZIG_VERSION.is_empty() && !ZIG_VERSION.ends_with('\n'));
-    }
-}

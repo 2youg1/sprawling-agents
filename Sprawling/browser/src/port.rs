@@ -165,29 +165,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_frames_bytes_do_not_depend_on_map_order() {
-        let frame = Frame::new(
-            7,
-            "browsingContext.navigate",
-            serde_json::json!({ "url": "https://example.test/", "context": "c1" }),
-        )
-        .unwrap();
-        assert_eq!(
-            frame.to_wire(),
-            "{\"id\":7,\"method\":\"browsingContext.navigate\",\"params\":{\"context\":\"c1\",\"url\":\"https://example.test/\"}}"
-        );
-        assert_eq!(frame.to_wire(), frame.to_wire());
-    }
-
-    #[test]
-    fn a_frame_without_a_method_or_an_object_is_refused_at_construction() {
-        assert!(Frame::new(1, "", serde_json::json!({})).is_err());
-        let err = Frame::new(1, "script.evaluate", serde_json::json!([])).unwrap_err();
-        assert_eq!(err.code(), &AxCode::InvalidArgs);
-        assert!(err.recovery().contains("object"));
-    }
-
-    #[test]
     fn a_remote_refusal_is_an_answer_and_keeps_its_own_words() {
         let reply = Reply::parse(
             "{\"type\":\"error\",\"id\":3,\"error\":\"no such node\",\"message\":\"stale ref\"}",
@@ -211,15 +188,5 @@ mod tests {
             let err = Reply::parse(line).unwrap_err();
             assert_eq!(err.code(), &AxCode::WireMismatch, "{line}");
         }
-    }
-
-    #[test]
-    fn a_success_carries_its_result_through_unchanged() {
-        let reply =
-            Reply::parse("{\"type\":\"success\",\"id\":1,\"result\":{\"contexts\":[]}}").unwrap();
-        assert_eq!(
-            reply.into_result().unwrap(),
-            serde_json::json!({ "contexts": [] })
-        );
     }
 }

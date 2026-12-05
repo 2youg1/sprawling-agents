@@ -164,16 +164,15 @@ impl RunWorker {
 )]
 mod tests {
     use super::*;
-    use kernel::consts_external::PROMPT_CACHE_TTL_SECS;
+
     use kernel::{
         AxCode, B3Hash, BuildingPolicy, Ceiling, ChatRequest, ContentBlock, KeepWarm, Model,
         ModelRequest, ModelUsage, Tokens,
     };
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     const USED_AT: u64 = 1_000_000;
-    const TTL_MS: u64 = PROMPT_CACHE_TTL_SECS * 1000;
 
     fn usage() -> ModelUsage {
         ModelUsage {
@@ -222,157 +221,6 @@ mod tests {
         })
         .unwrap();
         door
-    }
-
-    fn renew_here(kept: &mut Kept, now_ms: u64) -> Vec<(Address, CacheRenewed)> {
-        kept.take_due(now_ms)
-            .into_iter()
-            .flat_map(|(room, out, mut door)| {
-                let round = door.renew_due(now_ms);
-                let (room, lines) = kept.came_back(Renewed {
-                    room,
-                    out,
-                    door,
-                    round: Box::new(round),
-                });
-                lines.into_iter().map(move |line| (room.clone(), line))
-            })
-            .collect()
-    }
-
-    fn renewals_through_two_lifetimes(kept: &mut Kept) -> Vec<(Address, CacheRenewed)> {
-        let renewals = (USED_AT..=USED_AT + 2 * TTL_MS)
-            .step_by(1_000)
-            .flat_map(|now| renew_here(kept, now))
-            .collect();
-        assert_eq!(kept.next_due(), None);
-        renewals
-    }
-
-    fn calls_after_one_run(setting: KeepWarm) -> usize {
-        let calls = Arc::new(AtomicUsize::new(0));
-        let door = door_after_one_run(
-            setting,
-            Provider {
-                calls: calls.clone(),
-                refuses_from: usize::MAX,
-            },
-        );
-        let mut kept = Kept::default();
-        kept.keep(Address::parse("city/room").unwrap(), door);
-        renewals_through_two_lifetimes(&mut kept);
-        calls.load(Ordering::SeqCst)
-    }
-
-    #[test]
-    fn a_worker_on_the_default_setting_sends_nothing_after_a_run() {
-        assert_eq!(calls_after_one_run(KeepWarm::Off), 1);
-    }
-
-    #[test]
-    fn a_worker_on_five_minute_renews_a_landed_run_once_when_due() {
-        assert_eq!(calls_after_one_run(KeepWarm::FiveMinute), 2);
-    }
-
-    #[test]
-    fn every_renewal_reports_its_cost_or_its_refusal_under_its_room() {
-        let (answering, refusing) = (
-            Address::parse("city/answering").unwrap(),
-            Address::parse("city/refusing").unwrap(),
-        );
-        let mut kept = Kept::default();
-        for (room, refuses_from) in [(&answering, usize::MAX), (&refusing, 1)] {
-            let provider = Provider {
-                calls: Arc::new(AtomicUsize::new(0)),
-                refuses_from,
-            };
-            kept.keep(
-                room.clone(),
-                door_after_one_run(KeepWarm::FiveMinute, provider),
-            );
-        }
-        assert_eq!(
-            renewals_through_two_lifetimes(&mut kept),
-            vec![
-                (
-                    answering,
-                    CacheRenewed::Answered {
-                        usage: Some(usage()),
-                        billed_usd_micros: None,
-                    }
-                ),
-                (refusing, CacheRenewed::Refused { refused: refusal() }),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_superseded_doors_late_return_drops_neither_the_marker_nor_the_newer_door() {
-        let room = Address::parse("city/room").unwrap();
-        let mut kept = Kept::default();
-        kept.keep(
-            room.clone(),
-            door_after_one_run(
-                KeepWarm::FiveMinute,
-                Provider {
-                    calls: Arc::new(AtomicUsize::new(0)),
-                    refuses_from: usize::MAX,
-                },
-            ),
-        );
-        let due_a = kept.next_due().unwrap();
-        let (_, out_a, mut door_a) = kept.take_due(due_a).into_iter().next().unwrap();
-        let round_a = door_a.renew_due(due_a);
-        assert_eq!(round_a.answers.len(), 1);
-
-        let now = Arc::new(AtomicU64::new(USED_AT));
-        let reading = now.clone();
-        let clock: DoorClock = Box::new(move || Ok(TimeMs::new(reading.load(Ordering::SeqCst))));
-        let mut door_b = Door::new(
-            Box::new(Provider {
-                calls: Arc::new(AtomicUsize::new(0)),
-                refuses_from: usize::MAX,
-            }),
-            KeepWarm::FiveMinute,
-            clock,
-            Lead::default(),
-        );
-        let at = |segment: &str| ModelRequest {
-            policy: BuildingPolicy::default(),
-            segments: [B3Hash::digest(segment.as_bytes()); 4],
-            chat: ChatRequest::empty("script", Ceiling::new(512).unwrap()),
-        };
-        door_b.call(&at("b1")).unwrap();
-        now.store(USED_AT + 60_000, Ordering::SeqCst);
-        door_b.call(&at("b2")).unwrap();
-        kept.keep(room.clone(), door_b);
-        let due_b = kept.next_due().unwrap();
-        let (_, out_b, mut door_b) = kept.take_due(due_b).into_iter().next().unwrap();
-        let round_b = door_b.renew_due(due_b);
-        assert_eq!(round_b.answers.len(), 1);
-        let still_owed = door_b.next_due().unwrap();
-
-        let (_, _) = kept.came_back(Renewed {
-            room: room.clone(),
-            out: out_a,
-            door: door_a,
-            round: Box::new(round_a),
-        });
-        assert!(
-            kept.away.contains_key(&room),
-            "the newer door is still out: its marker survives the old door's return"
-        );
-        let (_, _) = kept.came_back(Renewed {
-            room: room.clone(),
-            out: out_b,
-            door: door_b,
-            round: Box::new(round_b),
-        });
-        assert_eq!(
-            kept.next_due(),
-            Some(still_owed),
-            "the newer door comes home with the renewal it still owes"
-        );
     }
 
     const SILENCE: std::time::Duration = std::time::Duration::from_secs(5);

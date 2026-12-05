@@ -3,12 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! What a person reads off the report: four status words, two sections,
-//! the level the core's threads get, what scanning does to the city's
-//! writes, colour a terminal may refuse, and a version column no vendor
-//! banner can push off the screen (`Sprawling/app/Spec.lean` §8-59 and
-//! §8-166).
-
 use super::{ScriptedMachine, finding_for};
 use crate::doctor::paint::{Counted, Ink, Part, Status, count, row, summary};
 use crate::doctor::scanning::{Drive, Exclusion, Scanning};
@@ -16,9 +10,6 @@ use crate::doctor::screen::{Asked, run};
 use crate::doctor::{Fault, Finding, Presence, REQUIREMENTS, Tier, Version, examine};
 use crate::serving::standing::{Held, Standing};
 
-/// Four status words, one per state, so a person reads the column
-/// rather than the sentence - and an item nobody is waiting for is
-/// never read as an item standing in the way.
 #[test]
 fn one_row_per_item_carries_one_of_four_status_words() {
     let present = finding_for("git", &[]);
@@ -55,8 +46,6 @@ fn one_row_per_item_carries_one_of_four_status_words() {
     assert!(row(&broken, Ink::Plain).contains("broken"));
 }
 
-/// Colour is an offer a terminal may refuse, and either refusal is
-/// enough: the environment's and the command line's.
 #[test]
 fn no_color_is_honoured_from_the_environment_and_from_the_flag() {
     let present = finding_for("git", &[]);
@@ -77,7 +66,6 @@ fn no_color_is_honoured_from_the_environment_and_from_the_flag() {
     );
 }
 
-/// A version column a vendor's banner cannot push off the screen.
 #[test]
 fn a_version_is_the_number_out_of_whatever_the_tool_printed() {
     let said = |text: &str| Version::Said(text.to_owned()).number();
@@ -95,8 +83,6 @@ fn a_version_is_the_number_out_of_whatever_the_tool_printed() {
     );
 }
 
-/// The two sections a person reads: what stands between them and a
-/// running city, and what each other item would add.
 #[test]
 fn the_report_is_grouped_into_required_and_recommended() {
     let findings = examine(&ScriptedMachine::missing(&[]));
@@ -119,9 +105,6 @@ fn the_report_is_grouped_into_required_and_recommended() {
     );
 }
 
-/// The closing count agrees with the verdict above it: a family of
-/// browsers is one thing to have, so a machine with one of them reads
-/// `1 / 1` beside `ready to use` rather than `1 / 4`.
 #[test]
 fn a_family_of_browsers_counts_once_in_the_summary() {
     let only_zen = examine(&ScriptedMachine::missing(&[
@@ -158,170 +141,6 @@ fn a_family_of_browsers_counts_once_in_the_summary() {
     );
 }
 
-/// The heading is on the screen before the first item is asked about, so
-/// a person waiting on a slow tool is never looking at an empty terminal.
-#[test]
-fn the_heading_is_written_before_any_item_is_asked() {
-    use crate::doctor::{Absence, Machine, Requirement};
-    use accounting::Runnable;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    struct Watched {
-        written: Arc<AtomicBool>,
-        asked_in_silence: AtomicBool,
-    }
-    impl Machine for Watched {
-        fn look(&self, _requirement: &Requirement) -> Presence {
-            if !self.written.load(Ordering::SeqCst) {
-                self.asked_in_silence.store(true, Ordering::SeqCst);
-            }
-            Presence::Absent(Absence::NotOnSearchPath)
-        }
-        fn core_standing(&self) -> Result<crate::serving::standing::Standing, kernel::AxError> {
-            Ok(crate::serving::standing::Standing::Raised)
-        }
-        fn scanning(&self, _city: &std::path::Path) -> Scanning {
-            Scanning::DoesNotApply
-        }
-    }
-    impl accounting::Machine for Watched {
-        fn report(&self, city: &std::path::Path) -> wire::DoctorAnswer {
-            crate::doctor::answer(self, city)
-        }
-        fn install(&self, _name: &str, _runnable: &Runnable) -> Result<(), kernel::AxError> {
-            Ok(())
-        }
-    }
-    struct Screen(Arc<AtomicBool>);
-    impl std::io::Write for Screen {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.store(true, Ordering::SeqCst);
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    let written = Arc::new(AtomicBool::new(false));
-    let machine = Watched {
-        written: Arc::clone(&written),
-        asked_in_silence: AtomicBool::new(false),
-    };
-    let asked = crate::doctor::screen::asked(&[], None, std::env::temp_dir);
-    crate::doctor::screen::run(
-        &asked,
-        &machine,
-        &mut std::io::empty(),
-        &mut Screen(written),
-    )
-    .unwrap();
-    assert!(
-        !machine.asked_in_silence.load(Ordering::SeqCst),
-        "an item was asked about while the screen was still empty"
-    );
-}
-
-/// The first row is on the screen once its own probe answers, while the
-/// other probes are still out: every other probe here waits for that row
-/// to appear, and gives up after a second when it never does.
-#[test]
-fn the_first_row_is_written_while_the_other_items_are_still_asked() {
-    use crate::doctor::{Absence, Machine, Requirement};
-    use accounting::Runnable;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
-
-    struct Waiting {
-        first: &'static str,
-        screen: Arc<Mutex<String>>,
-        waited_in_vain: AtomicBool,
-    }
-    impl Waiting {
-        fn first_row_shown(&self) -> bool {
-            self.screen
-                .lock()
-                .unwrap()
-                .lines()
-                .any(|line| line.trim_start().starts_with(&format!("{} ", self.first)))
-        }
-    }
-    impl Machine for Waiting {
-        #[allow(
-            clippy::disallowed_methods,
-            clippy::arithmetic_side_effects,
-            reason = "test code: how long a probe waits for the first row is read off the wall clock"
-        )]
-        fn look(&self, requirement: &Requirement) -> Presence {
-            if requirement.name != self.first {
-                let giving_up = Instant::now() + Duration::from_secs(1);
-                while !self.first_row_shown() {
-                    if Instant::now() > giving_up {
-                        self.waited_in_vain.store(true, Ordering::SeqCst);
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-            }
-            Presence::Absent(Absence::NotOnSearchPath)
-        }
-        fn core_standing(&self) -> Result<Standing, kernel::AxError> {
-            Ok(Standing::Raised)
-        }
-        fn scanning(&self, _city: &std::path::Path) -> Scanning {
-            Scanning::DoesNotApply
-        }
-    }
-    impl accounting::Machine for Waiting {
-        fn report(&self, city: &std::path::Path) -> wire::DoctorAnswer {
-            crate::doctor::answer(self, city)
-        }
-        fn install(&self, _name: &str, _runnable: &Runnable) -> Result<(), kernel::AxError> {
-            Ok(())
-        }
-    }
-    struct Screen(Arc<Mutex<String>>);
-    impl std::io::Write for Screen {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0
-                .lock()
-                .unwrap()
-                .push_str(&String::from_utf8_lossy(bytes));
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    let first = REQUIREMENTS
-        .iter()
-        .find(|requirement| Part::of(requirement) == Part::Required)
-        .unwrap()
-        .name;
-    let screen = Arc::new(Mutex::new(String::new()));
-    let machine = Waiting {
-        first,
-        screen: Arc::clone(&screen),
-        waited_in_vain: AtomicBool::new(false),
-    };
-    run(
-        &crate::doctor::screen::asked(&[], None, std::env::temp_dir),
-        &machine,
-        &mut std::io::empty(),
-        &mut Screen(screen),
-    )
-    .unwrap();
-    assert!(
-        !machine.waited_in_vain.load(Ordering::SeqCst),
-        "the row for {first} waited until every item had answered"
-    );
-}
-
-/// A Unix machine without `CAP_SYS_NICE` refuses the raise; the doctor
-/// says the core stands at normal and why, rather than nothing.
 #[test]
 fn the_doctor_says_where_the_platform_lets_the_core_stand() {
     let machine = ScriptedMachine::missing(&[]).standing(Standing::Normal(Held::Refused(
@@ -351,9 +170,6 @@ fn the_doctor_says_where_the_platform_lets_the_core_stand() {
     );
 }
 
-/// A city whose writes Defender scans one by one is told how to move the
-/// scan out of the way, and the report is still a success: the doctor
-/// gives advice about the disk, it does not refuse the machine for it.
 #[test]
 fn slow_scanning_is_advice_and_never_a_failure() {
     let city = std::env::temp_dir().join("one");

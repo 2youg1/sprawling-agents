@@ -5,7 +5,6 @@
 
 pub(in crate::worker) struct FakeProvider {
     seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
-    listing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     _handle: std::thread::JoinHandle<()>,
 }
 
@@ -16,48 +15,20 @@ pub(in crate::worker) enum FirstChat {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::worker) enum Reply {
-    Status {
-        status: u16,
-        headers: Vec<(String, String)>,
-        body: String,
-    },
-
-    Lost,
+pub(in crate::worker) struct Reply {
+    status: u16,
+    body: String,
 }
 
 impl Reply {
     pub(in crate::worker) fn answered(body: String) -> Reply {
-        Reply::Status {
-            status: 200,
-            headers: Vec::new(),
-            body,
-        }
+        Reply { status: 200, body }
     }
 
     pub(in crate::worker) fn refused(status: u16, error: &serde_json::Value) -> Reply {
-        Reply::Status {
+        Reply {
             status,
-            headers: Vec::new(),
             body: serde_json::json!({ "error": error }).to_string(),
-        }
-    }
-
-    pub(in crate::worker) fn with_header(self, name: &str, value: &str) -> Reply {
-        match self {
-            Reply::Status {
-                status,
-                mut headers,
-                body,
-            } => {
-                headers.push((name.to_owned(), value.to_owned()));
-                Reply::Status {
-                    status,
-                    headers,
-                    body,
-                }
-            }
-            Reply::Lost => Reply::Lost,
         }
     }
 }
@@ -77,11 +48,6 @@ impl FakeProvider {
 
     pub(in crate::worker) fn exchanges(&self) -> Vec<String> {
         self.seen.lock().unwrap().clone()
-    }
-
-    pub(in crate::worker) fn stop_listing(&self) {
-        self.listing
-            .store(false, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -149,25 +115,6 @@ impl Script {
             }
         }
     }
-}
-
-#[cfg(test)]
-pub(in crate::worker) fn fake_openai_routed(
-    models: &[&str],
-    routes: Vec<(&str, Vec<String>)>,
-    fallback: Vec<String>,
-) -> (String, FakeProvider) {
-    fake_openai_routed_with(models, routes, fallback, FirstChat::Answered)
-}
-
-#[cfg(test)]
-pub(in crate::worker) fn fake_openai_routed_with(
-    models: &[&str],
-    routes: Vec<(&str, Vec<String>)>,
-    fallback: Vec<String>,
-    first_chat: FirstChat,
-) -> (String, FakeProvider) {
-    serve(models, routed(routes, fallback), first_chat, unpaced())
 }
 
 pub(in crate::worker) type Pace = std::sync::Arc<dyn Fn(&str) + Send + Sync>;
@@ -269,8 +216,7 @@ fn serve(
 ) -> (String, FakeProvider) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
-    let listing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(!models.is_empty()));
-    let lists = std::sync::Arc::clone(&listing);
+    let list_models = !models.is_empty();
     let list = serde_json::json!({
         "data": models
             .iter()
@@ -301,7 +247,6 @@ fn serve(
             let dropping = std::sync::Arc::clone(&dropping);
             let pace = std::sync::Arc::clone(&pace);
             let list = list.clone();
-            let lists = std::sync::Arc::clone(&lists);
             std::thread::spawn(move || {
                 use std::io::ErrorKind;
                 let mut head = String::new();
@@ -352,25 +297,14 @@ fn serve(
                 recorder.lock().unwrap().push(head.clone());
                 let reply = if a_chat {
                     script.lock().unwrap().answer(&head)
-                } else if lists.load(std::sync::atomic::Ordering::SeqCst) {
+                } else if list_models {
                     Reply::answered(list)
                 } else {
                     Reply::refused(404, &serde_json::json!("no such route"))
                 };
-                let Reply::Status {
-                    status,
-                    headers,
-                    body,
-                } = reply
-                else {
-                    return;
-                };
-                let extra: String = headers
-                    .iter()
-                    .map(|(name, value)| format!("{name}: {value}\r\n"))
-                    .collect();
+                let Reply { status, body } = reply;
                 let response = format!(
-                    "HTTP/1.1 {status} OK\r\ncontent-type: application/json\r\n{extra}content-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 {status} OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 let _ = std::io::Write::write_all(&mut stream, response.as_bytes());
@@ -381,7 +315,6 @@ fn serve(
         format!("http://{addr}/v1"),
         FakeProvider {
             seen,
-            listing,
             _handle: handle,
         },
     )

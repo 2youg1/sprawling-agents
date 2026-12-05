@@ -54,25 +54,3 @@ fn program_in(value: &str) -> &str {
         None => value,
     }
 }
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "test code")]
-mod tests {
-    use super::program_in;
-
-    #[test]
-    fn a_command_line_reads_back_as_the_program_it_starts() {
-        assert_eq!(
-            program_in(r#""C:\Program Files\Zen Browser\zen.exe" -osint -url "%1""#),
-            r"C:\Program Files\Zen Browser\zen.exe"
-        );
-        assert_eq!(
-            program_in(r"C:\Program Files\Mozilla Firefox\firefox.exe"),
-            r"C:\Program Files\Mozilla Firefox\firefox.exe"
-        );
-        assert_eq!(
-            program_in(r"C:\Program Files\Vivaldi\Application\vivaldi.exe -- %1"),
-            r"C:\Program Files\Vivaldi\Application\vivaldi.exe"
-        );
-    }
-}

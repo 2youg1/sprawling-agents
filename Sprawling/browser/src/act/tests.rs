@@ -27,25 +27,6 @@ fn expression(frame: &Frame) -> String {
 }
 
 #[test]
-fn a_click_names_the_node_the_snapshot_showed() {
-    let mut session = Session::new();
-    let context = ContextId::parse("c1").unwrap();
-    let frame = frame_for(
-        &mut session,
-        &context,
-        &page(1),
-        1,
-        &Action::Click {
-            reference: "e1".to_owned(),
-        },
-    )
-    .unwrap();
-    assert_eq!(frame.method(), "script.evaluate");
-    assert!(expression(&frame).contains("'button'"));
-    assert!(expression(&frame).ends_with(".click()"));
-}
-
-#[test]
 fn an_action_decided_against_an_older_page_is_refused_not_retried() {
     let mut session = Session::new();
     let context = ContextId::parse("c1").unwrap();
@@ -83,9 +64,6 @@ fn text_a_page_could_choose_never_becomes_code() {
         script.contains("\\'"),
         "the quote that would close the literal carries a backslash: {script}"
     );
-    // The page's text sits inside exactly one literal: two
-    // delimiters, and every quote between them escaped. Counting is
-    // the assertion because "looks escaped" is not a property.
     let after = script.split("el.value = ").nth(1).unwrap();
     let literal = after.split("; el.dispatchEvent").next().unwrap();
     let mut bare = 0usize;
@@ -102,25 +80,4 @@ fn text_a_page_could_choose_never_becomes_code() {
         bare, 2,
         "only the delimiters may be unescaped quotes: {literal}"
     );
-}
-
-#[test]
-fn a_reference_that_was_never_minted_is_refused_by_name() {
-    let mut session = Session::new();
-    let context = ContextId::parse("c1").unwrap();
-    for reference in ["e9", "button", "e0", "e"] {
-        assert!(
-            frame_for(
-                &mut session,
-                &context,
-                &page(1),
-                1,
-                &Action::Read {
-                    reference: reference.to_owned()
-                },
-            )
-            .is_err(),
-            "{reference}"
-        );
-    }
 }

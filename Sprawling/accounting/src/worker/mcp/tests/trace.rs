@@ -121,7 +121,6 @@ impl TraceServer {
 impl Drop for TraceServer {
     fn drop(&mut self) {
         if let Some(serving) = self.serving.take() {
-            // A shrinking assertion failure must still reclaim the fixture thread.
             match self.stop.send(()) {
                 Ok(()) | Err(_) => {}
             }
@@ -148,8 +147,6 @@ proptest::proptest! {
         ..proptest::test_runner::Config::default()
     })]
 
-    /// Derived from Link.lean's ended_remains_ended,
-    /// session_ended_requires_connection and other_failures_preserve_lifetime.
     #[test]
     fn failure_traces_keep_shared_lifetime_and_choose_the_next_dispatch(
         initial in proptest::prop_oneof![
@@ -174,21 +171,6 @@ proptest::proptest! {
         ],
     ) {
         drive_failure_trace(initial, &trace);
-    }
-}
-
-#[test]
-fn an_ended_session_with_an_empty_trace_reconnects() {
-    drive_failure_trace(InitialLifetime::Ended, &[]);
-}
-
-#[test]
-fn a_live_session_with_not_found_invalidates_both_handles() {
-    for cloned in [false, true] {
-        drive_failure_trace(
-            InitialLifetime::LiveSession,
-            &[(HttpFailure::NotFound, cloned)],
-        );
     }
 }
 

@@ -485,10 +485,6 @@ mod tests;
 mod adoption_tests;
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "test code")]
-mod shipped_tests;
-
-#[cfg(test)]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -498,3 +494,7 @@ mod shipped_tests;
     reason = "test code"
 )]
 mod startup_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "test code")]
+mod shipped_tests;

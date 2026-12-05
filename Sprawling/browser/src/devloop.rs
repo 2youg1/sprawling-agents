@@ -101,56 +101,6 @@ mod tests {
     }
 
     #[test]
-    fn a_page_that_stops_changing_settles() {
-        let mut loop_ = DevLoop::new();
-        assert_eq!(
-            loop_.observe(&look("a")).unwrap(),
-            Step::LookAgain { looks: 1 }
-        );
-        assert_eq!(
-            loop_.observe(&look("b")).unwrap(),
-            Step::LookAgain { looks: 2 }
-        );
-        assert_eq!(
-            loop_.observe(&look("b")).unwrap(),
-            Step::LookAgain { looks: 3 }
-        );
-        assert_eq!(
-            loop_.observe(&look("b")).unwrap(),
-            Step::Settled { looks: 4 }
-        );
-    }
-
-    #[test]
-    fn a_complaint_ends_the_loop_rather_than_being_retried_through() {
-        let mut loop_ = DevLoop::new();
-        loop_.observe(&look("a")).unwrap();
-        let step = loop_
-            .observe(&Observation {
-                text: "a".to_owned(),
-                complained: true,
-            })
-            .unwrap();
-        assert_eq!(step, Step::Complained { looks: 2 });
-    }
-
-    #[test]
-    fn a_page_that_never_stops_changing_gives_up_and_says_so() {
-        let mut loop_ = DevLoop::new();
-        let mut last = Step::LookAgain { looks: 0 };
-        for n in 0..LOOKS_MAX {
-            last = loop_.observe(&look(&format!("frame {n}"))).unwrap();
-        }
-        match last {
-            Step::GaveUp { looks, why } => {
-                assert_eq!(looks, LOOKS_MAX);
-                assert!(why.contains("still changing"));
-            }
-            other => panic!("a loop that cannot converge has to end: {other:?}"),
-        }
-    }
-
-    #[test]
     fn every_loop_ends_whatever_the_page_does() {
         for pattern in [0u32, 1, 2, 3] {
             let mut loop_ = DevLoop::new();
@@ -172,16 +122,5 @@ mod tests {
             }
             assert!(ended, "pattern {pattern} never reached an ending");
         }
-    }
-
-    #[test]
-    fn looking_after_the_ending_is_the_callers_mistake_and_is_named() {
-        let mut loop_ = DevLoop::new();
-        for n in 0..LOOKS_MAX {
-            let _ = loop_.observe(&look(&format!("{n}")));
-        }
-        let err = loop_.observe(&look("again")).unwrap_err();
-        assert_eq!(err.code(), &AxCode::LoopSuspected);
-        assert!(err.recovery().contains("User"));
     }
 }

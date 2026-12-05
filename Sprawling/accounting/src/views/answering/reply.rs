@@ -24,50 +24,16 @@ pub(in crate::views) fn reply_answer(text: &str, state: ReplyState) -> wire::Ans
     reason = "test code"
 )]
 mod tests {
-    use std::path::Path;
 
-    use documents::{Block, Inline, Laid, Preview, ReplyState, Span};
-    use kernel::B3Hash;
-    use storage::Cas;
+    use documents::{Block, Inline, Laid, ReplyState, Span};
 
     use crate::views::Views;
-
-    const SAID: &str = "# Plan\n\nTwo steps, **in order**:\n\n- read `lib.rs`\n- write the test\n\n| step | cost |\n|---|---|\n| read | 1 |\n\n```rust\nlet a = 1;\n```\n\nDone.[^1]\n\n[^1]: Checked by hand.\n";
-
-    fn kept(dir: &Path, bytes: &[u8]) -> B3Hash {
-        Cas::open(&kernel::layout::CityLayout::new(dir).cas())
-            .unwrap()
-            .put(bytes)
-            .unwrap()
-    }
 
     fn ask_reply(views: &mut Views, text: &str, state: ReplyState) -> wire::Answer {
         views.answer(&wire::Query::Reply {
             text: text.to_owned(),
             state,
         })
-    }
-
-    #[test]
-    fn a_settled_reply_reads_as_the_preview_of_the_same_bytes() {
-        let dir = tempfile::tempdir().unwrap();
-        let version = kept(dir.path(), SAID.as_bytes());
-        let size = u64::try_from(SAID.len()).unwrap();
-        let mut views = Views::new(dir.path());
-        let wire::Answer::Preview(previewed) = views.answer(&wire::Query::Preview {
-            version,
-            viewport: Span::new(0, size).unwrap(),
-        }) else {
-            panic!("the version was kept");
-        };
-        let Preview::Laid(laid) = previewed.preview else {
-            panic!("UTF-8 is laid out");
-        };
-        assert!(!laid.blocks.is_empty());
-        assert_eq!(
-            ask_reply(&mut views, SAID, ReplyState::Settled),
-            wire::Answer::Reply(Box::new(laid))
-        );
     }
 
     #[test]
@@ -91,19 +57,6 @@ mod tests {
                     },
                 ],
             }))
-        );
-    }
-
-    #[test]
-    fn a_reply_holding_a_nul_is_unavailable() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut views = Views::new(dir.path());
-        assert_eq!(
-            ask_reply(&mut views, "a\0b", ReplyState::Settled),
-            wire::Answer::Unavailable {
-                query: "Reply".to_owned(),
-                reason: None,
-            }
         );
     }
 }

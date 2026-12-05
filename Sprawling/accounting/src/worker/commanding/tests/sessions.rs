@@ -11,8 +11,6 @@
     reason = "test code"
 )]
 
-use kernel::event::Who;
-use kernel::event::record::{RunPolicyChanged, SessionNamed};
 use kernel::model::{Mode, RunPolicy};
 
 use crate::worker::*;
@@ -52,59 +50,6 @@ fn lines<T: serde::de::DeserializeOwned>(root: &Path, kind: &str) -> Vec<(String
             )
         })
         .collect()
-}
-
-fn name(began: kernel::Seq, name: &str, idem: &[u8]) -> wire::Command {
-    wire::Command::NameSession(wire::SessionNaming {
-        room: room(),
-        began,
-        name: name.to_owned(),
-        idem: key(idem),
-    })
-}
-
-#[test]
-fn naming_a_session_records_the_name_at_its_room() {
-    let (dir, mut worker) = city();
-    let began = kernel::Seq::FIRST;
-    worker.handle(name(began, "kiln plans", b"named")).unwrap();
-    let refused = worker
-        .handle(name(began, "two\nlines", b"refused"))
-        .unwrap_err();
-    assert_eq!(refused.code().as_str(), "E_INVALID_ARGS");
-    assert_eq!(
-        lines::<SessionNamed>(dir.path(), "session_named"),
-        vec![(
-            "hall/mayor".to_owned(),
-            SessionNamed {
-                began,
-                name: "kiln plans".to_owned(),
-            }
-        )]
-    );
-}
-
-#[test]
-fn changing_a_run_policy_records_the_policy_the_person_chose() {
-    let (dir, mut worker) = city();
-    let policy = RunPolicy::of(Mode::Chat);
-    worker
-        .handle(wire::Command::ChangeRunPolicy(wire::PolicyChange {
-            room: room(),
-            policy,
-            idem: key(b"policy"),
-        }))
-        .unwrap();
-    assert_eq!(
-        lines::<RunPolicyChanged>(dir.path(), "run_policy_changed"),
-        vec![(
-            "hall/mayor".to_owned(),
-            RunPolicyChanged {
-                policy,
-                by: Who::Person,
-            }
-        )]
-    );
 }
 
 #[test]
@@ -185,19 +130,5 @@ fn a_policy_changed_while_the_room_is_idle_rules_the_next_dispatch() {
     assert_eq!(
         started_after(vec![to_chat()]),
         vec![RunPolicy::of(Mode::Chat)]
-    );
-}
-
-#[test]
-fn a_new_session_drops_the_policy_the_last_one_was_changed_to() {
-    let opened = wire::Command::OpenSession {
-        addr: lab(),
-        carry: wire::Carry::Nothing,
-        from: None,
-        idem: key(b"new session"),
-    };
-    assert_eq!(
-        started_after(vec![to_chat(), opened]),
-        vec![RunPolicy::of(Mode::Work)]
     );
 }

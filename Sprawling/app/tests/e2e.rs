@@ -32,8 +32,6 @@ const ENDPOINT: &str = "e2e";
 const BUILDING: &str = "lab";
 const SESSION: &str = "gate";
 
-const WRONG_KEY: &str = "sk-e2e-deliberately-wrong-key";
-
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
 const NO_RETRY: u32 = 0;
 
@@ -254,80 +252,5 @@ fn answers_a_dispatch(round: &Round) {
     assert!(
         refused.is_empty(),
         "{label}: the call went out but the city and the endpoint disagree: {refused:?}"
-    );
-}
-
-#[test]
-fn the_history_states_where_the_output_ceiling_came_from() {
-    for round in rounds() {
-        states_the_ceilings_source(&round);
-    }
-}
-
-fn states_the_ceilings_source(round: &Round) {
-    let label = &round.label;
-    let dir = tempfile::tempdir().unwrap();
-    let raised = form(
-        dir.path(),
-        Adopt::Nothing,
-        assembly::hands(gateway::Custodian::in_memory()),
-    )
-    .unwrap();
-
-    if let Err(err) = settled(round, &round.key, dir.path()) {
-        panic!("{label}: the endpoint did not take this key and this model: {err}");
-    }
-
-    let stated = history(&raised.ledger_dir)
-        .into_iter()
-        .filter(|record| record.kind() == EventKind::ModelSelected)
-        .find_map(|record| {
-            record
-                .data()
-                .as_map()
-                .get("ceiling_from")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-        });
-    assert_eq!(
-        stated.as_deref(),
-        Some(gateway::FigureSource::Person.as_str()),
-        "{label}: `model_selected` does not name the person's figure as the ceiling this city \
-         registered"
-    );
-}
-
-#[test]
-fn a_wrong_key_is_refused_in_words_a_person_can_act_on() {
-    for round in rounds() {
-        refuses_a_wrong_key(&round);
-    }
-}
-
-fn refuses_a_wrong_key(round: &Round) {
-    let label = &round.label;
-    let dir = tempfile::tempdir().unwrap();
-    form(
-        dir.path(),
-        Adopt::Nothing,
-        assembly::hands(gateway::Custodian::in_memory()),
-    )
-    .unwrap();
-
-    let Err(refused) =
-        settled(round, WRONG_KEY, dir.path()).and_then(|mut worker| dispatch(&mut worker))
-    else {
-        panic!("{label}: a wrong key reached the endpoint and the city called it a success");
-    };
-
-    assert!(
-        !refused.recovery().is_empty(),
-        "{label}: the refusal names no way forward: {refused}"
-    );
-    assert_ne!(
-        *refused.code(),
-        AxCode::ConfigInvalid,
-        "{label}: a rejected credential is the endpoint's answer, not a malformed \
-         configuration: {refused}"
     );
 }

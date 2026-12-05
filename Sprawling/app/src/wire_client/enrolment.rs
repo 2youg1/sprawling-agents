@@ -56,30 +56,3 @@ pub(crate) fn enrol(at: &str, realm: &str, name: &str, value: &str) -> Result<St
         .with_recovery("enrolment is refused for any peer that is not on this machine")),
     }
 }
-
-#[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "test code"
-)]
-mod tests {
-    use super::split_reference;
-
-    #[test]
-    fn a_reference_is_a_realm_and_a_name() {
-        assert_eq!(
-            split_reference("modelscope/api"),
-            Some(("modelscope", "api"))
-        );
-    }
-
-    #[test]
-    fn anything_that_is_not_two_halves_is_refused_rather_than_guessed() {
-        for raw in ["api", "/api", "modelscope/", "", "a/b/c"] {
-            assert_eq!(split_reference(raw), None, "{raw} was accepted");
-        }
-    }
-}

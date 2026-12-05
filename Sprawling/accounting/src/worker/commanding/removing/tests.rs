@@ -3,10 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! Removing a building through the worker's own door: the refusal lends
-//! a room's queue the way a dispatch does, and the removal is read back
-//! from the Ledger line it wrote.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

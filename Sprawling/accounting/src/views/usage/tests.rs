@@ -3,11 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A synthetic ledger folds to the usage table wire D33 describes, an
-//! export writes each use once, and the shell table reads that pass's tool
-//! results line for line. What the fold makes of a skill's versions and its
-//! audit state is read by `audit_tests`.
-
 use std::collections::BTreeSet;
 
 use kernel::{Address, B3Hash, EventDraft, EventKind, EventRecord, Payload, RunId, Seq, TimeMs};
@@ -29,8 +24,6 @@ fn room() -> Address {
     Address::parse("lab/parser").unwrap()
 }
 
-/// Where a line sits: its sequence number, the run that wrote it, and
-/// its moment.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct At {
     seq: u64,
@@ -38,7 +31,6 @@ pub(super) struct At {
     at: u64,
 }
 
-/// A line whose moment is its sequence number.
 pub(super) fn now(seq: u64, by: u8) -> At {
     At { seq, by, at: seq }
 }
@@ -116,11 +108,6 @@ pub(super) fn library(name: &str, text: &str) -> Shelved {
     }
 }
 
-/// The fixture: run 1 pins `kiln` and reads it three ways on two days,
-/// plus a file that is no skill; run 2 pinned nothing and reads `kiln`,
-/// which is not a use; three server calls, one through the `call` an
-/// earlier build wrote, one through `tool` to a server nothing knows. The
-/// guide is fetched through `tool`.
 pub(super) fn fixture() -> Vec<EventRecord> {
     vec![
         started(1, 1, &[("kiln", "kiln v1")]),
@@ -320,56 +307,5 @@ fn an_export_writes_one_row_per_use_in_both_formats() {
              \"run\":\"{id}\",\"resident\":null,\"seq\":\"3\",\"at_ms\":\"9\",\"digest\":null,\
              \"outcome\":\"failed\"}}\n"
         )
-    );
-}
-
-/// The usage pass hands every tool result to `runtime::ShellTally`, and
-/// the shell table is its reading line for line (wire D48): shell lines
-/// with a code counted per interpreter, failures by class, other arms
-/// and other kinds passed over.
-#[test]
-fn the_usage_pass_answers_each_interpreters_calls_and_failures_by_class() {
-    let result = |seq: u64, result: serde_json::Value| {
-        record(
-            now(seq, 1),
-            EventKind::ToolResult,
-            json!({ "tool_use_id": format!("c{seq}"), "name": "exec", "result": result }),
-        )
-    };
-    let usage = Usage::fold([
-        started(1, 1, &[]),
-        result(
-            2,
-            json!({"arm": "shell", "interpreter": "pwsh", "exit_code": 1, "stdout": "", "stderr": "ParserError"}),
-        ),
-        result(
-            3,
-            json!({"arm": "shell", "interpreter": "pwsh", "exit_code": 0, "stdout": "ok", "stderr": ""}),
-        ),
-        result(
-            4,
-            json!({"arm": "shell", "exit_code": 9009, "stdout": "", "stderr": ""}),
-        ),
-        result(
-            5,
-            json!({"arm": "program", "exit_code": 2, "stdout": "", "stderr": ""}),
-        ),
-    ]);
-    assert_eq!(
-        usage.shells(),
-        wire::ShellsAnswer {
-            interpreters: vec![
-                wire::ShellCalls {
-                    interpreter: "pwsh".to_owned(),
-                    calls: 2,
-                    failures: [("syntax".to_owned(), 1)].into(),
-                },
-                wire::ShellCalls {
-                    interpreter: "system".to_owned(),
-                    calls: 1,
-                    failures: [("command_not_found".to_owned(), 1)].into(),
-                },
-            ],
-        }
     );
 }

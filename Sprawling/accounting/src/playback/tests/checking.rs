@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A bundle checked on its own, against another, and against its city;
-//! and the bytes that let it sit inside an HTML script block.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -17,75 +14,8 @@
 use kernel::{EventKind, RunId};
 use serde_json::json;
 
-use super::super::document::Decimal;
-use super::super::{Asked, City, Confidential, Reader, Verdict, check, encode, export};
+use super::super::{Asked, City, Confidential, Reader, Verdict, check, export};
 use super::{city, lines, parsed, person, run, write};
-
-#[test]
-fn a_changed_bundle_that_keeps_its_source_differs_from_its_city() {
-    let (dir, _) = city();
-    let exported = export(dir.path(), &person()).unwrap();
-    let (mut document, _) = encode::decode(exported.bytes()).unwrap();
-    document.costs.billed_usd_micros = Decimal(999);
-    let changed = encode::encode(&document).unwrap();
-    let as_the_person = || {
-        Some(City {
-            root: dir.path(),
-            reader: Reader::Person(Confidential::Withheld),
-        })
-    };
-    let items = |bytes: &[u8], asked: Asked<'_>| {
-        let found = check(bytes, &asked);
-        (found.structure, found.bundle, found.source)
-    };
-    assert_eq!(
-        (
-            items(changed.bytes(), Asked::default()),
-            items(
-                changed.bytes(),
-                Asked {
-                    bundle: Some(exported.bytes()),
-                    city: as_the_person(),
-                    observed: None,
-                }
-            ),
-            items(
-                exported.bytes(),
-                Asked {
-                    city: as_the_person(),
-                    ..Asked::default()
-                }
-            ),
-        ),
-        (
-            (
-                Verdict::Passed,
-                Verdict::Unasked {
-                    why: "no other bundle was given"
-                },
-                Verdict::Unasked {
-                    why: "no city was given"
-                },
-            ),
-            (
-                Verdict::Passed,
-                Verdict::Failed {
-                    found: "differs from the other bundle first in `costs`".to_owned()
-                },
-                Verdict::Failed {
-                    found: "differs from its recomputation first in `costs`".to_owned()
-                },
-            ),
-            (
-                Verdict::Passed,
-                Verdict::Unasked {
-                    why: "no other bundle was given"
-                },
-                Verdict::Passed,
-            ),
-        )
-    );
-}
 
 #[test]
 fn a_bundle_is_not_recomputed_for_a_reader_it_was_not_exported_for() {

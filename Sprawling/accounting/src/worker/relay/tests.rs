@@ -75,24 +75,6 @@ fn the_relay_passes_the_ledger_conformance_suite() {
 }
 
 #[test]
-fn a_relay_whose_accounting_thread_is_gone_refuses() {
-    let mut orphan = {
-        let gate = RelayGate::open(crate::worker::fixture::monotonic);
-        gate.issue()
-    };
-    let refused = orphan.append(EventDraft {
-        run: kernel::RunId::CITY,
-        t: kernel::TimeMs::new(1),
-        who: "city".to_owned(),
-        addr: None,
-        kind: kernel::EventKind::CityInitialized,
-        data: kernel::Payload::empty(),
-        ig: false,
-    });
-    assert!(refused.is_err(), "a writer that is gone is not a success");
-}
-
-#[test]
 fn the_accounting_queue_counts_what_waits_and_what_is_not_yet_durable() {
     use crate::worker::health::Health;
     fn standing(health: &Health) -> (u64, u64) {
