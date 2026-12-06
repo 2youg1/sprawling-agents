@@ -362,9 +362,9 @@ test-slice-plan file out:
     parts['other-kinds'] = '!(kind(lib) | kind(bin) | kind(proc-macro) | kind(test)) & !package(=citysim)'
     bundles = [
         ('trybuild', 'compile', ['trybuild-kernel', 'trybuild-storage', 'trybuild-collab', 'trybuild-runtime',
-                                 'trybuild-wire', 'unit-kernel-storage', 'other-kinds']),
+                                 'unit-kernel-storage', 'other-kinds']),
         ('sprawling', 'client', ['unit-xtask', 'unit-sprawling', 'integration-sprawling', 'integration-other']),
-        ('accounting', 'plain', ['unit-accounting-other', 'unit-runtime', 'unit-other',
+        ('accounting', 'compile', ['trybuild-wire', 'unit-accounting-other', 'unit-runtime', 'unit-other',
                                  'unit-gateway-protocols', 'citysim']),
         ('worker', 'plain', ['unit-accounting-execution', 'unit-accounting-collaboration']),
     ]
@@ -420,19 +420,15 @@ test-slice-coverage out:
     PY
 
 # Unpack at the checkout path compiled into tests that spawn workspace
-# binaries. A `compile` slice fetches first, because trybuild compiles its
-# own project offline; the other environments read no registry. `plain`
-# and `client` CI slices skip the full toolchain action: prefer the
-# installed `cargo-nextest` binary so the archive runner itself does not
-# pull the pin through `cargo nextest`. Archive tests that still shell
-# out to cargo need the pin once before fan-out, or parallel rustup
-# auto-installs race on Windows (D27).
+# binaries. Fetch the locked registry before trybuild compiles offline
+# or the client slice reads the dependency graph. A plain slice needs
+# the Cargo pin once before fan-out for tests that invoke it (D27).
 test-slice file environment filter:
     #!/usr/bin/env bash
     set -euo pipefail
     case '{{environment}}' in
-        compile) cargo fetch --locked ;;
-        client | plain) ;;
+        compile | client) cargo fetch --locked ;;
+        plain) ;;
         *) echo "test-slice: unknown environment '{{environment}}'; test-slice-plan names compile, client and plain" >&2; exit 2 ;;
     esac
     if command -v cargo-nextest >/dev/null 2>&1; then

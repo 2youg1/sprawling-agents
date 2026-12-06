@@ -44,14 +44,17 @@ runs:
         set -euo pipefail
         mkdir -p target
         if [[ -n "$MATCHED_KEY" ]]; then
-          bash "$GITHUB_ACTION_PATH/freshen.sh" apply target/warm-manifest.txt
+          bash "$GITHUB_ACTION_PATH/freshen.sh" apply target/warm-manifest.txt target/warm-inputs.txt
         else
-          bash "$GITHUB_ACTION_PATH/freshen.sh" record target/warm-manifest.txt
+          bash "$GITHUB_ACTION_PATH/freshen.sh" record target/warm-inputs.txt
         fi
     - name: keep the Cargo units used by this build
       if: inputs.mode == 'save'
       shell: bash
-      run: python "$GITHUB_ACTION_PATH/compact.py" target/test-build.jsonl
+      run: |
+        set -euo pipefail
+        python "$GITHUB_ACTION_PATH/compact.py" target/test-build.jsonl
+        cp target/warm-inputs.txt target/warm-manifest.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       if: inputs.mode == 'save'
       with:

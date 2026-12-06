@@ -284,7 +284,7 @@ jobs:
         with:
           shared-key: kasanagi-desktop
           workspaces: Kasanagi/desktop -> ../../target
-          save-if: ${{ (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b')) }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: install the native Linux desktop dependencies
         run: |
           sudo apt-get update
@@ -337,10 +337,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/commit-messages
 
-  # Bundle half of the gates: npm, render and budget. Its own runner so
-  # the five render passes do not share four processors with zig test
-  # (Tools/xtask/Spec.lean D27).
-  gates-artifacts:
+  client-test-inputs:
     runs-on: windows-latest
     timeout-minutes: 20
     outputs:
@@ -350,22 +347,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/toolchain
-      - uses: ./.github/actions/zig
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: gates
-          save-if: false
-      - uses: ./.github/actions/ci-tools
-        with:
-          tool: just
       - uses: ./.github/actions/client-artifacts
-      # `--no-deps` because the action above has just run `build-web`.
-      - name: the gates that judge the client bundle
-        run: just --no-deps gates-artifacts
-      # Nextest's client slice needs the built page and the same installed
-      # package manifests and licence files judged by xtask's npm gate.
-      - name: pack the judged client test inputs
+      - name: pack the client bundle, package manifests and licences
         id: pack-client-inputs
         shell: bash
         run: |
@@ -382,6 +365,35 @@ jobs:
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
+
+  # The bundle gates and the client tests read the same inputs as soon
+  # as the client build publishes them. Only the gates collect the verdict.
+  gates-artifacts:
+    needs: client-test-inputs
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+      - uses: ./.github/actions/zig
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: gates
+          save-if: false
+      - uses: ./.github/actions/ci-tools
+        with:
+          tool: just
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: RefRain/package.json
+      - uses: ./.github/actions/client-artifacts/restore
+        with:
+          artifact-id: ${{ needs.client-test-inputs.outputs.client-inputs-id }}
+          sha256: ${{ needs.client-test-inputs.outputs.client-inputs-sha256 }}
+      - name: the gates that judge the client bundle
+        run: just --no-deps gates-artifacts
 
   # The one gates verdict branch protection names. Reads both halves.
   gates:
@@ -572,13 +584,11 @@ jobs:
           mode: save
 
   # Disjoint slices, whose union is checked before the matrix starts.
-  # A `compile` slice installs the toolchain and Zig; `plain` and `client`
-  # only install nextest and just, because running an archive needs no
-  # rustc (`Tools/xtask/Spec.lean` D27). The rest of the setup follows
-  # the `environment` `just test-slice-plan` gives it.
+  # Both compile and client tests invoke Cargo. Trybuild also needs Zig;
+  # the client tests consume the bundle and dependencies from this run.
   test-slice:
     name: test (${{ matrix.name }})
-    needs: [test-build, gates-artifacts]
+    needs: [test-build, client-test-inputs]
     if: ${{ !cancelled() && needs.test-build.result == 'success' }}
     runs-on: windows-2022
     timeout-minutes: 30
@@ -588,7 +598,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/toolchain
-        if: matrix.environment == 'compile'
+        if: matrix.environment == 'compile' || matrix.environment == 'client'
       # trybuild compiles `sprawling-runtime`, which builds the Zig leaf.
       - uses: ./.github/actions/zig
         if: matrix.environment == 'compile'
@@ -598,9 +608,8 @@ jobs:
           tool: cargo-nextest,just,uv
       # The trybuild suites are cold rather than slow: one suite is 21.4s
       # against an empty scratch and 0.9s against a warm one, so the
-      # scratch is cached on its own. trybuild gives every suite one
-      # target directory, `target/tests/trybuild`, so the one slice that
-      # runs them all keeps one entry.
+      # scratch is cached on its own. Each compile slice reuses the
+      # scratch for the suites it runs.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: matrix.environment == 'compile'
         id: trybuild-scratch
@@ -612,22 +621,11 @@ jobs:
         if: matrix.environment == 'client'
         with:
           bun-version-file: RefRain/package.json
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: matrix.environment == 'client' && needs.gates-artifacts.outputs.client-inputs-id != ''
-        with:
-          artifact-ids: ${{ needs.gates-artifacts.outputs.client-inputs-id }}
-          path: target/client-test-inputs
-          merge-multiple: true
-      - name: restore the client inputs judged in this run
+      - uses: ./.github/actions/client-artifacts/restore
         if: matrix.environment == 'client'
-        env:
-          CLIENT_INPUTS_SHA256: ${{ needs.gates-artifacts.outputs.client-inputs-sha256 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive=target/client-test-inputs/client-test-inputs.tar.gz
-          printf '%s  %s\n' "$CLIENT_INPUTS_SHA256" "$archive" | sha256sum --check
-          python .github/actions/client-artifacts/test-inputs.py unpack "$archive"
+        with:
+          artifact-id: ${{ needs.client-test-inputs.outputs.client-inputs-id }}
+          sha256: ${{ needs.client-test-inputs.outputs.client-inputs-sha256 }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: nextest-archive
@@ -689,7 +687,7 @@ jobs:
         with:
           shared-key: ${{ matrix.recipe == 'test-core' && 'core-test-registry' || 'core' }}
           cache-targets: ${{ matrix.recipe != 'test-core' }}
-          save-if: ${{ (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b')) }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/ci-tools
         with:
           # xtask's ci tests and the source graph both run the Python AST gate.
@@ -719,7 +717,7 @@ jobs:
         if: matrix.recipe == 'test-core'
         run: just test-core --cargo-message-format=json-render-diagnostics > target/test-build.jsonl
       - uses: ./.github/actions/warm-target
-        if: matrix.recipe == 'test-core' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b'))
+        if: matrix.recipe == 'test-core' && github.ref == 'refs/heads/main'
         with:
           mode: save
       - name: core clippy

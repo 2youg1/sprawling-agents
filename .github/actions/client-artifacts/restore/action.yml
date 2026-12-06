@@ -1,0 +1,25 @@
+name: restore client test inputs
+description: Verify and unpack the client bundle, installed package metadata and licences from this run.
+inputs:
+  artifact-id:
+    description: The artifact published by this run's client build.
+    required: true
+  sha256:
+    description: The SHA-256 of the archive inside the artifact.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: target/client-test-inputs
+        merge-multiple: true
+    - shell: bash
+      env:
+        CLIENT_INPUTS_SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        archive=target/client-test-inputs/client-test-inputs.tar.gz
+        printf '%s  %s\n' "$CLIENT_INPUTS_SHA256" "$archive" | sha256sum --check
+        python "$GITHUB_ACTION_PATH/../test-inputs.py" unpack "$archive"
