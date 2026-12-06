@@ -215,6 +215,8 @@ Lake {{version:lake}}
 
 Mei runs each named command once with `--version` when a new session starts. It uses doctor's uv and finds the first executable candidate for each other command on PATH. A missing or failed probe appears as `unavailable`. Later requests and resumed sessions reuse the recorded system prompt, so a tool upgrade takes effect in the next new session.
 
+A resumed session also reuses the recorded private Bun installation when it is available. If you pin Bun after opening that session, start a new session to apply the pin, or set `MEI_DOCTOR_TOOLCHAINS=off` to use the executable on PATH while resuming.
+
 When Calyx opens a new session or resumes an older log, it saves the system prompt and the Magpie session ID with the first successful turn. If that attempt fails or is cancelled, the next attempt renders a fresh snapshot. Headless callers should save `mei.obs system_prompt` and `mei.obs session` with the successful turn's messages. The stable ID lets Magpie reuse its upstream-account affinity across Mei processes while the model can reuse the unchanged prefix.
 
 Magpie and the upstream provider select the cache policy and lifetime for each model. Mei reports the usage received from the gateway, including any cache lifetime breakdown.

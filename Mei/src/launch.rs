@@ -174,7 +174,7 @@ impl Startup {
         let tools = match &self.prompt {
             SystemPrompt::Template(template) => {
                 let tools = system_prompt::selected_tools(template);
-                doctor::toolchain::select(&self.root, &self.environment.python, &tools, cancelled)
+                doctor::toolchain::select(&self.root, &self.environment, &tools, cancelled)
             }
             SystemPrompt::Fixed(_) => doctor::toolchain::restore(&self.root, &self.managed),
         };

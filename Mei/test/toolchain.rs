@@ -27,6 +27,8 @@ fn release_lag_comes_from_the_published_dates() {
 from pathlib import Path
 import sys
 
+if sys.version_info < (3, 11):
+    sys.exit(77)
 module = {"__name__": "fixture"}
 exec(Path(sys.argv[1]).read_text(), module)
 bun = module["BUN_RELEASES"]
@@ -43,6 +45,10 @@ assert module["latest_and_lag"]("cargo", "1.60.0") == {"version": "1.100.0", "la
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/src/doctor/toolchain_upstream.py"))
         .output()
         .unwrap();
+    if result.status.code() == Some(77) {
+        eprintln!("release parser requires Python 3.11 or later for tomllib");
+        return;
+    }
     assert!(
         result.status.success(),
         "{}",
@@ -84,7 +90,8 @@ esac
         &bin.join("rustup"),
         r#"if [ "${0##*/}" = cargo ]; then
     case "$1" in
-        +*) printf 'cargo 1.62.0-nightly\n'; exit ;;
+        +*) [ "$RUSTUP_HOME" = "$MEI_TEST_ORIGINAL_RUSTUP" ] || exit 1; printf 'cargo 1.62.0-nightly\n'; exit ;;
+        nested) exec cargo +nightly --version ;;
     esac
     if [ -f rust-toolchain.toml ]; then printf 'cargo 1.61.0\n'; exit; fi
     printf 'cargo 1.60.0 (example)\n'; exit
@@ -101,7 +108,11 @@ case "$1" in
         [ "$7" = --component ] && [ "$8" = clippy,rustfmt,rust-src ] && [ "$9" = --target ] && [ "${10}" = x86_64-unknown-linux-gnu,wasm32-wasip1 ] || exit 1
         out="$RUSTUP_HOME/toolchains/$3/bin"
         mkdir -p "$out"
-        printf '#!/bin/sh\nprintf "cargo 1.100.0\\n"\n' > "$out/cargo"
+        cat > "$out/cargo" <<'PRIVATE_CARGO'
+#!/bin/sh
+if [ "$1" = nested ]; then exec cargo +nightly --version; fi
+printf 'cargo 1.100.0\n'
+PRIVATE_CARGO
         chmod +x "$out/cargo" ;;
     which) printf '%s\n' "$RUSTUP_HOME/toolchains/$3/bin/cargo" ;;
     run)
@@ -125,7 +136,7 @@ esac
         &doctor,
         &Environment::new(
             Program::new("3.12.13", python.clone()),
-            Program::new("0.12.3", python),
+            Program::new("0.12.3", python.clone()),
         ),
     )
     .unwrap();
@@ -146,7 +157,7 @@ esac
             json!({
                 "stop_reason": "tool_use",
                 "content": [{"type":"tool_use","name":"python","id":"versions",
-                    "input":{"code":"import subprocess; print(*(subprocess.check_output([name, '--version'], text=True).strip() for name in ('bun', 'cargo'))); print(subprocess.check_output(['cargo', '--version'], text=True, cwd='pinned').strip()); print(subprocess.check_output(['cargo', '+nightly', '--version'], text=True).strip())"} }]
+                    "input":{"code":"import subprocess; print(*(subprocess.check_output([name, '--version'], text=True).strip() for name in ('bun', 'cargo'))); print(subprocess.check_output(['cargo', '--version'], text=True, cwd='pinned').strip()); print(subprocess.check_output(['cargo', '+nightly', '--version'], text=True).strip()); print(subprocess.check_output(['cargo', 'nested'], text=True).strip())"} }]
             }),
             json!({"stop_reason": "end_turn", "content": "ok"}),
         ]);
@@ -159,6 +170,11 @@ esac
             .env("MEI_TEST_CHECKS", &checks)
             .env("MEI_TEST_BUN_VERSION", &version)
             .env("MEI_TEST_RUSTUP_MODE", rustup_mode)
+            .env("RUSTUP_HOME", workspace.join("original-rustup"))
+            .env(
+                "MEI_TEST_ORIGINAL_RUSTUP",
+                workspace.join("original-rustup"),
+            )
             .env_remove("RUSTUP_TOOLCHAIN")
             .env("PATH", &path);
         if let Some(resume) = resume {
@@ -188,7 +204,7 @@ esac
             "{output}"
         );
         assert!(
-            output.contains("cargo 1.61.0\ncargo 1.62.0-nightly"),
+            output.contains("cargo 1.61.0\ncargo 1.62.0-nightly\ncargo 1.62.0-nightly"),
             "{output}"
         );
     };
@@ -207,10 +223,64 @@ esac
     let (records, managed_log) = run("default", None);
     assert_versions(&records, "1.4.0", "1.100.0");
     assert_versions(&run("workspace override", None).0, "1.4.0", "1.60.0");
-    std::fs::write(&template, "<toolchain>\nBun {{version:bun}}\n</toolchain>").unwrap();
+    let alternate = workspace.join("alternate");
+    std::fs::create_dir(&alternate).unwrap();
+    executable(&alternate.join("uv"), "printf 'uv 0.12.3\\n'\n");
+    executable(
+        &alternate.join("cargo"),
+        "exec fixture-cargo-runtime \"$@\"\n",
+    );
+    executable(
+        &alternate.join("fixture-cargo-runtime"),
+        "printf 'cargo 1.120.0\\n'\n",
+    );
+    executable(
+        &alternate.join("widget"),
+        "exec fixture-widget-runtime \"$@\"\n",
+    );
+    executable(
+        &alternate.join("fixture-widget-runtime"),
+        "printf '2.0.0\\n'\n",
+    );
+    let environment = |uv| {
+        Environment::new(
+            Program::new("3.12.13", python.clone()),
+            Program::new("0.12.3", uv),
+        )
+    };
+    write_cache(&doctor, &environment(alternate.join("uv"))).unwrap();
+    std::fs::write(
+        &template,
+        "<toolchain>\nBun {{version:bun}}\nCargo {{version:cargo}}\nWidget {{version:widget}}\n</toolchain>",
+    )
+    .unwrap();
+    let records = run("default", None).0;
+    assert_eq!(
+        records[0]["system"],
+        "<toolchain>\nBun 1.4.0\nCargo 1.120.0\nWidget 2.0.0\n</toolchain>"
+    );
+    assert!(tool_versions(&records).starts_with("1.4.0 cargo 1.120.0"));
+    write_cache(&doctor, &environment(python.clone())).unwrap();
     let log = workspace.join("session.jsonl");
     std::fs::write(&log, &managed_log).unwrap();
+    let toolchain =
+        doctor.join("toolchains/cargo/rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu");
+    let legacy = toolchain.join("mei-cargo");
+    let current = toolchain.join("mei-cargo-v2");
+    if current.is_dir() {
+        std::fs::rename(current, &legacy).unwrap();
+    }
+    let stale = legacy.join("cargo");
+    if stale.is_file() {
+        std::fs::remove_file(&stale).unwrap();
+    }
+    executable(&stale, "exit 1\n");
+    std::fs::write(&template, "<toolchain>\nBun {{version:bun}}\n</toolchain>").unwrap();
     assert_versions(&run("default", Some(&log)).0, "1.4.0", "1.100.0");
+    assert_eq!(
+        std::fs::read_to_string(&stale).unwrap(),
+        "#!/bin/sh\nexit 1\n"
+    );
     let (records, unmanaged_log) = run("default", None);
     assert!(tool_versions(&records).starts_with("1.4.0 cargo 1.60.0"));
     std::fs::write(&log, unmanaged_log).unwrap();

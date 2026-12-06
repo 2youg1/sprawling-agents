@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::ffi::OsStr;
 use std::io::{self, BufRead as _, Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -11,7 +12,9 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::{Paths, Program, cache, cargo_proxy, first_path_executable, install, lock};
+use super::{
+    Environment, Paths, Program, cache, cargo_proxy, first_path_executable, install, lock,
+};
 use crate::child_exit;
 
 const RELEASE: &str = env!("CARGO_PKG_VERSION");
@@ -59,11 +62,10 @@ impl Selection {
     pub(crate) fn version(&self, name: &str) -> Option<Option<&str>> {
         let tool = Tool::named(name)?;
         self.0.iter().find_map(|(selected, program)| {
-            (*selected == tool).then(|| {
-                program
-                    .as_ref()
-                    .map(|selected| selected.program.version.as_str())
-            })
+            let version = program
+                .as_ref()
+                .map(|selected| selected.program.version.as_str());
+            (*selected == tool).then_some(version)
         })
     }
 
@@ -90,12 +92,13 @@ impl Selection {
 }
 
 fn state_root(doctor: &Path) -> Option<PathBuf> {
-    (std::env::var_os("MEI_DOCTOR_TOOLCHAINS").as_deref() != Some(std::ffi::OsStr::new("off")))
+    (std::env::var_os("MEI_DOCTOR_TOOLCHAINS").as_deref() != Some(OsStr::new("off")))
         .then(|| doctor.join("toolchains"))
 }
 
 struct Maintenance<'a> {
     python: &'a Program,
+    path: &'a OsStr,
     cancelled: Option<&'a AtomicBool>,
 }
 
@@ -108,14 +111,21 @@ impl Maintenance<'_> {
 
 pub(crate) fn select(
     root: &Path,
-    python: &Program,
+    environment: &Environment,
     tools: &[Tool],
     cancelled: Option<&AtomicBool>,
 ) -> Selection {
     let Some(root) = state_root(root).filter(|_| !tools.is_empty()) else {
         return Selection::default();
     };
-    let check = Maintenance { python, cancelled };
+    let Ok(path) = environment.child_path() else {
+        return Selection::default();
+    };
+    let check = Maintenance {
+        python: &environment.python,
+        path: &path,
+        cancelled,
+    };
     Selection(
         tools
             .iter()
@@ -146,8 +156,10 @@ pub(crate) fn restore(root: &Path, tools: &Map<String, Value>) -> Selection {
 }
 
 fn choose(tool: Tool, paths: &Paths, check: &Maintenance<'_>) -> Option<Selected> {
+    let executable = std::path::absolute(first_path_executable(tool.name(), check.path)?).ok()?;
+    let observed_version = version(&executable, Some(check.path)).ok()??;
     let observed = Selected {
-        program: probe(tool.name())?,
+        program: Program::new(observed_version, executable),
         bin: None,
     };
     if stable(&observed.program.version).is_none()
@@ -158,7 +170,7 @@ fn choose(tool: Tool, paths: &Paths, check: &Maintenance<'_>) -> Option<Selected
     }
     let manager = match tool {
         Tool::Bun => observed.program.executable.clone(),
-        Tool::Cargo => match cargo_proxy::active_manager(&observed.program) {
+        Tool::Cargo => match cargo_proxy::active_manager(&observed.program, check.path) {
             Some(manager) => manager,
             None => return Some(observed),
         },
@@ -202,13 +214,6 @@ fn choose(tool: Tool, paths: &Paths, check: &Maintenance<'_>) -> Option<Selected
 
 fn path_entry(path: &Path) -> bool {
     std::env::join_paths(std::iter::once(path)).is_ok()
-}
-
-fn probe(name: &str) -> Option<Program> {
-    let candidate = first_path_executable(name)?;
-    let executable = std::path::absolute(candidate).ok()?;
-    let version = version(&executable).ok()??;
-    Some(Program::new(version, executable))
 }
 
 fn read_record(path: &Path) -> Option<Value> {
@@ -438,7 +443,7 @@ pub(super) fn output(
 }
 
 pub(super) fn verify_version(executable: &Path, expected: &str) -> io::Result<()> {
-    if version(executable)?.as_deref() == Some(expected) {
+    if version(executable, None)?.as_deref() == Some(expected) {
         Ok(())
     } else {
         Err(io::Error::other(
@@ -451,10 +456,11 @@ pub(super) fn verify_version(executable: &Path, expected: &str) -> io::Result<()
     clippy::disallowed_methods,
     reason = "Mei probes the version of a local executable"
 )]
-pub(crate) fn version(executable: &Path) -> io::Result<Option<String>> {
+pub(crate) fn version(executable: &Path, path: Option<&OsStr>) -> io::Result<Option<String>> {
     let mut capture = tempfile::tempfile()?;
     let mut child = Command::new(executable)
         .arg("--version")
+        .envs(path.map(|path| ("PATH", path)))
         .env("RUSTUP_AUTO_INSTALL", "0")
         .env("COREPACK_ENABLE_NETWORK", "0")
         .stdin(Stdio::null())
