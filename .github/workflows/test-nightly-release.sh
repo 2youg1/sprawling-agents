@@ -77,6 +77,12 @@ for name in ('verify', 'advisories', 'archive'):
     if grants != {'contents': 'read'}:
         raise AssertionError(f'release {name} can inherit publication grants: {grants}')
 release = '.github/workflows/release.yml'
+reports_job = job(release, 'kasanagi-acceptance-reports')
+assert permissions(reports_job) == {'contents': 'read'}
+assert "github.event_name == 'workflow_dispatch'" in reports_job
+assert 'inputs.kasanagi-reports-sha' in reports_job
+assert 'name: kasanagi-acceptance-reports' in reports_job
+assert 'name: kasanagi-evidence-manifest' in reports_job
 acceptance_job = job(release, 'kasanagi-release-acceptance')
 acceptance = permissions(acceptance_job)
 if acceptance != {'contents': 'read', 'actions': 'read'}:
@@ -97,6 +103,9 @@ assert 'cargo publish --locked --no-verify --registry crates-io -p kasanagi ' in
 assert len(re.findall(r'(?m)^ +cargo publish ', pathlib.Path(release).read_text(encoding='utf-8'))) == 2
 legacy = job(release, 'kasanagi-legacy-candidate')
 assert '    runs-on: ubuntu-24.04\n' in legacy
+assert '--ignored --exact | tee -a "$report"' in legacy
+assert "grep -Fxq 'test legacy::tests::legacy_reads_public_release ... ok'" in legacy
+assert 'name: kasanagi-legacy-migration' in legacy
 platforms = job(release, 'kasanagi-npm-platforms')
 dependencies = re.search(r'(?m)^    needs:\s*\[([^]]*)\]', platforms)
 assert dependencies is not None, 'Kasanagi npm platforms must declare their dependencies'
@@ -123,7 +132,7 @@ print('ordinary and accepted Kasanagi crates publication are separate')
 PY
 
 python - <<'PY'
-import importlib.util, json, os, pathlib, subprocess, sys, tempfile
+import importlib.util, io, json, os, pathlib, subprocess, sys, tempfile, zipfile
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
@@ -169,7 +178,122 @@ with tempfile.TemporaryDirectory() as temp:
              patch.object(acceptance, 'archived_reports'), patch.object(acceptance.subprocess, 'run'):
             acceptance.approve()
     assert output.read_text(encoding='utf-8') == 'accepted=true\nauthorized=true\n'
-print('Kasanagi v0.19.0 authorization is scoped and does not claim acceptance')
+
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.name=Release Test',
+                                        '-c', 'user.email=release-test@example.invalid',
+                                        '-c', 'commit.gpgsign=false', *args],
+                                       cwd=temp, text=True).strip()
+
+    git('init', '-q')
+    git('add', 'Cargo.toml')
+    git('commit', '-qm', 'Reviewed source')
+    source = git('rev-parse', 'HEAD')
+    git('remote', 'add', 'origin', '.')
+    reports = pathlib.Path(temp, acceptance.REPORTS)
+    reports.mkdir()
+    (reports / 'source.txt').write_text(f'{source}\n', encoding='utf-8')
+    for name in acceptance.REQUIRED:
+        (reports / f'{name}.md').write_text(f'Synthetic report for {name}\n', encoding='utf-8')
+    git('add', acceptance.REPORTS)
+    git('commit', '-qm', 'Reports on a separate ref')
+    reports_commit = git('rev-parse', 'HEAD')
+    staged = pathlib.Path(temp, 'staged-reports')
+    stage = ['python', str(script), 'stage-reports', reports_commit, str(staged)]
+    mismatch = subprocess.run(stage, cwd=temp, capture_output=True, text=True, check=False)
+    assert mismatch.returncode != 0 and 'reports name a different source' in mismatch.stderr
+    git('checkout', '--detach', '--quiet', source)
+    subprocess.run(stage, cwd=temp, check=True, capture_output=True)
+    result = subprocess.check_output(['python', str(script), 'manifest', str(staged), '42'],
+                                     cwd=temp, text=True)
+    manifest = json.loads(result)
+    assert manifest['source'] == source and manifest['source'] != reports_commit
+    assert set(manifest['cases']) == acceptance.REQUIRED
+    assert all(receipt['artifact'] == 42 for receipt in manifest['cases'].values())
+
+    def report_zip():
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, 'w') as archive:
+            for report in staged.iterdir():
+                archive.write(report, report.name)
+        zipped.seek(0)
+        return zipped
+
+    receipts = list(manifest['cases'].items())
+    with patch.object(acceptance, 'github', return_value=report_zip()):
+        acceptance.archived_reports(42, receipts)
+    (staged / 'security-review.md').write_text('Changed after review\n', encoding='utf-8')
+    with patch.object(acceptance, 'github', return_value=report_zip()):
+        try:
+            acceptance.archived_reports(42, receipts)
+        except ValueError as error:
+            assert 'security-review: security-review.md does not match' in str(error)
+        else:
+            raise AssertionError('The manifest must pin each reviewed report by digest')
+print('Kasanagi scoped authorization and acceptance report receipts passed')
+PY
+
+python - <<'PY'
+import argparse, base64, hashlib, importlib.util, io, json, os, pathlib, sys, tarfile, tempfile, zipfile
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location('package', 'Kasanagi/release/package.py')
+package = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(package)
+with tempfile.TemporaryDirectory() as temp:
+    archive = pathlib.Path(temp, 'root.tgz')
+    payload = json.dumps({'name': package.NPM_NAME, 'version': '0.19.1'}).encode()
+    with tarfile.open(archive, 'w:gz') as tar:
+        entry = tarfile.TarInfo('package/package.json')
+        entry.size = len(payload)
+        tar.addfile(entry, io.BytesIO(payload))
+    digest = base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode('ascii')
+    args = argparse.Namespace(archives=[archive], stage=False)
+    existing = {'dist': {'integrity': f'sha512-{digest}'}}
+    with patch.dict(os.environ, {'GITHUB_REF_NAME': 'v0.19.1-261204'}), \
+         patch.object(package, 'registry_version', side_effect=lambda _, version: (
+             {'version': '0.19.2'} if version == 'latest' else existing)), \
+         patch.object(package, 'run') as npm, patch.object(package.time, 'sleep'):
+        package.publish_npm(args)
+        npm.assert_not_called()
+        existing['dist']['integrity'] = 'unexpected digest'
+        try:
+            package.publish_npm(args)
+        except ValueError as error:
+            assert 'has different bytes on npm' in str(error)
+        else:
+            raise AssertionError('A newer default does not excuse a mismatched candidate')
+        npm.assert_not_called()
+print('Kasanagi npm rerun preserves a newer latest and checks the existing tarball')
+
+with tempfile.TemporaryDirectory() as temp:
+    root = pathlib.Path(temp)
+    for version in ('1.0.0', '1.0.1'):
+        source = root / 'registry' / 'src' / 'fixture' / f'dependency-{version}'
+        source.mkdir(parents=True)
+        (source / 'Cargo.toml').write_text('[package]\nname = "dependency"\n', encoding='utf-8')
+        (source / 'LICENSE').write_text(f'Fixture license for {version}\n', encoding='utf-8')
+    binary = root / 'fixture.exe'
+    binary.write_bytes(b'fixture')
+
+    def cargo_tree(*command, **_):
+        assert command[command.index('--target') + 1] == 'x86_64-pc-windows-msvc'
+        manifest = pathlib.Path(command[command.index('--manifest-path') + 1])
+        version = '1.0.1' if manifest.parent.name == 'desktop' else '1.0.0'
+        return SimpleNamespace(stdout=f'dependency v{version}|MIT\n')
+
+    with patch.dict(os.environ, {'CARGO_HOME': temp}), \
+         patch.object(package, 'metadata', return_value={'version': '0.19.1'}), \
+         patch.object(package, 'run', side_effect=cargo_tree):
+        package.pack_desktop(argparse.Namespace(out=root, platform='win32-x64',
+                                                 binary=binary, mcp_binary=binary))
+    with zipfile.ZipFile(root / 'kasanagi-desktop-0.19.1-win32-x64.zip') as archive:
+        assert {'Kasanagi.exe', 'kusanagi.exe'}.issubset(archive.namelist())
+        notices = archive.read('THIRD-PARTY-NOTICES.txt').decode()
+        assert 'dependency-1.0.0 · MIT' in notices and 'dependency-1.0.1 · MIT' in notices
+print('Kasanagi desktop archive carries both target dependency versions')
 PY
 
 cat > "$root/bin/gh" <<'SH'

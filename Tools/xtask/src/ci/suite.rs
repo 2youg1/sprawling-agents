@@ -54,6 +54,8 @@ const NIGHTLY_TEST: &[Input] = &[
     Input::all(".github/workflows/nightly-release.yml"),
     Input::all(".github/workflows/release.yml"),
     Input::all(".github/workflows/nightly.yml"),
+    Input::all("Kasanagi/release/acceptance.py"),
+    Input::all("Kasanagi/release/package.py"),
 ];
 const CHANNEL_TEST: &[Input] = &[Input::all("Tools/xtask/src/channel")];
 const TRANSLATION_TEST: &[Input] = &[
