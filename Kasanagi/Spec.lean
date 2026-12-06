@@ -97,6 +97,10 @@ GPUI 与获准的 Agent 通过本地授权服务访问 Project。
 
 `cargo test --locked -p kasanagi` 检查本地授权与 stdio 读写器。发行包的真实进程由
 `Kasanagi/release/package.py` 安装后检验握手、工具发现与 EOF。
+正式分发仍核对原始通过报告。本轮版本号、对应本地锁定版本、发行文档和 RefRain 样式变更可沿用该结论；
+现有 registry 依赖版本或桌面视图外观变更由维护者在发行 PR 核对适用性，结论钉到审核过的源码。
+改到授权、擦除、迁移或打包逻辑时需要新的证据。具体复用范围见 `docs/maintain/kasanagi-release.md`，
+本轮依赖公告检查、构建、测试与安装检查仍须通过。
 `lake build Kasanagi.Spec` 检查核心规格。GPUI 交互模型位于 `Kasanagi/desktop/Spec.lean`；
 各运行环境与观测条件的证据见 Project 数据流文档。
 

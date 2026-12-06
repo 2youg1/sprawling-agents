@@ -21,6 +21,13 @@ REPORTS = "kasanagi-release-reports"
 REQUIRED = {f"A{number}" for number in range(1, 10)} | {"security-review"}
 ARCHIVE_LIMIT = 32 * 1024 * 1024
 REPORT_LIMIT = 2 * 1024 * 1024
+LOCKFILES = {"Cargo.lock", "Kasanagi/desktop/Cargo.lock", "Kasanagi/probes/mcp/Cargo.lock",
+             "Kasanagi/probes/mls/Cargo.lock"}
+MANIFESTS = {"Cargo.toml", "Kasanagi/Cargo.toml", "Kasanagi/desktop/Cargo.toml",
+             "Kasanagi/probes/mcp/Cargo.toml", "Kasanagi/probes/mls/Cargo.toml"}
+RELEASE_DOCS = {".github/release-notes.md", "README.md", "README.zh-CN.md", "docs/CHANGELOG.md",
+                "docs/start/getting-started.md", "docs/start/getting-started.zh-CN.md"}
+CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 
 
 def github(path):
@@ -95,6 +102,102 @@ def archived_reports(artifact_id, source, receipts):
                 raise ValueError(f"{name}: {report} does not match its reviewed SHA-256 digest")
 
 
+def git_toml(revision, path):
+    return tomllib.loads(subprocess.check_output(["git", "show", f"{revision}:{path}"], text=True))
+
+
+def normalize_manifest(manifest, workspace_version, *, reviewed):
+    workspace = manifest.get("workspace", {})
+    if workspace.get("package", {}).get("version") == workspace_version:
+        workspace["package"]["version"] = "<workspace version>"
+    tables = [workspace.get("dependencies", {}), manifest.get("dependencies", {})]
+    tables.extend(target.get("dependencies", {}) for target in manifest.get("target", {}).values())
+    for dependencies in tables:
+        for name, dependency in dependencies.items():
+            if isinstance(dependency, dict) and "path" in dependency:
+                if dependency.get("version") == f"={workspace_version}":
+                    dependency["version"] = "<workspace version pin>"
+                continue
+            if not reviewed:
+                continue
+            if isinstance(dependency, str):
+                dependencies[name] = {"version": "<registry version>"}
+            elif not {"git", "registry"} & dependency.keys() and "version" in dependency:
+                dependency["version"] = "<registry version>"
+    return manifest
+
+
+def normalize_lockfile(lockfile, workspace_version, *, reviewed):
+    packages = lockfile.get("package", [])
+    local = {package["name"] for package in packages
+             if "source" not in package and package["version"] == workspace_version}
+    if reviewed:
+        packages = [package for package in packages if package.get("source") != CRATES_IO]
+        lockfile["package"] = packages
+    for package in packages:
+        if "source" not in package and package["version"] == workspace_version:
+            package["version"] = "<workspace version>"
+        if reviewed:
+            package.pop("dependencies", None)
+        for index, dependency in enumerate(package.get("dependencies", [])):
+            name, _, version = dependency.partition(" ")
+            if name in local and version == workspace_version:
+                package["dependencies"][index] = f"{name} <workspace version>"
+    return lockfile
+
+
+def changes_between(source, candidate):
+    changes = subprocess.check_output(["git", "diff", "--raw", "--no-renames", "-z", source, candidate,
+                                       "--", ".", f":(exclude){EVIDENCE.as_posix()}"], text=True).split("\0")
+    return list(zip(changes[:-1:2], changes[1::2], strict=True))
+
+
+def within_reuse_scope(source, candidate, changes, *, reviewed):
+    if not changes:
+        return True
+    old_version = git_toml(source, "Cargo.toml")["workspace"]["package"]["version"]
+    new_version = git_toml(candidate, "Cargo.toml")["workspace"]["package"]["version"]
+    for metadata, path in changes:
+        old_mode, new_mode, _, _, status = metadata[1:].split()
+        refrain_stylesheet = path.startswith("RefRain/src/") and path.endswith(".css")
+        if (path in RELEASE_DOCS or refrain_stylesheet) and {old_mode, new_mode} <= {"000000", "100644"}:
+            continue
+        if status != "M" or (old_mode, new_mode) != ("100644", "100644"):
+            return False
+        if path in MANIFESTS:
+            normalize = normalize_manifest
+        elif path in LOCKFILES:
+            normalize = normalize_lockfile
+        elif reviewed and path.endswith(".rs") and (path == "Kasanagi/desktop/src/views.rs"
+                                                   or path.startswith("Kasanagi/desktop/src/views/")):
+            continue
+        else:
+            return False
+        if (normalize(git_toml(source, path), old_version, reviewed=reviewed)
+                != normalize(git_toml(candidate, path), new_version, reviewed=reviewed)):
+            return False
+    return True
+
+
+def check_reuse(source, decision):
+    changes = changes_between(source, "HEAD")
+    if not changes:
+        return "exact source"
+    if within_reuse_scope(source, "HEAD", changes, reviewed=False):
+        return "workspace version, release notes or RefRain stylesheets"
+    if decision is None:
+        return None
+
+    reviewed = decision["source"]
+    if not re.fullmatch(r"[0-9a-f]{40}", reviewed) or not decision["reason"].strip():
+        raise ValueError("Acceptance reuse needs the reviewed candidate SHA and a reason")
+    subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", reviewed], check=True)
+    if (within_reuse_scope(source, reviewed, changes_between(source, reviewed), reviewed=True)
+            and within_reuse_scope(reviewed, "HEAD", changes_between(reviewed, "HEAD"), reviewed=False)):
+        return f"dependency or presentation review at {reviewed}"
+    return None
+
+
 def approve():
     exception_tag = re.fullmatch(r"refs/tags/v(0\.19\.0)-[0-9]{6}", os.environ.get("GITHUB_REF", ""))
     if (exception_tag is not None
@@ -114,8 +217,10 @@ def approve():
     if not re.fullmatch(r"[0-9a-f]{40}", source):
         raise ValueError("The accepted source must be a complete Git commit SHA")
     subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", source], check=True)
-    subprocess.run(["git", "diff", "--quiet", source, "HEAD", "--", ".",
-                    f":(exclude){EVIDENCE.as_posix()}"], check=True)
+    basis = check_reuse(source, evidence.get("reuse"))
+    if basis is None:
+        print(f"::notice::Kasanagi remains a candidate because changes since {source} require new acceptance evidence.")
+        return
 
     cases = evidence["cases"]
     if set(cases) != REQUIRED:
@@ -151,6 +256,7 @@ def approve():
             verified_runs.add(run["id"])
         archived_reports(artifact_id, source, receipts)
 
+    print(f"Kasanagi acceptance verified against {source} ({basis}).")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write("accepted=true\n")
         output.write("authorized=true\n")
