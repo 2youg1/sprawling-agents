@@ -319,32 +319,44 @@ fn executable_candidates(program: &str, path: Option<OsString>) -> Result<Vec<Pa
     let Some(path) = path else {
         return Ok(Vec::new());
     };
+    let names = executable_names(program);
     let mut candidates = Vec::new();
-    for directory in std::env::split_paths(&path) {
+    for candidate in path_candidates(&names, &path) {
+        if is_executable_file(&candidate)? {
+            candidates.push(candidate);
+        }
+    }
+    Ok(candidates)
+}
+
+pub(crate) fn first_path_executable(program: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let names = executable_names(program);
+    path_candidates(&names, &path)
+        .find(|candidate| matches!(is_executable_file(candidate), Ok(true)))
+}
+
+fn executable_names(program: &str) -> Vec<String> {
+    if cfg!(windows) && Path::new(program).extension().is_none() {
+        return std::env::var("PATHEXT")
+            .unwrap_or_else(|_| ".EXE".to_owned())
+            .split(';')
+            .filter(|extension| !extension.is_empty())
+            .map(|extension| format!("{program}{extension}"))
+            .collect();
+    }
+    vec![program.to_owned()]
+}
+
+fn path_candidates<'a>(names: &'a [String], path: &'a OsStr) -> impl Iterator<Item = PathBuf> + 'a {
+    std::env::split_paths(path).flat_map(move |directory| {
         let directory = if directory.as_os_str().is_empty() {
             PathBuf::from(".")
         } else {
             directory
         };
-        if cfg!(windows) && Path::new(program).extension().is_none() {
-            let extensions = std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE".to_owned());
-            for extension in extensions
-                .split(';')
-                .filter(|extension| !extension.is_empty())
-            {
-                let candidate = directory.join(format!("{program}{extension}"));
-                if is_executable_file(&candidate)? {
-                    candidates.push(candidate);
-                }
-            }
-        } else {
-            let candidate = directory.join(program);
-            if is_executable_file(&candidate)? {
-                candidates.push(candidate);
-            }
-        }
-    }
-    Ok(candidates)
+        names.iter().map(move |name| directory.join(name))
+    })
 }
 
 fn is_executable_file(path: &Path) -> Result<bool> {

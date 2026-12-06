@@ -20,6 +20,94 @@ use serde_json::Value;
 
 #[cfg(unix)]
 #[test]
+fn toolchain_follows_the_edited_template_at_each_start() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let directory = tempfile::tempdir().unwrap();
+    let template = directory.path().join("MEI.md");
+    let bin = directory.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let write_tool = |name: &str, output: &str| {
+        let path = bin.join(name);
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\n[ \"$1\" = --version ] && printf '%s\\n' '{output}'\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    write_tool("bun", "1.3.14");
+    write_tool("cargo", "cargo 1.100.0 (0ef1bc386 2026-11-09)");
+    write_tool("pnpm", "11.0.0");
+    write_tool("lake", "Lake version 5.0.0-src+3ab (Lean version 4.34.1)");
+    let original_path = std::env::var_os("PATH").unwrap();
+    let non_directory = directory.path().join("not-a-directory");
+    std::fs::write(&non_directory, "").unwrap();
+    let path = std::env::join_paths(
+        [non_directory.clone(), bin.clone(), non_directory]
+            .into_iter()
+            .chain(std::env::split_paths(&original_path)),
+    )
+    .unwrap();
+    let prompt = |tools| {
+        format!(
+            "<agent-harness>Keep this text.</agent-harness>\n\n<toolchain>\n{tools}</toolchain>\n"
+        )
+    };
+    let run = |resume: Option<&std::path::Path>| {
+        let (base, gateway) = support::serve(vec![serde_json::json!({
+            "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": "ready"}]
+        })]);
+        let mut command = support::command(&base, "Inspect this workspace.");
+        if let Some(log) = resume {
+            command.arg("--resume").arg(log);
+        }
+        command
+            .current_dir(directory.path())
+            .env("MEI_SYSTEM_PROMPT", "MEI.md")
+            .env("PATH", &path);
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let requests = gateway.join().unwrap();
+        let description = requests[0]["tools"][0]["description"].as_str().unwrap();
+        assert!(description.starts_with("<python version=\""));
+        assert!(!description.contains("uv_version"));
+        (requests[0]["system"].clone(), output.stderr)
+    };
+
+    let source = prompt("Bun {{version:bun}}\nCargo {{version:cargo}}\n");
+    std::fs::write(&template, &source).unwrap();
+    let (frozen, trace) = run(None);
+    assert_eq!(frozen, prompt("Bun 1.3.14\nCargo 1.100.0\n"));
+    assert_eq!(std::fs::read_to_string(&template).unwrap(), source);
+    let log = directory.path().join("session.jsonl");
+    std::fs::write(&log, trace).unwrap();
+
+    write_tool("bun", "1.4.0-canary.2");
+    let (updated, _) = run(None);
+    assert_eq!(updated, prompt("Bun 1.4.0-canary.2\nCargo 1.100.0\n"));
+
+    let source =
+        prompt("pnpm {{version:pnpm}}\nLake {{version:lake}}\nUse the project lockfile.\n");
+    std::fs::write(&template, &source).unwrap();
+    let (updated, _) = run(None);
+    assert_eq!(
+        updated,
+        prompt("pnpm 11.0.0\nLake 5.0.0-src+3ab\nUse the project lockfile.\n")
+    );
+    let (resumed, trace) = run(Some(&log));
+    assert_eq!(resumed, frozen);
+    assert!(!String::from_utf8_lossy(&trace).contains("system_prompt"));
+    assert_eq!(std::fs::read_to_string(&template).unwrap(), source);
+}
+
+#[cfg(unix)]
+#[test]
 #[expect(
     clippy::disallowed_methods,
     reason = "TTY fixture process for crates.io face hint"

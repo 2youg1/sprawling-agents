@@ -9,10 +9,11 @@ use crate::agent;
 use crate::doctor;
 use crate::error::{Code, Diagnostic, Error, Result};
 use crate::python;
+use crate::system_prompt;
 
 pub const MAX_TOKENS: u64 = 256_000;
 pub const DEFAULT_EFFORT: &str = "high";
-pub const SYSTEM: &str = include_str!("MEI.md");
+pub const SYSTEM: &str = system_prompt::TEMPLATE;
 pub const DEFAULT_BASE: &str = "http://127.0.0.1:3425";
 
 pub struct Task<'a> {
@@ -114,7 +115,8 @@ pub fn request_settings(
     model: &str,
     extra: Option<serde_json::Map<String, Value>>,
     environment: &doctor::Environment,
-) -> serde_json::Map<String, Value> {
+    saved_system: Option<Value>,
+) -> Result<serde_json::Map<String, Value>> {
     let mut fields = serde_json::Map::from_iter([
         ("model".to_owned(), Value::from(model)),
         ("max_tokens".to_owned(), Value::from(MAX_TOKENS)),
@@ -123,7 +125,6 @@ pub fn request_settings(
             "output_config".to_owned(),
             json!({"effort": DEFAULT_EFFORT}),
         ),
-        ("system".to_owned(), Value::from(SYSTEM)),
         (
             "tools".to_owned(),
             Value::Array(vec![python_tool(environment)]),
@@ -131,7 +132,12 @@ pub fn request_settings(
     ]);
     fields.extend(extra.into_iter().flatten());
     fields.remove("messages");
-    fields
+    if let Some(system) = saved_system {
+        fields.insert("system".to_owned(), system);
+    } else if let serde_json::map::Entry::Vacant(system) = fields.entry("system") {
+        system.insert(Value::from(system_prompt::render(environment)?));
+    }
+    Ok(fields)
 }
 
 pub fn initial_request(
@@ -139,7 +145,7 @@ pub fn initial_request(
     extra: Option<serde_json::Map<String, Value>>,
     environment: &doctor::Environment,
 ) -> Result<Value> {
-    let mut fields = request_settings(task.model, extra, environment);
+    let mut fields = request_settings(task.model, extra, environment, None)?;
     let opening = match &task.history {
         Some(_) => Value::from(task.prompt),
         None => crate::workspace::opening_content(task.guide, task.prompt),
