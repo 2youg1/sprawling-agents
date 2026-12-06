@@ -393,7 +393,9 @@ fn upgrade(
     }
     let executable = match tool {
         Tool::Bun => install_bun(installed.manager, paths, latest)?,
-        Tool::Cargo => cargo_proxy::install(installed.manager, &paths.root, latest)?,
+        Tool::Cargo => cargo_proxy::install(installed.manager, &paths.root, latest, || {
+            maintenance.cancelled()
+        })?,
     };
     Ok(Some(Program::new(latest, executable)))
 }

@@ -148,7 +148,16 @@ fn dispatch(directory: &Path) -> io::Result<ExitCode> {
     clippy::disallowed_methods,
     reason = "Mei uses rustup to install an isolated Cargo toolchain"
 )]
-pub(super) fn install(rustup: &Path, root: &Path, expected: &str) -> io::Result<PathBuf> {
+pub(super) fn install(
+    rustup: &Path,
+    root: &Path,
+    expected: &str,
+    cancelled: impl Fn() -> bool,
+) -> io::Result<PathBuf> {
+    let components = installed_components(rustup)?;
+    if cancelled() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     let home = root.join("rustup");
     let command = || {
         let mut command = Command::new(rustup);
@@ -166,6 +175,8 @@ pub(super) fn install(rustup: &Path, root: &Path, expected: &str) -> io::Result<
             "--profile",
             "minimal",
             "--no-self-update",
+            "--component",
+            &components,
         ]),
         Duration::from_secs(300),
         "install the private Rust toolchain",
@@ -186,6 +197,34 @@ pub(super) fn install(rustup: &Path, root: &Path, expected: &str) -> io::Result<
     super::toolchain::verify_version(&executable, expected)?;
     prepare(&executable, rustup, expected)?;
     Ok(executable)
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "preserve components from the original stable Rustup installation"
+)]
+fn installed_components(rustup: &Path) -> io::Result<String> {
+    if !default_stable(rustup) {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    let mut command = Command::new(rustup);
+    command
+        .args(["component", "list", "--installed"])
+        .env("RUSTUP_AUTO_INSTALL", "0");
+    let installed = super::toolchain::output(
+        &mut command,
+        Duration::from_secs(3),
+        "read the installed stable Rust components",
+        rustup,
+    )?;
+    let components = std::str::from_utf8(&installed).map_err(io::Error::other)?;
+    let components: Vec<_> = components.split_ascii_whitespace().collect();
+    if components.is_empty() {
+        return Err(io::Error::other(
+            "rustup returned no installed stable components",
+        ));
+    }
+    Ok(components.join(","))
 }
 
 pub(super) fn active_manager(cargo: &super::Program) -> Option<PathBuf> {
