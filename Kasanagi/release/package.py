@@ -27,7 +27,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 NPM_NAME = "@kasanagi/cli"
 NPM_REGISTRY = "https://registry.npmjs.org"
-PLATFORMS = ("linux-x64", "darwin-arm64", "win32-x64")
+PLATFORMS = {
+    "linux-x64": "x86_64-unknown-linux-gnu",
+    "darwin-arm64": "aarch64-apple-darwin",
+    "win32-x64": "x86_64-pc-windows-msvc",
+}
 NPM = "npm.cmd" if os.name == "nt" else "npm"
 
 
@@ -41,18 +45,22 @@ def metadata():
     return next(pkg for pkg in json.loads(cargo.stdout)["packages"] if pkg["name"] == "kasanagi")
 
 
-def write_native_notices(directory, manifest=ROOT / "Kasanagi" / "Cargo.toml"):
-    dependencies = run("cargo", "tree", "--locked", "--manifest-path", str(manifest),
-                       "--edges", "normal", "--prefix", "none", "--format", "{p}|{l}",
-                       cwd=ROOT, capture_output=True)
+def write_native_notices(directory, platform, *, desktop=False):
+    manifests = [ROOT / "Kasanagi" / "Cargo.toml"]
+    if desktop:
+        manifests.append(ROOT / "Kasanagi" / "desktop" / "Cargo.toml")
     cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).expanduser()
     registry = cargo_home / "registry" / "src"
     noticed = {}
-    for line in dependencies.stdout.splitlines():
-        package, _, license_expression = line.partition("|")
-        name, version, *_ = package.split()
-        if name not in {"kasanagi", "kasanagi-desktop"}:
-            noticed[f"{name}-{version.removeprefix('v')}"] = license_expression.removesuffix(" (*)")
+    for manifest in manifests:
+        dependencies = run("cargo", "tree", "--locked", "--manifest-path", str(manifest),
+                           "--target", PLATFORMS[platform], "--edges", "normal", "--prefix", "none",
+                           "--format", "{p}|{l}", cwd=ROOT, capture_output=True)
+        for line in dependencies.stdout.splitlines():
+            package, _, license_expression = line.partition("|")
+            name, version, *_ = package.split()
+            if name not in {"kasanagi", "kasanagi-desktop"}:
+                noticed[f"{name}-{version.removeprefix('v')}"] = license_expression.removesuffix(" (*)")
 
     with (directory / "THIRD-PARTY-NOTICES.txt").open("w", encoding="utf-8", newline="\n") as output:
         output.write("Kasanagi Cargo normal dependency notices\n")
@@ -152,7 +160,7 @@ def pack(args):
                 (directory / "bin").mkdir()
                 binary = Path(shutil.copy2(args.binary, directory / "bin"))
                 binary.chmod(0o755)
-                write_native_notices(directory)
+                write_native_notices(directory, platform)
             shutil.copy2(ROOT / "LICENSE", directory)
             shutil.copy2(ROOT / "Kasanagi" / "README.md", directory)
             (directory / "package.json").write_text(json.dumps(manifest, indent=2) + "\n",
@@ -184,7 +192,7 @@ def pack_desktop(args):
         companion.chmod(0o755)
         shutil.copy2(ROOT / "LICENSE", directory)
         shutil.copy2(ROOT / "Kasanagi" / "README.md", directory)
-        write_native_notices(directory, ROOT / "Kasanagi" / "desktop" / "Cargo.toml")
+        write_native_notices(directory, args.platform, desktop=True)
         with ZipFile(args.out / f"{name}.zip", "w", compression=ZIP_DEFLATED) as archive:
             for file in sorted(directory.rglob("*")):
                 if file.is_file():
@@ -371,7 +379,9 @@ def publish_npm(args):
                 if existing["dist"]["integrity"] != expected_integrity:
                     raise ValueError(f"{name}@{version} has different bytes on npm")
                 latest = registry_version(name, "latest") if not args.stage else None
-                if args.stage or (latest is not None and latest["version"] == version):
+                if args.stage or (latest is not None and (
+                    latest["version"] == version or release_number(latest["version"]) > release_number(version)
+                )):
                     print(f"{name}@{version}: verified registry integrity", flush=True)
                     break
             time.sleep(5)

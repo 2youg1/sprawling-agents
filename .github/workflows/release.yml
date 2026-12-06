@@ -23,6 +23,10 @@ on:
         required: true
         default: true
         type: boolean
+      kasanagi-reports-sha:
+        description: Optional commit SHA containing reviewed Kasanagi acceptance reports
+        required: false
+        type: string
   workflow_call:
     inputs:
       channel:
@@ -895,6 +899,8 @@ jobs:
           python-version: "3.12"
       - name: build the headless MCP server
         run: cargo build --locked --release -p kasanagi --bin kusanagi --target ${{ matrix.target }}
+      - name: verify Project authorization and local cutoff on the target platform
+        run: cargo test --locked --release -p kasanagi --lib --target ${{ matrix.target }}
       - name: pack and install the npm tarballs locally
         shell: bash
         env:
@@ -961,9 +967,53 @@ jobs:
         run: |
           set -euo pipefail
           export LEGACY_FIXTURE="${RUNNER_TEMP}/kasanagi-a9"
-          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE"
-          cargo test --locked -p kasanagi legacy_reads_public_release -- --ignored
-          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE" --verify-unchanged
+          mkdir -p target/kasanagi-legacy
+          report=target/kasanagi-legacy/legacy-migration.txt
+          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE" | tee "$report"
+          cargo test --locked -p kasanagi --lib legacy::tests::legacy_reads_public_release \
+            -- --ignored --exact --color never | tee -a "$report"
+          grep -Fxq 'test legacy::tests::legacy_reads_public_release ... ok' "$report"
+          python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE" --verify-unchanged | tee -a "$report"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.scope.outputs.required == 'true'
+        with:
+          name: kasanagi-legacy-migration
+          path: target/kasanagi-legacy/legacy-migration.txt
+          if-no-files-found: error
+
+  kasanagi-acceptance-reports:
+    if: github.repository == '2youg1/sprawling-agents' && github.event_name == 'workflow_dispatch' && !inputs.channel && inputs.kasanagi-reports-sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: read the reviewed reports from their Git commit
+        env:
+          REPORTS_SHA: ${{ inputs.kasanagi-reports-sha }}
+        run: python Kasanagi/release/acceptance.py stage-reports "$REPORTS_SHA" target/kasanagi-acceptance-reports
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: reports
+        with:
+          name: kasanagi-acceptance-reports
+          path: target/kasanagi-acceptance-reports/*.md
+          if-no-files-found: error
+      - name: write the receipt for the reviewed source and report bytes
+        env:
+          REPORT_ARTIFACT: ${{ steps.reports.outputs.artifact-id }}
+        run: |
+          python Kasanagi/release/acceptance.py manifest target/kasanagi-acceptance-reports "$REPORT_ARTIFACT" > target/kasanagi-release-evidence.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: kasanagi-evidence-manifest
+          path: target/kasanagi-release-evidence.json
+          if-no-files-found: error
 
   kasanagi-release-acceptance:
     if: github.repository == '2youg1/sprawling-agents' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !inputs.channel && !inputs.build-only

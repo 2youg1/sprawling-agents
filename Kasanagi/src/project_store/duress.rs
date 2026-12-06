@@ -9,6 +9,8 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use aws_lc_rs::{pbkdf2, rand};
+use cap_fs_ext::MetadataExt as _;
+use cap_std::fs::Metadata;
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 
@@ -217,18 +219,9 @@ fn verified_regular_file(path: &Path, write: bool) -> Result<File, StoreError> {
         .write(write)
         .open(path)
         .map_err(|_| StoreError::DuressTargetChanged)?;
-    let meta = file
-        .metadata()
-        .map_err(|_| StoreError::DuressTargetChanged)?;
-    if !meta.is_file() {
+    let meta = Metadata::from_file(&file).map_err(|_| StoreError::DuressTargetChanged)?;
+    if !meta.is_file() || meta.nlink() != 1 {
         return Err(StoreError::DuressTargetChanged);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if meta.nlink() != 1 {
-            return Err(StoreError::DuressTargetChanged);
-        }
     }
     Ok(file)
 }
@@ -239,20 +232,9 @@ fn file_fingerprint(file: &mut File) -> Result<[u8; 32], StoreError> {
         .map_err(|_| StoreError::DuressTargetChanged)?;
     let mut hash = blake3::Hasher::new_derive_key("Kasanagi duress SQLCipher file version 1");
     hash.update(&salt);
-    let meta = file
-        .metadata()
-        .map_err(|_| StoreError::DuressTargetChanged)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        hash.update(&meta.dev().to_be_bytes());
-        hash.update(&meta.ino().to_be_bytes());
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        hash.update(&meta.creation_time().to_be_bytes());
-    }
+    let meta = Metadata::from_file(file).map_err(|_| StoreError::DuressTargetChanged)?;
+    hash.update(&meta.dev().to_be_bytes());
+    hash.update(&meta.ino().to_be_bytes());
     Ok(*hash.finalize().as_bytes())
 }
 
@@ -301,6 +283,14 @@ mod tests {
         drop(project);
         fs::copy(&original, &copied).map_err(|_| StoreError::Storage)?;
         let before = fs::read(&original).map_err(|_| StoreError::Storage)?;
+        let alias = directory.path().join("linked-project.db");
+        fs::hard_link(&original, &alias).map_err(|_| StoreError::Storage)?;
+        assert!(matches!(
+            trust.apply_duress(&original, &code),
+            Err(StoreError::DuressTargetChanged)
+        ));
+        assert_eq!(fs::read(&alias).map_err(|_| StoreError::Storage)?, before);
+        fs::remove_file(&alias).map_err(|_| StoreError::Storage)?;
         assert_eq!(
             trust.apply_duress(&neighbor, &code)?,
             DuressOutcome::NotMatched
@@ -319,6 +309,16 @@ mod tests {
         );
 
         fs::rename(&original, &restore).map_err(|_| StoreError::Storage)?;
+        fs::copy(&restore, &original).map_err(|_| StoreError::Storage)?;
+        assert!(matches!(
+            trust.apply_duress(&original, &code),
+            Err(StoreError::DuressTargetChanged)
+        ));
+        assert_eq!(
+            fs::read(&original).map_err(|_| StoreError::Storage)?,
+            before
+        );
+        fs::remove_file(&original).map_err(|_| StoreError::Storage)?;
         fs::copy(&neighbor, &original).map_err(|_| StoreError::Storage)?;
         assert!(matches!(
             trust.apply_duress(&original, &code),

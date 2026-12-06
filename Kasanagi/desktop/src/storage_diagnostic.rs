@@ -152,7 +152,11 @@ impl StorageDiagnostic {
             StoreError::DuressTargetChanged => (
                 "E_PROJECT_ERASE_TARGET_CHANGED", "selected file differs",
                 "The local cutoff request is bound to the originally enrolled encrypted Project file.",
-                "Select the original enrolled file at its saved path before retrying the local cutoff.".into(),
+                if cfg!(windows) {
+                    "Select the original enrolled file at its saved path. If it was enrolled with an earlier build, open that file with its regular passphrase and set the duress phrase again.".into()
+                } else {
+                    "Select the original enrolled file at its saved path before retrying the local cutoff.".into()
+                },
             ),
             StoreError::UnsupportedCipherBackend => (
                 "E_PROJECT_CIPHER_BACKEND", "unsupported encrypted storage backend",
