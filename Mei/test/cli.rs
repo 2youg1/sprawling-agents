@@ -41,8 +41,12 @@ fn toolchain_follows_the_edited_template_at_each_start() {
     write_tool("pnpm", "11.0.0");
     write_tool("lake", "Lake version 5.0.0-src+3ab (Lean version 4.34.1)");
     let original_path = std::env::var_os("PATH").unwrap();
+    let non_directory = directory.path().join("not-a-directory");
+    std::fs::write(&non_directory, "").unwrap();
     let path = std::env::join_paths(
-        std::iter::once(bin.clone()).chain(std::env::split_paths(&original_path)),
+        [non_directory.clone(), bin.clone(), non_directory]
+            .into_iter()
+            .chain(std::env::split_paths(&original_path)),
     )
     .unwrap();
     let prompt = |tools| {

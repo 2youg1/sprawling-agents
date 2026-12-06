@@ -89,9 +89,7 @@ fn probe(name: &str, environment: &Environment) -> io::Result<Option<String>> {
     if name == "uv" {
         return version(&environment.uv.executable);
     }
-    let path = std::env::var_os("PATH");
-    let candidates = doctor::executable_candidates(name, path).map_err(io::Error::other)?;
-    match candidates.into_iter().next() {
+    match doctor::first_path_executable(name) {
         Some(executable) => version(&std::path::absolute(executable)?),
         None => Ok(None),
     }

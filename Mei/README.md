@@ -209,7 +209,9 @@ Lake {{version:lake}}
 </toolchain>
 ```
 
-Mei runs each named command once with `--version` when a new session starts. It uses doctor's uv and finds the other commands on PATH. A missing or failed probe appears as `unavailable`. Later requests and resumed sessions reuse the recorded system prompt, so a tool upgrade takes effect in the next new session. Calyx saves the snapshot with the first successful turn. Headless callers should keep the `mei.obs system_prompt` line in logs intended for resume. For older logs without one, Mei takes a snapshot on the first resume.
+Mei runs each named command once with `--version` when a new session starts. It uses doctor's uv and finds the first executable candidate for each other command on PATH. A missing or failed probe appears as `unavailable`. Later requests and resumed sessions reuse the recorded system prompt, so a tool upgrade takes effect in the next new session.
+
+When Calyx opens a new session or resumes a log without a snapshot, it saves the rendered system prompt with the first successful turn. If that attempt fails or is cancelled, the next attempt renders a fresh snapshot from the current environment. Headless callers should save the `mei.obs system_prompt` line together with the successful turn's messages for future resume.
 
 Every run owns a new capture directory. Small UTF-8 captures are inlined and reclaimed; large and non-UTF-8 captures are spilled with a full-capture path or lossless native-path expression. Interactive spilled paths belong to the session under `<session>.captures/<run>` and survive resume. Failed or cancelled interactive runs delete only the directory Calyx exclusively created for that run. Forced host crashes can leave orphan directories; no crash janitor is claimed.
 
