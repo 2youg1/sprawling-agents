@@ -20,6 +20,14 @@ release notes and their commits.
 
 ---
 
+## v0.19.2-261206
+
+- Mei resumes sessions with their saved toolchain versions and gateway session identifier. Compatible gateways can keep routing the session to the same upstream account, and `/usage` shows the provider's complete usage report (#456, #458).
+- Mei can install private replacements for outdated default Bun and Cargo. It honors project pins, prerelease selections and explicit Rustup toolchains, including when Cargo starts nested commands (#458, #460).
+- Kasanagi's desktop legacy import exposes excerpts to screen readers. On Windows, duress erase verifies the enrolled file's identity. Release candidates record migration evidence and include dependency notices for the desktop app and its bundled MCP companion (#459).
+
+The wire protocol stays at version 84 and the ledger stays at format 2. Kasanagi artifacts remain candidates pending [release acceptance](maintain/kasanagi-release.md#acceptance-evidence).
+
 ## v0.19.1-261204
 
 - Mei reduces idle waits in gateway and Python tool round trips. It reuses compressed conversation history for compatible remote gateways and caches repeated image previews (#444).

@@ -22,7 +22,7 @@ Sprawling 让一队 Agent 在你的机器上共用一座城市。每个项目有
 
 下次回到项目，`Roadmap.md` 里有计划，`Handoff.md` 里有留给下个会话的交接记录。如果修复已经合入，还能从 Git 提交追到对应的运行和审查证据。城市的哈希链账本（Ledger）支持离线校验和重放。
 
-当前源码版本为 <!-- xtask:begin workspace_version -->0.19.1<!-- xtask:end -->。
+当前源码版本为 <!-- xtask:begin workspace_version -->0.19.2<!-- xtask:end -->。
 
 <p align="center">
   <a href="docs/images/city-overview.webp"><img alt="演示城市的总览，显示 City Hall、两栋项目楼和已完成的运行" src="docs/images/city-overview.webp" width="100%"></a>
