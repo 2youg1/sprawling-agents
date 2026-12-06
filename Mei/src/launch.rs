@@ -4,6 +4,8 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 use std::borrow::Cow;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
 use serde_json::{Map, Value, json};
 
@@ -119,9 +121,12 @@ pub fn request_settings(
     environment: &doctor::Environment,
     saved_system: Option<Value>,
 ) -> Result<serde_json::Map<String, Value>> {
-    let extra = with_prompt_cache(extra)?;
     let prompt = system_prompt_source(extra.as_ref(), saved_system)?;
-    Ok(assemble_settings(model, extra, environment, prompt))
+    let environment = PreparedEnvironment {
+        base: environment.clone(),
+        tools: Default::default(),
+    };
+    Ok(assemble_settings(model, extra, &environment, prompt))
 }
 
 pub fn prepare_request(
@@ -129,16 +134,16 @@ pub fn prepare_request(
     extra: Option<Map<String, Value>>,
     saved_system: Option<crate::resume::SystemSnapshot>,
     now: u64,
-) -> Result<(doctor::Environment, Map<String, Value>)> {
-    Ok(Startup::new(extra, saved_system, now)?.finish(model))
+) -> Result<(PreparedEnvironment, Map<String, Value>)> {
+    Ok(Startup::new(extra, saved_system, now)?.finish(model, None))
 }
 
 pub struct Startup {
+    root: PathBuf,
     environment: doctor::Environment,
     prompt: SystemPrompt,
     managed: Map<String, Value>,
     extra: Option<Map<String, Value>>,
-    now: u64,
 }
 
 impl Startup {
@@ -147,34 +152,64 @@ impl Startup {
         saved_system: Option<crate::resume::SystemSnapshot>,
         now: u64,
     ) -> Result<Self> {
-        let extra = with_prompt_cache(extra)?;
         let (saved_system, managed) = saved_system.map_or_else(
             || (None, Map::new()),
             |saved| (Some(saved.value), saved.managed),
         );
+        let root = doctor::state_root()?;
         Ok(Self {
             managed,
             prompt: system_prompt_source(extra.as_ref(), saved_system)?,
-            environment: doctor::ensure(now)?,
+            environment: doctor::ensure_at(now, root.clone())?,
+            root,
             extra,
-            now,
         })
     }
 
-    pub fn finish(&self, model: &str) -> (doctor::Environment, Map<String, Value>) {
-        let mut environment = self.environment.clone();
-        match &self.prompt {
+    pub fn finish(
+        &self,
+        model: &str,
+        cancelled: Option<&AtomicBool>,
+    ) -> (PreparedEnvironment, Map<String, Value>) {
+        let tools = match &self.prompt {
             SystemPrompt::Template(template) => {
                 let tools = system_prompt::selected_tools(template);
-                doctor::toolchain::select(&mut environment, &tools, self.now);
+                doctor::toolchain::select(&self.root, &self.environment.python, &tools, cancelled)
             }
-            SystemPrompt::Fixed(_) => {
-                doctor::toolchain::restore(&mut environment, &self.managed);
-            }
-        }
+            SystemPrompt::Fixed(_) => doctor::toolchain::restore(&self.root, &self.managed),
+        };
+        let environment = PreparedEnvironment {
+            base: self.environment.clone(),
+            tools,
+        };
         let fields =
             assemble_settings(model, self.extra.clone(), &environment, self.prompt.clone());
         (environment, fields)
+    }
+}
+
+pub struct PreparedEnvironment {
+    base: doctor::Environment,
+    tools: doctor::toolchain::Selection,
+}
+
+impl PreparedEnvironment {
+    pub fn managed_toolchains(&self) -> Map<String, Value> {
+        self.tools.managed_tools()
+    }
+
+    pub fn prepare_python(&self) -> Result<python::Py> {
+        let path = self.base.child_path_with(self.tools.managed_bins())?;
+        python::Py::prepare_configured(&self.base, path)
+    }
+
+    pub fn bind_python_to_cwd(
+        &self,
+        python: &mut Option<python::Py>,
+        bound: &mut Option<PathBuf>,
+        cwd: &std::path::Path,
+    ) -> Result<()> {
+        bind_python(python, bound, cwd, || self.prepare_python())
     }
 }
 
@@ -197,7 +232,7 @@ fn system_prompt_source(
 fn assemble_settings(
     model: &str,
     extra: Option<Map<String, Value>>,
-    environment: &doctor::Environment,
+    environment: &PreparedEnvironment,
     prompt: SystemPrompt,
 ) -> Map<String, Value> {
     let mut fields = serde_json::Map::from_iter([
@@ -210,50 +245,21 @@ fn assemble_settings(
         ),
         (
             "tools".to_owned(),
-            Value::Array(vec![python_tool(environment)]),
+            Value::Array(vec![python_tool(&environment.base)]),
         ),
     ]);
     fields.extend(extra.into_iter().flatten());
     fields.remove("messages");
     let system = match prompt {
         SystemPrompt::Fixed(value) => value,
-        SystemPrompt::Template(template) => {
-            Value::from(system_prompt::render(template, environment))
-        }
+        SystemPrompt::Template(template) => Value::from(system_prompt::render(
+            template,
+            &environment.base,
+            &environment.tools,
+        )),
     };
     fields.insert("system".to_owned(), system);
     fields
-}
-
-fn with_prompt_cache(mut extra: Option<Map<String, Value>>) -> Result<Option<Map<String, Value>>> {
-    if extra
-        .as_ref()
-        .is_some_and(|fields| fields.contains_key("cache_control"))
-    {
-        return Ok(extra);
-    }
-    let policy = optional_environment("MEI_PROMPT_CACHE")?;
-    let control = match policy.as_deref().unwrap_or("gateway") {
-        "gateway" => None,
-        "5m" => Some(json!({"type": "ephemeral"})),
-        "1h" => Some(json!({"type": "ephemeral", "ttl": "1h"})),
-        value => {
-            return Err(Diagnostic::new(
-                Code::Config,
-                "select the prompt cache policy",
-                "MEI_PROMPT_CACHE has an unknown setting",
-                "set MEI_PROMPT_CACHE to gateway, 5m, or 1h",
-            )
-            .with_value(value)
-            .into());
-        }
-    };
-    if let Some(control) = control {
-        extra
-            .get_or_insert_with(Map::new)
-            .insert("cache_control".to_owned(), control);
-    }
-    Ok(extra)
 }
 
 pub fn initial_request(
@@ -274,6 +280,7 @@ pub fn initial_request(
 
 pub fn resolve_model(
     client: &mut crate::transport::Client,
+    now: u64,
 ) -> Result<(String, Option<crate::catalog::Selection>)> {
     match optional_environment("HARNESS_MODEL")? {
         Some(model) => {
@@ -288,7 +295,7 @@ pub fn resolve_model(
             Ok((model, None))
         }
         None => {
-            let selection = client.discover()?;
+            let selection = client.discover(now)?;
             Ok((selection.model.clone(), Some(selection)))
         }
     }
@@ -300,6 +307,17 @@ pub fn bind_python_to_cwd(
     cwd: &std::path::Path,
     environment: &doctor::Environment,
 ) -> Result<()> {
+    bind_python(python, bound, cwd, || {
+        crate::python::Py::prepare_in(environment)
+    })
+}
+
+fn bind_python(
+    python: &mut Option<crate::python::Py>,
+    bound: &mut Option<PathBuf>,
+    cwd: &std::path::Path,
+    prepare: impl FnOnce() -> Result<crate::python::Py>,
+) -> Result<()> {
     if bound.as_deref() != Some(cwd) {
         if let Some(mut previous) = python.take() {
             previous.kill_and_wait()?;
@@ -308,7 +326,7 @@ pub fn bind_python_to_cwd(
         *bound = Some(cwd.to_path_buf());
     }
     if python.is_none() {
-        *python = Some(crate::python::Py::prepare_in(environment)?);
+        *python = Some(prepare()?);
     }
     Ok(())
 }

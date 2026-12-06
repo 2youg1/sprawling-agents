@@ -22,11 +22,7 @@ use serde_json::Value;
 
 #[test]
 fn resumed_requests_preserve_the_cache_prefix_and_gateway_affinity() {
-    for (model, ttl) in [
-        ("anthropic/claude-sonnet", Some("5m")),
-        ("anthropic/claude-sonnet", Some("1h")),
-        ("openai/gpt-5.6", None),
-    ] {
+    for model in ["anthropic/claude-sonnet", "openai/gpt-5.6"] {
         let reply = "ok";
         let raw_usage = r#"{"input_tokens":12,"cache_read_input_tokens":4096,"cache_creation_input_tokens":76,
                 "cache_creation":{"ephemeral_5m_input_tokens":76},
@@ -42,9 +38,6 @@ fn resumed_requests_preserve_the_cache_prefix_and_gateway_affinity() {
                 "Inspect the same workspace and return a concise report.",
             );
             command.env("HARNESS_MODEL", model);
-            if let Some(ttl) = ttl {
-                command.env("MEI_PROMPT_CACHE", ttl);
-            }
             if let Some(log) = resume {
                 command.arg("--resume").arg(log);
             }
@@ -77,17 +70,14 @@ fn resumed_requests_preserve_the_cache_prefix_and_gateway_affinity() {
             continued["messages"][1],
             serde_json::json!({"role": "assistant", "content": reply})
         );
-        assert_eq!(opening["cache_control"], continued["cache_control"]);
-        match ttl {
-            Some("1h") => assert_eq!(
-                opening["cache_control"],
-                serde_json::json!({"type": "ephemeral", "ttl": "1h"})
-            ),
-            Some(_) => assert_eq!(
-                opening["cache_control"],
-                serde_json::json!({"type": "ephemeral"})
-            ),
-            None => assert!(opening.get("cache_control").is_none()),
+        for fields in [opening, continued] {
+            for policy in [
+                "cache_control",
+                "prompt_cache_retention",
+                "prompt_cache_key",
+            ] {
+                assert!(fields.get(policy).is_none());
+            }
         }
         assert!(!resumed.contains("\"kind\":\"session\""));
         for trace in [first, resumed, fresh] {
@@ -240,26 +230,20 @@ fn invalid_gateway_configuration_precedes_doctor_side_effects() {
     let directory = tempfile::tempdir().unwrap();
     let blocked = directory.path().join("not-a-directory");
     std::fs::write(&blocked, "block").unwrap();
-    for (url, policy) in [
-        ("https://gateway.invalid", "gateway"),
-        ("http://127.0.0.1:1", "invalid"),
-    ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_mei"))
-            .args(["-p", "hello"])
-            .current_dir(directory.path())
-            .env("HARNESS_MODEL", "test/model")
-            .env("ANTHROPIC_BASE_URL", url)
-            .env("ANTHROPIC_API_KEY", "magpie")
-            .env("MEI_DOCTOR_DIR", &blocked)
-            .env("MEI_PROMPT_CACHE", policy)
-            .env_remove("HARNESS_EXTRA")
-            .output()
-            .unwrap();
-        assert!(!output.status.success());
-        let error = String::from_utf8_lossy(&output.stderr);
-        assert!(error.contains("E_MEI_CONFIG"), "{error}");
-        assert!(!error.contains("E_MEI_DOCTOR"), "{error}");
-    }
+    let output = Command::new(env!("CARGO_BIN_EXE_mei"))
+        .args(["-p", "hello"])
+        .current_dir(directory.path())
+        .env("HARNESS_MODEL", "test/model")
+        .env("ANTHROPIC_BASE_URL", "https://gateway.invalid")
+        .env("ANTHROPIC_API_KEY", "magpie")
+        .env("MEI_DOCTOR_DIR", &blocked)
+        .env_remove("HARNESS_EXTRA")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("E_MEI_CONFIG"), "{error}");
+    assert!(!error.contains("E_MEI_DOCTOR"), "{error}");
 }
 
 #[test]

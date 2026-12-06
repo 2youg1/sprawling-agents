@@ -12,7 +12,7 @@ use crate::error::{Error, Result};
 
 const CACHE_SCHEMA: u64 = 1;
 
-pub(super) fn state_root() -> Result<PathBuf> {
+pub(crate) fn state_root() -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("MEI_DOCTOR_DIR") {
         if path.is_empty() {
             return Err(failure(

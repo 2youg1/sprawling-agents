@@ -15,6 +15,9 @@ use mei::request::Request;
 use mei::{agent, observation, python, resume, steer, transport, workspace};
 
 fn main() -> ExitCode {
+    if let Some(status) = mei::doctor::cargo_proxy::run() {
+        return status;
+    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -169,19 +172,7 @@ fn run_headless(arguments: Arguments) -> Result<String> {
     let base = launch::environment_or("ANTHROPIC_BASE_URL", launch::DEFAULT_BASE)?;
     let key = launch::environment_or("ANTHROPIC_API_KEY", "magpie")?;
     let mut client = transport::Client::new(&base, key)?;
-    let (model, discovered) = launch::resolve_model(&mut client)?;
-    let extra = launch::parse_extra(launch::optional_environment("HARNESS_EXTRA")?.as_deref())?;
-    let guide = match session {
-        Some(_) => None,
-        None => workspace::read_new_session()?,
-    };
-    if guide.is_some() {
-        observation::write(
-            &mut std::io::stderr(),
-            &json!({"type": "mei.obs", "kind": "workspace", "agents": true}),
-            "trace loaded workspace instructions",
-        )?;
-    }
+    let resuming = session.is_some();
     let resume::Session {
         history,
         system,
@@ -193,6 +184,20 @@ fn run_headless(arguments: Arguments) -> Result<String> {
         None => transport::SessionId::generate()?,
     };
     client.bind_session(id.clone());
+    let (model, discovered) = launch::resolve_model(&mut client, now)?;
+    let extra = launch::parse_extra(launch::optional_environment("HARNESS_EXTRA")?.as_deref())?;
+    let guide = if resuming {
+        None
+    } else {
+        workspace::read_new_session()?
+    };
+    if guide.is_some() {
+        observation::write(
+            &mut std::io::stderr(),
+            &json!({"type": "mei.obs", "kind": "workspace", "agents": true}),
+            "trace loaded workspace instructions",
+        )?;
+    }
     let record_system = system.is_none();
     let (environment, fields) = launch::prepare_request(&model, extra, system, now)?;
     trace_model(&fields, discovered.as_ref())?;
@@ -221,7 +226,7 @@ fn run_headless(arguments: Arguments) -> Result<String> {
     }
     let mut request = Request::new(fields, history)?;
     let prompt = workspace::opening_content(guide.as_deref(), &prompt);
-    let mut python = python::Py::prepare_in(&environment)?;
+    let mut python = environment.prepare_python()?;
     let mut intake = match launch::optional_environment("MEI_STEER_PATH")? {
         Some(path) => Some(steer::Intake::open(path)?),
         None => None,
@@ -253,8 +258,8 @@ fn run_acp() -> Result<()> {
     let base = launch::environment_or("ANTHROPIC_BASE_URL", launch::DEFAULT_BASE)?;
     let key = launch::environment_or("ANTHROPIC_API_KEY", "magpie")?;
     let mut client = transport::Client::new(&base, key)?;
-    let (model, discovered) = launch::resolve_model(&mut client)?;
     client.bind_session(transport::SessionId::generate()?);
+    let (model, discovered) = launch::resolve_model(&mut client, now)?;
     let extra = launch::parse_extra(launch::optional_environment("HARNESS_EXTRA")?.as_deref())?;
     let startup = launch::Startup::new(extra, None, now)?;
     let mut settings = None;
@@ -276,10 +281,17 @@ fn run_acp() -> Result<()> {
             None => {
                 acp::enter_cwd(&turn.cwd)?;
                 opened_cwd = Some(turn.cwd.clone());
-                settings.insert(startup.finish(&model))
+                let prepared = startup.finish(&model, Some(&turn.cancelled));
+                if turn.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+                    return Ok(Outcome {
+                        stop: StopReason::Cancelled,
+                        text: String::new(),
+                    });
+                }
+                settings.insert(prepared)
             }
         };
-        launch::bind_python_to_cwd(&mut python, &mut opened_cwd, &turn.cwd, environment)?;
+        environment.bind_python_to_cwd(&mut python, &mut opened_cwd, &turn.cwd)?;
         if turn.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
             return Ok(Outcome {
                 stop: StopReason::Cancelled,

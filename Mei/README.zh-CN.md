@@ -201,7 +201,7 @@ Magpie 尚未确认路由时，模型和思考强度标记为 `req.`。`step` �
 
 安装只进入每用户 doctor 目录，不替换系统 Python、不修改全局 PATH、不改 shell profile、不写 Windows Python 注册表。一次完整 uv+Python 修复有 900 秒期限。doctor 不更新 Mei 本身。`MEI_DOCTOR_DIR` 可为隔离和测试覆盖该目录。
 
-当模板列出 Bun 或 Cargo 时，doctor 检查已安装的稳定版 Bun 和默认稳定 Rust 工具链的 Cargo。只有现有版本的发行日期比最新稳定版早至少 365 天，才准备 Mei 私有的替代版本。`.bun-version`、`packageManager`、Rustup 项目覆盖和预发布渠道沿用各自的选择。工具缺席或检查失败时，沿用可用的本地环境。Mei 版本、可执行文件和实测版本一致时，各工具复用缓存的检查结果。临时失败在 24 小时后重试。设置 `MEI_DOCTOR_TOOLCHAINS=off` 可直接使用 PATH 中的工具。
+当模板列出 Bun 或 Cargo 时，doctor 检查已安装的稳定版 Bun 和由 Rustup 代理的默认稳定 Cargo。只有现有版本的发行日期比最新稳定版早至少 365 天，才准备 Mei 私有的替代版本。`.bun-version` 和 `packageManager` 保留其固定版本。Cargo 每次调用时由 Rustup 判断项目目录和显式工具链选择。工具缺席或检查失败时，沿用可用的本地环境。Mei 版本、可执行文件和实测版本一致时，成功结论复用 30 天。临时失败在 24 小时后重试。设置 `MEI_DOCTOR_TOOLCHAINS=off` 可直接使用 PATH 中的工具。
 
 Python 工具描述只显示 Python 版本。默认系统提示词在末尾的 `<toolchain>` 小节提供 uv、Bun 和 Cargo 的版本。要更改清单，复制一份 [MEI.md](src/MEI.md)，把 `MEI_SYSTEM_PROMPT` 设为副本路径，然后编辑这一小节。比如保留 uv，把 Bun 换成 pnpm，加入 Lake，再删掉 Cargo。
 
@@ -217,7 +217,7 @@ Lake {{version:lake}}
 
 Calyx 新建会话或恢复旧日志时，会在首个成功回合提交该次生成的系统提示词和 Magpie 会话 ID。若这次尝试失败或取消，下次尝试会重新生成快照。无头调用如需恢复，请将 `mei.obs system_prompt`、`mei.obs session` 和成功回合的消息一起保存。稳定的会话 ID 让 Magpie 在 Mei 重启进程后仍能复用原上游账户，模型也能复用相同的提示词前缀。
 
-Mei 默认沿用网关的缓存策略，包括 Magpie 对 Claude 的断点以及 OpenAI 的自动前缀缓存。对支持自动断点的 Messages 网关，可以显式设置 `MEI_PROMPT_CACHE=5m` 或 `1h`。供应商可能对缓存写入加价，读取也受最小前缀长度、路由与过期时间影响。实际读写量以网关返回的用量为准。
+Magpie 和上游供应商按模型选择缓存策略及保留时间。Mei 回传网关提供的用量信息，包括所收到的缓存时长明细。
 
 每次运行都有独立捕获目录。小型 UTF-8 捕获内联并回收；大输出和非 UTF-8 输出落盘，给出完整路径或无损原生路径表达式。交互会话的 spilled 路径位于 `<session>.captures/<run>`，可跨 resume 使用。失败或取消的交互运行只删除 Calyx 为该运行独占创建的目录。宿主强制崩溃可能留下 orphan 目录，不承诺崩溃清理器。
 
@@ -244,7 +244,6 @@ Resume 保留旧工具名、字符串/数组内容以及图片块，不恢复 Py
 | `HARNESS_EXTRA` | 最后浅合并的一个 JSON 对象；默认请求 adaptive thinking 和 `high` effort；拒绝 `stream` / `tools` |
 | `MEI_BIN` | Calyx 启动核心的可选路径；同目录和 PATH 解析无需设置 |
 | `MEI_GATEWAY_COMPRESSION` | 自动选择模型时，缺省 `auto` 对带有 Magpie 标签的远端目录做匿名探测。设 `1` 用网关 key 探测已配置的网关，适用于共享目录和回环转发。设 `0` 发送原始 JSON。 |
-| `MEI_PROMPT_CACHE` | `gateway`（默认），或显式请求存活时间为 `5m` 或 `1h` 的 Messages 自动断点。`HARNESS_EXTRA.cache_control` 优先。 |
 | `MEI_DOCTOR_DIR` | 可选的隔离 doctor 缓存与私有运行目录 |
 | `MEI_DOCTOR_TOOLCHAINS` | `off` 关闭 Bun 和 Cargo 的可选维护 |
 | `MEI_SYSTEM_PROMPT` | 可选的自定义 UTF-8 系统提示词模板路径 |

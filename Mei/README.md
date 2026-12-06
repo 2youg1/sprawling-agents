@@ -201,7 +201,7 @@ On the first start of a Mei version, doctor probes Python and uv and caches the 
 
 Installs stay in the per-user doctor directory and never replace system Python, modify the global PATH, edit shell profiles, or write the Windows Python registry. One complete uv+Python repair has a 900-second deadline. Doctor never updates Mei itself. `MEI_DOCTOR_DIR` overrides the per-user directory for isolation and tests.
 
-Doctor checks installed stable Bun and default stable Cargo when the template lists them. It prepares a private replacement when the installed release trails the latest stable release by at least 365 days. Bun pins in `.bun-version` and `packageManager`, and Rustup project overrides or non-stable toolchains, keep their selected versions. A missing tool or a failed check leaves the local environment usable. The per-tool record is reused while the Mei release, executable and observed version match. Temporary failures are retried after 24 hours. Set `MEI_DOCTOR_TOOLCHAINS=off` to use the tools already on PATH.
+Doctor checks installed stable Bun and Cargo dispatched by the default stable Rustup proxy when the template lists them. It prepares a private replacement when the installed release trails the latest stable release by at least 365 days. Bun pins in `.bun-version` and `packageManager` retain their selected version. Cargo consults Rustup for each invocation so project directories and explicit toolchains keep their own selection. A missing tool or a failed check leaves the local environment usable. A successful check is reused for 30 days while the Mei release, executable and observed version match. Temporary failures are retried after 24 hours. Set `MEI_DOCTOR_TOOLCHAINS=off` to use the tools already on PATH.
 
 The Python tool description reports the Python version. The default system prompt reports uv, Bun and Cargo in its final `<toolchain>` block. To change that list, copy [MEI.md](src/MEI.md) and set `MEI_SYSTEM_PROMPT` to your copy. Edit the block to add notes or change the commands. For example, keep uv, use pnpm and Lake, and remove the Cargo entry.
 
@@ -217,7 +217,7 @@ Mei runs each named command once with `--version` when a new session starts. It 
 
 When Calyx opens a new session or resumes an older log, it saves the system prompt and the Magpie session ID with the first successful turn. If that attempt fails or is cancelled, the next attempt renders a fresh snapshot. Headless callers should save `mei.obs system_prompt` and `mei.obs session` with the successful turn's messages. The stable ID lets Magpie reuse its upstream-account affinity across Mei processes while the model can reuse the unchanged prefix.
 
-Mei uses the gateway's cache policy by default, including Magpie's Claude breakpoints and OpenAI's automatic prefix caching. On a Messages endpoint that supports automatic breakpoints, set `MEI_PROMPT_CACHE=5m` or `1h` to request that lifetime explicitly. Cache writes can cost extra, and reads depend on the model's minimum prefix length, routing and expiry. The usage report shows what the gateway returned.
+Magpie and the upstream provider select the cache policy and lifetime for each model. Mei reports the usage received from the gateway, including any cache lifetime breakdown.
 
 Every run owns a new capture directory. Small UTF-8 captures are inlined and reclaimed; large and non-UTF-8 captures are spilled with a full-capture path or lossless native-path expression. Interactive spilled paths belong to the session under `<session>.captures/<run>` and survive resume. Failed or cancelled interactive runs delete only the directory Calyx exclusively created for that run. Forced host crashes can leave orphan directories; no crash janitor is claimed.
 
@@ -244,7 +244,6 @@ Resume preserves legacy tool names and string/array content, including image blo
 | `HARNESS_EXTRA` | One JSON object merged last; defaults request adaptive thinking and `high` effort; refuses `stream` / `tools` |
 | `MEI_BIN` | Optional path Calyx uses to spawn the core; sibling and PATH resolution need no setting |
 | `MEI_GATEWAY_COMPRESSION` | With automatic model selection, `auto` (default) probes marked remote Magpie catalogs anonymously. Use `1` to probe the configured gateway with its key, including shared catalogs and loopback tunnels. Use `0` for identity encoding. |
-| `MEI_PROMPT_CACHE` | `gateway` (default), or an explicit automatic Messages breakpoint with a `5m` or `1h` lifetime. `HARNESS_EXTRA.cache_control` takes precedence. |
 | `MEI_DOCTOR_DIR` | Optional isolated doctor cache and private runtime directory |
 | `MEI_DOCTOR_TOOLCHAINS` | `off` disables optional Bun and Cargo maintenance |
 | `MEI_SYSTEM_PROMPT` | Optional path to a user-edited UTF-8 system prompt template |

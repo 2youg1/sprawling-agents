@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+#![cfg(unix)]
+
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
@@ -12,6 +14,40 @@ use serde_json::{Value, json};
 fn executable(path: &Path, body: &str) {
     std::fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "exercise the bundled release parser on fixed documents"
+)]
+fn release_lag_comes_from_the_published_dates() {
+    let result = std::process::Command::new("python3")
+        .args(["-I", "-c", r#"
+from pathlib import Path
+import sys
+
+module = {"__name__": "fixture"}
+exec(Path(sys.argv[1]).read_text(), module)
+bun = module["BUN_RELEASES"]
+rust = module["RUST_CHANNELS"]
+module["fetch"] = {
+    bun + "/tags/bun-v1.3.8": b'{"draft":false,"prerelease":false,"tag_name":"bun-v1.3.8","published_at":"2024-01-01T00:00:00Z"}',
+    bun + "/latest": b'{"draft":false,"prerelease":false,"tag_name":"bun-v1.4.0","published_at":"2024-12-31T00:00:00Z"}',
+    rust + "1.60.0.toml": b'date = "2024-01-01"\n[pkg.rust]\nversion = "1.60.0 (older)"',
+    rust + "stable.toml": b'date = "2024-12-30"\n[pkg.rust]\nversion = "1.100.0 (latest)"',
+}.__getitem__
+assert module["latest_and_lag"]("bun", "1.3.8") == {"version": "1.4.0", "lag_days": 365}
+assert module["latest_and_lag"]("cargo", "1.60.0") == {"version": "1.100.0", "lag_days": 364}
+"#])
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/src/doctor/toolchain_upstream.py"))
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 }
 
 #[test]
@@ -44,11 +80,19 @@ esac
 esac
 "#,
     );
-    executable(&bin.join("cargo"), "printf 'cargo 1.60.0 (example)\n'");
     executable(
         &bin.join("rustup"),
-        r#"case "$1" in
-    show) printf 'stable-x86_64-unknown-linux-gnu (%s)\n' "${MEI_TEST_RUSTUP_MODE:-default}" ;;
+        r#"if [ "${0##*/}" = cargo ]; then
+    case "$1" in
+        +*) printf 'cargo 1.62.0-nightly\n'; exit ;;
+    esac
+    if [ -f rust-toolchain.toml ]; then printf 'cargo 1.61.0\n'; exit; fi
+    printf 'cargo 1.60.0 (example)\n'; exit
+fi
+case "$1" in
+    show)
+        if [ -f rust-toolchain.toml ]; then printf 'nightly-x86_64-unknown-linux-gnu (overridden by rust-toolchain.toml)\n'; exit; fi
+        printf 'stable-x86_64-unknown-linux-gnu (%s)\n' "${MEI_TEST_RUSTUP_MODE:-default}" ;;
     toolchain)
         [ "$2" = install ] && [ "$3" = 1.100.0 ] || exit 1
         out="$RUSTUP_HOME/toolchains/$3/bin"
@@ -56,10 +100,22 @@ esac
         printf '#!/bin/sh\nprintf "cargo 1.100.0\\n"\n' > "$out/cargo"
         chmod +x "$out/cargo" ;;
     which) printf '%s\n' "$RUSTUP_HOME/toolchains/$3/bin/cargo" ;;
+    run)
+        selected="$RUSTUP_HOME/toolchains/$2/bin/$3"
+        shift 3
+        exec "$selected" "$@" ;;
     *) exit 1 ;;
 esac
 "#,
     );
+    std::fs::hard_link(bin.join("rustup"), bin.join("cargo")).unwrap();
+    let pinned = workspace.join("pinned");
+    std::fs::create_dir(&pinned).unwrap();
+    std::fs::write(
+        pinned.join("rust-toolchain.toml"),
+        "[toolchain]\nchannel = \"nightly\"\n",
+    )
+    .unwrap();
     let doctor = workspace.join("doctor");
     write_cache(
         &doctor,
@@ -86,7 +142,7 @@ esac
             json!({
                 "stop_reason": "tool_use",
                 "content": [{"type":"tool_use","name":"python","id":"versions",
-                    "input":{"code":"import subprocess; print(*(subprocess.check_output([name, '--version'], text=True).strip() for name in ('bun', 'cargo')))"} }]
+                    "input":{"code":"import subprocess; print(*(subprocess.check_output([name, '--version'], text=True).strip() for name in ('bun', 'cargo'))); print(subprocess.check_output(['cargo', '--version'], text=True, cwd='pinned').strip()); print(subprocess.check_output(['cargo', '+nightly', '--version'], text=True).strip())"} }]
             }),
             json!({"stop_reason": "end_turn", "content": "ok"}),
         ]);
@@ -99,6 +155,7 @@ esac
             .env("MEI_TEST_CHECKS", &checks)
             .env("MEI_TEST_BUN_VERSION", &version)
             .env("MEI_TEST_RUSTUP_MODE", rustup_mode)
+            .env_remove("RUSTUP_TOOLCHAIN")
             .env("PATH", &path);
         if let Some(resume) = resume {
             command.arg("--resume").arg(resume);
@@ -124,6 +181,10 @@ esac
         let output = tool_versions(records);
         assert!(
             output.starts_with(&format!("{bun} cargo {cargo}")),
+            "{output}"
+        );
+        assert!(
+            output.contains("cargo 1.61.0\ncargo 1.62.0-nightly"),
             "{output}"
         );
     };
@@ -153,6 +214,17 @@ esac
         "bun 1.3.8\ncargo 1.60.0\nbun 1.0.0\n"
     );
     assert_eq!(std::fs::read_to_string(&version).unwrap(), "1.0.0\n");
+    let decision = doctor.join("toolchains/bun/environment.json");
+    let mut expired: serde_json::Map<String, Value> =
+        serde_json::from_slice(&std::fs::read(&decision).unwrap()).unwrap();
+    expired.insert("expires_at".to_owned(), Value::from(0));
+    std::fs::write(&decision, serde_json::to_vec(&expired).unwrap()).unwrap();
+    assert!(tool_versions(&run("default", None).0).starts_with("1.4.0 cargo 1.60.0"));
+    assert!(
+        std::fs::read_to_string(&checks)
+            .unwrap()
+            .ends_with("bun 1.0.0\nbun 1.0.0\n")
+    );
     std::fs::write(&version, "1.3.8\n").unwrap();
     assert!(tool_versions(&run("default", None).0).starts_with("1.3.8 cargo 1.60.0"));
     std::fs::write(&version, "1.5.0-canary.1\n").unwrap();

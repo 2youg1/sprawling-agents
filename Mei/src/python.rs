@@ -71,7 +71,7 @@ pub struct Py {
 
 impl Py {
     pub fn spawn() -> Result<Py> {
-        let mut python = Py::prepare(None)?;
+        let mut python = Py::prepare(None, None)?;
         python.interpreter.start()?;
         Ok(python)
     }
@@ -83,20 +83,27 @@ impl Py {
     }
 
     pub fn prepare_in(environment: &Environment) -> Result<Py> {
-        Py::prepare(Some(environment))
+        Py::prepare(Some(environment), Some(environment.child_path()?))
+    }
+
+    pub(crate) fn prepare_configured(
+        environment: &Environment,
+        path: std::ffi::OsString,
+    ) -> Result<Py> {
+        Py::prepare(Some(environment), Some(path))
     }
 
     #[expect(
         clippy::disallowed_methods,
         reason = "Mei prepares its independent interpreter command"
     )]
-    fn prepare(environment: Option<&Environment>) -> Result<Py> {
+    fn prepare(environment: Option<&Environment>, path: Option<std::ffi::OsString>) -> Result<Py> {
         let mut command = match environment {
             Some(environment) => Command::new(&environment.python.executable),
             None => Command::new(python_program()),
         };
-        if let Some(environment) = environment {
-            command.env("PATH", environment.child_path()?);
+        if let Some(path) = path {
+            command.env("PATH", path);
         }
         command.current_dir(std::env::current_dir().map_err(|err| {
             failure(

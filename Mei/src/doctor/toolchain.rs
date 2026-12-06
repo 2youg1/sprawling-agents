@@ -6,17 +6,19 @@
 use std::io::{self, BufRead as _, Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::{Environment, Paths, Program, cache, first_path_executable, install, lock};
+use super::{Paths, Program, cache, cargo_proxy, first_path_executable, install, lock};
 use crate::child_exit;
 
 const RELEASE: &str = env!("CARGO_PKG_VERSION");
 const UPSTREAM: &str = include_str!("toolchain_upstream.py");
 const MAX_LAG_DAYS: i64 = 365;
 const RETRY_DELAY: u64 = 24 * 60 * 60;
+const CHECK_LIFETIME: u64 = 30 * RETRY_DELAY;
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(8);
 const UPGRADE_TIMEOUT: Duration = Duration::from_secs(300);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -50,7 +52,7 @@ pub(crate) struct Selection(Vec<(Tool, Option<Selected>)>);
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Selected {
     program: Program,
-    managed: bool,
+    bin: Option<PathBuf>,
 }
 
 impl Selection {
@@ -65,18 +67,19 @@ impl Selection {
         })
     }
 
-    pub(super) fn managed_bins(&self) -> impl Iterator<Item = &Path> {
-        self.0.iter().filter_map(|(_, selected)| {
-            let selected = selected.as_ref().filter(|selected| selected.managed)?;
-            selected.program.executable.parent()
-        })
+    pub(crate) fn managed_bins(&self) -> impl Iterator<Item = &Path> {
+        self.0
+            .iter()
+            .filter_map(|(_, selected)| selected.as_ref()?.bin.as_deref())
     }
 
-    pub(super) fn managed_tools(&self) -> Map<String, Value> {
+    pub(crate) fn managed_tools(&self) -> Map<String, Value> {
         self.0
             .iter()
             .filter_map(|(tool, selected)| {
-                let selected = selected.as_ref().filter(|selected| selected.managed)?;
+                let selected = selected
+                    .as_ref()
+                    .filter(|selected| selected.bin.is_some())?;
                 Some((
                     tool.name().to_owned(),
                     Value::from(selected.program.version.as_str()),
@@ -86,85 +89,119 @@ impl Selection {
     }
 }
 
-fn state_root() -> Option<PathBuf> {
-    if std::env::var_os("MEI_DOCTOR_TOOLCHAINS").as_deref() == Some(std::ffi::OsStr::new("off")) {
-        return None;
-    }
-    cache::state_root().ok().map(|root| root.join("toolchains"))
+fn state_root(doctor: &Path) -> Option<PathBuf> {
+    (std::env::var_os("MEI_DOCTOR_TOOLCHAINS").as_deref() != Some(std::ffi::OsStr::new("off")))
+        .then(|| doctor.join("toolchains"))
 }
 
-pub(crate) fn select(environment: &mut Environment, tools: &[Tool], now: u64) {
-    let Some(root) = state_root().filter(|_| !tools.is_empty()) else {
-        return;
+struct Maintenance<'a> {
+    python: &'a Program,
+    cancelled: Option<&'a AtomicBool>,
+}
+
+impl Maintenance<'_> {
+    fn cancelled(&self) -> bool {
+        self.cancelled
+            .is_some_and(|cancelled| cancelled.load(Ordering::SeqCst))
+    }
+}
+
+pub(crate) fn select(
+    root: &Path,
+    python: &Program,
+    tools: &[Tool],
+    cancelled: Option<&AtomicBool>,
+) -> Selection {
+    let Some(root) = state_root(root).filter(|_| !tools.is_empty()) else {
+        return Selection::default();
     };
-    environment.toolchains = Selection(
+    let check = Maintenance { python, cancelled };
+    Selection(
         tools
             .iter()
             .copied()
+            .take_while(|_| !check.cancelled())
             .map(|tool| {
                 let paths = Paths::new(root.join(tool.name()));
-                let selection = choose(tool, &paths, environment, now);
-                (tool, selection)
+                (tool, choose(tool, &paths, &check))
             })
             .collect(),
-    );
+    )
 }
 
-pub(crate) fn restore(environment: &mut Environment, tools: &Map<String, Value>) {
-    let Some(root) = state_root().filter(|_| !tools.is_empty()) else {
-        return;
+pub(crate) fn restore(root: &Path, tools: &Map<String, Value>) -> Selection {
+    let Some(root) = state_root(root).filter(|_| !tools.is_empty()) else {
+        return Selection::default();
     };
-    environment.toolchains = Selection(
+    Selection(
         TOOLS
             .into_iter()
             .filter_map(|tool| {
                 let selected_version = tools.get(tool.name())?.as_str()?;
-                let program = private_program(&root.join(tool.name()), selected_version)?;
-                verify_version(&program.executable, selected_version).ok()?;
-                Some((tool, Some(managed_selection(program))))
+                let selected = private_program(tool, &root.join(tool.name()), selected_version)?;
+                Some((tool, Some(selected)))
             })
             .collect(),
-    );
+    )
 }
 
-fn choose(tool: Tool, paths: &Paths, environment: &Environment, now: u64) -> Option<Selected> {
-    let observed = probe(tool.name())?;
+fn choose(tool: Tool, paths: &Paths, check: &Maintenance<'_>) -> Option<Selected> {
     let observed = Selected {
-        program: observed,
-        managed: false,
+        program: probe(tool.name())?,
+        bin: None,
     };
-    if stable(&observed.program.version).is_none() || (tool == Tool::Bun && bun_pinned()) {
+    if stable(&observed.program.version).is_none()
+        || (tool == Tool::Bun && bun_pinned())
+        || !path_entry(&paths.root)
+    {
         return Some(observed);
     }
-    if let Some(managed) = cached(tool, paths, &observed.program, now) {
+    let manager = match tool {
+        Tool::Bun => observed.program.executable.clone(),
+        Tool::Cargo => match cargo_proxy::active_manager(&observed.program) {
+            Some(manager) => manager,
+            None => return Some(observed),
+        },
+    };
+    if let Some(managed) = cached(tool, paths, &observed.program) {
         return managed.or(Some(observed));
     }
     let Ok(_lock) = lock::Lock::acquire(paths, OPTIONAL_LOCK_WAIT) else {
         return Some(observed);
     };
-    if let Some(managed) = cached(tool, paths, &observed.program, now) {
+    if let Some(managed) = cached(tool, paths, &observed.program) {
         return managed.or(Some(observed));
     }
-    let manager = match tool {
-        Tool::Bun => observed.program.executable.clone(),
-        Tool::Cargo => match active_rustup(&observed.program) {
-            Some(manager) => manager,
-            None => return Some(observed),
-        },
-    };
     let installed = Installed {
         manager: &manager,
         version: &observed.program.version,
     };
-    let outcome = match upgrade(tool, paths, environment, installed) {
-        Ok(managed) => (managed, None),
-        Err(_) => (None, Some(now.saturating_add(RETRY_DELAY))),
+    let (managed, interval) = match upgrade(tool, paths, check, installed) {
+        Ok(managed) => (managed, CHECK_LIFETIME),
+        Err(error) if error.kind() == io::ErrorKind::Interrupted => return Some(observed),
+        Err(_) => (None, RETRY_DELAY),
     };
-    if let Err(error) = write_record(paths, &observed.program, &outcome) {
+    let Ok(now) = crate::launch::current_unix_seconds() else {
+        return Some(observed);
+    };
+    let managed = managed.and_then(|program| managed_selection(tool, program));
+    if let Err(error) = write_record(
+        paths,
+        &observed.program,
+        managed.as_ref(),
+        now.saturating_add(interval),
+    ) {
         eprintln!("cache the {} maintenance check: {error}", tool.name());
         return Some(observed);
     }
-    outcome.0.map(managed_selection).or(Some(observed))
+    if tool == Tool::Bun && bun_pinned() {
+        return Some(observed);
+    }
+    managed.or(Some(observed))
+}
+
+fn path_entry(path: &Path) -> bool {
+    std::env::join_paths(std::iter::once(path)).is_ok()
 }
 
 fn probe(name: &str) -> Option<Program> {
@@ -183,66 +220,78 @@ fn installed_record(root: &Path, version: &str) -> PathBuf {
     root.join(format!("installed-{version}.json"))
 }
 
-fn private_program(root: &Path, selected_version: &str) -> Option<Program> {
+fn private_program(tool: Tool, root: &Path, selected_version: &str) -> Option<Selected> {
     stable(selected_version)?;
     let record = read_record(&installed_record(root, selected_version))?;
     let program = cache::program(&record, "managed")?;
     let root = std::fs::canonicalize(root).ok()?;
     let executable = std::fs::canonicalize(&program.executable).ok()?;
-    (program.version == selected_version && executable.starts_with(root)).then_some(program)
+    if program.version != selected_version
+        || !executable.starts_with(&root)
+        || !std::fs::canonicalize(program.executable.parent()?)
+            .ok()?
+            .starts_with(&root)
+    {
+        return None;
+    }
+    verify_version(&program.executable, selected_version).ok()?;
+    managed_selection(tool, program)
 }
 
-fn cached(tool: Tool, paths: &Paths, observed: &Program, now: u64) -> Option<Option<Selected>> {
+fn cached(tool: Tool, paths: &Paths, observed: &Program) -> Option<Option<Selected>> {
+    let now = crate::launch::current_unix_seconds().ok()?;
     let value = read_record(&paths.cache)?;
     if value.get("schema").and_then(Value::as_u64) != Some(1)
         || cache::program(&value, "observed").as_ref() != Some(observed)
         || value.get("mei").and_then(Value::as_str) != Some(RELEASE)
         || value
-            .get("retry_after")
+            .get("expires_at")
             .and_then(Value::as_u64)
-            .is_some_and(|retry| now >= retry)
+            .is_none_or(|expires| now >= expires)
     {
         return None;
     }
     let Some(managed) = value.get("managed") else {
         return Some(None);
     };
-    let managed = private_program(&paths.root, managed.as_str()?)?;
-    if tool == Tool::Cargo && active_rustup(observed).is_none() {
-        return Some(None);
-    }
-    Some(Some(managed_selection(managed)))
+    Some(Some(private_program(tool, &paths.root, managed.as_str()?)?))
 }
 
-fn managed_selection(program: Program) -> Selected {
-    Selected {
-        program,
-        managed: true,
+fn managed_selection(tool: Tool, program: Program) -> Option<Selected> {
+    let bin = match tool {
+        Tool::Bun => program.executable.parent()?.to_path_buf(),
+        Tool::Cargo => cargo_proxy::bin(&program.executable)?,
+    };
+    if !path_entry(&bin) {
+        return None;
     }
+    Some(Selected {
+        program,
+        bin: Some(bin),
+    })
 }
 
 fn write_record(
     paths: &Paths,
     observed: &Program,
-    outcome: &(Option<Program>, Option<u64>),
+    managed: Option<&Selected>,
+    expires_at: u64,
 ) -> io::Result<()> {
     let mut record = Map::from_iter([
         ("schema".to_owned(), Value::from(1)),
         ("mei".to_owned(), Value::from(RELEASE)),
         ("observed".to_owned(), cache::program_json(observed)),
+        ("expires_at".to_owned(), Value::from(expires_at)),
     ]);
-    if let Some(managed) = &outcome.0 {
-        let program = cache::program_json(managed);
-        let installation = serde_json::json!({"managed": program});
+    if let Some(managed) = managed {
+        let program = &managed.program;
+        let installation = serde_json::json!({"managed": cache::program_json(program)});
         publish_record(
             &paths.root,
-            &installed_record(&paths.root, &managed.version),
+            &installed_record(&paths.root, &program.version),
             &installation,
         )?;
-        record.insert("managed".to_owned(), Value::from(managed.version.as_str()));
-    }
-    if let Some(retry) = outcome.1 {
-        record.insert("retry_after".to_owned(), Value::from(retry));
+        record.insert("managed".to_owned(), Value::from(program.version.as_str()));
     }
     publish_record(&paths.root, &paths.cache, &record)
 }
@@ -304,10 +353,13 @@ struct Installed<'a> {
 fn upgrade(
     tool: Tool,
     paths: &Paths,
-    environment: &Environment,
+    maintenance: &Maintenance<'_>,
     installed: Installed<'_>,
 ) -> io::Result<Option<Program>> {
-    let mut check = Command::new(&environment.python.executable);
+    if maintenance.cancelled() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    let mut check = Command::new(&maintenance.python.executable);
     check
         .args(["-I", "-c", UPSTREAM, tool.name(), installed.version])
         .current_dir(&paths.root);
@@ -330,35 +382,20 @@ fn upgrade(
     if !newer || lag < MAX_LAG_DAYS {
         return Ok(None);
     }
+    if maintenance.cancelled() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    if let Some(existing) = private_program(tool, &paths.root, latest) {
+        return Ok(Some(existing.program));
+    }
+    if maintenance.cancelled() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     let executable = match tool {
         Tool::Bun => install_bun(installed.manager, paths, latest)?,
-        Tool::Cargo => install_cargo(installed.manager, paths, latest)?,
+        Tool::Cargo => cargo_proxy::install(installed.manager, &paths.root, latest)?,
     };
     Ok(Some(Program::new(latest, executable)))
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "Mei checks the caller's selected rustup toolchain"
-)]
-fn active_rustup(cargo: &Program) -> Option<PathBuf> {
-    let rustup = std::path::absolute(first_path_executable("rustup")?).ok()?;
-    if cargo.executable.parent() != rustup.parent() {
-        return None;
-    }
-    let mut command = Command::new(&rustup);
-    command
-        .args(["show", "active-toolchain"])
-        .env("RUSTUP_AUTO_INSTALL", "0");
-    let active = output(
-        &mut command,
-        PROBE_TIMEOUT,
-        "read the active rustup toolchain",
-        &rustup,
-    )
-    .ok()?;
-    let active = std::str::from_utf8(&active).ok()?.lines().next()?.trim();
-    (active.starts_with("stable-") && active.ends_with(" (default)")).then_some(rustup)
 }
 
 #[expect(
@@ -385,50 +422,7 @@ fn install_bun(source: &Path, paths: &Paths, expected: &str) -> io::Result<PathB
     Ok(stage.keep().join(name))
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "Mei uses rustup to install an isolated Cargo toolchain"
-)]
-fn install_cargo(rustup: &Path, paths: &Paths, expected: &str) -> io::Result<PathBuf> {
-    let home = paths.root.join("rustup");
-    let command = || {
-        let mut command = Command::new(rustup);
-        command
-            .current_dir(&paths.root)
-            .env("RUSTUP_HOME", &home)
-            .env_remove("RUSTUP_TOOLCHAIN");
-        command
-    };
-    output(
-        command().args([
-            "toolchain",
-            "install",
-            expected,
-            "--profile",
-            "minimal",
-            "--no-self-update",
-        ]),
-        UPGRADE_TIMEOUT,
-        "install the private Rust toolchain",
-        &home,
-    )?;
-    let path = output(
-        command().args(["which", "--toolchain", expected, "cargo"]),
-        PROBE_TIMEOUT,
-        "find the private Cargo binary",
-        &home,
-    )?;
-    let executable = PathBuf::from(std::str::from_utf8(&path).map_err(io::Error::other)?.trim());
-    if !executable.starts_with(&home) {
-        return Err(io::Error::other(
-            "rustup returned a path outside the private Rust toolchain",
-        ));
-    }
-    verify_version(&executable, expected)?;
-    Ok(executable)
-}
-
-fn output(
+pub(super) fn output(
     command: &mut Command,
     timeout: Duration,
     action: &str,
@@ -441,7 +435,7 @@ fn output(
         .map_err(io::Error::other)
 }
 
-fn verify_version(executable: &Path, expected: &str) -> io::Result<()> {
+pub(super) fn verify_version(executable: &Path, expected: &str) -> io::Result<()> {
     if version(executable)?.as_deref() == Some(expected) {
         Ok(())
     } else {

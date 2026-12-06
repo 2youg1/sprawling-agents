@@ -125,10 +125,13 @@ impl Client {
         self.session = Some(session);
     }
 
-    pub fn discover(&mut self) -> Result<Selection> {
+    pub fn discover(&mut self, _now: u64) -> Result<Selection> {
         let compression = upload::Compression::from_env(&self.addresses)?;
         let answer = self.get("/v1/models", &self.timeouts, Some(&self.key))?;
         let selection = catalog::select(&answer)?;
+        if self.session.is_none() {
+            self.bind_session(SessionId::generate()?);
+        }
         self.compression_probe = compression.probe(&answer);
         self.observe_route = true;
         Ok(selection)
@@ -204,33 +207,6 @@ impl Client {
             observation::write(pulse, &route, "trace a Magpie route observation")?;
         }
         Ok(answer)
-    }
-
-    fn route_observation(&self) -> Result<Value> {
-        let Some(session) = &self.session else {
-            return Err(Error::Diagnostic(Diagnostic::new(
-                Code::Protocol,
-                "observe a Magpie route without a session",
-                "the client has no X-Magpie-Session id",
-                "use discover before post, or leave HARNESS_MODEL explicit",
-            )));
-        };
-        let target = format!("/v1/magpie/route?session={}", session.as_str());
-        let answer = self.get(&target, &self.probe, Some(&self.key))?;
-        let route = catalog::route(&answer)?;
-        let effort_source = if route.effort.is_some() {
-            "actual"
-        } else {
-            "unstated"
-        };
-        Ok(json!({
-            "type": "mei.obs",
-            "kind": "route",
-            "available": true,
-            "model": route.model,
-            "effort": route.effort,
-            "effort_source": effort_source,
-        }))
     }
 
     fn get(&self, target: &str, budget: &Timeouts, key: Option<&str>) -> Result<Value> {

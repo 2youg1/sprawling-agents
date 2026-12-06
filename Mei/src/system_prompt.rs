@@ -64,7 +64,11 @@ pub(crate) fn selected_tools(prompt: &str) -> Vec<Tool> {
     selected
 }
 
-pub(crate) fn render(template: Cow<'_, str>, environment: &Environment) -> String {
+pub(crate) fn render(
+    template: Cow<'_, str>,
+    environment: &Environment,
+    tools: &toolchain::Selection,
+) -> String {
     let Some((prefix, body, suffix)) = section(&template) else {
         return template.into_owned();
     };
@@ -76,12 +80,13 @@ pub(crate) fn render(template: Cow<'_, str>, environment: &Environment) -> Strin
     while let Some((text, name, next)) = next_version(rest) {
         system.push_str(text);
         if command_name(name) {
-            let version = versions
-                .entry(name)
-                .or_insert_with(|| match probe(name, environment) {
-                    Ok(Some(version)) => version,
-                    Ok(None) | Err(_) => "unavailable".to_owned(),
-                });
+            let version =
+                versions
+                    .entry(name)
+                    .or_insert_with(|| match probe(name, environment, tools) {
+                        Ok(Some(version)) => version,
+                        Ok(None) | Err(_) => "unavailable".to_owned(),
+                    });
             system.push_str(version);
         } else {
             system.push_str(OPEN_VERSION);
@@ -105,8 +110,12 @@ fn command_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-fn probe(name: &str, environment: &Environment) -> io::Result<Option<String>> {
-    if let Some(version) = environment.toolchains.version(name) {
+fn probe(
+    name: &str,
+    environment: &Environment,
+    tools: &toolchain::Selection,
+) -> io::Result<Option<String>> {
+    if let Some(version) = tools.version(name) {
         return Ok(version.map(str::to_owned));
     }
     if name == "uv" {

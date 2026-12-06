@@ -233,9 +233,8 @@ run 创建、结果分类、成功收口与未提交回收。
 启动请求：`model`、`max_tokens`（默认见 §14）、`thinking={"type":"adaptive"}`、
 `output_config={"effort":"high"}`、`system`、`tools = [python]`、messages。
 `HARNESS_EXTRA` 最后浅合并，因此 Calyx `/e` 可覆盖 thinking 与 effort；最终请求中的 effort 是 requested 事实。
-系统提示和消息前缀保持原形。默认沿用网关断点策略。`MEI_PROMPT_CACHE` 取 `gateway`、`5m` 或 `1h`；
-后两项显式为兼容的 Messages 网关设置顶层自动断点和存活时间。
-`HARNESS_EXTRA.cache_control` 具有优先权。缓存读取量取网关返回的 Anthropic `cache_read_input_tokens`
+系统提示和消息前缀保持原形。Magpie 和上游供应商按模型设置缓存策略及保留时间。
+Mei 回传网关给出的用量，包括 Anthropic `cache_read_input_tokens`
 或 OpenAI `input_tokens_details.cached_tokens` / `prompt_tokens_details.cached_tokens`。
 有新会话的进程为 `X-Magpie-Session` 生成 128 位随机值，以 `mei-` 和 32 位十六进制表示。
 无头工具在 `mei.obs session` 中发出首次会话 ID，Calyx 随首个成功回合保存。恢复时使用首个有效 ID，
@@ -391,10 +390,10 @@ Steer：任务进行中 Face 追加的指示。不打断当前 `exec` / `post`�
   探测脚本以 `-I` 运行：工作区文件与 `PYTHON*` 变量都不影响结果，只有 `NotFound` 视为"该程序缺席"，
   其他 I/O 失败按错误上报。缓存写入与锁错误均产生带路径、值、可执行修复命令的诊断；失败不写成功缓存。
 - 新会话只为模板选择的 Bun 和 Cargo 检查更新。缺席、预发布版、项目固定版本与未能验证发行日期的程序沿用现有选项。
-  现有稳定版比同渠道最新稳定版早至少 365 天时，才在 Mei 私有目录准备替代版本。Cargo 维护仅适用于 rustup 的默认 stable，
-  由 rustup 在私有目录安装对应工具链。Bun 私有副本由 Bun 自己的更新器更新。升级失败时使用已探测的程序。
-  每个工具的检查结论按 Mei 版本和所探测程序的路径及版本独立缓存，更新或换用程序后重新检查。成功结论在同一代次复用，
-  临时失败退避 24 小时。新会话复用已探测版本生成 system。恢复沿用已保存的 system，并按快照中的版本复用对应的私有安装。恢复只验证该安装的路径与版本，不探测原 PATH 工具或查询发布源。
+  现有稳定版比同渠道最新稳定版早至少 365 天时，才在 Mei 私有目录准备替代版本。Cargo 维护适用于 Rustup 代理的默认 stable。
+  私有 Cargo 命令每次调用时用 Rustup 判定实际目录的工具链。项目覆盖及显式工具链仍由 Rustup 分派。Bun 私有副本由 Bun 自己的更新器更新。
+  每个工具按 Mei 版本和所探测程序的路径及版本缓存检查结论。成功后 30 天重新检查，失败后间隔 24 小时。安装失败或私有目录无法进入 PATH 时沿用已探测的程序。ACP 从启动目录解析私有根目录，从会话目录查找工具链。取消后停止发起后续检查或安装。
+  新会话复用已探测版本生成 system，启用私有 Bun 前再次确认工作区未固定版本。恢复沿用已保存的 system，并按快照中的版本复用对应的私有安装。恢复验证该安装的路径与版本。
 -/
 
 /-! ## 11 边界枚举

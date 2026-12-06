@@ -250,7 +250,6 @@ pub fn command(base: &str, prompt: &str) -> FixtureCommand {
         .env("ANTHROPIC_API_KEY", "magpie")
         .env("MEI_DOCTOR_DIR", doctor.path())
         .env("MEI_DOCTOR_TOOLCHAINS", "off")
-        .env_remove("MEI_PROMPT_CACHE")
         .env_remove("HARNESS_EXTRA")
         .env_remove("MEI_CAPTURE_DIR")
         .env_remove("MEI_CAPTURE_CREATED");
