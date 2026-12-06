@@ -10,12 +10,9 @@
 # alone rebuilt it and `citysim` in 54 s where the whole workspace took
 # 158-191 s, both with line-table debug information.
 #
-# It is a cache entry of about 1.4 GB. Carried as an artifact instead, it
-# downloaded at 29 MB/s, where a cache entry restores at about 170 MB/s.
-# The cache's 10 GB holds it because `cache-prune.yml` deletes the entries
-# a newer one replaced, this one's included. Only main saves,
-# and a pull request's own saves are visible to that pull request alone,
-# so no run reads a target directory a fork wrote.
+# Cargo 1.100 groups each unit's outputs and fingerprints together. Save
+# the units used by this archive, including fresh dependencies and build
+# scripts. Carrying superseded units forward grew one entry to 6.45 GiB.
 #
 # `freshen.sh` is what makes the reuse correct; its header says how.
 name: warm target
@@ -45,7 +42,9 @@ runs:
     - name: the manifest of the inputs this target was built from
       if: inputs.mode == 'save'
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/freshen.sh" record target/warm-manifest.txt
+      run: |
+        python "$GITHUB_ACTION_PATH/compact.py" target/test-build.jsonl
+        bash "$GITHUB_ACTION_PATH/freshen.sh" record target/warm-manifest.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       if: inputs.mode == 'save'
       with:

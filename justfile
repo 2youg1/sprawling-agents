@@ -294,8 +294,9 @@ test-std:
     cargo test --workspace --locked
 
 # Compile the suite once; every CI slice consumes this archive.
-test-archive file:
-    cargo nextest archive --workspace --locked --all-features --archive-file '{{file}}'
+[positional-arguments]
+test-archive file *options:
+    cargo nextest archive --workspace --locked --all-features --archive-file "$@"
 
 # Names, filtersets and the environment each slice needs live here; CI
 # consumes the checked matrix rather than maintaining a second roster.
@@ -500,8 +501,12 @@ test-timings baseline current:
 core_packages := "--workspace --exclude sprawling-desktop --exclude sprawling-desktop-ffi --exclude xtask"
 
 # Clippy and the suite over the core packages, on whatever platform runs it.
-check-core:
+check-core: clippy-core test-core
+
+clippy-core:
     cargo clippy {{core_packages}} --all-targets --all-features --locked -- -D warnings
+
+test-core:
     cargo nextest run {{core_packages}} --locked --all-features --no-fail-fast
 
 # The three gates that judge a built artifact rather than a source:

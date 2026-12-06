@@ -440,11 +440,16 @@ jobs:
       - name: the specifications
         run: just models
 
-  clippy:
+  clippy-checks:
+    name: Windows ${{ matrix.recipe }}
     needs: changes
     if: ${{ always() && !cancelled() && (inputs.release-validation || github.event_name == 'workflow_dispatch' || (needs.changes.result == 'success' && needs.changes.outputs.rust == 'true')) }}
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: [clippy, features]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/toolchain
@@ -458,18 +463,19 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: clippy
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ matrix.recipe == 'clippy' && github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/ci-tools
         with:
           tool: just
-      - name: clippy
-        run: just clippy
-      # Check-mode passes, seconds on the cache this job already holds,
-      # so they ride here rather than paying a runner of their own.
-      # The standalone fuzz workspace's stable compile lives in
-      # `nightly.yml` with the sanitizer campaign (D27).
-      - name: the feature combinations
-        run: just features
+      - run: just ${{ matrix.recipe }}
+
+  clippy:
+    needs: clippy-checks
+    if: ${{ always() && needs.clippy-checks.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.clippy-checks.result }}" = success
 
   # The suite, compiled once. The archive carries every test binary and
   # the workspace binaries they spawn; the slices below run it on
@@ -530,7 +536,10 @@ jobs:
         with:
           mode: restore
       - name: the suite, compiled once
-        run: just test-archive target/nextest-archive.tar.zst
+        shell: bash
+        run: |
+          mkdir -p target
+          just test-archive target/nextest-archive.tar.zst --cargo-message-format=json-render-diagnostics > target/test-build.jsonl
       - name: prove every test belongs to exactly one slice
         id: plan
         shell: bash
@@ -549,10 +558,11 @@ jobs:
         with:
           name: nextest-archive
           path: target/nextest-archive.tar.zst
+          compression-level: 0
           retention-days: 1
           if-no-files-found: error
       - uses: ./.github/actions/warm-target
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b')
         with:
           mode: save
 
@@ -652,12 +662,16 @@ jobs:
   # the required set stays the one a Windows desk reproduces. macOS
   # check-core lives in `platforms.yml` (D27): it was the longest single
   # job on every PR without blocking the merge.
-  core:
+  core-checks:
     needs: changes
     if: ${{ always() && !cancelled() && !inputs.release-validation && (github.event_name == 'workflow_dispatch' || (needs.changes.result == 'success' && needs.changes.outputs.rust == 'true')) }}
-    name: core (ubuntu-latest)
+    name: Linux ${{ matrix.recipe }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: [clippy-core, test-core]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -669,7 +683,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: core
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ matrix.recipe == 'test-core' && github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/ci-tools
         with:
           # xtask's ci tests and the source graph both run the Python AST gate.
@@ -678,40 +692,49 @@ jobs:
         with:
           bun-version-file: RefRain/package.json
       - name: install optional verification cache adapter
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.recipe == 'clippy-core' }}
         continue-on-error: true
         run: bun install --frozen-lockfile --cwd .github/ci-cache
       # The same scratch the `compile` test slice keeps, for the same
       # reason: cold, the trybuild suites dominate this job's test run.
       # Restored after the Rust cache, which never holds `target/tests`.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: matrix.recipe == 'test-core'
         id: trybuild-scratch
         with:
           path: target/tests
           key: trybuild-${{ runner.os }}-core-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Sprawling/*/tests/**', 'Tools/*/tests/**') }}
           restore-keys: trybuild-${{ runner.os }}-core-
-      - name: clippy and the suite of the core packages
-        run: just check-core
+      - run: just ${{ matrix.recipe }}
       - name: xtask source verification clippy
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.recipe == 'clippy-core' }}
         run: cargo clippy -p xtask --all-targets --all-features --locked -- -D warnings
       - name: xtask source verification tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.recipe == 'clippy-core' }}
         run: "cargo test -p xtask --locked ci::"
       - name: source verification graph
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.recipe == 'clippy-core' }}
         uses: ./.github/ci-cache
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: ${{ github.ref == 'refs/heads/main' && steps.trybuild-scratch.outputs.cache-hit != 'true' }}
+        if: ${{ matrix.recipe == 'test-core' && github.ref == 'refs/heads/main' && steps.trybuild-scratch.outputs.cache-hit != 'true' }}
         with:
           path: target/tests
           key: trybuild-${{ runner.os }}-core-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Sprawling/*/tests/**', 'Tools/*/tests/**') }}
       # The Rust cache's save step cannot walk trybuild's scratch
       # (rust-cache#193), so the scratch leaves before that step runs.
       - name: clear the trybuild scratch before the cache is saved
-        if: always()
+        if: ${{ always() && matrix.recipe == 'test-core' }}
         shell: bash
         run: rm -rf target/tests
+
+  core:
+    name: core (ubuntu-latest)
+    needs: core-checks
+    if: ${{ always() && needs.core-checks.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.core-checks.result }}" = success
 
   # Licences, banned crates and where they came from. It reads `Cargo.lock`
   # and compiles nothing. `advisories` is deliberately absent from

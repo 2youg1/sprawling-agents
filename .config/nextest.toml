@@ -15,6 +15,7 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 # and the read that follows it.
 [test-groups]
 clipboard = { max-threads = 1 }
+trybuild = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = '(package(sprawling-desktop) | package(sprawling-desktop-ffi)) & test(clipboard)'
@@ -22,7 +23,13 @@ test-group = 'clipboard'
 
 [[profile.default.overrides]]
 filter = 'binary(trybuild)'
+test-group = 'trybuild'
+priority = 100
 slow-timeout = { period = "120s", terminate-after = 10 }
+
+[[profile.default.overrides]]
+filter = 'binary(=exec_builds) | (package(=xtask) & test(=sbom::tests::the_bom_is_written_and_deterministic))'
+priority = 100
 
 # The throughput instrument includes provider holds over all selected arms.
 # Its measured arm exceeds the ordinary-test timeout; only the opt-in bench

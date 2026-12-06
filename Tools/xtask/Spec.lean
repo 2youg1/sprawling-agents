@@ -742,6 +742,10 @@ D27 **验证编排只住 `.github/workflows/ci.yml`，release 经 `workflow_call
 
 `test-build` 的 Cargo 环境覆盖（两项 debug 与 linker）只在共享入口定义，main 与 tag 因而读同一种 test 缓存身份；gates/clippy/test 的用途仍各自独立，Rust cache 保持默认 workspace 产物清理，只有 main 写入。缓存恢复不是验证证据。release 调用的 concurrency 以 run id 隔离且不替代取消，普通 CI 仍按 ref 替代旧运行；release 对 ci.yml 的 verify 调用只有 contents read，不传 secrets。release 的 advisories 是本轮新读，发行 archive 仍并行构建，publish 等待 verify、advisories 与 archive 成功，发行消费者只下载 archive-*。verify/archive job 名与 Windows 签名输出 archive-Windows 的位置保留。
 
+Windows 的 `clippy` 汇合 `just clippy` 与 `just features` 两个并行判定；Linux 的 `core (ubuntu-latest)` 汇合核心包测试与静态检查。静态检查一侧另跑 xtask 的 clippy、ci 测试和源码图。每对作业读取同一用途的依赖缓存，仅一侧在 main 写入。理由是独立的编译配置和测试进程可以同时启动，串行执行会把后一个判定的时间加到前一个上。两个汇总都要求矩阵成功；路径过滤与发行的阻塞范围沿用 D27。
+
+Windows 测试构建从 Cargo 为本次 archive 实际报告的构建单元保存热 target。每次 main 保存时筛掉旧图留下的单元；文件指纹、构建脚本输出和本轮二进制随活跃单元一起保存。整棵 `target/debug` 反复叠加会让已删除的测试和旧依赖的产物占用后续每个 runner 的传输与解包时间。缓存恢复后仍编译归档、按测试身份核对完整性并运行每个分片。
+
 `test-timings` 读取两份 `gh run view --json conclusion,headSha,startedAt,updatedAt,jobs` 的完整成功结果，对照全 CI、从 test build 启动到 test 汇总结束的测试链、构建与最长分片的 wall time，并逐片列出读数；排队计入全 CI 与测试链，不能从该差额推断分片算法的净收益。未成功或缺少构建、分片、test 汇总的输入不产生测量结论。
 
 `release.yml` 的手动 `workflow_dispatch` 恒为只构建验证，必填 boolean 输入 `build-only` 缺省为 true；即使输入 false 或选择 tag，手动事件也不能执行 publish、channel、system-channels、crates 或取得这些发布 job 的 OIDC 权限。四处发布 job 都要求 push 事件且 ref 以 `refs/tags/v` 开头；tag push 保持既有发布政策。手动运行复用 verify、advisories 与 archive，不设 `SPRAWLING_RELEASE_TAG`，产物标识为源码构建；保留准确 commit/tree、归档摘要、耗时与缓存读数作为验证证据。本契约不改变 D27 的必需 job 集合、矩阵或失败／取消／缺席拒绝。Windows 一行只在仓库变量 `SIGNPATH_SIGNING_POLICY_SLUG` 有值时经 SignPath 签名（以工作区清单的版本与本次 commit、重跑次数命名并上传未签名的可执行文件，提交带 `version` 参数的签名请求，核对返回的签名；artifact configuration 以 `product-name="sprawling"` 与 `product-version="${version}"` 强制这两项元数据），变量未设时跳过这些步骤，打包 `just dist` 构建的未签名二进制；变量有值时推 tag 的运行只接受 Valid 且带时间戳的签名。手动运行是否只构建由事件边界决定，输入值不授予发布能力。
