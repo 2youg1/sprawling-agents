@@ -92,6 +92,7 @@ fi
 case "$1" in
     show)
         if [ -f rust-toolchain.toml ]; then printf 'nightly-x86_64-unknown-linux-gnu (overridden by rust-toolchain.toml)\n'; exit; fi
+        if [ "$MEI_TEST_RUSTUP_MODE" = dated ]; then printf 'stable-2024-01-01-x86_64-unknown-linux-gnu (default)\n'; exit; fi
         printf 'stable-x86_64-unknown-linux-gnu (%s)\n' "${MEI_TEST_RUSTUP_MODE:-default}" ;;
     component)
         printf '%s\n' clippy-x86_64-unknown-linux-gnu rustfmt-x86_64-unknown-linux-gnu rust-src rust-std-x86_64-unknown-linux-gnu rust-std-wasm32-wasip1 ;;
@@ -194,6 +195,7 @@ esac
     std::fs::write(&version, "1.3.8\n").unwrap();
     assert_versions(&run("default", None).0, "1.3.8", "1.100.0");
     assert_versions(&run("default", None).0, "1.3.8", "1.100.0");
+    assert_versions(&run("dated", None).0, "1.3.8", "1.60.0");
     assert_eq!(
         std::fs::read_to_string(&checks).unwrap(),
         "bun 1.3.8\ncargo 1.60.0\n"

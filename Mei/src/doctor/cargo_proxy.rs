@@ -71,8 +71,10 @@ fn default_toolchain(rustup: &Path) -> Option<String> {
     );
     let active = String::from_utf8(active.ok()?).ok()?;
     let toolchain = active.lines().next()?.trim().strip_suffix(" (default)")?;
-    toolchain
-        .starts_with("stable-")
+    let host = toolchain.strip_prefix("stable-")?;
+    host.as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphabetic)
         .then(|| toolchain.to_owned())
 }
 
