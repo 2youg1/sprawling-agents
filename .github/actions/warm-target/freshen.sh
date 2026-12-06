@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # freshen.sh record <manifest>  write the content hash of every build input of this tree
-# freshen.sh apply <manifest>   age every input whose content the manifest holds, so cargo's
-#                               mtime comparison reads it as unchanged since the target was built
+# freshen.sh apply <manifest> [next-manifest]  age inputs matching the saved target and
+#                                              optionally record the inputs for this build
 #
 # Cargo calls a workspace unit fresh when no input it read is newer than the
 # unit's own output. A checkout writes every file now, so a restored target
@@ -48,6 +48,7 @@ apply)
     cut -d' ' -f2- "$work/now" | ancestors | tr '\n' '\0' | xargs -0 -r touch -m -d "$old"
     ancestors < "$work/moved" | while IFS= read -r dir; do if [ -d "$dir" ]; then printf '%s\0' "$dir"; fi; done | xargs -0 -r touch -m
     tr '\n' '\0' < "$work/moved" | xargs -0 -r touch -m --no-create
+    if [ "$#" -eq 3 ]; then cp "$work/now" "$3"; fi
     echo "freshen: $(wc -l < "$work/same") inputs as the warm target saw them; $(wc -l < "$work/moved") added, removed or edited" ;;
 *)
     echo "freshen.sh: mode is record or apply, not '$mode'" >&2
