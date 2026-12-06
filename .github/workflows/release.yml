@@ -96,6 +96,9 @@ jobs:
           tool: cargo-deny
       - name: advisories
         run: cargo deny check advisories
+      - name: Kasanagi desktop advisories
+        if: ${{ !inputs.channel }}
+        run: cargo deny --locked --manifest-path Kasanagi/desktop/Cargo.toml --config deny.toml check advisories
 
   # Three platforms, and the third is static on purpose.
   #

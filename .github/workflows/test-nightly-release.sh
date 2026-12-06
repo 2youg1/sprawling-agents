@@ -99,6 +99,10 @@ assert 'cargo publish --locked --no-verify --allow-dirty "${selected[@]}"' in st
 assert '    needs: [kasanagi-crate-plan, kasanagi-release-acceptance]\n' in kasanagi_crates
 assert "    if: needs.kasanagi-release-acceptance.outputs.authorized == 'true'\n" in kasanagi_crates
 assert "    if: github.repository == '2youg1/sprawling-agents' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !inputs.channel && !inputs.build-only\n" in acceptance_job
+assert 'cargo deny --locked --manifest-path Kasanagi/desktop/Cargo.toml --config deny.toml check advisories' in job(release, 'advisories')
+assert '    needs: [verify, advisories, archive]\n' in job(release, 'publish')
+assert '        publish,\n' in job(release, 'kasanagi-npm-platforms')
+assert '    needs: [publish, kasanagi-desktop-candidate, kasanagi-release-acceptance]\n' in job(release, 'kasanagi-desktop-release')
 assert 'cargo publish --locked --no-verify --registry crates-io -p kasanagi ' in kasanagi_crates
 assert len(re.findall(r'(?m)^ +cargo publish ', pathlib.Path(release).read_text(encoding='utf-8'))) == 2
 legacy = job(release, 'kasanagi-legacy-candidate')
@@ -158,6 +162,7 @@ PY
 
 python - <<'PY'
 import importlib.util, io, json, os, pathlib, subprocess, sys, tempfile, zipfile
+from contextlib import chdir
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
@@ -200,7 +205,8 @@ with tempfile.TemporaryDirectory() as temp:
     output.write_text('', encoding='utf-8')
     with patch.dict(os.environ, dict(baseline, GITHUB_REF='refs/tags/v0.19.1-261203', GITHUB_REPOSITORY_ID='1')):
         with patch.object(acceptance, 'EVIDENCE', evidence), patch.object(acceptance, 'action_metadata', metadata), \
-             patch.object(acceptance, 'archived_reports'), patch.object(acceptance.subprocess, 'run'):
+             patch.object(acceptance, 'archived_reports'), patch.object(acceptance.subprocess, 'run'), \
+             patch.object(acceptance, 'changes_between', return_value=[]):
             acceptance.approve()
     assert output.read_text(encoding='utf-8') == 'accepted=true\nauthorized=true\n'
 
@@ -210,8 +216,36 @@ with tempfile.TemporaryDirectory() as temp:
                                         '-c', 'commit.gpgsign=false', *args],
                                        cwd=temp, text=True).strip()
 
+    def write(path, text):
+        file = pathlib.Path(temp, path)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding='utf-8')
+
+    def workspace(version, dependency):
+        write('Cargo.toml', f'''[workspace.package]
+version = "{version}"
+[workspace.dependencies]
+some-crate = "{dependency}"
+local-crate = {{ path = "Kasanagi", version = "={version}" }}
+''')
+        write('Cargo.lock', f'''version = 4
+[[package]]
+name = "kasanagi"
+version = "{version}"
+dependencies = ["some-crate"]
+[[package]]
+name = "some-crate"
+version = "{dependency}"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+''')
+
+    view = 'Kasanagi/desktop/src/views.rs'
+    policy = 'Kasanagi/src/project_store/duress.rs'
+    workspace('0.19.1', '1.2.3')
+    write(view, 'fn style() { padding(6); }\n')
+    write(policy, 'fn enrolled() -> bool { true }\n')
     git('init', '-q')
-    git('add', 'Cargo.toml')
+    git('add', 'Cargo.toml', 'Cargo.lock', view, policy)
     git('commit', '-qm', 'Reviewed source')
     source = git('rev-parse', 'HEAD')
     git('remote', 'add', 'origin', '.')
@@ -251,6 +285,59 @@ with tempfile.TemporaryDirectory() as temp:
     receipts = list(manifest['cases'].items())
     with patch.object(acceptance, 'github', return_value=report_zip()):
         acceptance.archived_reports(42, source, receipts)
+
+    def gate(decision=None, *, corrupt=False):
+        evidence = dict(manifest)
+        if decision is not None:
+            evidence['reuse'] = decision
+        write(acceptance.EVIDENCE, json.dumps(evidence))
+        output.write_text('', encoding='utf-8')
+        env = dict(baseline, GITHUB_REF='refs/tags/v0.19.2-261206', GITHUB_REPOSITORY_ID='1')
+        with chdir(temp), patch.dict(os.environ, env), patch.object(acceptance, 'action_metadata', metadata), \
+             patch.object(acceptance, 'github', side_effect=lambda _: io.BytesIO() if corrupt else report_zip()):
+            acceptance.approve()
+        return output.read_text(encoding='utf-8')
+
+    authorized = 'accepted=true\nauthorized=true\n'
+    workspace('0.19.2', '1.2.3')
+    write('RefRain/src/appearance.css', 'body { color: navy; }\n')
+    git('add', 'RefRain/src/appearance.css')
+    git('commit', '-qam', 'Bump the workspace version and restyle RefRain')
+    assert gate() == authorized
+    workspace('0.19.2', '1.2.4')
+    write(view, 'fn style() { padding(8); }\n')
+    git('commit', '-qam', 'Refresh a dependency and visual spacing')
+    decision = {'source': git('rev-parse', 'HEAD'), 'reason': 'Dependency and spacing preserve the reviewed behavior.'}
+    assert gate() == ''
+    assert gate(decision) == authorized
+    try:
+        gate(decision, corrupt=True)
+    except zipfile.BadZipFile:
+        assert output.read_text(encoding='utf-8') == ''
+    else:
+        raise AssertionError('A reuse decision must still verify the reviewed report bytes')
+
+    workspace('0.19.3', '1.2.4')
+    git('commit', '-qam', 'Bump the workspace version again')
+    assert gate(decision) == authorized
+    later_version = git('rev-parse', 'HEAD')
+    cargo = pathlib.Path(temp, 'Cargo.toml').read_text(encoding='utf-8')
+    write('Cargo.toml', cargo.replace('some-crate = "1.2.4"', 'some-crate = { version = "1.2.4", features = ["new"] }'))
+    git('commit', '-qam', 'Change the feature set')
+    assert gate(dict(decision, source=git('rev-parse', 'HEAD'))) == ''
+    git('checkout', '--detach', '--quiet', later_version)
+    lock = pathlib.Path(temp, 'Cargo.lock').read_text(encoding='utf-8')
+    write('Cargo.lock', lock.replace(acceptance.CRATES_IO, 'git+https://example.invalid/some-crate'))
+    git('commit', '-qam', 'Change the dependency source')
+    assert gate(dict(decision, source=git('rev-parse', 'HEAD'))) == ''
+    git('checkout', '--detach', '--quiet', later_version)
+    write(view, 'fn style() { padding(10); }\n')
+    git('commit', '-qam', 'Change the reviewed presentation again')
+    assert gate(decision) == ''
+    write(policy, 'fn enrolled() -> bool { false }\n')
+    git('commit', '-qam', 'Change the protected file enrollment decision')
+    assert gate(dict(decision, source=git('rev-parse', 'HEAD'))) == ''
+
     review = staged / 'security-review.md'
     review.write_text(report('security-review', body='Changed after review'), encoding='utf-8')
     with patch.object(acceptance, 'github', return_value=report_zip()):
