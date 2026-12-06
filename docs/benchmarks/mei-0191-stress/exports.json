@@ -11101,12 +11101,12 @@
       "status": "measured"
     },
     {
-      "measured_by": "Monotonic response-write to next complete request body, for serial file-read tool calls.",
-      "reading": "tool-round-trips.csv.gz",
-      "reason": null,
-      "reopen_when": null,
+      "measured_by": null,
+      "reading": null,
+      "reason": "The tool trace records round trips without per-request model, tool and queue decomposition.",
+      "reopen_when": "Both clients expose aligned per-request model, tool and queue endpoints.",
       "series": "request_latency",
-      "status": "measured"
+      "status": "deferred"
     },
     {
       "measured_by": "Monotonic spawn-to-exit and pipe completion.",

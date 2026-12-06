@@ -53,12 +53,12 @@
       "status": "measured"
     },
     {
-      "measured_by": "Fixture body-read to response-write and response-write to next Messages body endpoints.",
-      "reading": "results.csv",
-      "reason": null,
-      "reopen_when": null,
+      "measured_by": null,
+      "reading": null,
+      "reason": "The fixture records preparation and round-trip spans without per-request queue timing.",
+      "reopen_when": "Both clients expose aligned per-request model, tool and queue endpoints.",
       "series": "request_latency",
-      "status": "measured"
+      "status": "deferred"
     },
     {
       "measured_by": "Monotonic spawn-to-exit and pipe completion; a verified batch has an additional throughput reading.",
@@ -127,9 +127,10 @@
     "pi_bun_lock": "7b0df2ed1f86de4fcaffa6656b94a9b7067e3b69dee70abed8787978680d58f6",
     "pi_npm_tarball": "32b0ba6dc151a4ca3ef46384e7a62835df5a785f74f81ba0cf11d7be2a5db6bc",
     "probe_template.py": "90c85632eb7ba09a2260d6285d758fcc4f37b668559c64c9f75beaff8583cd8a",
+    "render_comparison.py": "a4b8cf7b124b0e54b650351bdfd3a961c0ded530988f454159254ef9072b3642",
     "results.csv": "fb7f610a02d4e4b54d161db65e42805b5b5e0aeffa59c722c4e5fa2e659b86c5",
     "resume_message_text_bytes": "3fa630ff7fc844800b791c35bba49719535bffa442cb39661d4918079b0ce757",
-    "run.py": "5a29cc8db054a0cb81c4158c6ec543cf92b0683bd890b63b6e478ab0d30d7117",
+    "run.py": "5e547ce914f06020ff6a5fd3a9382d75527b9515b68278db59f0f8ab9130d7c9",
     "version-probe.csv": "2aa7de60f6a01866a082fbd8230bbb68d7faa4136f81efb11fde1f91c8aebe78"
   },
   "machine": {
@@ -141,6 +142,14 @@
     "memory_limit_bytes": 17179869184,
     "storage": "overlay",
     "visible_logical_cpus": 5
+  },
+  "measurement_source": {
+    "revision": "cd35bf4f61aecf133116f5ea182ae299ea320936",
+    "runner_sha256": {
+      "docs/benchmarks/mei-0191/compare_builds.py": "9fcb92073bcd3f8abe6628962fcbf78b65a7284ff96b957b16ad50bdc6e0da9d",
+      "docs/benchmarks/mei-0191/probe_template.py": "90c85632eb7ba09a2260d6285d758fcc4f37b668559c64c9f75beaff8583cd8a",
+      "docs/benchmarks/mei-0191/run.py": "5a29cc8db054a0cb81c4158c6ec543cf92b0683bd890b63b6e478ab0d30d7117"
+    }
   },
   "method_version": "1",
   "power": 0.8,

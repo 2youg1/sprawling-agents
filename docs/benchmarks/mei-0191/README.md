@@ -22,6 +22,8 @@ The file workloads issue the same Python code to both agents. Mei uses its persi
 
 Task wall time runs from immediately before spawn to completion of the process and its output pipes. Launch latency ends when the provider finishes reading the first Messages body. Fixture preparation ends immediately before the response write. The elapsed time from that write to the next model request is the tool round trip. Batch throughput uses the earliest start and latest finish of a verified batch. The barrier cohort contributes outcomes and PSS. Live model inference, queueing, and token accounting are outside the scope of this fixture.
 
+The manifest identifies the exact measurement runners by revision and SHA-256. The replay runner now applies its deadline from before process creation and records the observed censoring bound. All archived task durations were below the deadline.
+
 Quantile intervals use 95% circular-block bootstrap sensitivity over complete rounds. The interval estimator uses blocks of four rounds and records the usable draws. The reported intervals are descriptive.
 
 ## Reproduce
@@ -48,6 +50,7 @@ The Bun lock was migrated from the npm lock used for the measurement, with the p
 ```sh
 target/release/benchstat verify "$round"
 python3 -B "$round/render.py" --check
+python3 -B "$round/render_comparison.py" --check
 ```
 
 <!-- benchstat:begin -->
@@ -77,7 +80,7 @@ Reproduce with `benchstat export <round> --write`, `benchstat verify <round>` an
 | first_pairing | deferred | Headless clients use a preconfigured loopback endpoint. | An interactive pairing fixture reaches the first successful connection. |
 | cold_boot_gui | deferred | The workload calls print mode. | A common interactive readiness endpoint is specified and instrumented. |
 | local_tool | measured |  |  |
-| request_latency | measured |  |  |
+| request_latency | deferred | The fixture records preparation and round-trip spans without per-request queue timing. | Both clients expose aligned per-request model, tool and queue endpoints. |
 | task_wall | measured |  |  |
 | task_requests | measured |  |  |
 | task_tokens | deferred | The loopback provider emits synthetic token values. | Both clients use a shared live model with complete usage reporting. |

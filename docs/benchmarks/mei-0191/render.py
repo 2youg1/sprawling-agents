@@ -5,9 +5,11 @@
 
 
 import argparse
+import csv
 import hashlib
 import html
 import json
+from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,18 +39,18 @@ def unpack(key):
 
 
 def number(value, scale=1):
-    return f"{value / scale:,.2f}"
+    return "—" if value is None else f"{value / scale:,.2f}"
 
 
 def cv(cell):
-    value = cell["cv"]
+    value = cell.get("cv")
     if value is None:
         return "—"
     return f"{value:.2%}" if value < 0.005 else f"{value:.1%}"
 
 
 def interval(cell, quantile, scale):
-    entry = cell[f"{quantile}_ci"]
+    entry = cell.get(f"{quantile}_ci") or {}
     ci = entry.get("bca") or entry.get("percentile")
     if ci is None:
         return "Unavailable"
@@ -65,6 +67,9 @@ def grouped(data, name):
 
 
 def ecdf(cells, unit, scale):
+    cells = {agent: cell for agent, cell in cells.items() if cell.get("ecdf")}
+    if not cells:
+        return "<p>No eligible observations for this chart.</p>"
     maximum = max(cell["max"] for cell in cells.values()) or 1
     paths = []
     for name, cell in cells.items():
@@ -81,23 +86,48 @@ def ecdf(cells, unit, scale):
             f'{"".join(paths)}</svg>')
 
 
-def distribution(cells, metric, state, parallel):
+def censor_bounds():
+    bounds = defaultdict(list)
+    with (HERE / "results.csv").open(encoding="utf-8", newline="") as source:
+        for row in csv.DictReader(source):
+            if row["selected"] == "1" and row["censored"] == "1":
+                group = (row["workload"], int(row["case"].removeprefix("parallel-")),
+                         row["metric"], row["state"])
+                bounds[group, row["agent"]].append(float(row["value"]))
+    return bounds
+
+
+def distribution(cells, group, bounds):
+    _, parallel, metric, state = group
     label, unit, scale = METRICS[metric, state]
     rows = []
     for agent in ("Mei", "Pi"):
-        cell = cells[agent]
-        values = [agent, cell["n"], number(cell["min"], scale), number(cell["p50"], scale),
-                  interval(cell, "p50", scale), number(cell["p95"], scale), interval(cell, "p95", scale),
-                  number(cell["max"], scale), cv(cell), f'{cell["split_half_ratio"]:.2f}×']
+        cell = cells.get(agent, {})
+        missing = cell.get("missing", [])
+        details = f'{len(missing)}'
+        if missing:
+            details += f' ({html.escape("; ".join(sorted(set(missing))))})'
+        censored = bounds.get((group, agent), [])
+        censor_detail = f'{len(censored)}'
+        if censored:
+            limits = ", ".join(f'≥ {number(value, scale)}' for value in sorted(set(censored)))
+            censor_detail += f' ({limits} {unit})'
+        reason = html.escape(cell.get("reason", "No observations recorded" if not cell else ""))
+        split = cell.get("split_half_ratio")
+        values = [agent, cell.get("n", 0), number(cell.get("min"), scale), number(cell.get("p50"), scale),
+                  interval(cell, "p50", scale), number(cell.get("p95"), scale), interval(cell, "p95", scale),
+                  number(cell.get("max"), scale), cv(cell), f'{split:.2f}×' if split is not None else "—",
+                  details, censor_detail, reason or "—"]
         rows.append("<tr>" + "".join(f"<td>{value}</td>" for value in values) + "</tr>")
     return (f'<details><summary>{label} ({unit}) · {parallel} parallel</summary>'
             f'{ecdf(cells, unit, scale)}<div class="scroll"><table>'
             '<thead><tr><th>Agent</th><th>n</th><th>Min</th><th>P50</th><th>95% interval</th>'
-            '<th>P95</th><th>95% interval</th><th>Max</th><th>CV</th><th>Split-half</th></tr></thead>'
+            '<th>P95</th><th>95% interval</th><th>Max</th><th>CV</th><th>Split-half</th>'
+            '<th>Missing</th><th>Censored (lower bounds)</th><th>Unavailable reason</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
-def report(cells, outcomes, manifest):
+def report(cells, outcomes, manifest, bounds):
     sections = []
     for workload, label in WORKLOADS.items():
         cards = []
@@ -105,7 +135,7 @@ def report(cells, outcomes, manifest):
             for parallel in (1, 4, 8):
                 group = (workload, parallel, metric, state)
                 if group in cells:
-                    cards.append(distribution(cells[group], metric, state, parallel))
+                    cards.append(distribution(cells[group], group, bounds))
         sections.append(f'<section id="{workload}"><h2>{label}</h2>{"".join(cards)}</section>')
     outcome_rows = []
     for workload, parallel in manifest["run"]["cells"]:
@@ -114,7 +144,8 @@ def report(cells, outcomes, manifest):
             for agent in ("Mei", "Pi"):
                 cell = outcomes[workload, parallel, outcome, ""][agent]
                 values.append(f'{cell["successes"]}/{cell["eligible"]} '
-                              f'({cell["timeout"]} timeout, {cell["infrastructure_excluded"]} infrastructure)')
+                              f'({cell["missing"]} missing, {cell["timeout"]} timeout, '
+                              f'{cell["infrastructure_excluded"]} infrastructure)')
             outcome_rows.append(f'<tr><td>{WORKLOADS[workload]}</td><td>{parallel}</td>'
                                 f'<td>{outcome.replace("_", " ")}</td><td>{values[0]}</td><td>{values[1]}</td></tr>')
     outcome_table = "".join(outcome_rows)
@@ -145,7 +176,8 @@ in 40 interleaved rounds.</p>
 <nav aria-label="Evidence"><a href="README.md">Method and reproduction</a><a href="build-comparison.md">Startup diagnosis</a><a href="results.csv">Raw CSV</a><a href="exports.json">Canonical exports</a><a href="manifest.json">Manifest</a></nav>
 <nav aria-label="Workloads"><a href="#short">Short answer</a><a href="#input">64 KiB input</a><a href="#resume">1 MiB resume</a><a href="#tools">Three tools</a><a href="#memory">Active memory</a><a href="#outcomes">Outcomes</a><a href="#coverage">Coverage</a></nav>
 <p>Each chart shows the fraction of readings at or below each value. Mei uses a solid line and Pi uses a dashed line.
-P50 and P95 use nearest ranks. CV is the sample standard deviation divided by the mean. Interval status and block sizes are recorded in the canonical exports.</p>
+P50 and P95 use nearest ranks over eligible observations, excluding missing readings and censored lower bounds.
+CV is the sample standard deviation divided by the mean. Interval status and block sizes are recorded in the canonical exports.</p>
 {"".join(sections)}
 <section id="outcomes"><h2>Outcomes</h2><div class="scroll"><table>
 <thead><tr><th>Workload</th><th>Parallel</th><th>Check</th><th>Mei passes / eligible</th><th>Pi passes / eligible</th></tr></thead>
@@ -163,13 +195,13 @@ def main():
     parser.add_argument("--check", action="store_true", help="verify the artifacts without rewriting")
     args = parser.parse_args()
     manifest = json.loads((HERE / "manifest.json").read_text())
-    for name, filename in (("run.py", "run.py"), ("pi_bun_lock", "bun.lock")):
+    for name, filename in (("run.py", "run.py"), ("pi_bun_lock", "bun.lock"), ("results.csv", "results.csv")):
         if hashlib.sha256((HERE / filename).read_bytes()).hexdigest() != manifest["input_hashes"][name]:
             raise SystemExit(f"Input hash mismatch for {filename}")
     exports = json.loads((HERE / "exports.json").read_text())
     cells = grouped(exports, "cells")
     outcomes = {group: value for group, value in cells.items() if group[2] in OUTCOMES}
-    artifacts = {HERE / "report.html": report(cells, outcomes, manifest)}
+    artifacts = {HERE / "report.html": report(cells, outcomes, manifest, censor_bounds())}
     for path, content in artifacts.items():
         if args.check:
             if path.read_text() != content:

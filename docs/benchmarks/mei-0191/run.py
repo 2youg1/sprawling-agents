@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -146,19 +147,30 @@ class Attempt:
             self.process = subprocess.Popen(command, cwd=self.workspace, env=env,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 start_new_session=True)
-            try:
-                self.output, self.errors = self.process.communicate(timeout=DEADLINE)
-                self.end = perf_counter_ns()
-                self.exit_ok = self.process.returncode == 0
-            except subprocess.TimeoutExpired:
-                self.end = self.start + DEADLINE * 1_000_000_000
+            self.output, self.errors, self.end, timed_out = communicate_before_deadline(
+                self.process, self.start, DEADLINE)
+            if timed_out:
                 self.failure = "timeout"
-                os.killpg(self.process.pid, signal.SIGKILL)
-                self.output, self.errors = self.process.communicate()
+            else:
+                self.exit_ok = self.process.returncode == 0
         except OSError as error:
             self.end = perf_counter_ns()
             self.failure = "infrastructure"
             self.errors = str(error).encode()
+
+
+def communicate_before_deadline(process, start, seconds):
+    deadline = start + seconds * 1_000_000_000
+    try:
+        output, errors = process.communicate(timeout=max(0, (deadline - perf_counter_ns()) / 1e9))
+    except subprocess.TimeoutExpired:
+        end = perf_counter_ns()
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        output, errors = process.communicate()
+        return output, errors, end, True
+    end = perf_counter_ns()
+    return output, errors, end, end >= deadline
 
 
 class Fixture(BaseHTTPRequestHandler):

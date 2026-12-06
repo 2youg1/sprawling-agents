@@ -37335,12 +37335,12 @@
       "status": "measured"
     },
     {
-      "measured_by": "Fixture body-read to response-write and response-write to next Messages body endpoints.",
-      "reading": "results.csv",
-      "reason": null,
-      "reopen_when": null,
+      "measured_by": null,
+      "reading": null,
+      "reason": "The fixture records preparation and round-trip spans without per-request queue timing.",
+      "reopen_when": "Both clients expose aligned per-request model, tool and queue endpoints.",
       "series": "request_latency",
-      "status": "measured"
+      "status": "deferred"
     },
     {
       "measured_by": "Monotonic spawn-to-exit and pipe completion; a verified batch has an additional throughput reading.",

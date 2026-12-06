@@ -10,6 +10,8 @@ Each job starts a fresh, headless process against the shared loopback Messages f
 
 After one warm-up sweep, 40 retained sweeps shuffle the nine cells with seed 271127 and alternate which agent starts. The machine and CLI settings are recorded with the [three-call rerun](../mei-0191/README.md#measurement). Task wall time includes process startup, tool calls, fixture work and process exit. A tool round trip starts immediately before the fixture writes its tool directive and ends when it has read the next Messages request body. The tool reading includes the client, tool, protocol and loopback costs in that interval.
 
+The manifest identifies the exact measurement runners by revision and SHA-256. The replay runner applies its deadline from before process creation. It records skipped functional checks as missing when a task times out. All archived tasks completed within the declared deadline and passed all checks.
+
 The nearest-rank **task P95** is calculated over completed, verified tasks within a cell. The nearest-rank **tool P95** pools all individual tool round trips from those same tasks, including each task's first call. The 95% percentile sensitivities resample whole interleaved rounds in circular four-round blocks with 10,000 draws. Both agents' cells use the same draws. The report shows the completed and attempted counts. A timed-out task is right-censored, and its spans remain in the raw trace. The results describe the measured configurations on this host. Difference-in-differences is unavailable.
 
 ## Reproduce
@@ -58,7 +60,7 @@ Reproduce with `benchstat export <round> --write`, `benchstat verify <round>` an
 | first_pairing | deferred | Headless clients use a preconfigured loopback endpoint. | An interactive pairing fixture reaches the first successful connection. |
 | cold_boot_gui | deferred | The workload calls print mode. | A common interactive readiness endpoint is specified and instrumented. |
 | local_tool | measured |  |  |
-| request_latency | measured |  |  |
+| request_latency | deferred | The tool trace records round trips without per-request model, tool and queue decomposition. | Both clients expose aligned per-request model, tool and queue endpoints. |
 | task_wall | measured |  |  |
 | task_requests | measured |  |  |
 | task_tokens | deferred | The loopback provider emits synthetic token values. | Both clients use a shared live model with complete usage reporting. |

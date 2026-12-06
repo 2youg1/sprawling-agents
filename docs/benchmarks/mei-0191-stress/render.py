@@ -68,7 +68,8 @@ def collect(manifest):
     with (HERE / "results.csv").open(encoding="utf-8", newline="") as raw:
         for row in csv.DictReader(raw):
             attempt = row["task_attempt_id"]
-            if row["metric"] in ("normal_completion", "functional", "contract", "requests"):
+            if (row["metric"] in ("normal_completion", "functional", "contract", "requests")
+                    and not row["missing_reason"]):
                 checks[attempt][row["metric"]] = int(row["value"])
             if row["metric"] == "wall":
                 if attempt in task_bounds:
@@ -222,6 +223,8 @@ started a fresh process and made 50, 100 or 200 successive tool calls against a 
 <p>Task P95 covers complete verified jobs. Tool P95 pools individual round trips from those jobs.
 Intervals are 95% circular-block bootstrap sensitivities over whole rounds. Charts show sampled empirical ranks,
 with a solid Mei line and a dashed Pi line. The results describe the measured host and configurations.</p>
+<p>Per-request model, tool and queue decomposition is deferred. Tool round trips span a fixture response
+write to the next complete request body.</p>
 {"".join(sections)}</main></html>
 """
 

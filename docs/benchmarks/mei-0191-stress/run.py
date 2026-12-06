@@ -12,7 +12,6 @@ import json
 import os
 import random
 import shlex
-import signal
 import subprocess
 import sys
 import tempfile
@@ -24,7 +23,8 @@ from time import perf_counter_ns
 
 FIXTURE_DIR = Path(__file__).resolve().parent.parent / "mei-0191"
 sys.path.insert(0, str(FIXTURE_DIR))
-from run import ANSWER, HEADER, SOURCE, BenchmarkServer, Fixture, compact, configure, stream, text_content
+from run import (ANSWER, HEADER, SOURCE, BenchmarkServer, Fixture,
+                 compact, communicate_before_deadline, configure, stream, text_content)
 
 SEED = 271127
 ROUNDS = 40
@@ -43,7 +43,7 @@ class Attempt:
     end: int = 0
     failure: str = "none"
     exit_ok: bool = False
-    answer_ok: bool = False
+    answer_ok: bool | None = None
     answer_error: str = ""
     requests: int = 0
     violation: str = ""
@@ -98,16 +98,12 @@ class Attempt:
             self.failure = "infrastructure"
             self.violation = str(error)
             return
-        try:
-            output, errors = process.communicate(timeout=DEADLINE)
-            self.end = perf_counter_ns()
-        except subprocess.TimeoutExpired:
-            self.end = self.start + DEADLINE * 1_000_000_000
+        output, errors, self.end, timed_out = communicate_before_deadline(process, self.start, DEADLINE)
+        if timed_out:
             self.failure = "timeout"
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate()
             return
         self.exit_ok = process.returncode == 0
+        self.answer_ok = False
         if output.strip() == ANSWER.encode():
             try:
                 self.answer_ok = (self.workspace / "input.txt").read_bytes() == SOURCE
@@ -218,8 +214,13 @@ def collect(args, handler, rows, events, directory):
                                      value=attempt.requests, missing_reason="" if failure == "none" else failure),
                             ]
                             for flag, metric in zip(flags, ("normal_completion", "functional", "contract"), strict=True):
-                                measurements.append(dict(series="task_outcomes", metric=metric, unit="ratio", value=int(flag),
-                                                         missing_reason="Process could not start" if failure == "infrastructure" else ""))
+                                missing = ""
+                                if failure == "infrastructure":
+                                    missing = "Process could not start"
+                                elif flag is None:
+                                    missing = "Deadline reached before the functional check"
+                                measurements.append(dict(series="task_outcomes", metric=metric, unit="ratio",
+                                                         value=int(bool(flag)), missing_reason=missing))
                             for measurement in measurements:
                                 ordinal += 1
                                 rows.writerow(common | measurement | dict(observation_id=f"s{ordinal:06}"))
