@@ -32,7 +32,8 @@ import Tools.benchstat.spec.Estimators
 - 同一 manifest、CSV 和分析器版本在两个全新进程产生逐字节相同的 exports 与 README 受管区段。
 - `verify` 重算全部导出并逐字节比较 exports；手改受管报告数字、缺文件或输入摘要不符均失败。
 - 每个非空定量 cell 导出 n/min/max/P50/P95/P99、相应区间或带原因的空区间、尾部与漂移读数。
-- 空 index 只给 iid sensitivity；有顺序时使用不跨 round/cohort 的 moving-block bootstrap。
+- `bootstrap_unit=cohort` 保留原区间行为。空 index 只给 iid sensitivity；有顺序时在 round/cohort 内取移动块。
+- `bootstrap_unit=round` 的分位区间按整轮循环块重采样，缺顺序或少于两轮有效观测时为 unavailable。
 - `dip_p` 在没有已验证 dependent-null 校准时为 null/unavailable；不得把 iid uniform null 当作确认性校准。
 - coverage 的 deferred/failed 行全部进入 Markdown，依赖它们的 claim 标成 deferred。
 - `cargo nextest run -p sprawling-benchstat`、
@@ -126,7 +127,11 @@ verify：执行与 export 相同的重算，再比较 exports 字节和 README �
 
 随机流是 SHA-256 对 length-prefixed UTF-8 `(seed_string, round, cell key, statistic)` 的计数器输出；
 每次 draw 取摘要的下一 8 字节并做拒绝采样，避免模偏差。所有 map 为 BTreeMap，CSV 行序不影响 cell 身份。
-moving-block 只在同一 round/cohort 内取块，jackknife 删除同一独立单位。
+`cohort` 的 moving-block 只在同一 round/cohort 内取块，jackknife 删除同一独立单位。
+`round` 的分位敏感性分析按 round 标识排序，循环取整轮块，块长为 4 与总轮数减 1 中的较小值。
+各轮内的所有可用观测一起进入样本，保留空轮的位置。每次重采保留原轮数，空样本跳过。
+导出 percentile 端点、块长和可用次数，状态为 `round_percentile_sensitivity`，BCa 为 null。
+此敏感性区间不用于确认性定样、P99 发布或排序。
 Politis–White 使用 flat-top lag-window、`M=2*m` 与 2009 年修正；退化相关图返回一块并导出诊断。
 KDE 使用 4097 点、Sheather–Jones STE、固定原始网格和标量 FFT 卷积，避免平台 SIMD 造成字节漂移。
 -/

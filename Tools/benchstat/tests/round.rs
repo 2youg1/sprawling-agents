@@ -128,3 +128,70 @@ fn cross_build_outcome_mapping_preserves_independence_checks() {
         "unavailable"
     );
 }
+
+#[test]
+fn whole_round_sensitivity_resamples_singletons_with_distinct_values() {
+    let dir = fixture();
+    let path = dir.path().join("manifest.json");
+    let content = std::fs::read_to_string(path).unwrap();
+    let revised = content.replace(
+        r#""bootstrap_unit":"cohort""#,
+        r#""bootstrap_unit":"round""#,
+    );
+    let manifest = benchstat::manifest::Manifest::parse(&revised).unwrap();
+    for rounds in [3, 40] {
+        let mut csv = format!("{HEADER}\n");
+        for index in 0..rounds {
+            writeln!(
+                csv,
+                "1,o{index},,,,,r{index:02},b1,baseline,sprawling,startup,smoke,help,c{index:02},,,latency,ms,0,{index},none,,0,1,1,,fixture,"
+            )
+            .unwrap();
+        }
+        let rows = benchstat::observation::parse(csv.as_bytes()).unwrap();
+        let output = benchstat::analysis::analyze(&manifest, &rows).unwrap();
+        let cells = output
+            .get("cells")
+            .and_then(serde_json::Value::as_object)
+            .unwrap();
+        let cell = cells.values().next().unwrap();
+        let interval = cell.get("p95_ci").unwrap();
+        assert_eq!(
+            interval.get("status").and_then(serde_json::Value::as_str),
+            Some("round_percentile_sensitivity")
+        );
+        assert!(interval.get("bca").unwrap().is_null());
+        let percentile = interval.get("percentile").unwrap();
+        assert!(percentile.get("low").unwrap().as_f64() < percentile.get("high").unwrap().as_f64());
+    }
+}
+
+#[test]
+fn whole_round_sensitivity_does_not_request_a_confirmatory_sample() {
+    let dir = fixture();
+    let raw = std::fs::read(dir.path().join("results.csv")).unwrap();
+    let rows = benchstat::observation::parse(&raw).unwrap();
+    let path = dir.path().join("manifest.json");
+    let content = std::fs::read_to_string(path).unwrap();
+    let mut manifest = benchstat::manifest::Manifest::parse(&content).unwrap();
+    manifest.bootstrap_unit = "round".to_owned();
+    manifest.resamples = 20;
+    let key = benchstat::observation::CellKey::of(rows.first().unwrap()).id();
+    manifest.cell_plans = vec![
+        serde_json::from_value(serde_json::json!({
+            "key": &key, "headline": "p95", "target_half_width": 0.25,
+            "observations_per_cohort": 4, "resource_ceiling": 100, "independent_unpaired": false
+        }))
+        .unwrap(),
+    ];
+    let result = benchstat::analysis::analyze(&manifest, &rows).unwrap();
+    let sizing = result
+        .get("cells")
+        .unwrap()
+        .get(&key)
+        .unwrap()
+        .get("sizing")
+        .unwrap();
+    assert_eq!(sizing.get("status").unwrap(), "unavailable");
+    assert!(sizing.get("required_n").is_none());
+}

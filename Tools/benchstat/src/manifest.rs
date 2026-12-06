@@ -181,10 +181,10 @@ impl Manifest {
                 "write 0.95, 0.05 and 0.8 respectively",
             ));
         }
-        if self.bootstrap_unit != "cohort" {
+        if !matches!(self.bootstrap_unit.as_str(), "cohort" | "round") {
             return Err(invalid(
                 "bootstrap_unit",
-                "this analyzer preserves cohort and round units",
+                "write cohort for within-cohort intervals or round for whole-round sensitivity",
             ));
         }
         let digest = self.input_hashes.get("results.csv").ok_or_else(|| {
