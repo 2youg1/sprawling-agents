@@ -56,8 +56,8 @@ LLM compaction、验真门、Skills/MCP 自动暴露、Mei 自动更新、为弱
 
 /-! ## 2 验收标准
 
-- `spec/Agent.lean` 与 `agent::run` 闭包测试：整波预检、顺序执行、thinking 保真、
-  pause、max_tokens、异常 stop、执行失败不伪造 tool_result、Steer 只在 exec 之后接到
+- `spec/Agent.lean` 与 `agent::run` 闭包测试：整波预检及拒绝后续转、顺序执行、thinking 保真、
+  pause、max_tokens、异常 stop、解释器死亡不伪造 tool_result、Steer 只在 exec 之后接到
   最新 tool_result 且不改变更早结果。
 - TCP 工装覆盖 HTTP/1.0 显式和 HTTP/1.1 默认持久连接、EOF、非 200 原文、chunked 拒绝、停滞返回 `E_MEI_TRANSPORT`。
   在支持的 Magpie 版本验证匿名探测只发一次，逐字节比较多个压缩帧解码后的请求，旧版本收到完整原文。
@@ -218,6 +218,7 @@ stderr 观测行（穷尽；非 Messages role）：
 - `{"type":"mei.obs","kind":"usage","usage": <response.usage>}` — 响应带 usage 时写一行，保留整个值；同时保留响应存在的 `id`、`model`、`service_tier`
 - `{"type":"mei.obs","kind":"session","id": <string>}` — 无头进程建立会话 ID 时写一行，供会话日志保存和恢复
 - `{"type":"mei.obs","kind":"tool_start","id": <string>}` — 已通过校验的 Python 调用开始前，`id` 是必填的调用标识
+- `{"type":"mei.obs","kind":"tool_wave_unpairable","content": <response.content>}` — 无法按合法调用 ID 回填的原始响应，仅供诊断，不进入 Messages 历史
 - `{"type":"mei.obs","kind":"workspace","agents": true}` — 已加载工作区 AGENTS.md，`agents` 是必填布尔值
 - `{"type":"mei.obs","kind":"image","preview": <string>}` — 生成灰阶字符预览时写一行，`preview` 是必填预览文本
 - `{"type":"mei.obs","kind":"system_prompt","system": <value>}` — 无头进程建立 system 快照时写一行，供会话日志保存和恢复。仅在选用私有工具时带 `toolchains` 名称到版本的映射
@@ -328,10 +329,13 @@ D17），下一 prompt 以无 guide 的新请求重建；stdin 断开只结束�
 A = post(R)
 可选 trace mei.obs usage / 阻塞中的 pulse
 trace 本次 user prompt（首个有效响应）
+tool_use → 整波预检
+  无法配对 → trace 原始响应 → 追加统一纠错说明 → continue
+  可配对但不合法 → 追加原 assistant → 整波返回同 ID 的 is_error tool_result → continue
 R.messages.push(assistant); trace
 pause_turn → continue
 end_turn → return text
-tool_use → 预检 → 顺序 exec（不读 steer）→ drain steer →
+通过预检的 tool_use → 顺序 exec（不读 steer）→ drain steer →
   把已到达文本接到本波最新一条 tool_result 末尾 → user tool_result → continue
 其它 stop → fail
 ```
@@ -410,7 +414,8 @@ inline 文件占用、spilled 跨进程读取、失败/取消 run、宿主崩溃
 
 /-! ## 12 错误处理
 
-核错误退出 1；不重试。Python traceback 在结果文件内，小型 traceback 直接进 tool_result。
+核错误退出 1；不重试。工具波预检拒绝属于模型可见的纠错反馈，整波无 Python 执行，随后在原回合继续。
+Python traceback 在结果文件内，小型 traceback 直接进 tool_result。
 非 200 正文原样 stderr。诊断不泄露 API key。
 -/
 
@@ -508,9 +513,11 @@ Messages 接口每次接收完整历史；重新构造历史对象树会使每�
 /-! D14 不声明 provider 专有 `strict`；唯一 schema 与 agent 整波预检是跨 provider 合同。
 理由：Anthropic 的 strict 模式可约束 Claude 的工具输入，但默认 magpie 0.1.4347 的
 `internal/gateway/anthropic.go` 既不读入工具级 strict，也不在上游构造中转发；启用会在默认路径静默失效。
-当前 schema 只有一个必需 string，agent 已拒绝未知工具、缺失或错型 code、重复 id 与空调用波。
+当前 schema 只有一个必需 string。未知客户端工具、缺失或错型 code、重复 id 与空调用波均触发整波拒绝，
+统一告知模型只能以 string code 调用 python。可配对时按原 ID 返回整波错误结果；无法配对时不转发原响应，
+在原历史之后追加纠错说明并续转。预检拒绝不消耗待处理的 Steer。
 被否：为 Claude 增加配置或第二套规格，以及宣称默认路径已获得语法约束。重开参数：默认网关端到端保留
-该字段，且目标模型实测证明它能阻止本会终止运行的 malformed tool call。 -/
+该字段，且目标模型实测证明它能减少非法工具调用和纠错往返。 -/
 /-! D15 工具名统一为小写 `python`，理由只是协议、描述与终端显示的一致性；不声称成功率提升。
 旧日志中的 `Python3` / `python` 均原样保留，只有新工具波必须用小写名。 -/
 /-! D16 doctor 是当前 Mei 代次的环境修复器，不是 Mei 更新器。完整缓存短路；更新后重建整条记录。

@@ -52,3 +52,5 @@ Cargo 1.100.0
 ```
 
 Mei keeps one provider-neutral schema and validates every tool wave in the agent loop; it does not declare provider-specific `strict` modes.
+
+An invalid client call rejects the entire wave before Python runs. Mei returns the same instruction to use only `python` with a string `code` field and continues the turn. When the wave can be paired, each call receives an `is_error` result with its original ID. When it cannot, Mei logs the raw wave separately and sends the correction without replaying the malformed assistant message.

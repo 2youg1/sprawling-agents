@@ -20,6 +20,7 @@ use crate::steer::{self, Intake};
 use crate::transport::{Client, MessagesReply};
 
 pub const TOOL_NAME: &str = "python";
+const TOOL_WAVE_ERROR: &str = "Mei provides only the python tool. Call python with a string code field. No calls in this batch were executed.";
 
 pub(crate) trait Ports {
     fn post(
@@ -105,10 +106,10 @@ fn found(value: Option<&Value>) -> String {
     value.map_or_else(|| "<missing>".to_owned(), |value| value.to_string())
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Call<'a> {
-    id: &'a str,
-    code: &'a str,
+enum ToolWave {
+    Ready(usize),
+    Rejected,
+    Unpairable,
 }
 
 #[derive(Serialize)]
@@ -184,6 +185,41 @@ pub(crate) fn run(
             request.trace_prompt(trace)?;
             first_response = false;
         }
+        let call_count = if stop == "tool_use" {
+            match preflight(&content) {
+                ToolWave::Ready(count) => count,
+                ToolWave::Rejected => {
+                    let results = client_calls(&content)
+                        .map(|block| {
+                            json!({
+                                "type": "tool_result",
+                                "tool_use_id": block.get("id"),
+                                "is_error": true,
+                                "content": TOOL_WAVE_ERROR,
+                            })
+                        })
+                        .collect();
+                    append(request, content, Some(&stop), trace)?;
+                    append(request, Value::Array(results), None, trace)?;
+                    continue;
+                }
+                ToolWave::Unpairable => {
+                    observation::write(
+                        trace,
+                        &json!({
+                            "type": "mei.obs",
+                            "kind": "tool_wave_unpairable",
+                            "content": content,
+                        }),
+                        "trace an unpairable tool wave",
+                    )?;
+                    append(request, Value::from(TOOL_WAVE_ERROR), None, trace)?;
+                    continue;
+                }
+            }
+        } else {
+            0
+        };
         let (index, assistant) = append(request, content, Some(&stop), trace)?;
         let content = &assistant.as_ref()["content"];
         let base = format!("messages[{index}]");
@@ -191,30 +227,24 @@ pub(crate) fn run(
             "pause_turn" => continue,
             "end_turn" => return text(content, &base),
             "tool_use" => {
-                let calls = calls(content, &base)?;
-                if calls.is_empty() {
-                    return Err(protocol(
-                        "validate a python tool wave",
-                        "stop_reason is tool_use but no client tool call is present",
-                        "return at least one valid python tool_use block, or use another stop_reason",
-                    )
-                    .with_path(format!("{base}.content"))
-                    .with_value(found(Some(content)))
-                    .into());
-                }
-                let mut results = Vec::with_capacity(calls.len());
+                let mut results = Vec::with_capacity(call_count);
                 let mut previews = Vec::new();
-                for call in calls {
+                for (id, code) in client_calls(content).filter_map(|block| {
+                    Some((
+                        block.get("id")?.as_str()?,
+                        block.pointer("/input/code")?.as_str()?,
+                    ))
+                }) {
                     observation::write(
                         trace,
-                        &json!({"type": "mei.obs", "kind": "tool_start", "id": call.id}),
+                        &json!({"type": "mei.obs", "kind": "tool_start", "id": id}),
                         "trace the started Python call",
                     )?;
-                    let output = ports.exec(call.code)?;
+                    let output = ports.exec(code)?;
                     previews.extend(output.previews);
                     let mut result = Map::from_iter([
                         ("type".to_owned(), Value::from("tool_result")),
-                        ("tool_use_id".to_owned(), Value::from(call.id)),
+                        ("tool_use_id".to_owned(), Value::from(id)),
                         ("content".to_owned(), output.content),
                     ]);
                     if output.failed {
@@ -306,72 +336,50 @@ fn text(content: &Value, base: &str) -> Result<String> {
     Ok(answer)
 }
 
-fn calls<'a>(content: &'a Value, base: &str) -> Result<Vec<Call<'a>>> {
-    let mut calls = Vec::new();
+fn client_calls(content: &Value) -> impl Iterator<Item = &Value> {
+    content
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("tool_use"))
+}
+
+fn preflight(content: &Value) -> ToolWave {
     let mut ids = HashSet::new();
-    for (index, block) in content.as_array().into_iter().flatten().enumerate() {
-        let kind = block.get("type").and_then(Value::as_str).ok_or_else(|| {
-            protocol(
-                "read a content block type",
-                "a content block has no string type",
-                "return every content block with a string type",
-            )
-            .with_path(format!("{base}.content[{index}].type"))
-            .with_value(found(block.get("type")))
-        })?;
-        if kind != "tool_use" {
-            continue;
+    let mut rejected = false;
+    for block in content.as_array().into_iter().flatten() {
+        match block.get("type").and_then(Value::as_str) {
+            Some("tool_use") => {}
+            Some(_) => continue,
+            None => return ToolWave::Unpairable,
         }
-        let valid = block.get("name").and_then(Value::as_str) == Some(TOOL_NAME);
         let id = block
             .get("id")
             .and_then(Value::as_str)
             .filter(|id| !id.is_empty());
-        let code = block.pointer("/input/code").and_then(Value::as_str);
-        let (Some(id), Some(code)) = (id, code) else {
-            let (field, value) = if id.is_none() {
-                ("id", found(block.get("id")))
-            } else {
-                ("input.code", found(block.pointer("/input/code")))
-            };
-            return Err(protocol(
-                "validate a python tool call",
-                "tool_use id or input.code is missing or has the wrong type",
-                "return a non-empty string id and a string input.code for every python call",
-            )
-            .with_path(format!("{base}.content[{index}].{field}"))
-            .with_value(value)
-            .into());
+        let name = block.get("name").and_then(Value::as_str).filter(|name| {
+            !name.is_empty()
+                && name.len() <= 64
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        });
+        let input = block.get("input").and_then(Value::as_object);
+        let (Some(id), Some(name), Some(input)) = (id, name, input) else {
+            return ToolWave::Unpairable;
         };
-        if !valid {
-            return Err(protocol(
-                "validate a client tool call",
-                format!(
-                    "unsupported client tool `{}`",
-                    block
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or("<missing>")
-                ),
-                "the only local client tool is python; server_tool_use blocks need no local result",
-            )
-            .with_path(format!("{base}.content[{index}].name"))
-            .with_value(found(block.get("name")))
-            .into());
-        }
         if !ids.insert(id) {
-            return Err(protocol(
-                "validate a python tool wave",
-                format!("duplicate tool_use id `{id}`"),
-                "give every tool_use in this wave a unique id; no call in the wave was executed",
-            )
-            .with_path(format!("{base}.content[{index}].id"))
-            .with_value(id)
-            .into());
+            return ToolWave::Unpairable;
         }
-        calls.push(Call { id, code });
+        rejected |= name != TOOL_NAME || !input.get("code").is_some_and(Value::is_string);
     }
-    Ok(calls)
+    if ids.is_empty() {
+        ToolWave::Unpairable
+    } else if rejected {
+        ToolWave::Rejected
+    } else {
+        ToolWave::Ready(ids.len())
+    }
 }
 
 #[cfg(test)]

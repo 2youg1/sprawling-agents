@@ -52,3 +52,5 @@ Cargo 1.100.0
 ```
 
 Mei 只保留一个 provider-neutral schema，并在 agent loop 中校验每一波工具调用；不声明 provider 专有的 `strict` 模式。
+
+任意非法客户端调用都会在 Python 执行前拒绝整波。Mei 统一提示模型只能用字符串 `code` 调用 `python`，并在同一回合继续。能配对时，按原 ID 为每个调用返回 `is_error` 结果。无法配对时，原始响应只写入诊断日志，发给模型的历史不包含这一条非法响应。
