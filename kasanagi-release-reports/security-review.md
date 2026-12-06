@@ -1,0 +1,21 @@
+Case: security-review
+Source: 9f591df3baf4f479f3901c03b29bf2981e96339e
+Result: pass
+
+# Independent Kasanagi candidate security review
+
+Reviewer is the independent Codex security review agent. I reviewed the candidate diff from `ff3bfe797` and the Project, worker, broker, relay and recovery boundaries it relies on. The decision applies to this source and its build-only acceptance scope. Production deployment, registry authorization, and packaging signatures have separate checks. [Candidate](https://github.com/2youg1/sprawling-agents/commit/9f591df3baf4f479f3901c03b29bf2981e96339e) · [Threat model](https://github.com/2youg1/sprawling-agents/blob/9f591df3baf4f479f3901c03b29bf2981e96339e/threat-model.md#planned-acceptance)
+
+## Decisions verified
+
+- The positive release decision now comes from each individual report. Staging, receipt generation and formal archive verification require the same explicit passing case and source SHA. The artifact checksum, successful same-repository Actions run and accepted-source tree comparison remain mandatory. The offline regression rejects negative or differently scoped reports even with matching hashes. The report workflow has read-only repository permissions, and publishing still requires its separate formal tag path. [Evidence verifier](https://github.com/2youg1/sprawling-agents/blob/9f591df3baf4f479f3901c03b29bf2981e96339e/Kasanagi/release/acceptance.py) · [Release workflow](https://github.com/2youg1/sprawling-agents/blob/9f591df3baf4f479f3901c03b29bf2981e96339e/.github/workflows/release.yml)
+- The duress wipe compares the cipher header and the actual opened file's device and file identifiers. It now refuses multiple hard links on Windows as well as Unix. A distinct copied database cannot substitute for the enrolled file, and the device cutoff precedes truncation. Windows enrollments made with the prior file binding need authenticated re-enrollment. I verified the expanded regression on Linux and reviewed the Windows handle-backed implementation. The native matrix is the runtime check for Windows. [Duress implementation](https://github.com/2youg1/sprawling-agents/blob/9f591df3baf4f479f3901c03b29bf2981e96339e/Kasanagi/src/project_store/duress.rs) · [Storage specification](https://github.com/2youg1/sprawling-agents/blob/9f591df3baf4f479f3901c03b29bf2981e96339e/Kasanagi/spec/ProjectStore.lean)
+- The legacy accessibility change makes already-visible excerpts and local source labels available in the existing preview and staged-copy interface. The underlying import still checks the selected current page scope, records only the selected entries, and stores the imported body locally. I traced the broker's authenticated admission, transaction-scoped grant checks and revocation, worker isolation and executable staging, archive recovery and group checkpoint verification. Those paths preserve Project and device scope. [Legacy import](https://github.com/2youg1/sprawling-agents/blob/9f591df3baf4f479f3901c03b29bf2981e96339e/Kasanagi/src/project_store/legacy.rs) · [Worker isolation](https://github.com/2youg1/sprawling-agents/blob/9f591df3baf4f479f3901c03b29bf2981e96339e/Kasanagi/src/worker/linux.rs)
+
+## Independent checks
+
+- The worktree matched the reported SHA and had no tracked changes. `git diff --check`, `actionlint .github/workflows/release.yml`, and `sh .github/workflows/test-nightly-release.sh` passed.
+- All 19 Kasanagi library tests passed on Linux with the synthetic pinned pre-alpha fixture and the expanded duress checks enabled. `lake build Kasanagi.Spec Kasanagi.desktop.Spec` passed.
+- Both official Linux MCP isolation probes, the three OpenMLS and SQLCipher tests, and the interrupted storage transaction and restore probe passed during the review. The scoped task could not reach the host-only fixture or unapproved listener. The root and desktop lockfile advisory checks both returned `advisories ok`.
+
+The review found no remaining blocker in the assessed candidate security scope. The release acceptance owner verifies the final native build and runtime jobs before opening the PR. Actual downstream model and retention behavior, device custody, representative traffic-linkage measurements, and production publisher permissions remain deployment or release-authority checks.
