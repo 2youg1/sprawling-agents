@@ -44,12 +44,6 @@ impl Tool {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Check {
-    Fresh { now: u64 },
-    Restore,
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Selection(Vec<(Tool, Option<Selected>)>);
 
@@ -78,22 +72,29 @@ impl Selection {
         })
     }
 
-    pub(super) fn managed_tools(&self) -> impl Iterator<Item = &'static str> {
-        self.0.iter().filter_map(|(tool, selected)| {
-            selected.as_ref().filter(|selected| selected.managed)?;
-            Some(tool.name())
-        })
+    pub(super) fn managed_tools(&self) -> Map<String, Value> {
+        self.0
+            .iter()
+            .filter_map(|(tool, selected)| {
+                let selected = selected.as_ref().filter(|selected| selected.managed)?;
+                Some((
+                    tool.name().to_owned(),
+                    Value::from(selected.program.version.as_str()),
+                ))
+            })
+            .collect()
     }
 }
 
-pub(crate) fn select(environment: &mut Environment, tools: &[Tool], check: Check) {
-    if tools.is_empty() {
-        return;
-    }
+fn state_root() -> Option<PathBuf> {
     if std::env::var_os("MEI_DOCTOR_TOOLCHAINS").as_deref() == Some(std::ffi::OsStr::new("off")) {
-        return;
+        return None;
     }
-    let Ok(root) = cache::state_root() else {
+    cache::state_root().ok().map(|root| root.join("toolchains"))
+}
+
+pub(crate) fn select(environment: &mut Environment, tools: &[Tool], now: u64) {
+    let Some(root) = state_root().filter(|_| !tools.is_empty()) else {
         return;
     };
     environment.toolchains = Selection(
@@ -101,20 +102,32 @@ pub(crate) fn select(environment: &mut Environment, tools: &[Tool], check: Check
             .iter()
             .copied()
             .map(|tool| {
-                let paths = Paths::new(root.join("toolchains").join(tool.name()));
-                let selection = choose(tool, &paths, environment, check);
+                let paths = Paths::new(root.join(tool.name()));
+                let selection = choose(tool, &paths, environment, now);
                 (tool, selection)
             })
             .collect(),
     );
 }
 
-fn choose(tool: Tool, paths: &Paths, environment: &Environment, check: Check) -> Option<Selected> {
-    if matches!(check, Check::Restore)
-        && read_record(paths).is_none_or(|record| record.get("managed").is_none())
-    {
-        return None;
-    }
+pub(crate) fn restore(environment: &mut Environment, tools: &Map<String, Value>) {
+    let Some(root) = state_root().filter(|_| !tools.is_empty()) else {
+        return;
+    };
+    environment.toolchains = Selection(
+        TOOLS
+            .into_iter()
+            .filter_map(|tool| {
+                let selected_version = tools.get(tool.name())?.as_str()?;
+                let program = private_program(&root.join(tool.name()), selected_version)?;
+                verify_version(&program.executable, selected_version).ok()?;
+                Some((tool, Some(managed_selection(program))))
+            })
+            .collect(),
+    );
+}
+
+fn choose(tool: Tool, paths: &Paths, environment: &Environment, now: u64) -> Option<Selected> {
     let observed = probe(tool.name())?;
     let observed = Selected {
         program: observed,
@@ -123,16 +136,13 @@ fn choose(tool: Tool, paths: &Paths, environment: &Environment, check: Check) ->
     if stable(&observed.program.version).is_none() || (tool == Tool::Bun && bun_pinned()) {
         return Some(observed);
     }
-    if let Some(managed) = cached(tool, paths, &observed.program, check) {
+    if let Some(managed) = cached(tool, paths, &observed.program, now) {
         return managed.or(Some(observed));
     }
-    let Check::Fresh { now } = check else {
-        return Some(observed);
-    };
     let Ok(_lock) = lock::Lock::acquire(paths, OPTIONAL_LOCK_WAIT) else {
         return Some(observed);
     };
-    if let Some(managed) = cached(tool, paths, &observed.program, check) {
+    if let Some(managed) = cached(tool, paths, &observed.program, now) {
         return managed.or(Some(observed));
     }
     let manager = match tool {
@@ -152,6 +162,7 @@ fn choose(tool: Tool, paths: &Paths, environment: &Environment, check: Check) ->
     };
     if let Err(error) = write_record(paths, &observed.program, &outcome) {
         eprintln!("cache the {} maintenance check: {error}", tool.name());
+        return Some(observed);
     }
     outcome.0.map(managed_selection).or(Some(observed))
 }
@@ -163,34 +174,40 @@ fn probe(name: &str) -> Option<Program> {
     Some(Program::new(version, executable))
 }
 
-fn read_record(paths: &Paths) -> Option<Value> {
-    let bytes = std::fs::read(&paths.cache).ok()?;
+fn read_record(path: &Path) -> Option<Value> {
+    let bytes = std::fs::read(path).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
-fn cached(tool: Tool, paths: &Paths, observed: &Program, check: Check) -> Option<Option<Selected>> {
-    let value = read_record(paths)?;
+fn installed_record(root: &Path, version: &str) -> PathBuf {
+    root.join(format!("installed-{version}.json"))
+}
+
+fn private_program(root: &Path, selected_version: &str) -> Option<Program> {
+    stable(selected_version)?;
+    let record = read_record(&installed_record(root, selected_version))?;
+    let program = cache::program(&record, "managed")?;
+    let root = std::fs::canonicalize(root).ok()?;
+    let executable = std::fs::canonicalize(&program.executable).ok()?;
+    (program.version == selected_version && executable.starts_with(root)).then_some(program)
+}
+
+fn cached(tool: Tool, paths: &Paths, observed: &Program, now: u64) -> Option<Option<Selected>> {
+    let value = read_record(&paths.cache)?;
     if value.get("schema").and_then(Value::as_u64) != Some(1)
         || cache::program(&value, "observed").as_ref() != Some(observed)
+        || value.get("mei").and_then(Value::as_str) != Some(RELEASE)
+        || value
+            .get("retry_after")
+            .and_then(Value::as_u64)
+            .is_some_and(|retry| now >= retry)
     {
         return None;
     }
-    if let Check::Fresh { now } = check
-        && (value.get("mei").and_then(Value::as_str) != Some(RELEASE)
-            || value
-                .get("retry_after")
-                .and_then(Value::as_u64)
-                .is_some_and(|retry| now >= retry))
-    {
-        return None;
-    }
-    if value.get("managed").is_none() {
+    let Some(managed) = value.get("managed") else {
         return Some(None);
-    }
-    let managed = cache::program(&value, "managed")?;
-    if !managed.executable.starts_with(&paths.root) {
-        return None;
-    }
+    };
+    let managed = private_program(&paths.root, managed.as_str()?)?;
     if tool == Tool::Cargo && active_rustup(observed).is_none() {
         return Some(None);
     }
@@ -215,17 +232,26 @@ fn write_record(
         ("observed".to_owned(), cache::program_json(observed)),
     ]);
     if let Some(managed) = &outcome.0 {
-        record.insert("managed".to_owned(), cache::program_json(managed));
+        let program = cache::program_json(managed);
+        let installation = serde_json::json!({"managed": program});
+        publish_record(
+            &paths.root,
+            &installed_record(&paths.root, &managed.version),
+            &installation,
+        )?;
+        record.insert("managed".to_owned(), Value::from(managed.version.as_str()));
     }
     if let Some(retry) = outcome.1 {
         record.insert("retry_after".to_owned(), Value::from(retry));
     }
-    let mut candidate = tempfile::NamedTempFile::new_in(&paths.root)?;
+    publish_record(&paths.root, &paths.cache, &record)
+}
+
+fn publish_record(root: &Path, path: &Path, record: &impl serde::Serialize) -> io::Result<()> {
+    let mut candidate = tempfile::NamedTempFile::new_in(root)?;
     serde_json::to_writer(&mut candidate, &record)?;
     candidate.flush()?;
-    candidate
-        .persist(&paths.cache)
-        .map_err(|error| error.error)?;
+    candidate.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
 

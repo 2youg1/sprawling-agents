@@ -136,7 +136,7 @@ pub fn prepare_request(
 pub struct Startup {
     environment: doctor::Environment,
     prompt: SystemPrompt,
-    managed: Vec<doctor::toolchain::Tool>,
+    managed: Map<String, Value>,
     extra: Option<Map<String, Value>>,
     now: u64,
 }
@@ -149,7 +149,7 @@ impl Startup {
     ) -> Result<Self> {
         let extra = with_prompt_cache(extra)?;
         let (saved_system, managed) = saved_system.map_or_else(
-            || (None, Vec::new()),
+            || (None, Map::new()),
             |saved| (Some(saved.value), saved.managed),
         );
         Ok(Self {
@@ -166,18 +166,10 @@ impl Startup {
         match &self.prompt {
             SystemPrompt::Template(template) => {
                 let tools = system_prompt::selected_tools(template);
-                doctor::toolchain::select(
-                    &mut environment,
-                    &tools,
-                    doctor::toolchain::Check::Fresh { now: self.now },
-                );
+                doctor::toolchain::select(&mut environment, &tools, self.now);
             }
             SystemPrompt::Fixed(_) => {
-                doctor::toolchain::select(
-                    &mut environment,
-                    &self.managed,
-                    doctor::toolchain::Check::Restore,
-                );
+                doctor::toolchain::restore(&mut environment, &self.managed);
             }
         }
         let fields =

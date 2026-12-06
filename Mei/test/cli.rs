@@ -28,20 +28,13 @@ fn resumed_requests_preserve_the_cache_prefix_and_gateway_affinity() {
         ("openai/gpt-5.6", None),
     ] {
         let reply = "ok";
-        let usage: Value = serde_json::from_str(
-            r#"{"input_tokens":12,"cache_read_input_tokens":4096,"cache_creation_input_tokens":76,
+        let raw_usage = r#"{"input_tokens":12,"cache_read_input_tokens":4096,"cache_creation_input_tokens":76,
                 "cache_creation":{"ephemeral_5m_input_tokens":76},
-                "vendor_detail":{"counter":123456789012345678901234567890}}"#,
-        )
-        .unwrap();
-        let response_usage = usage.clone();
+                "vendor_detail":{"counter":123456789012345678901234567890,"wide":1e1000}}"#;
         let (base, gateway) = support::serve_with_session(3, move |_, _| {
-            serde_json::json!({
-                "stop_reason": "end_turn",
-                "content": reply,
-                "model": model,
-                "usage": response_usage
-            })
+            serde_json::value::RawValue::from_string(format!(
+                r#"{{"stop_reason":"end_turn","content":"{reply}","model":"{model}","usage":{raw_usage}}}"#,
+            )).unwrap()
         });
         let run = |resume: Option<&std::path::Path>| {
             let mut command = support::command(
@@ -101,11 +94,20 @@ fn resumed_requests_preserve_the_cache_prefix_and_gateway_affinity() {
             assert!(trace.contains("123456789012345678901234567890"));
             let event = trace
                 .lines()
-                .map(|line| serde_json::from_str::<Value>(line).unwrap())
-                .find(|record| record["kind"] == "usage")
+                .map(|line| {
+                    serde_json::from_str::<
+                        std::collections::BTreeMap<String, Box<serde_json::value::RawValue>>,
+                    >(line)
+                    .unwrap()
+                })
+                .find(|record| {
+                    record
+                        .get("kind")
+                        .is_some_and(|kind| kind.get() == "\"usage\"")
+                })
                 .unwrap();
-            assert_eq!(event["usage"], usage);
-            assert_eq!(event["model"], model);
+            assert_eq!(event["usage"].get(), raw_usage.replace('\n', ""));
+            assert_eq!(event["model"].get(), format!("\"{model}\""));
         }
     }
 }

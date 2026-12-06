@@ -49,8 +49,13 @@ impl Script {
 }
 
 impl Ports for Script {
-    fn post(&mut self, _request: &mut dyn Transcript, _pulse: &mut dyn Write) -> Result<Value> {
-        Ok(self.answers.pop_front().unwrap())
+    fn post(
+        &mut self,
+        _request: &mut dyn Transcript,
+        _pulse: &mut dyn Write,
+    ) -> Result<crate::transport::MessagesReply> {
+        let json = self.answers.pop_front().unwrap().to_string();
+        Ok(serde_json::from_str(&json).unwrap())
     }
 
     fn exec(&mut self, code: &str) -> Result<Execution> {

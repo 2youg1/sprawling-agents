@@ -140,7 +140,7 @@ esac
     assert_versions(&run("workspace override", None).0, "1.4.0", "1.60.0");
     std::fs::write(&template, "<toolchain>\nBun {{version:bun}}\n</toolchain>").unwrap();
     let log = workspace.join("session.jsonl");
-    std::fs::write(&log, managed_log).unwrap();
+    std::fs::write(&log, &managed_log).unwrap();
     assert_versions(&run("default", Some(&log)).0, "1.4.0", "1.100.0");
     let (records, unmanaged_log) = run("default", None);
     assert!(tool_versions(&records).starts_with("1.4.0 cargo 1.60.0"));
@@ -153,4 +153,10 @@ esac
         "bun 1.3.8\ncargo 1.60.0\nbun 1.0.0\n"
     );
     assert_eq!(std::fs::read_to_string(&version).unwrap(), "1.0.0\n");
+    std::fs::write(&version, "1.3.8\n").unwrap();
+    assert!(tool_versions(&run("default", None).0).starts_with("1.3.8 cargo 1.60.0"));
+    std::fs::write(&version, "1.5.0-canary.1\n").unwrap();
+    std::fs::remove_file(workspace.join("bin/rustup")).unwrap();
+    std::fs::write(&log, managed_log).unwrap();
+    assert_versions(&run("default", Some(&log)).0, "1.4.0", "1.100.0");
 }

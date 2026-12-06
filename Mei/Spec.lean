@@ -220,7 +220,7 @@ stderr 观测行（穷尽；非 Messages role）：
 - `{"type":"mei.obs","kind":"tool_start","id": <string>}` — 已通过校验的 Python 调用开始前，`id` 是必填的调用标识
 - `{"type":"mei.obs","kind":"workspace","agents": true}` — 已加载工作区 AGENTS.md，`agents` 是必填布尔值
 - `{"type":"mei.obs","kind":"image","preview": <string>}` — 生成灰阶字符预览时写一行，`preview` 是必填预览文本
-- `{"type":"mei.obs","kind":"system_prompt","system": <value>}` — 无头进程建立 system 快照时写一行，供会话日志保存和恢复。仅在选用私有工具时带 `toolchains` 名称列表
+- `{"type":"mei.obs","kind":"system_prompt","system": <value>}` — 无头进程建立 system 快照时写一行，供会话日志保存和恢复。仅在选用私有工具时带 `toolchains` 名称到版本的映射
 
 `Diagnostic` 渲染 toml 块字段：`code`、`description`、`cause`、`resolution`，
 以及可选 `path` / `value`（写入 cause 叙事所需处）。内部仍可用 action/subject/recovery
@@ -394,7 +394,7 @@ Steer：任务进行中 Face 追加的指示。不打断当前 `exec` / `post`�
   现有稳定版比同渠道最新稳定版早至少 365 天时，才在 Mei 私有目录准备替代版本。Cargo 维护仅适用于 rustup 的默认 stable，
   由 rustup 在私有目录安装对应工具链。Bun 私有副本由 Bun 自己的更新器更新。升级失败时使用已探测的程序。
   每个工具的检查结论按 Mei 版本和所探测程序的路径及版本独立缓存，更新或换用程序后重新检查。成功结论在同一代次复用，
-  临时失败退避 24 小时。新会话复用已探测版本生成 system。恢复沿用已保存的 system，只对快照中选择过的私有工具重用已验证的本地缓存结论。
+  临时失败退避 24 小时。新会话复用已探测版本生成 system。恢复沿用已保存的 system，并按快照中的版本复用对应的私有安装。恢复只验证该安装的路径与版本，不探测原 PATH 工具或查询发布源。
 -/
 
 /-! ## 11 边界枚举

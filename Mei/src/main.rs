@@ -211,7 +211,7 @@ fn run_headless(arguments: Arguments) -> Result<String> {
         ]);
         let toolchains = environment.managed_toolchains();
         if !toolchains.is_empty() {
-            event.insert("toolchains".to_owned(), json!(toolchains));
+            event.insert("toolchains".to_owned(), Value::Object(toolchains));
         }
         observation::write(
             &mut std::io::stderr(),

@@ -58,7 +58,7 @@ pub struct CapturedRequest {
 )]
 pub fn serve_with_session(
     count: usize,
-    respond: impl FnMut(&Value, usize) -> Value + Send + 'static,
+    respond: impl FnMut(&Value, usize) -> Box<serde_json::value::RawValue> + Send + 'static,
 ) -> (String, std::thread::JoinHandle<Vec<CapturedRequest>>) {
     serve_recorded(count, respond, |body, session| CapturedRequest {
         body,
@@ -67,9 +67,9 @@ pub fn serve_with_session(
 }
 
 #[expect(clippy::disallowed_methods, reason = "test gateway accept deadline")]
-fn serve_recorded<T: Send + 'static>(
+fn serve_recorded<T: Send + 'static, R: serde::Serialize>(
     count: usize,
-    mut respond: impl FnMut(&Value, usize) -> Value + Send + 'static,
+    mut respond: impl FnMut(&Value, usize) -> R + Send + 'static,
     mut record: impl FnMut(Value, Option<String>) -> T + Send + 'static,
 ) -> (String, std::thread::JoinHandle<Vec<T>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

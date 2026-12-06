@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 mod response;
 mod session;
 mod upload;
+pub(crate) use response::MessagesReply;
 use response::{Response, idle_is_open};
 pub use session::SessionId;
 pub(crate) use upload::Upload;
 
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::catalog::{self, Selection};
@@ -140,6 +142,14 @@ impl Client {
     }
 
     pub fn post(&self, request: &Value, pulse: &mut dyn Write) -> Result<Value> {
+        self.post_as(request, pulse)
+    }
+
+    pub(crate) fn post_as<T: DeserializeOwned>(
+        &self,
+        request: &Value,
+        pulse: &mut dyn Write,
+    ) -> Result<T> {
         let body = serde_json::to_vec(request).map_err(|err| {
             protocol(
                 "serialize a Messages request",
@@ -150,12 +160,12 @@ impl Client {
         self.post_parts([&body, &[]], &mut Upload::default(), pulse)
     }
 
-    pub(crate) fn post_parts(
+    pub(crate) fn post_parts<T: DeserializeOwned>(
         &self,
         parts: [&[u8]; 2],
         upload: &mut Upload,
         pulse: &mut dyn Write,
-    ) -> Result<Value> {
+    ) -> Result<T> {
         let path = format!("http://{}/v1/messages", self.authority);
         let session = self.session.as_ref().map_or_else(String::new, |s| {
             format!("X-Magpie-Session: {}\r\n", s.as_str())
@@ -249,12 +259,12 @@ impl Client {
         )
     }
 
-    fn receive(
+    fn receive<T: DeserializeOwned>(
         &self,
         mut stream: TcpStream,
         budget: &Timeouts,
         trace: ResponseTrace<'_>,
-    ) -> Result<Value> {
+    ) -> Result<T> {
         let (value, reusable) = read_response(&mut stream, budget, trace, Read::read)?;
         if reusable {
             *self
@@ -314,12 +324,12 @@ impl Client {
     clippy::arithmetic_side_effects,
     reason = "the IO budget is measured from the transport's own monotonic clock, and a Duration added to an Instant cannot wrap inside any configured budget"
 )]
-fn read_response(
+fn read_response<T: DeserializeOwned>(
     stream: &mut TcpStream,
     timeouts: &Timeouts,
     ResponseTrace { pulse, path }: ResponseTrace<'_>,
     mut read: impl FnMut(&mut TcpStream, &mut [u8]) -> std::io::Result<usize>,
-) -> Result<(Value, bool)> {
+) -> Result<(T, bool)> {
     let mut last_pulse = Instant::now();
     let deadline = last_pulse + timeouts.io;
     let mut response = Response::default();

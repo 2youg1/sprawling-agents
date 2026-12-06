@@ -6,9 +6,8 @@
 use std::io::BufRead;
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::doctor::toolchain::Tool;
 use crate::error::{Code, Diagnostic, Result};
 use crate::transport::SessionId;
 
@@ -48,25 +47,16 @@ pub struct Session {
 
 pub struct SystemSnapshot {
     pub(crate) value: Value,
-    pub(crate) managed: Vec<Tool>,
+    pub(crate) managed: Map<String, Value>,
 }
 
 impl SystemSnapshot {
-    fn read(event: &mut serde_json::Map<String, Value>) -> Option<Self> {
+    fn read(event: &mut Map<String, Value>) -> Option<Self> {
         let value = event.remove("system")?;
-        let mut managed = Vec::new();
-        for name in event
-            .get("toolchains")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            if let Some(tool) = name.as_str().and_then(Tool::named)
-                && !managed.contains(&tool)
-            {
-                managed.push(tool);
-            }
-        }
+        let managed = match event.remove("toolchains") {
+            Some(Value::Object(versions)) => versions,
+            _ => Map::new(),
+        };
         Some(Self { value, managed })
     }
 }
@@ -113,13 +103,18 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<Me
         let source = line.strip_suffix('\n').map_or(line.as_str(), |source| {
             source.strip_suffix('\r').unwrap_or(source)
         });
-        let mut value: Value = serde_json::from_str(source).map_err(|err| {
-            failure(
-                "parse a Mei resume log line",
-                err.to_string(),
-                where_failed(),
-            )
-        })?;
+        let mut value: Value = match serde_json::from_str(source) {
+            Ok(value) => value,
+            Err(_) if is_raw_usage_observation(source) => continue,
+            Err(err) => {
+                return Err(failure(
+                    "parse a Mei resume log line",
+                    err.to_string(),
+                    where_failed(),
+                )
+                .into());
+            }
+        };
         if value.get("type").and_then(Value::as_str) == Some("mei.obs") {
             match value.get("kind").and_then(Value::as_str) {
                 Some("system_prompt") if metadata.system.is_none() => {
@@ -199,6 +194,14 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<Me
     )
     .with_value(offending)
     .into())
+}
+
+fn is_raw_usage_observation(source: &str) -> bool {
+    serde_json::from_str::<crate::transport::MessagesReply>(source).is_ok_and(|record| {
+        record.usage.is_some()
+            && record.fields.get("type").and_then(Value::as_str) == Some("mei.obs")
+            && record.fields.get("kind").and_then(Value::as_str) == Some("usage")
+    })
 }
 
 #[cfg(test)]

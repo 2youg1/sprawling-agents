@@ -53,8 +53,8 @@ impl Environment {
         }
     }
 
-    pub fn managed_toolchains(&self) -> Vec<&'static str> {
-        self.toolchains.managed_tools().collect()
+    pub fn managed_toolchains(&self) -> serde_json::Map<String, Value> {
+        self.toolchains.managed_tools()
     }
 
     pub fn child_path(&self) -> Result<OsString> {
