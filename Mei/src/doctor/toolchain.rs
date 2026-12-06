@@ -156,8 +156,10 @@ pub(crate) fn restore(root: &Path, tools: &Map<String, Value>) -> Selection {
 }
 
 fn choose(tool: Tool, paths: &Paths, check: &Maintenance<'_>) -> Option<Selected> {
+    let executable = std::path::absolute(first_path_executable(tool.name(), check.path)?).ok()?;
+    let observed_version = version(&executable, Some(check.path)).ok()??;
     let observed = Selected {
-        program: probe(tool.name(), check.path)?,
+        program: Program::new(observed_version, executable),
         bin: None,
     };
     if stable(&observed.program.version).is_none()
@@ -212,11 +214,6 @@ fn choose(tool: Tool, paths: &Paths, check: &Maintenance<'_>) -> Option<Selected
 
 fn path_entry(path: &Path) -> bool {
     std::env::join_paths(std::iter::once(path)).is_ok()
-}
-
-fn probe(name: &str, path: &OsStr) -> Option<Program> {
-    let executable = std::path::absolute(first_path_executable(name, path)?).ok()?;
-    Some(Program::new(version(&executable).ok()??, executable))
 }
 
 fn read_record(path: &Path) -> Option<Value> {
@@ -446,7 +443,7 @@ pub(super) fn output(
 }
 
 pub(super) fn verify_version(executable: &Path, expected: &str) -> io::Result<()> {
-    if version(executable)?.as_deref() == Some(expected) {
+    if version(executable, None)?.as_deref() == Some(expected) {
         Ok(())
     } else {
         Err(io::Error::other(
@@ -459,10 +456,11 @@ pub(super) fn verify_version(executable: &Path, expected: &str) -> io::Result<()
     clippy::disallowed_methods,
     reason = "Mei probes the version of a local executable"
 )]
-pub(crate) fn version(executable: &Path) -> io::Result<Option<String>> {
+pub(crate) fn version(executable: &Path, path: Option<&OsStr>) -> io::Result<Option<String>> {
     let mut capture = tempfile::tempfile()?;
     let mut child = Command::new(executable)
         .arg("--version")
+        .envs(path.map(|path| ("PATH", path)))
         .env("RUSTUP_AUTO_INSTALL", "0")
         .env("COREPACK_ENABLE_NETWORK", "0")
         .stdin(Stdio::null())

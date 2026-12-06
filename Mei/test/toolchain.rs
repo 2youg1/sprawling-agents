@@ -226,7 +226,22 @@ esac
     let alternate = workspace.join("alternate");
     std::fs::create_dir(&alternate).unwrap();
     executable(&alternate.join("uv"), "printf 'uv 0.12.3\\n'\n");
-    executable(&alternate.join("cargo"), "printf 'cargo 1.120.0\\n'\n");
+    executable(
+        &alternate.join("cargo"),
+        "exec fixture-cargo-runtime \"$@\"\n",
+    );
+    executable(
+        &alternate.join("fixture-cargo-runtime"),
+        "printf 'cargo 1.120.0\\n'\n",
+    );
+    executable(
+        &alternate.join("widget"),
+        "exec fixture-widget-runtime \"$@\"\n",
+    );
+    executable(
+        &alternate.join("fixture-widget-runtime"),
+        "printf '2.0.0\\n'\n",
+    );
     let environment = |uv| {
         Environment::new(
             Program::new("3.12.13", python.clone()),
@@ -234,12 +249,15 @@ esac
         )
     };
     write_cache(&doctor, &environment(alternate.join("uv"))).unwrap();
+    std::fs::write(
+        &template,
+        "<toolchain>\nBun {{version:bun}}\nCargo {{version:cargo}}\nWidget {{version:widget}}\n</toolchain>",
+    )
+    .unwrap();
     let records = run("default", None).0;
-    assert!(
-        records[0]["system"]
-            .as_str()
-            .unwrap()
-            .contains("Cargo 1.120.0")
+    assert_eq!(
+        records[0]["system"],
+        "<toolchain>\nBun 1.4.0\nCargo 1.120.0\nWidget 2.0.0\n</toolchain>"
     );
     assert!(tool_versions(&records).starts_with("1.4.0 cargo 1.120.0"));
     write_cache(&doctor, &environment(python.clone())).unwrap();

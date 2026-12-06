@@ -118,12 +118,12 @@ fn probe(
     if let Some(version) = tools.version(name) {
         return Ok(version.map(str::to_owned));
     }
-    if name == "uv" {
-        return toolchain::version(&environment.uv.executable);
-    }
     let path = environment.child_path().map_err(io::Error::other)?;
+    if name == "uv" {
+        return toolchain::version(&environment.uv.executable, Some(&path));
+    }
     match doctor::first_path_executable(name, &path) {
-        Some(executable) => toolchain::version(&std::path::absolute(executable)?),
+        Some(executable) => toolchain::version(&std::path::absolute(executable)?, Some(&path)),
         None => Ok(None),
     }
 }
