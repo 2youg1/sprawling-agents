@@ -17,7 +17,7 @@ import Mei.spec.Session
 唯一工具名为 `python`；小型 UTF-8 输出直接返回，大输出只返提示与完整路径，非 Unicode 原生路径则用可无损还原的 Python 表达式表示。
 `show_image(path)` 在同一 python 调用中追加 PNG/JPEG/GIF/WebP 图片块，因此模型实际看见图片而非只看到路径或像素统计。
 终端居住面属于顶层生产包 `Calyx/`（非 Archetype）；Mei 核不含 TUI。
-指令 / MCP / Skills 的权威在 magpie；Agent 自去 skill 仓库。`MEI.md` 仅在构建时进入 system；
+指令 / MCP / Skills 的权威在 magpie；Agent 自去 skill 仓库。`MEI.md` 提供默认 system 模板；
 缺省 `HARNESS_MODEL` 时选择 Magpie `/v1/models` 的首选可见路由；默认明确请求 adaptive thinking + high effort。
 新会话只额外读取工作区顶层的 `AGENTS.md`，并将其冻结在首个 user 消息。
 `--acp` 使同一无头核以 ACP version 1 的 agent 角色在 stdio 上被任意 ACP client（含城的
@@ -39,10 +39,10 @@ import Mei.spec.Session
 | `workspace` | 新会话顶层 AGENTS 的读取与首消息构造 |
 | `doctor` | 当前 Mei 代次的 python/uv 缓存、探测与必要安装 |
 | `capture` | inline/spilled 捕获的文件所有权与回收 |
-| `child_exit` | 有截止时间的子进程退出等待，用于 Python 和环境安装器 |
+| `child_exit` | 有截止时间的子进程退出等待，用于 Python、环境安装器与工具链探测 |
 | `error` | 人可见诊断：Description / Cause / Resolution |
 | `acp` | ACP v1 agent：stdio JSON-RPC、相位、prompt 文本提取、`session/update` 与 stopReason |
-| `MEI.md` | 构建时静态系统提示；改之须重建；不作运行时注入面 |
+| `MEI.md` 与 `system_prompt` | 默认 system 模板、用户显式选择的模板与每进程的工具链版本快照 |
 | `spec/Agent.lean` | 反馈顺序与整波预检的形式模型 |
 | `spec/Session.lean` | 完整日志恢复的形式模型 |
 | `spec/Environment.lean` | doctor 代次与修复判定 |
@@ -71,8 +71,10 @@ LLM compaction、验真门、Skills/MCP 自动暴露、Mei 自动更新、为弱
 - AGENTS 只在新会话首轮注入一次；只接受打开后确认的普通文件，拒绝符号链接、目录、FIFO 与其他文件类型；同会话后续轮次与 resume 不重读、不补注；`/new` 才可读取新代次。
 - doctor 对当前 Mei 版本的完整缓存不探测、不联网；缺席、损坏、版本更新、或记录的程序已不是普通文件
   才重建；受支持 python 不追新，缺失/EOL 才安装最新稳定版；uv 缺失或不可执行才安装，PATH 无 uv 时
-  复用私有目录里可用的 uv。精确版本只进入 `<python version=… uv_version=…>`，
-  路径仅供本地执行，不进入模型描述，python 子进程可通过 PATH 调用 uv。
+  复用私有目录里可用的 uv。Python 工具描述只携带 Python 版本，python 子进程可通过 PATH 调用 uv。
+- 用户在自己的 `MEI.md` 中将 Bun 换成 pnpm、加入 Lake、删除 Cargo，新会话首个模型请求携带新清单和新版本。
+  Bun 更新期间，旧会话的后续请求与恢复仍携带原来的 system。探测失败显示 `unavailable`；文件内容保留，
+  程序路径和原始输出留在本地。
 - inline capture 在 fd 转移后或解释器 reap 后回收；spilled 路径跨解释器退出与 resume 有效；
   成功回收解释器后的 inline 清理失败单独报警，不吞掉最终答复或 spilled 交接；失败清理保留路径供重试。
   Calyx 只删除本 run 独占创建且未提交的 capture 目录。宿主崩溃后的 orphan 回收不在本次承诺内。
@@ -217,6 +219,7 @@ stderr 观测行（穷尽；非 Messages role）：
 - `{"type":"mei.obs","kind":"tool_start","id": <string>}` — 已通过校验的 Python 调用开始前，`id` 是必填的调用标识
 - `{"type":"mei.obs","kind":"workspace","agents": true}` — 已加载工作区 AGENTS.md，`agents` 是必填布尔值
 - `{"type":"mei.obs","kind":"image","preview": <string>}` — 生成灰阶字符预览时写一行，`preview` 是必填预览文本
+- `{"type":"mei.obs","kind":"system_prompt","system": <value>}` — 无头进程建立 system 快照时写一行，供会话日志保存和恢复
 
 `Diagnostic` 渲染 toml 块字段：`code`、`description`、`cause`、`resolution`，
 以及可选 `path` / `value`（写入 cause 叙事所需处）。内部仍可用 action/subject/recovery
@@ -230,10 +233,22 @@ run 创建、结果分类、成功收口与未提交回收。
 `output_config={"effort":"high"}`、`system`、`tools = [python]`、messages。
 `HARNESS_EXTRA` 最后浅合并，因此 Calyx `/e` 可覆盖 thinking 与 effort；最终请求中的 effort 是 requested 事实。
 新会话且顶层 AGENTS 存在时，首个 user content 依次是指令文本块与 prompt 文本块；否则仍为字符串。
-resume 只重放日志已有消息，不读取或补注当前 AGENTS。工具描述以 `<python version="…" uv_version="…">`
+resume 只重放日志已有消息，不读取或补注当前 AGENTS。工具描述以 `<python version="…">`
 说明已能确定的多个调用可以在同一响应内提交，按顺序执行并分别返回结果；下一步取决于反馈时等待下一轮。
 携带精确版本，与持久变量/imports/cwd、异常后恢复、主动打印、16 KiB 内联预算、完整捕获路径、
 subprocess、`sys.executable` 和 `show_image(path)` 一致；内联数字由 `INLINE_BYTES` 生成；不写 REPL 或核内超时。
+`MEI_SYSTEM_PROMPT` 可显式指定一个 UTF-8 `MEI.md` 模板文件，路径相对进程启动目录；
+未设置时使用内嵌模板，读取或解码失败返回带路径的 `E_MEI_CONFIG`。
+无头新会话和 ACP 在启动时渲染一次 `system`；`--describe` 不读取模板或探测。
+恢复时复用首条已保存且带 system 的 `mei.obs system_prompt`。旧日志缺少快照时，Mei 在当次恢复尝试
+渲染并发出快照，Calyx 随本次成功回合提交该行。回合失败或取消时仍无快照，下次恢复按当时的环境重新渲染。
+没有快照且设置了 `HARNESS_EXTRA.system` 时直接用它。渲染只展开最后一个 `<toolchain>` 块中的
+`{{version:命令}}`。命令以 ASCII 字母或数字开头，可包含 ASCII 字母、数字、连字符、下划线和点；
+其他文本原样保留。每个不同的名称执行至多一次固定的 `--version`。
+`uv` 使用 doctor 选定的可执行文件。其余工具按启动 PATH 的顺序跳过无法检查或不可执行的候选，
+在首个可执行候选处结束查找，并在进程启动目录探测。
+成功时取标准输出首行中首个以数字开头、含点且只含 ASCII 字母、数字、点、连字符或加号的词；
+缺失、失败、超时或无符合条件的输出显示 `unavailable`。渲染只更新请求内存中的文本。
 `show_image` 是 python 命名空间内的展示原语，不是第二工具；按文件魔数只接受 PNG/JPEG/GIF/WebP，
 单图编码前至多 5 MiB，图片经私有控制帧返回，独立于 stdout capture。
 无图片时 tool_result content 保持字符串；有图片时为 text（可含大输出提示）+ image 内容块，并完整进入日志。
@@ -252,7 +267,7 @@ Calyx 先独占创建空目录，再以 `MEI_CAPTURE_CREATED=1` 让 Mei 接管�
 
 无头语法：`mei [-p PROMPT] [--resume JSONL]`；无 `-p` 时非 TTY stdin 为 prompt。
 ACP 语法：`mei --acp`；与 `-p` / `--resume` 互斥；stdin/stdout 为 JSON-RPC 行，观测与诊断在 stderr。
-恢复只带 role/content；环境重定 model/system/tools/网关；Python 重启。
+恢复的消息只带 role/content；带独立快照的日志恢复原 system，环境重定 model/tools/网关；Python 重启。
 
 `acp::serve` 接口（回合体由 `main` 注入，保持 Magpie + python 所有权在装配层）：
 
@@ -388,7 +403,7 @@ inline 文件占用、spilled 跨进程读取、失败/取消 run、宿主崩溃
 
 /-! ## 13 依赖选型
 
-`serde_json` 处理网关与 JSONL；`base64` 编码工具图像，`image` 只启用 PNG/JPEG 解码以生成有界字符预览。保留原始工具结果给模型，Face 可直接显示预览，无需再实现格式解码。`httparse` 解析响应头，`zstd` 编码 Magpie 已支持的 Zstandard 请求，TCP、进程和回调使用标准库，有限时退出等待在 Windows 用 `wait-timeout`、Linux 用 `rustix`。被否：reqwest、clap、Model/Tool trait、
+`serde_json` 处理网关与 JSONL；`base64` 编码工具图像，`image` 只启用 PNG/JPEG 解码以生成有界字符预览。保留原始工具结果给模型，Face 可直接显示预览，无需再实现格式解码。`httparse` 解析响应头，`zstd` 编码 Magpie 已支持的 Zstandard 请求，TCP、进程和回调使用标准库，有限时退出等待在 Windows 用 `wait-timeout`、Linux 用 `rustix`。`tempfile` 捕获版本探测输出，使探测结束后可有界读取，即使后代进程还持有输出句柄。被否：reqwest、clap、Model/Tool trait、
 Mei 自更新器、为输出捕获引入异步 runtime。uv 官方 installer、`uv python install` 与
 `UV_UNMANAGED_INSTALL` / `UV_PYTHON_INSTALL_DIR` / `UV_PYTHON_BIN_DIR` 的合同见官方文档，
 跟踪关系记入 `docs/third-party.md`。
@@ -399,7 +414,7 @@ Mei 自更新器、为输出捕获引入异步 runtime。uv 官方 installer、`
 `max_tokens` 默认 `256000`、effort 默认 `high`、thinking 默认 `adaptive`（均可被 `HARNESS_EXTRA` 覆盖）、单图编码前上限 5 MiB、连接 10s、IO 600s、
 收口宽限 5s、poll 20ms、输出内联上限 16 KiB、默认网关与 key、
 `anthropic-version: 2023-06-01`、pulse 间隔 5s、完整 doctor 修复预算 900s（锁等待 905s，含 5s 发布余量）、
-各一处权威。`MEI.md` 构建时注入。
+各一处权威。工具链单次探测的退出预算为 3s，覆盖 pnpm 包装器启动，最多读取 1 KiB 的输出供版本标记提取。
 `INLINE_BYTES` 同时驱动内联判定、超限提示和工具描述的数字，没有第二份阈值或换算目标。
 16 KiB 覆盖本仓绝大多数源码/文档，避免普通文件多读一轮；无头尾采样、无 250s alarm。
 Python EOL 日期表在 `Mei/src/doctor/support.rs` 与 `Mei/spec/Environment.lean` 各一份，二者由
@@ -428,6 +443,7 @@ cargo test -p sprawling-mei --test acp
 Windows 与 Unix 都实际执行 beginner E2E；网关只有在下一请求确实携带小输出时才回答正确结果。
 大输出 E2E 钉住不内联、下一次 python 按路径筛选和 resume 后读取；测试失败不得退化为 0 tests。
 AGENTS 生产门测试统计新会话、后续轮次、resume、无 AGENTS 旧日志与失败重试的精确消息形状。
+`cargo test -p sprawling-mei --test cli toolchain` 通过 CLI 与本地网关验证工具增删、重启后的版本及模板保留。
 doctor 测试用假探测/安装闭包和隔离缓存，不执行真实下载；capture 用 N/2N 精确文件计数，
 不据此声称墙钟提速。live V1/V2 以 §2 为准。ACP 测试用注入回合闭包，不依赖 Magpie。
 -/
@@ -455,9 +471,13 @@ Messages 接口每次接收完整历史；重新构造历史对象树会使每�
 /-! D3 完整输出永远落盘；不超过 16 KiB 的 UTF-8 输出直接作为 tool_result，更大或非 UTF-8 输出只给提示与路径。理由：模型必须看见主动打印的小结果，而巨大输出会成为上下文 DoS；下一次仍用 python 读取、筛选或切片。被否：纯路径（没有观察通道）、全量内联（上下文 DoS）、头尾截断（伪造完整观察）、第二读取工具（小输出多一轮）。不加 BLAKE3：当前没有校验、缓存或内容寻址需求。 -/
 /-! D4 核不知 TUI；终端属 Calyx；被否核内 Entry 类型。 -/
 /-! D5 删除 `MEI_TOOLS`；透明服务端工具不由 Mei 声明；`pause_turn` 续跑。 -/
-/-! D6 `MEI.md` 仅构建时注入；新会话唯一运行时文档例外是顶层 AGENTS。它冻结于首个 user 消息，
+/-! D6 工作区自动发现的文档只有新会话顶层 AGENTS。它冻结于首个 user 消息，
 后续 resume 不重读、不补注；只读取打开后确认的普通文件，Unix 非阻塞打开防止 FIFO 卡住启动，发布目标禁止跟随链接/reparse point，避免把工作区外内容发给 provider。被否：独立 AGENTS 消息（现有日志只记录
 本次 prompt，会丢失它）、拼入 system（顺序与会话冻结均不符）、每轮刷新（重复且漂移）、跟随符号链接读取外部指南。 -/
+/-! D31 工具链清单属于 system 模板。用户显式选择模板即可随项目增删工具，固定的版本探测参数使模板只选名称。
+默认模板仍随包分发。Calyx 把渲染的 system 和首个成功回合按 §8 一起提交；恢复时复用已提交的快照，
+使工具更新后旧会话仍发送相同 system 字节。ACP 的单会话复用启动快照。被否：固定工具白名单、隐式读取
+工作区的 MEI.md、启动时改写用户文件、从模板执行任意命令行、每轮或每次恢复重新探测。 -/
 /-! D7 `close` 5s 后 kill；被否无限 wait。 -/
 /-! D8 传输 10s/600s；被否无时限与过短时限。路由观测是答案后的辅助读取，用它自己的 2 s 预算；被否：复用 600 s、不设上限、把观测放进后台线程。 -/
 /-! D9 会话斜杠与 JSONL 代次归 Calyx；核只提供 `--resume` 消息恢复。 -/

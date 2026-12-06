@@ -16,6 +16,7 @@ pub mod python;
 pub mod request;
 pub mod resume;
 pub mod steer;
+mod system_prompt;
 pub mod transport;
 pub mod workspace;
 

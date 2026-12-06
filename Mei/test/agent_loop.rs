@@ -67,6 +67,7 @@ fn cli_resume_imports_only_complete_message_history() {
     assert_eq!(
         trace,
         vec![
+            serde_json::json!({"type": "mei.obs", "kind": "system_prompt", "system": requests[0]["system"]}),
             serde_json::json!({"role": "user", "content": "second"}),
             serde_json::json!({"role": "assistant", "content": "continued", "stop_reason": "end_turn"})
         ]

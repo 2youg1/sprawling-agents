@@ -37,13 +37,19 @@ pub fn read(path: &Path) -> Result<Vec<Value>> {
     Ok(messages)
 }
 
-pub fn history(path: &Path) -> Result<crate::request::History> {
-    let mut history = crate::request::History::default();
-    replay(path, |message| history.push(&message).map(|_| ()))?;
-    Ok(history)
+#[derive(Default)]
+pub struct Session {
+    pub history: crate::request::History,
+    pub system: Option<Value>,
 }
 
-fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<()> {
+pub fn session(path: &Path) -> Result<Session> {
+    let mut history = crate::request::History::default();
+    let system = replay(path, |message| history.push(&message).map(|_| ()))?;
+    Ok(Session { history, system })
+}
+
+fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<Option<Value>> {
     let file = std::fs::File::open(path).map_err(|err| {
         failure(
             "open the Mei resume log",
@@ -53,6 +59,7 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<()
     })?;
     let mut reader = std::io::BufReader::new(file);
     let mut last = None;
+    let mut system = None;
     let mut line = String::new();
     let mut line_number = 0_usize;
     loop {
@@ -68,7 +75,7 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<()
         let source = line.strip_suffix('\n').map_or(line.as_str(), |source| {
             source.strip_suffix('\r').unwrap_or(source)
         });
-        let value: Value = serde_json::from_str(source).map_err(|err| {
+        let mut value: Value = serde_json::from_str(source).map_err(|err| {
             failure(
                 "parse a Mei resume log line",
                 err.to_string(),
@@ -76,6 +83,13 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<()
             )
         })?;
         if value.get("type").and_then(Value::as_str) == Some("mei.obs") {
+            if system.is_none()
+                && value.get("kind").and_then(Value::as_str) == Some("system_prompt")
+            {
+                system = value
+                    .as_object_mut()
+                    .and_then(|record| record.remove("system"));
+            }
             continue;
         }
         let Value::Object(mut object) = value else {
@@ -130,7 +144,7 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<()
         append(Value::Object(object))?;
     }
     let offending = match last {
-        Some((true, Some(Value::String(stop)))) if stop == "end_turn" => return Ok(()),
+        Some((true, Some(Value::String(stop)))) if stop == "end_turn" => return Ok(system),
         Some((true, stop)) => offending_value(stop.as_ref()),
         Some((false, _)) => "\"user\"".to_owned(),
         None => "<empty log>".to_owned(),
