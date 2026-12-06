@@ -8,9 +8,9 @@
 
 | 部分 | UTF-8 字节 | Token（`o200k_base`） |
 |---|---:|---:|
-| `system` | 260 | 74 |
+| `system` | 358 | 90 |
 | 完整紧凑 `tools[0]` JSON | 1631 | 356 |
-| 合计 | 1891 | 430 |
+| 合计 | 1989 | 446 |
 
 Token 列用 OpenAI 的 `o200k_base` 分词器（GPT-4o/4.1/5 家族）对同一文本计数，不含聊天信封或 provider 追加内容；换成其他分词器数值会不同。以下 JSON 为便于阅读而格式化；字节数和 Token 数按紧凑线上格式计算。
 
@@ -19,6 +19,7 @@ Token 列用 OpenAI 的 `o200k_base` 分词器（GPT-4o/4.1/5 家族）对同一
 ```text
 <agent-harness>
 You are operating inside Mei.
+No additional documents or environment capabilities are injected or exposed; fetch what you need.
 Workflow: Sense → Act → Verify → Adapt…
 Aligned with context, fulfill user intent thoroughly and resourcefully and stay scoped.
 </agent-harness>

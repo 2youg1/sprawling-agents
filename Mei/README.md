@@ -12,7 +12,7 @@ If my team decides to ship both language editions of a guide together, I want my
 
 That division shapes what goes into Mei. A release rule belongs in the project, where the next person or agent can read and change it. For a link check, Python can read the Markdown itself or invoke the checker the project already uses. If the team adopts a new checker, it can change the instructions in the repository and use the same worker. That's the predictability I want from a small harness.
 
-The built-in system prompt and tool definition together measure 430 tokens in the documented `o200k_base` fixture. Workspace instructions, conversation history and provider additions are separate. [Read the prompt, schema and measurement](TOOL-CONTRACT.md).
+The built-in system prompt and tool definition together measure 446 tokens in the documented `o200k_base` fixture. Workspace instructions, conversation history and provider additions are separate. [Read the prompt, schema and measurement](TOOL-CONTRACT.md).
 
 > **Safety first:** Mei has no sandbox, permission prompts, or undo. Generated Python can read and write files, use the network, and run commands with the current account's authority. Use only disposable project copies and a separate, revocable API key with a spending limit. Never supply private data, important credentials, or the only copy of a project.
 

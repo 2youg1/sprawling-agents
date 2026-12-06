@@ -8,9 +8,9 @@ The [Agent SPEC](spec/Agent.lean) defines the call arguments and validation rule
 
 | Part | UTF-8 bytes | Tokens (`o200k_base`) |
 |---|---:|---:|
-| `system` | 260 | 74 |
+| `system` | 358 | 90 |
 | Complete compact `tools[0]` JSON | 1631 | 356 |
-| Total | 1891 | 430 |
+| Total | 1989 | 446 |
 
 Tokens use OpenAI's `o200k_base` tokenizer (the GPT-4o/4.1/5 family) on the same text, with no chat envelope or provider additions; another tokenizer gives another count. The JSON below is pretty-printed for reading, while the byte and token counts use its compact wire form.
 
@@ -19,6 +19,7 @@ Tokens use OpenAI's `o200k_base` tokenizer (the GPT-4o/4.1/5 family) on the same
 ```text
 <agent-harness>
 You are operating inside Mei.
+No additional documents or environment capabilities are injected or exposed; fetch what you need.
 Workflow: Sense → Act → Verify → Adapt…
 Aligned with context, fulfill user intent thoroughly and resourcefully and stay scoped.
 </agent-harness>
