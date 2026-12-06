@@ -31,6 +31,8 @@ Local role executables receive `KASANAGI_TASK` as JSON with `role`, `task`, `ins
 
 The erase confirmation identifies the local Project and stops its desktop-owned MCP session before releasing the store for erasure. Received copies and separately held archives follow their own custody and retention.
 
+After upgrading on Windows, reopen each Project with its regular passphrase and choose **Set duress phrase** to re-enroll any phrase set with an earlier build. The current enrollment binds a specific file on its volume and refuses database copies and hard links at that path.
+
 ## Linux native acceptance
 
 The acceptance script drives the real desktop over AT-SPI and X11. It uses a disposable Project, a private D-Bus session and synthetic data. It creates a paragraph, cancels an audience review, closes and reopens the Project, then publishes the preserved draft. The test needs `xvfb-run`, `xdotool`, `xclip`, `dbus-run-session` and `gdbus`.
