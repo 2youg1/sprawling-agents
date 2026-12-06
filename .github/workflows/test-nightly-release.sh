@@ -37,8 +37,8 @@ PY
 # GitHub validates the complete reusable-workflow graph before job conditions
 # can skip its publication jobs. The call needs their grants as a ceiling,
 # while every job that can actually build or advise stays read-only.
-python - <<'PY'
-import os, pathlib, re, subprocess, tempfile
+python - "$root" <<'PY'
+import os, pathlib, re, subprocess, sys, tempfile
 
 
 def job(path, name):
@@ -118,12 +118,7 @@ cargo() {
     fi
 }
 '''
-for result in ('passed', 'missing'):
-    with tempfile.TemporaryDirectory() as temp:
-        env = dict(os.environ, RUNNER_TEMP=temp, CARGO_TERM_COLOR='always', LEGACY_RESULT=result)
-        tested = subprocess.run(['bash', '-c', runner + migration], cwd=temp, env=env,
-                                capture_output=True, text=True)
-        assert (tested.returncode == 0) == (result == 'passed'), (result, tested)
+pathlib.Path(sys.argv[1], 'migration.sh').write_text(runner + migration, encoding='utf-8', newline='\n')
 platforms = job(release, 'kasanagi-npm-platforms')
 dependencies = re.search(r'(?m)^    needs:\s*\[([^]]*)\]', platforms)
 assert dependencies is not None, 'Kasanagi npm platforms must declare their dependencies'
@@ -148,6 +143,18 @@ with tempfile.TemporaryDirectory() as temp:
         assert output.read_text(encoding='utf-8') == f'required={required}\n'
 print('ordinary and accepted Kasanagi crates publication are separate')
 PY
+
+# Run the fixture from the verification shell. On Windows, reuse the Git
+# for Windows Bash that xtask selected.
+(
+  cd "$root"
+  export RUNNER_TEMP="$root" CARGO_TERM_COLOR=always
+  LEGACY_RESULT=passed "${BASH:-bash}" migration.sh
+  status=0
+  LEGACY_RESULT=missing "${BASH:-bash}" migration.sh || status=$?
+  test "$status" -eq 1
+  grep -Fxq 'running 0 tests' target/kasanagi-legacy/legacy-migration.txt
+)
 
 python - <<'PY'
 import importlib.util, io, json, os, pathlib, subprocess, sys, tempfile, zipfile
