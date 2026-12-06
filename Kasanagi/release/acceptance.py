@@ -35,9 +35,13 @@ def action_metadata(path):
         return json.load(response)
 
 
-def report_digest(content, report):
-    if not 0 < len(content) <= REPORT_LIMIT or not content.decode("utf-8").strip():
-        raise ValueError(f"{report} must be a nonempty UTF-8 report of at most 2 MiB")
+def report_digest(content, name, source):
+    if not 0 < len(content) <= REPORT_LIMIT:
+        raise ValueError(f"{name} must be a nonempty UTF-8 report of at most 2 MiB")
+    lines = content.decode("utf-8").splitlines()
+    if (lines[:3] != [f"Case: {name}", f"Source: {source}", "Result: pass"]
+            or not any(line.strip() for line in lines[3:])):
+        raise ValueError(f"{name} must explicitly record a pass for the reviewed source and include a report body")
     return hashlib.sha256(content).hexdigest()
 
 
@@ -53,7 +57,7 @@ def stage_reports(commit, directory):
     for name in sorted(REQUIRED):
         report = f"{name}.md"
         content = subprocess.check_output(["git", "show", f"{commit}:{REPORTS}/{report}"])
-        report_digest(content, report)
+        report_digest(content, name, source)
         (directory / report).write_bytes(content)
 
 
@@ -65,12 +69,12 @@ def receipt_manifest(directory, artifact_id):
     for name in sorted(REQUIRED):
         report = f"{name}.md"
         cases[name] = {"artifact": artifact_id, "report": report,
-                       "sha256": report_digest((directory / report).read_bytes(), report),
+                       "sha256": report_digest((directory / report).read_bytes(), name, source),
                        "result": "pass"}
     return {"source": source, "cases": cases}
 
 
-def archived_reports(artifact_id, receipts):
+def archived_reports(artifact_id, source, receipts):
     with github(f"artifacts/{artifact_id}/zip") as response:
         data = response.read(ARCHIVE_LIMIT + 1)
     if len(data) > ARCHIVE_LIMIT:
@@ -87,7 +91,7 @@ def archived_reports(artifact_id, receipts):
             entry = archive.getinfo(report)
             if entry.is_dir() or not 0 < entry.file_size <= REPORT_LIMIT:
                 raise ValueError(f"{name}: {report} must be a nonempty report of at most 2 MiB")
-            if report_digest(archive.read(entry), report) != receipt["sha256"]:
+            if report_digest(archive.read(entry), name, source) != receipt["sha256"]:
                 raise ValueError(f"{name}: {report} does not match its reviewed SHA-256 digest")
 
 
@@ -145,7 +149,7 @@ def approve():
             if workflow["conclusion"] != "success" or workflow["event"] not in {"push", "workflow_dispatch"}:
                 raise ValueError(f"Artifact {artifact_id} must come from a successful push or dispatch run")
             verified_runs.add(run["id"])
-        archived_reports(artifact_id, receipts)
+        archived_reports(artifact_id, source, receipts)
 
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write("accepted=true\n")
