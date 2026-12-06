@@ -19,13 +19,12 @@ import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from time import perf_counter_ns
 
-FIXTURE_DIR = Path(__file__).resolve().parent.parent / "mei-pi-main-ef04d6d"
+FIXTURE_DIR = Path(__file__).resolve().parent.parent / "mei-0191"
 sys.path.insert(0, str(FIXTURE_DIR))
-from run import ANSWER, HEADER, SOURCE, Fixture, compact, configure, stream, text_content
+from run import ANSWER, HEADER, SOURCE, BenchmarkServer, Fixture, compact, configure, stream, text_content
 
 SEED = 271127
 ROUNDS = 40
@@ -45,6 +44,7 @@ class Attempt:
     failure: str = "none"
     exit_ok: bool = False
     answer_ok: bool = False
+    answer_error: str = ""
     requests: int = 0
     violation: str = ""
     timings: list = field(default_factory=list)
@@ -108,7 +108,16 @@ class Attempt:
             process.communicate()
             return
         self.exit_ok = process.returncode == 0
-        self.answer_ok = output.strip() == ANSWER.encode() and (self.workspace / "input.txt").read_bytes() == SOURCE
+        if output.strip() == ANSWER.encode():
+            try:
+                self.answer_ok = (self.workspace / "input.txt").read_bytes() == SOURCE
+            except OSError as error:
+                self.answer_error = f"Read input after task: {error}"
+            else:
+                if not self.answer_ok:
+                    self.answer_error = "Input file changed"
+        else:
+            self.answer_error = "Unexpected final answer"
         if not self.exit_ok:
             self.violation = self.violation or errors.decode(errors="replace")[-500:]
 
@@ -173,7 +182,7 @@ def collect(args, handler, rows, events, directory):
     build = {"Mei": args.revision, "Pi": args.pi_version}
     rng = random.Random(SEED)
     ordinal = 0
-    with (ThreadingHTTPServer(("127.0.0.1", 0), handler) as server,
+    with (BenchmarkServer(("127.0.0.1", 0), handler) as server,
           ThreadPoolExecutor(max_workers=8) as pool):
         commands = configure(args, directory, f"http://127.0.0.1:{server.server_port}")
         listener = threading.Thread(target=server.serve_forever, daemon=True)
@@ -189,7 +198,7 @@ def collect(args, handler, rows, events, directory):
                             if failure == "none" and not all(flags):
                                 failure = "capability"
                             if failure != "none":
-                                print(f"{attempt.key} {attempt.agent} {calls}/{parallel} {failure}: {attempt.violation}", flush=True)
+                                print(f"{attempt.key} {attempt.agent} {calls}/{parallel} {failure}: {attempt.violation or attempt.answer_error}", flush=True)
                                 if number == 0:
                                     raise RuntimeError("Stress matrix warm-up failed")
                             if number == 0:

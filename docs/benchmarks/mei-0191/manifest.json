@@ -1,7 +1,7 @@
 {
   "alpha": 0.05,
-  "analysis_revision": "ef04d6d964304b036a10e5d8c1b0afc4bbf268b1",
-  "bootstrap_unit": "cohort",
+  "analysis_revision": "b783bfbeb9f6107d7d1192ae13e8704bd9ba0b62",
+  "bootstrap_unit": "round",
   "builds": {
     "Mei": {
       "profile": "release",
@@ -117,16 +117,20 @@
       "status": "deferred"
     }
   ],
-  "estimator_version": "benchstat 0.19.1",
+  "estimator_version": "benchstat 0.19.1 + whole-round sensitivity",
   "input_hashes": {
     "Cargo.lock": "07da60956f4930f664ab45a45b7e8271dfaee77092aa5a9c6f3b50ed9168c2a3",
+    "build-comparison.csv": "4d35e28c78fb2209ce77d1c38bb32f1f1b3537654ba95469443ff773c4e31afa",
+    "compare_builds.py": "9fcb92073bcd3f8abe6628962fcbf78b65a7284ff96b957b16ad50bdc6e0da9d",
     "fixture_file_bytes": "7a7f75001e8a8772fbbd7aa7e85a756d6c21629680cbf885a83788f92486d027",
     "mei_binary": "2ef1fd0070410f70764e1decd2d30a62660bce4a62ead1b912f1a336f24d7406",
-    "pi_npm_package_lock": "086f3e24ab779ce15f29486cfe832d925dfa2bd263fedf141b3be5f371c9322f",
+    "pi_bun_lock": "7b0df2ed1f86de4fcaffa6656b94a9b7067e3b69dee70abed8787978680d58f6",
     "pi_npm_tarball": "32b0ba6dc151a4ca3ef46384e7a62835df5a785f74f81ba0cf11d7be2a5db6bc",
-    "results.csv": "e72f36c99d567d97db84034716f432cfa8cb65a9e33ad7f97a96d5c31f1d768a",
+    "probe_template.py": "90c85632eb7ba09a2260d6285d758fcc4f37b668559c64c9f75beaff8583cd8a",
+    "results.csv": "fb7f610a02d4e4b54d161db65e42805b5b5e0aeffa59c722c4e5fa2e659b86c5",
     "resume_message_text_bytes": "3fa630ff7fc844800b791c35bba49719535bffa442cb39661d4918079b0ce757",
-    "run.py": "5e00e6f7933a663348755bb88d8b9e5e60b6fdf1b8f2950bdb20200ed51f5216"
+    "run.py": "5a29cc8db054a0cb81c4158c6ec543cf92b0683bd890b63b6e478ab0d30d7117",
+    "version-probe.csv": "2aa7de60f6a01866a082fbd8230bbb68d7faa4136f81efb11fde1f91c8aebe78"
   },
   "machine": {
     "architecture": "x86_64",
@@ -137,9 +141,6 @@
     "memory_limit_bytes": 17179869184,
     "storage": "overlay",
     "visible_logical_cpus": 5
-  },
-  "measurement_runner_hashes": {
-    "run.py": "9164975656e2742fbe680cc6388e97abf2fe1bebfd34e3d469716ba071490e96"
   },
   "method_version": "1",
   "power": 0.8,
@@ -199,6 +200,8 @@
         8
       ]
     ],
+    "listen_backlog": 128,
+    "measured_npm_lock_sha256": "086f3e24ab779ce15f29486cfe832d925dfa2bd263fedf141b3be5f371c9322f",
     "order": "Python Random(271127) shuffles cells each round. Product order alternates by round and canonical cell index.",
     "provider": "Loopback Anthropic Messages with deterministic responses, JSON for Mei and SSE for Pi.",
     "rounds": 40,

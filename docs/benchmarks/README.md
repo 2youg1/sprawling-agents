@@ -4,7 +4,7 @@
 
 # Benchmarks
 
-Mei and Pi headless benchmarks cover [50, 100 and 200 serial tool calls](mei-pi-main-ef04d6d-stress/README.md) and [startup, resume, three tool calls and active memory](mei-pi-main-ef04d6d/README.md). The [startup diagnosis](mei-pi-main-ef04d6d/build-comparison.md) compares two Mei builds on the same host. The [release comparison](mei-pi/report.html) is the historical round.
+Mei and Pi headless benchmarks cover [50, 100 and 200 serial tool calls](mei-0191-stress/report.html) and [startup, resume, three tool calls and active memory](mei-0191/report.html). The [startup diagnosis](mei-0191/build-comparison.md) compares two Mei builds on the same host. The [release comparison](mei-pi/report.html) is the historical round.
 
 The [repository instruction ablation](agent-context/README.md) compares three context conditions on a maintenance task and includes an offline verification bundle.
 

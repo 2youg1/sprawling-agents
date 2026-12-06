@@ -203,14 +203,13 @@ def report(cells, manifest):
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mei and Pi serial-tool P95</title>
 <style>
-:root {{color-scheme:light dark;--mei:#087f73;--pi:#9e4a1a}}
-@media (prefers-color-scheme:dark) {{:root {{--mei:#63d6c7;--pi:#ffb481}}}}
+:root {{color-scheme:light dark}}
 body {{background:Canvas;color:CanvasText;font:16px/1.5 system-ui;margin:2rem auto;padding:0 1rem;max-width:70rem}}
 p {{max-width:75ch}} a {{color:LinkText}} h1,h2,h3 {{line-height:1.15}} nav a {{display:inline-block;margin:.25rem .8rem .25rem 0}}
 section {{margin:1.5rem 0 2rem}} details {{margin-top:.6rem}} summary {{cursor:pointer}}
 .plots {{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem}}
 svg {{width:100%}} svg path {{fill:none;stroke-width:1.5}} svg text {{fill:CanvasText;font-size:12px}}
-.axis {{stroke:GrayText}} .mei {{stroke:var(--mei)}} .pi {{stroke:var(--pi);stroke-dasharray:5 3}}
+.axis {{stroke:GrayText}} .mei {{stroke:CanvasText}} .pi {{stroke:LinkText;stroke-dasharray:5 3}}
 .scroll {{overflow-x:auto}} table {{border-collapse:collapse;font-variant-numeric:tabular-nums}}
 td,th {{padding:.32rem .45rem;border-bottom:1px solid GrayText;text-align:left;vertical-align:top}}
 </style>
@@ -219,7 +218,7 @@ td,th {{padding:.32rem .45rem;border-bottom:1px solid GrayText;text-align:left;v
 started a fresh process and made 50, 100 or 200 successive tool calls against a scripted loopback provider.</p>
 <nav aria-label="Measurement files"><a href="README.md">Method and reproduction</a><a href="results.csv">Task CSV</a>
 <a href="tool-round-trips.csv.gz">Tool trace (gzip CSV)</a><a href="p95.json">P95 exports</a>
-<a href="../mei-pi-main-ef04d6d/report.html">Three-call benchmark</a></nav>
+<a href="../mei-0191/report.html">Three-call benchmark</a></nav>
 <p>Task P95 covers complete verified jobs. Tool P95 pools individual round trips from those jobs.
 Intervals are 95% circular-block bootstrap sensitivities over whole rounds. Charts show sampled empirical ranks,
 with a solid Mei line and a dashed Pi line. The results describe the measured host and configurations.</p>

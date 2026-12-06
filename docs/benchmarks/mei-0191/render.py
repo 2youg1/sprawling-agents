@@ -49,8 +49,10 @@ def cv(cell):
 
 def interval(cell, quantile, scale):
     entry = cell[f"{quantile}_ci"]
-    ci = entry["bca"] or entry["percentile"]
-    label = "" if entry["bca"] else " (percentile sensitivity)"
+    ci = entry.get("bca") or entry.get("percentile")
+    if ci is None:
+        return "Unavailable"
+    label = "" if entry.get("bca") else " (round percentile sensitivity)"
     return f'{number(ci["low"], scale)}–{number(ci["high"], scale)}{label}'
 
 
@@ -127,13 +129,12 @@ def report(cells, outcomes, manifest):
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mei from main and Pi {pi_version}</title>
 <style>
-:root {{color-scheme:light dark; --mei:#087f73; --pi:#9e4a1a;}}
-@media (prefers-color-scheme:dark) {{:root {{--mei:#63d6c7; --pi:#ffb481;}}}}
+:root {{color-scheme:light dark}}
 body {{background:Canvas;color:CanvasText;font:16px/1.5 system-ui;margin:2rem auto;padding:0 1rem;max-width:70rem}}
 p {{max-width:72ch}} a {{color:LinkText}} h1,h2 {{line-height:1.15}} nav a {{display:inline-block;margin:.25rem .8rem .25rem 0}}
 details {{border-top:1px solid GrayText;padding:.55rem 0}} summary {{cursor:pointer}}
 svg {{display:block;max-width:45rem;width:100%;margin:.4rem 0}} svg path {{fill:none;stroke-width:1.5}}
-svg text {{fill:CanvasText;font-size:11px}} .axis {{stroke:GrayText}} .mei {{stroke:var(--mei)}} .pi {{stroke:var(--pi);stroke-dasharray:5 3}}
+svg text {{fill:CanvasText;font-size:11px}} .axis {{stroke:GrayText}} .mei {{stroke:CanvasText}} .pi {{stroke:LinkText;stroke-dasharray:5 3}}
 .scroll {{overflow-x:auto}} table {{border-collapse:collapse;font-variant-numeric:tabular-nums}}
 td,th {{padding:.35rem .6rem;border-bottom:1px solid GrayText;text-align:left;vertical-align:top}}
 </style>
@@ -162,7 +163,7 @@ def main():
     parser.add_argument("--check", action="store_true", help="verify the artifacts without rewriting")
     args = parser.parse_args()
     manifest = json.loads((HERE / "manifest.json").read_text())
-    for name, filename in (("run.py", "run.py"), ("pi_npm_package_lock", "package-lock.json")):
+    for name, filename in (("run.py", "run.py"), ("pi_bun_lock", "bun.lock")):
         if hashlib.sha256((HERE / filename).read_bytes()).hexdigest() != manifest["input_hashes"][name]:
             raise SystemExit(f"Input hash mismatch for {filename}")
     exports = json.loads((HERE / "exports.json").read_text())

@@ -29,10 +29,15 @@ def version(name, env):
     if path is None:
         return "unavailable"
     probe_env = dict(env, RUSTUP_AUTO_INSTALL="0", COREPACK_ENABLE_NETWORK="0")
-    result = subprocess.run([path, "--version"], env=probe_env, timeout=3,
-                            capture_output=True, check=True, text=True)
-    return next(word for word in result.stdout.splitlines()[0].split()
-                if re.fullmatch(r"[0-9][a-zA-Z0-9.+-]*\.[a-zA-Z0-9.+-]*", word))
+    try:
+        result = subprocess.run([path, "--version"], env=probe_env, timeout=3,
+                                capture_output=True, check=True)
+        first_line = result.stdout.split(b"\n", 1)[0].decode()
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return "unavailable"
+    return next((word for word in first_line.split()
+                 if re.fullmatch(r"[0-9][a-zA-Z0-9.+-]*\.[a-zA-Z0-9.+-]*", word)),
+                "unavailable")
 
 
 def measure(server, root, commands, env, template, name):
@@ -55,7 +60,7 @@ def main():
     parser.add_argument("--trace-dir", type=Path)
     args = parser.parse_args()
     with (tempfile.TemporaryDirectory(prefix="mei-prompt-probe-") as scratch,
-          fixture.ThreadingHTTPServer(("127.0.0.1", 0), comparison.Fixture) as server,
+          fixture.BenchmarkServer(("127.0.0.1", 0), comparison.Fixture) as server,
           args.out.open("x", encoding="utf-8", newline="") as output):
         home = Path(scratch)
         binary, env = comparison.build_commands(args.mei.resolve(), home,

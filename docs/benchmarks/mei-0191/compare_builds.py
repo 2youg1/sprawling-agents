@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import run as base
 
-STRESS_RUNNER = Path(__file__).resolve().parent.with_name("mei-pi-main-ef04d6d-stress") / "run.py"
+STRESS_RUNNER = Path(__file__).resolve().parent.with_name("mei-0191-stress") / "run.py"
 SPEC = importlib.util.spec_from_file_location("stress_fixture", STRESS_RUNNER)
 stress = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = stress
@@ -101,7 +101,7 @@ def run(args, raw):
     writer.writeheader()
     rng = random.Random(SEED)
     with (tempfile.TemporaryDirectory(prefix="mei-paired-") as scratch,
-          base.ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server,
+          base.BenchmarkServer(("127.0.0.1", 0), Fixture) as server,
           ThreadPoolExecutor(max_workers=8) as pool):
         workspace = Path(scratch)
         url = f"http://127.0.0.1:{server.server_port}"

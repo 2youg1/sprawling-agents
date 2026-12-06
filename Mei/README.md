@@ -267,16 +267,16 @@ The stress test ran 40 interleaved rounds at 1, 4, and 8 concurrent tasks. Each 
 <!-- mei-pi:begin -->
 | Consecutive calls per task | Task P95, Mei / Pi (s) | Tool round-trip P95, Mei / Pi (ms) |
 | ---: | ---: | ---: |
-| 50 | 1.17 / 4.65 | 7.73 / 107.69 |
-| 100 | 1.27 / 8.19 | 6.59 / 101.44 |
-| 200 | 1.78 / 15.82 | 8.22 / 102.89 |
+| 50 | 0.40 / 4.68 | 8.62 / 107.79 |
+| 100 | 0.87 / 7.93 | 9.47 / 100.06 |
+| 200 | 1.79 / 15.03 | 10.86 / 100.77 |
 <!-- mei-pi:end -->
 
-A separate same-host comparison of Mei builds put the 200-call task P95 at **1.49 s** for 0.18.3 and **1.50 s** for 0.19.1 at eight-way concurrency. In a single-concurrency startup test after warm-up, resolving the default template's tool versions raised first-request P95 from **2.23 ms** with literal versions to **8.29 ms** with runtime probes, while sending identical system prompt text. The trace captured `uv --version` before the first request. That startup cost is paid once when Mei first renders the default system prompt for a session and is amortized across its tool calls. [Startup diagnosis and build comparison](../docs/benchmarks/mei-pi-main-ef04d6d/build-comparison.md)
+A separate same-host comparison of Mei builds put the 200-call task P95 at **1.46 s** for 0.18.3 and **1.44 s** for 0.19.1 at eight-way concurrency. In a single-concurrency startup test after warm-up, resolving the default template's tool versions raised first-request P95 from **1.63 ms** with literal versions to **6.83 ms** with runtime probes, while sending identical system prompt text. The trace captured `uv --version` before the first request. That startup cost is paid once when Mei first renders the default system prompt for a session and is amortized across its tool calls. [Startup diagnosis and build comparison](../docs/benchmarks/mei-0191/build-comparison.md)
 
-In the separate three-call workload at eight-way concurrency, median active process-tree PSS was 52.45 MiB for Mei and 522.24 MiB for Pi. [Startup, resume, and memory report](../docs/benchmarks/mei-pi-main-ef04d6d/README.md)
+In the separate three-call workload at eight-way concurrency, median active process-tree PSS was 52.47 MiB for Mei and 522.32 MiB for Pi. [Startup, resume, and memory report](../docs/benchmarks/mei-0191/report.html)
 
-The full stress report includes the concurrency matrix, distributions, intervals, and raw observations. Download the HTML to view the charts offline. [Stress report and test data](../docs/benchmarks/mei-pi-main-ef04d6d-stress/README.md) · [Offline HTML](../docs/benchmarks/mei-pi-main-ef04d6d-stress/report.html)
+The full stress report includes the concurrency matrix, distributions, intervals, and raw observations. Download the HTML to view the charts offline. [Stress report, method, and data](../docs/benchmarks/mei-0191-stress/report.html)
 
 ## Prompt and tool contract
 

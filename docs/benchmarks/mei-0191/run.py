@@ -50,6 +50,10 @@ HEADER = (
 ).split(",")
 
 
+class BenchmarkServer(ThreadingHTTPServer):
+    request_queue_size = 128
+
+
 def compact(value):
     return json.dumps(value, separators=(",", ":"))
 
@@ -408,7 +412,7 @@ def main():
     rng = random.Random(SEED)
     ordinal = 0
     with (tempfile.TemporaryDirectory(prefix="mei-pi-") as scratch,
-          ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server,
+          BenchmarkServer(("127.0.0.1", 0), Fixture) as server,
           ThreadPoolExecutor(max_workers=max(parallel for _, parallel in CELLS)) as pool,
           args.out.open("x", encoding="utf-8", newline="") as output):
         home = Path(scratch)
