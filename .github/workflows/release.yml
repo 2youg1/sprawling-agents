@@ -970,7 +970,8 @@ jobs:
           mkdir -p target/kasanagi-legacy
           report=target/kasanagi-legacy/legacy-migration.txt
           python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE" | tee "$report"
-          cargo test --locked -p kasanagi --lib legacy::tests::legacy_reads_public_release -- --ignored --exact | tee -a "$report"
+          cargo test --locked -p kasanagi --lib legacy::tests::legacy_reads_public_release \
+            -- --ignored --exact --color never | tee -a "$report"
           grep -Fxq 'test legacy::tests::legacy_reads_public_release ... ok' "$report"
           python Kasanagi/release/legacy_fixture.py "$LEGACY_FIXTURE" --verify-unchanged | tee -a "$report"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

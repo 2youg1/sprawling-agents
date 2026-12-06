@@ -103,9 +103,27 @@ assert 'cargo publish --locked --no-verify --registry crates-io -p kasanagi ' in
 assert len(re.findall(r'(?m)^ +cargo publish ', pathlib.Path(release).read_text(encoding='utf-8'))) == 2
 legacy = job(release, 'kasanagi-legacy-candidate')
 assert '    runs-on: ubuntu-24.04\n' in legacy
-assert '--ignored --exact | tee -a "$report"' in legacy
-assert "grep -Fxq 'test legacy::tests::legacy_reads_public_release ... ok'" in legacy
 assert 'name: kasanagi-legacy-migration' in legacy
+migration = legacy.split('      - name: exercise the pinned old npm release and the read-only Project import\n', 1)[1]
+migration = migration.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
+runner = r'''
+python() { :; }
+cargo() {
+    if [[ "$LEGACY_RESULT" == missing ]]; then
+        printf 'running 0 tests\n'
+    elif [[ "$CARGO_TERM_COLOR" == always && "$*" != *' -- --ignored --exact --color never' ]]; then
+        printf 'test legacy::tests::legacy_reads_public_release ... \033[32mok\033[0m\n'
+    else
+        printf 'test legacy::tests::legacy_reads_public_release ... ok\n'
+    fi
+}
+'''
+for result in ('passed', 'missing'):
+    with tempfile.TemporaryDirectory() as temp:
+        env = dict(os.environ, RUNNER_TEMP=temp, CARGO_TERM_COLOR='always', LEGACY_RESULT=result)
+        tested = subprocess.run(['bash', '-c', runner + migration], cwd=temp, env=env,
+                                capture_output=True, text=True)
+        assert (tested.returncode == 0) == (result == 'passed'), (result, tested)
 platforms = job(release, 'kasanagi-npm-platforms')
 dependencies = re.search(r'(?m)^    needs:\s*\[([^]]*)\]', platforms)
 assert dependencies is not None, 'Kasanagi npm platforms must declare their dependencies'
