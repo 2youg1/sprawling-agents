@@ -506,8 +506,9 @@ check-core: clippy-core test-core
 clippy-core:
     cargo clippy {{core_packages}} --all-targets --all-features --locked -- -D warnings
 
-test-core:
-    cargo nextest run {{core_packages}} --locked --all-features --no-fail-fast
+[positional-arguments]
+test-core *options:
+    cargo nextest run {{core_packages}} --locked --all-features --no-fail-fast "$@"
 
 # The three gates that judge a built artifact rather than a source:
 # `render` opens `Sprawling/app/web-dist`, `npm` reads `RefRain/node_modules`,

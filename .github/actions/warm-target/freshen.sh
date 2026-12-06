@@ -48,6 +48,7 @@ apply)
     cut -d' ' -f2- "$work/now" | ancestors | tr '\n' '\0' | xargs -0 -r touch -m -d "$old"
     ancestors < "$work/moved" | while IFS= read -r dir; do if [ -d "$dir" ]; then printf '%s\0' "$dir"; fi; done | xargs -0 -r touch -m
     tr '\n' '\0' < "$work/moved" | xargs -0 -r touch -m --no-create
+    cp "$work/now" "$manifest"
     echo "freshen: $(wc -l < "$work/same") inputs as the warm target saw them; $(wc -l < "$work/moved") added, removed or edited" ;;
 *)
     echo "freshen.sh: mode is record or apply, not '$mode'" >&2

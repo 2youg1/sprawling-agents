@@ -716,7 +716,7 @@ Bun 的用户仍失败）；只在 JavaScript 中检测 Bun；推断执行 JavaS
 
 /-! ### 8-28 `features` 那三条命令写在 `justfile` 一处，CI 调它
 
-**决定**：这个仓库对 feature 组合的检查是 `just features` 那三条命令——工作区在默认 feature 集上（`--all-targets`，故测试目标也进编译）；`sprawling` 关掉默认 feature，也就是不带执行引擎的那一份二进制（`sandbox` 是默认 feature 之后，别的命令都不再编译它）；以及 `wire` 关掉 `server`。`ci.yml` 的 `clippy` 作业调这条 recipe，自己不拼命令。
+**决定**：这个仓库对 feature 组合的检查是 `just features` 那三条命令——工作区在默认 feature 集上（`--all-targets`，故测试目标也进编译）；`sprawling` 关掉默认 feature，也就是不带执行引擎的那一份二进制（`sandbox` 是默认 feature 之后，别的命令都不再编译它）；以及 `wire` 关掉 `server`。`ci.yml` 的 Windows features 作业调用这条 recipe，`clippy` 汇合它与 Windows clippy 的判定。
 
 **为什么**：同一个检查写过三遍时它们真的分叉了——CI 那一遍少了 `--all-targets`，于是本地门红的那棵树在 CI 上是绿的；三处又各自声称「别的命令都不编译这一份」，而三句话合起来互相证伪。`--all-targets` 是非对称的那一半：`cargo check` 单独一条不编译测试目标，而 `refusal_matrix` 曾在未声明 gate 的情况下用 `#[cfg(feature = "conformance")]` 的项，唯一编译过它的配置是 `--all-features`。
 
@@ -742,9 +742,9 @@ D27 **验证编排只住 `.github/workflows/ci.yml`，release 经 `workflow_call
 
 `test-build` 的 Cargo 环境覆盖（两项 debug 与 linker）只在共享入口定义，main 与 tag 因而读同一种 test 缓存身份；gates/clippy/test 的用途仍各自独立，Rust cache 保持默认 workspace 产物清理，只有 main 写入。缓存恢复不是验证证据。release 调用的 concurrency 以 run id 隔离且不替代取消，普通 CI 仍按 ref 替代旧运行；release 对 ci.yml 的 verify 调用只有 contents read，不传 secrets。release 的 advisories 是本轮新读，发行 archive 仍并行构建，publish 等待 verify、advisories 与 archive 成功，发行消费者只下载 archive-*。verify/archive job 名与 Windows 签名输出 archive-Windows 的位置保留。
 
-Windows 的 `clippy` 汇合 `just clippy` 与 `just features` 两个并行判定；Linux 的 `core (ubuntu-latest)` 汇合核心包测试与静态检查。静态检查一侧另跑 xtask 的 clippy、ci 测试和源码图。每对作业读取同一用途的依赖缓存，仅一侧在 main 写入。理由是独立的编译配置和测试进程可以同时启动，串行执行会把后一个判定的时间加到前一个上。两个汇总都要求矩阵成功；路径过滤与发行的阻塞范围沿用 D27。
+Windows 的 `clippy` 汇合 `just clippy` 与 `just features` 两个并行判定；Linux 的 `core (ubuntu-latest)` 汇合核心包测试与静态检查。静态检查一侧另跑 xtask 的 clippy、ci 测试和源码图。Windows 两项共享依赖缓存，由 clippy 在 main 写入。Linux lint 与测试的缓存分别按用途写入。理由是独立的编译配置和测试进程可以同时启动，串行执行会把后一个判定的时间加到前一个上。两个汇总都要求矩阵成功；路径过滤与发行的阻塞范围沿用 D27。
 
-Windows 测试构建从 Cargo 为本次 archive 实际报告的构建单元保存热 target。每次 main 保存时筛掉旧图留下的单元；文件指纹、构建脚本输出和本轮二进制随活跃单元一起保存。整棵 `target/debug` 反复叠加会让已删除的测试和旧依赖的产物占用后续每个 runner 的传输与解包时间。缓存恢复后仍编译归档、按测试身份核对完整性并运行每个分片。
+Windows 的 nextest archive 和 Linux 的核心测试分别从 Cargo 为本轮实际报告的构建单元保存热 target。源码清单取自编译前的检出。每次 main 保存时筛掉旧图留下的单元；文件指纹、构建脚本输出和本轮二进制随活跃单元一起保存。整棵 `target/debug` 反复叠加会让已删除的测试和旧依赖的产物占用后续每个 runner 的传输与解包时间。缓存恢复后仍编译归档、按测试身份核对完整性并运行每个分片。
 
 `test-timings` 读取两份 `gh run view --json conclusion,headSha,startedAt,updatedAt,jobs` 的完整成功结果，对照全 CI、从 test build 启动到 test 汇总结束的测试链、构建与最长分片的 wall time，并逐片列出读数；排队计入全 CI 与测试链，不能从该差额推断分片算法的净收益。未成功或缺少构建、分片、test 汇总的输入不产生测量结论。
 

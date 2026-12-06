@@ -280,6 +280,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: kasanagi-desktop
+          workspaces: Kasanagi/desktop -> ../../target
+          save-if: ${{ (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b')) }}
       - name: install the native Linux desktop dependencies
         run: |
           sudo apt-get update
@@ -562,7 +567,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - uses: ./.github/actions/warm-target
-        if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b')
+        if: github.ref == 'refs/heads/main'
         with:
           mode: save
 
@@ -682,8 +687,9 @@ jobs:
       - uses: ./.github/actions/zig
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: core
-          save-if: ${{ matrix.recipe == 'test-core' && github.ref == 'refs/heads/main' }}
+          shared-key: ${{ matrix.recipe == 'test-core' && 'core-test-registry' || 'core' }}
+          cache-targets: ${{ matrix.recipe != 'test-core' }}
+          save-if: ${{ (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b')) }}
       - uses: ./.github/actions/ci-tools
         with:
           # xtask's ci tests and the source graph both run the Python AST gate.
@@ -705,7 +711,20 @@ jobs:
           path: target/tests
           key: trybuild-${{ runner.os }}-core-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Sprawling/*/tests/**', 'Tools/*/tests/**') }}
           restore-keys: trybuild-${{ runner.os }}-core-
-      - run: just ${{ matrix.recipe }}
+      - uses: ./.github/actions/warm-target
+        if: matrix.recipe == 'test-core'
+        with:
+          mode: restore
+      - name: the core test suite
+        if: matrix.recipe == 'test-core'
+        run: just test-core --cargo-message-format=json-render-diagnostics > target/test-build.jsonl
+      - uses: ./.github/actions/warm-target
+        if: matrix.recipe == 'test-core' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b'))
+        with:
+          mode: save
+      - name: core clippy
+        if: matrix.recipe == 'clippy-core'
+        run: just clippy-core
       - name: xtask source verification clippy
         if: ${{ !cancelled() && matrix.recipe == 'clippy-core' }}
         run: cargo clippy -p xtask --all-targets --all-features --locked -- -D warnings
