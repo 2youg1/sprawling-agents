@@ -49,7 +49,7 @@ fn build() -> Result<(), String> {
         println!("cargo::rustc-link-lib=dylib=pthread");
         println!("cargo::rustc-link-lib=dylib=m");
     }
-    install_face(&out, &target_os)?;
+    install_face(&out, &target_os, &here.join("build.zig"))?;
     Ok(())
 }
 
@@ -140,7 +140,7 @@ fn built(here: &Path, out: &Path, zig_target: &str, leaf: &str) -> Result<(), St
     ))
 }
 
-fn install_face(out: &Path, target_os: &str) -> Result<(), String> {
+fn install_face(out: &Path, target_os: &str, build_rule: &Path) -> Result<(), String> {
     let name = if target_os == "windows" {
         format!("{FACE}.exe")
     } else {
@@ -171,21 +171,46 @@ fn install_face(out: &Path, target_os: &str) -> Result<(), String> {
         std::fs::set_permissions(&dest, perms)
             .map_err(|err| format!("chmod {}: {err}", dest.display()))?;
     }
-    let input_time = std::fs::metadata("build.zig")
+    stamp_face(&dest, build_rule)?;
+    println!("cargo::rerun-if-changed={}", dest.display());
+    Ok(())
+}
+
+fn stamp_face(dest: &Path, build_rule: &Path) -> Result<(), String> {
+    let input_time = std::fs::metadata(build_rule)
         .and_then(|input| input.modified())
-        .map_err(|err| format!("read the build.zig modification time: {err}"))?;
+        .map_err(|err| {
+            format!(
+                r#"```toml
+code = "E_CALYX_RULE_TIME"
+action = "read the build rule modification time"
+subject = "Calyx build rule"
+path = {build_rule:?}
+value = {value:?}
+rule = "the build rule must be readable to timestamp the installed executable"
+fix = "Restore read access to Calyx/build.zig and run cargo build --locked -p sprawling-calyx"
+```"#,
+                value = err.to_string()
+            )
+        })?;
     std::fs::File::options()
         .write(true)
-        .open(&dest)
+        .open(dest)
         .and_then(|file| file.set_modified(input_time))
         .map_err(|err| {
             format!(
-                "set the installed executable timestamp on {}: {err}",
-                dest.display()
+                r#"```toml
+code = "E_CALYX_FACE_TIME"
+action = "set the installed executable modification time"
+subject = "installed Calyx executable"
+path = {dest:?}
+value = {value:?}
+rule = "the installed executable must accept the build rule modification time"
+fix = "Grant the build process write access to the named executable and run cargo build --locked -p sprawling-calyx"
+```"#,
+                value = err.to_string()
             )
-        })?;
-    println!("cargo::rerun-if-changed={}", dest.display());
-    Ok(())
+        })
 }
 
 fn profile_dir(out: &Path) -> Result<&Path, String> {
