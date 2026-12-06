@@ -581,7 +581,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - uses: ./.github/actions/warm-target
-        if: (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b'))
+        if: github.ref == 'refs/heads/main'
         with:
           mode: save
 
@@ -719,7 +719,7 @@ jobs:
         if: matrix.recipe == 'test-core'
         run: just test-core --cargo-message-format=json-render-diagnostics > target/test-build.jsonl
       - uses: ./.github/actions/warm-target
-        if: matrix.recipe == 'test-core' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ci/halve-wall-time-0321b0b'))
+        if: matrix.recipe == 'test-core' && github.ref == 'refs/heads/main'
         with:
           mode: save
       - name: core clippy
