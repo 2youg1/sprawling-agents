@@ -16,6 +16,7 @@ mod cache;
 mod install;
 mod lock;
 mod support;
+pub(crate) mod toolchain;
 
 use cache::{decode_path, read_environment, write_environment};
 use lock::LOCK_WAIT;
@@ -40,15 +41,28 @@ impl Program {
 pub struct Environment {
     pub python: Program,
     pub uv: Program,
+    pub(crate) toolchains: toolchain::Selection,
 }
 
 impl Environment {
     pub fn new(python: Program, uv: Program) -> Environment {
-        Environment { python, uv }
+        Environment {
+            python,
+            uv,
+            toolchains: toolchain::Selection::default(),
+        }
+    }
+
+    pub fn managed_toolchains(&self) -> Vec<&'static str> {
+        self.toolchains.managed_tools().collect()
     }
 
     pub fn child_path(&self) -> Result<OsString> {
-        let mut entries = Vec::new();
+        let mut entries: Vec<_> = self
+            .toolchains
+            .managed_bins()
+            .map(Path::to_path_buf)
+            .collect();
         if let Some(parent) = self.uv.executable.parent() {
             entries.push(parent.to_path_buf());
         }

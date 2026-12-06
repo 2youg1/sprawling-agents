@@ -4203,6 +4203,7 @@ name = "sprawling-mei"
 version = "0.19.1"
 dependencies = [
  "base64 0.23.1",
+ "getrandom 0.4.3",
  "httparse",
  "image",
  "rustix",

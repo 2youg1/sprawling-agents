@@ -1,0 +1,156 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+// Copyright (c) 2026 2youg1 and the sprawling contributors
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
+
+use mei::doctor::{Environment, Program, write_cache};
+use serde_json::{Value, json};
+
+fn executable(path: &Path, body: &str) {
+    std::fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn optional_toolchain_checks_are_cached_and_repair_only_old_versions() {
+    let directory = tempfile::tempdir().unwrap();
+    let workspace = directory.path();
+    let bin = workspace.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let python = bin.join("fixture-python");
+    executable(
+        &python,
+        r#"if [ "$1" != -I ]; then exec python3 "$@"; fi
+printf '%s %s\n' "$4" "$5" >> "$MEI_TEST_CHECKS"
+case "$4/$5" in
+    bun/1.3.8) printf '%s\n' '{"version":"1.4.0","lag_days":364}' ;;
+    bun/1.0.0) printf '%s\n' '{"version":"1.4.0","lag_days":365}' ;;
+    cargo/1.60.0) printf '%s\n' '{"version":"1.100.0","lag_days":1300}' ;;
+    *) exit 1 ;;
+esac
+"#,
+    );
+    executable(
+        &bin.join("bun"),
+        r#"case "$1" in
+    --version) cat "$MEI_TEST_BUN_VERSION" ;;
+    upgrade)
+        [ "$2" = --stable ] || exit 1
+        printf '#!/bin/sh\nprintf "1.4.0\\n"\n' > "$0" ;;
+    *) exit 1 ;;
+esac
+"#,
+    );
+    executable(&bin.join("cargo"), "printf 'cargo 1.60.0 (example)\n'");
+    executable(
+        &bin.join("rustup"),
+        r#"case "$1" in
+    show) printf 'stable-x86_64-unknown-linux-gnu (%s)\n' "${MEI_TEST_RUSTUP_MODE:-default}" ;;
+    toolchain)
+        [ "$2" = install ] && [ "$3" = 1.100.0 ] || exit 1
+        out="$RUSTUP_HOME/toolchains/$3/bin"
+        mkdir -p "$out"
+        printf '#!/bin/sh\nprintf "cargo 1.100.0\\n"\n' > "$out/cargo"
+        chmod +x "$out/cargo" ;;
+    which) printf '%s\n' "$RUSTUP_HOME/toolchains/$3/bin/cargo" ;;
+    *) exit 1 ;;
+esac
+"#,
+    );
+    let doctor = workspace.join("doctor");
+    write_cache(
+        &doctor,
+        &Environment::new(
+            Program::new("3.12.13", python.clone()),
+            Program::new("0.12.3", python),
+        ),
+    )
+    .unwrap();
+    let template = workspace.join("MEI.md");
+    std::fs::write(
+        &template,
+        "<toolchain>\nBun {{version:bun}}\nCargo {{version:cargo}}\n</toolchain>",
+    )
+    .unwrap();
+    let version = workspace.join("bun-version");
+    let checks = workspace.join("checks");
+    let parent_path = std::env::var_os("PATH").unwrap();
+    let path =
+        std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&parent_path)))
+            .unwrap();
+    let run = |rustup_mode: &str, resume: Option<&Path>| {
+        let (gateway, captured) = crate::support::serve(vec![
+            json!({
+                "stop_reason": "tool_use",
+                "content": [{"type":"tool_use","name":"python","id":"versions",
+                    "input":{"code":"import subprocess; print(*(subprocess.check_output([name, '--version'], text=True).strip() for name in ('bun', 'cargo')))"} }]
+            }),
+            json!({"stop_reason": "end_turn", "content": "ok"}),
+        ]);
+        let mut command = crate::support::command(&gateway, "Read the tools");
+        command
+            .current_dir(workspace)
+            .env("MEI_DOCTOR_DIR", &doctor)
+            .env("MEI_DOCTOR_TOOLCHAINS", "auto")
+            .env("MEI_SYSTEM_PROMPT", &template)
+            .env("MEI_TEST_CHECKS", &checks)
+            .env("MEI_TEST_BUN_VERSION", &version)
+            .env("MEI_TEST_RUSTUP_MODE", rustup_mode)
+            .env("PATH", &path);
+        if let Some(resume) = resume {
+            command.arg("--resume").arg(resume);
+        }
+        let result = command.output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        (captured.join().unwrap(), result.stderr)
+    };
+    let tool_versions = |records: &[Value]| {
+        let messages = records[1]["messages"].as_array().unwrap();
+        let result = &messages.last().unwrap()["content"][0]["content"];
+        crate::support::tool_result_text(result).to_owned()
+    };
+    let assert_versions = |records: &[Value], bun: &str, cargo: &str| {
+        assert_eq!(
+            records[0]["system"],
+            format!("<toolchain>\nBun {bun}\nCargo {cargo}\n</toolchain>")
+        );
+        let output = tool_versions(records);
+        assert!(
+            output.starts_with(&format!("{bun} cargo {cargo}")),
+            "{output}"
+        );
+    };
+    std::fs::write(&version, "1.3.8\n").unwrap();
+    assert_versions(&run("default", None).0, "1.3.8", "1.100.0");
+    assert_versions(&run("default", None).0, "1.3.8", "1.100.0");
+    assert_eq!(
+        std::fs::read_to_string(&checks).unwrap(),
+        "bun 1.3.8\ncargo 1.60.0\n"
+    );
+    std::fs::write(&version, "1.0.0\n").unwrap();
+    let (records, managed_log) = run("default", None);
+    assert_versions(&records, "1.4.0", "1.100.0");
+    assert_versions(&run("workspace override", None).0, "1.4.0", "1.60.0");
+    std::fs::write(&template, "<toolchain>\nBun {{version:bun}}\n</toolchain>").unwrap();
+    let log = workspace.join("session.jsonl");
+    std::fs::write(&log, managed_log).unwrap();
+    assert_versions(&run("default", Some(&log)).0, "1.4.0", "1.100.0");
+    let (records, unmanaged_log) = run("default", None);
+    assert!(tool_versions(&records).starts_with("1.4.0 cargo 1.60.0"));
+    std::fs::write(&log, unmanaged_log).unwrap();
+    let resumed = run("default", Some(&log)).0;
+    assert_eq!(records[0]["system"], resumed[0]["system"]);
+    assert!(tool_versions(&resumed).starts_with("1.4.0 cargo 1.60.0"));
+    assert_eq!(
+        std::fs::read_to_string(&checks).unwrap(),
+        "bun 1.3.8\ncargo 1.60.0\nbun 1.0.0\n"
+    );
+    assert_eq!(std::fs::read_to_string(&version).unwrap(), "1.0.0\n");
+}

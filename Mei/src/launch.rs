@@ -3,7 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use serde_json::{Value, json};
+use std::borrow::Cow;
+
+use serde_json::{Map, Value, json};
 
 use crate::agent;
 use crate::doctor;
@@ -117,6 +119,95 @@ pub fn request_settings(
     environment: &doctor::Environment,
     saved_system: Option<Value>,
 ) -> Result<serde_json::Map<String, Value>> {
+    let extra = with_prompt_cache(extra)?;
+    let prompt = system_prompt_source(extra.as_ref(), saved_system)?;
+    Ok(assemble_settings(model, extra, environment, prompt))
+}
+
+pub fn prepare_request(
+    model: &str,
+    extra: Option<Map<String, Value>>,
+    saved_system: Option<crate::resume::SystemSnapshot>,
+    now: u64,
+) -> Result<(doctor::Environment, Map<String, Value>)> {
+    Ok(Startup::new(extra, saved_system, now)?.finish(model))
+}
+
+pub struct Startup {
+    environment: doctor::Environment,
+    prompt: SystemPrompt,
+    managed: Vec<doctor::toolchain::Tool>,
+    extra: Option<Map<String, Value>>,
+    now: u64,
+}
+
+impl Startup {
+    pub fn new(
+        extra: Option<Map<String, Value>>,
+        saved_system: Option<crate::resume::SystemSnapshot>,
+        now: u64,
+    ) -> Result<Self> {
+        let extra = with_prompt_cache(extra)?;
+        let (saved_system, managed) = saved_system.map_or_else(
+            || (None, Vec::new()),
+            |saved| (Some(saved.value), saved.managed),
+        );
+        Ok(Self {
+            managed,
+            prompt: system_prompt_source(extra.as_ref(), saved_system)?,
+            environment: doctor::ensure(now)?,
+            extra,
+            now,
+        })
+    }
+
+    pub fn finish(&self, model: &str) -> (doctor::Environment, Map<String, Value>) {
+        let mut environment = self.environment.clone();
+        match &self.prompt {
+            SystemPrompt::Template(template) => {
+                let tools = system_prompt::selected_tools(template);
+                doctor::toolchain::select(
+                    &mut environment,
+                    &tools,
+                    doctor::toolchain::Check::Fresh { now: self.now },
+                );
+            }
+            SystemPrompt::Fixed(_) => {
+                doctor::toolchain::select(
+                    &mut environment,
+                    &self.managed,
+                    doctor::toolchain::Check::Restore,
+                );
+            }
+        }
+        let fields =
+            assemble_settings(model, self.extra.clone(), &environment, self.prompt.clone());
+        (environment, fields)
+    }
+}
+
+#[derive(Clone)]
+enum SystemPrompt {
+    Template(Cow<'static, str>),
+    Fixed(Value),
+}
+
+fn system_prompt_source(
+    extra: Option<&Map<String, Value>>,
+    saved_system: Option<Value>,
+) -> Result<SystemPrompt> {
+    match saved_system.or_else(|| extra.and_then(|fields| fields.get("system").cloned())) {
+        Some(system) => Ok(SystemPrompt::Fixed(system)),
+        None => Ok(SystemPrompt::Template(system_prompt::template()?)),
+    }
+}
+
+fn assemble_settings(
+    model: &str,
+    extra: Option<Map<String, Value>>,
+    environment: &doctor::Environment,
+    prompt: SystemPrompt,
+) -> Map<String, Value> {
     let mut fields = serde_json::Map::from_iter([
         ("model".to_owned(), Value::from(model)),
         ("max_tokens".to_owned(), Value::from(MAX_TOKENS)),
@@ -132,12 +223,45 @@ pub fn request_settings(
     ]);
     fields.extend(extra.into_iter().flatten());
     fields.remove("messages");
-    if let Some(system) = saved_system {
-        fields.insert("system".to_owned(), system);
-    } else if let serde_json::map::Entry::Vacant(system) = fields.entry("system") {
-        system.insert(Value::from(system_prompt::render(environment)?));
+    let system = match prompt {
+        SystemPrompt::Fixed(value) => value,
+        SystemPrompt::Template(template) => {
+            Value::from(system_prompt::render(template, environment))
+        }
+    };
+    fields.insert("system".to_owned(), system);
+    fields
+}
+
+fn with_prompt_cache(mut extra: Option<Map<String, Value>>) -> Result<Option<Map<String, Value>>> {
+    if extra
+        .as_ref()
+        .is_some_and(|fields| fields.contains_key("cache_control"))
+    {
+        return Ok(extra);
     }
-    Ok(fields)
+    let policy = optional_environment("MEI_PROMPT_CACHE")?;
+    let control = match policy.as_deref().unwrap_or("gateway") {
+        "gateway" => None,
+        "5m" => Some(json!({"type": "ephemeral"})),
+        "1h" => Some(json!({"type": "ephemeral", "ttl": "1h"})),
+        value => {
+            return Err(Diagnostic::new(
+                Code::Config,
+                "select the prompt cache policy",
+                "MEI_PROMPT_CACHE has an unknown setting",
+                "set MEI_PROMPT_CACHE to gateway, 5m, or 1h",
+            )
+            .with_value(value)
+            .into());
+        }
+    };
+    if let Some(control) = control {
+        extra
+            .get_or_insert_with(Map::new)
+            .insert("cache_control".to_owned(), control);
+    }
+    Ok(extra)
 }
 
 pub fn initial_request(
@@ -158,7 +282,6 @@ pub fn initial_request(
 
 pub fn resolve_model(
     client: &mut crate::transport::Client,
-    now: u64,
 ) -> Result<(String, Option<crate::catalog::Selection>)> {
     match optional_environment("HARNESS_MODEL")? {
         Some(model) => {
@@ -173,7 +296,7 @@ pub fn resolve_model(
             Ok((model, None))
         }
         None => {
-            let selection = client.discover(now)?;
+            let selection = client.discover()?;
             Ok((selection.model.clone(), Some(selection)))
         }
     }

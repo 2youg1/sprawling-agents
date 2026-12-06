@@ -32,6 +32,10 @@ pub const Seen = struct {
     response_input: ?u64 = null,
     session_input: u64 = 0,
     missing_usage: u64 = 0,
+    usage_rows: std.ArrayList([]u8) = .empty,
+    cache_input: u64 = 0,
+    cache_read: u64 = 0,
+    comparable_usage: usize = 0,
     agents_loaded: bool = false,
     step: u64 = 0,
     since: ?u64 = null,
@@ -69,6 +73,8 @@ pub const Seen = struct {
         self.pending.deinit(self.gpa);
         self.clearBodies();
         self.bodies.deinit(self.gpa);
+        self.clearUsage();
+        self.usage_rows.deinit(self.gpa);
         self.* = undefined;
     }
 
@@ -104,6 +110,10 @@ pub const Seen = struct {
         self.response_input = null;
         self.session_input = 0;
         self.missing_usage = 0;
+        self.clearUsage();
+        self.cache_input = 0;
+        self.cache_read = 0;
+        self.comparable_usage = 0;
         self.agents_loaded = false;
         self.step = 0;
         self.run = false;
@@ -172,6 +182,28 @@ pub const Seen = struct {
         });
     }
 
+    fn clearUsage(self: *Seen) void {
+        for (self.usage_rows.items) |row| self.gpa.free(row);
+        self.usage_rows.clearRetainingCapacity();
+    }
+
+    pub fn usageReport(self: *const Seen, arena: std.mem.Allocator) ![]write.Entry {
+        if (self.usage_rows.items.len == 0) return noteEntries(arena, "No provider usage reports in this session");
+        var entries: std.ArrayList(write.Entry) = .empty;
+        const title = if (self.comparable_usage == 0)
+            "Provider usage · cache totals unavailable"
+        else
+            try std.fmt.allocPrint(arena, "Provider usage · {d}/{d} input tokens read from cache across {d}/{d} reports", .{
+                self.cache_read,
+                self.cache_input,
+                self.comparable_usage,
+                self.usage_rows.items.len,
+            });
+        try entries.append(arena, .{ .note = title });
+        for (self.usage_rows.items) |row| try entries.append(arena, .{ .note = row });
+        return entries.items;
+    }
+
     pub fn line(self: *Seen, arena: std.mem.Allocator, raw: []const u8, at: u64) ![]write.Entry {
         var parsed = std.json.parseFromSlice(std.json.Value, arena, raw, .{}) catch {
             return try noteEntries(arena, raw);
@@ -184,7 +216,7 @@ pub const Seen = struct {
         if (value != .object) return try noteEntries(arena, raw);
         if (value.object.get("type")) |ty| {
             if (ty == .string and std.mem.eql(u8, ty.string, "mei.obs")) {
-                return try self.observation(arena, value);
+                return try self.observation(arena, raw, value);
             }
             if (ty == .string and std.mem.eql(u8, ty.string, "mei.stream")) {
                 return try self.stream(arena, value, at);
@@ -260,7 +292,7 @@ pub const Seen = struct {
         self.draft = empty;
     }
 
-    fn observation(self: *Seen, arena: std.mem.Allocator, value: std.json.Value) ![]write.Entry {
+    fn observation(self: *Seen, arena: std.mem.Allocator, raw: []const u8, value: std.json.Value) ![]write.Entry {
         const kind = if (value.object.get("kind")) |k| (if (k == .string) k.string else "") else "";
         if (std.mem.eql(u8, kind, "model")) {
             if (value.object.get("model")) |model| {
@@ -299,6 +331,9 @@ pub const Seen = struct {
             }
         } else if (std.mem.eql(u8, kind, "usage")) {
             if (value.object.get("usage")) |usage| {
+                const row = try self.gpa.dupe(u8, raw);
+                errdefer self.gpa.free(row);
+                try self.usage_rows.append(self.gpa, row);
                 if (usage == .object) {
                     var used: ?u64 = null;
                     for ([_][]const u8{ "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens" }) |name| {
@@ -306,7 +341,12 @@ pub const Seen = struct {
                             if (number(tokens)) |n| used = (used orelse 0) +| n;
                         }
                     }
-                    self.response_input = used;
+                    self.response_input = used orelse if (usage.object.get("prompt_tokens")) |item| number(item) else null;
+                    if (cacheUsage(usage.object)) |reported| {
+                        self.cache_input +|= reported.input;
+                        self.cache_read +|= reported.read;
+                        self.comparable_usage +|= 1;
+                    }
                 }
             }
         } else if (std.mem.eql(u8, kind, "session_usage")) {
@@ -598,6 +638,33 @@ pub const Seen = struct {
     }
 };
 
+const CacheUsage = struct { input: u64, read: u64 };
+
+fn cacheUsage(usage: std.json.ObjectMap) ?CacheUsage {
+    if (usage.get("magpie_cache_unknown")) |unknown| {
+        if (unknown == .bool and unknown.bool) return null;
+    }
+    if (usage.get("magpie_estimated")) |estimated| {
+        if (estimated != .null) return null;
+    }
+    if (usage.get("cache_read_input_tokens")) |read_tokens| {
+        const read = number(read_tokens) orelse return null;
+        const input = number(usage.get("input_tokens") orelse return null) orelse return null;
+        const written = number(usage.get("cache_creation_input_tokens") orelse return null) orelse return null;
+        return .{ .input = input +| written +| read, .read = read };
+    }
+    for ([_][]const u8{ "input", "prompt" }) |name| {
+        const input_key = if (std.mem.eql(u8, name, "input")) "input_tokens" else "prompt_tokens";
+        const details_key = if (std.mem.eql(u8, name, "input")) "input_tokens_details" else "prompt_tokens_details";
+        const details = usage.get(details_key) orelse continue;
+        if (details != .object) continue;
+        const input = number(usage.get(input_key) orelse continue) orelse continue;
+        const read = number(details.object.get("cached_tokens") orelse continue) orelse continue;
+        if (read <= input) return .{ .input = input, .read = read };
+    }
+    return null;
+}
+
 fn number(value: std.json.Value) ?u64 {
     return switch (value) {
         .integer => |integer| std.math.cast(u64, integer),
@@ -615,6 +682,28 @@ pub fn noteEntries(arena: std.mem.Allocator, said: []const u8) ![]write.Entry {
     const entries = try arena.alloc(write.Entry, 1);
     entries[0] = .{ .note = try arena.dupe(u8, said) };
     return entries;
+}
+
+test "usage displays full vendor records and adds only comparable cache counts" {
+    const allocator = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var seen = try Seen.init(allocator, "fixture/model");
+    defer seen.deinit();
+    const reports = [_][]const u8{
+        "{\"type\":\"mei.obs\",\"kind\":\"usage\",\"usage\":{\"input_tokens\":12,\"cache_creation_input_tokens\":76,\"cache_read_input_tokens\":4096,\"cache_creation\":{\"ephemeral_5m_input_tokens\":76}}}",
+        "{\"type\":\"mei.obs\",\"kind\":\"usage\",\"usage\":{\"input_tokens\":1160,\"input_tokens_details\":{\"cached_tokens\":1024},\"vendor_counter\":9007199254740993}}",
+        "{\"type\":\"mei.obs\",\"kind\":\"usage\",\"usage\":{\"input_tokens\":12,\"output_tokens\":9}}",
+        "{\"type\":\"mei.obs\",\"kind\":\"usage\",\"usage\":{\"input_tokens\":4096,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"magpie_cache_unknown\":true}}",
+    };
+    for (reports) |row| try std.testing.expectEqual(@as(usize, 0), (try seen.line(arena, row, 0)).len);
+    const entries = try seen.usageReport(arena);
+    try std.testing.expectEqualStrings("Provider usage · 5120/5344 input tokens read from cache across 2/4 reports", entries[0].note);
+    for (reports, entries[1..]) |row, entry| try std.testing.expectEqualStrings(row, entry.note);
+    seen.reset();
+    const empty = try seen.usageReport(arena);
+    try std.testing.expectEqualStrings("No provider usage reports in this session", empty[0].note);
 }
 
 pub fn tod(at: u64) ?u32 {

@@ -10,6 +10,7 @@ pub const Command = union(enum) {
     new_session,
     resume_session: ?[]const u8,
     change_effort,
+    show_usage,
     quit,
     unknown,
 };
@@ -31,6 +32,7 @@ pub fn parse(typed: []const u8) Command {
     if (std.mem.eql(u8, typed, "/new") or std.mem.eql(u8, typed, "/n")) return .new_session;
     if (resumed(typed, "/resume", "/r")) |command| return command;
     if (std.mem.eql(u8, typed, "/e") or std.mem.eql(u8, typed, "/effect")) return .change_effort;
+    if (std.mem.eql(u8, typed, "/usage")) return .show_usage;
     if (std.mem.eql(u8, typed, "/quit") or std.mem.eql(u8, typed, "/q")) return .quit;
     if (std.mem.startsWith(u8, typed, "/")) return .unknown;
     return .task;

@@ -61,6 +61,15 @@ fn cli_resume_imports_only_complete_message_history() {
     let stderr = String::from_utf8(output.stderr).unwrap();
     let mut lines = stderr.lines();
     assert_model_observation(lines.next().unwrap());
+    let affinity: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+    assert_eq!(affinity["kind"], "session");
+    let id = affinity["id"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("mei-")
+        .unwrap();
+    assert_eq!(id.len(), 32);
+    assert!(id.bytes().all(|byte| byte.is_ascii_hexdigit()));
     let trace: Vec<Value> = lines
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();

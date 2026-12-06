@@ -69,7 +69,7 @@ LLM compaction、验真门、Skills/MCP 自动暴露、Mei 自动更新、为弱
   下一次 python 调用可按路径读取、筛选或切片后打印；`sys.executable` 可启动并捕获子 python；
   非法帧与解释器死亡为核错误；Windows 与 Unix 均可 spawn。
 - AGENTS 只在新会话首轮注入一次；只接受打开后确认的普通文件，拒绝符号链接、目录、FIFO 与其他文件类型；同会话后续轮次与 resume 不重读、不补注；`/new` 才可读取新代次。
-- doctor 对当前 Mei 版本的完整缓存不探测、不联网；缺席、损坏、版本更新、或记录的程序已不是普通文件
+- doctor 对当前 Mei 版本的完整 Python/uv 缓存不重新探测这两个程序或为它们联网；缺席、损坏、版本更新、或记录的程序已不是普通文件
   才重建；受支持 python 不追新，缺失/EOL 才安装最新稳定版；uv 缺失或不可执行才安装，PATH 无 uv 时
   复用私有目录里可用的 uv。Python 工具描述只携带 Python 版本，python 子进程可通过 PATH 调用 uv。
 - 用户在自己的 `MEI.md` 中将 Bun 换成 pnpm、加入 Lake、删除 Cargo，新会话首个模型请求携带新清单和新版本。
@@ -144,8 +144,8 @@ ACP client（城 harness、编辑器或其他）spawn `mei --acp`；`acp` 不依
 `ANTHROPIC_BASE_URL` 出站默认 `http://127.0.0.1:3425`；Mei 不监听 2501/3425。
 缺省模型时 GET `/v1/models`，以 `first_id` 命中的可见条目为首选，缺席或失配才取 `data[0]`；空目录失败。
 目录标识去除首尾空白后参与首选与显式模型匹配，空标识无效。
-目录条目同时给出 `context_window` 与 `reasoning_levels`。每次自动路由请求携带独立
-`X-Magpie-Session`，完整响应后 GET `/v1/magpie/route?session=…`，把实际 model/effort 写给 Face。
+目录条目同时给出 `context_window` 与 `reasoning_levels`。请求使用同一会话的 `X-Magpie-Session`。
+自动路由时，完整响应后 GET `/v1/magpie/route?session=…`，把实际 model/effort 写给 Face。
 路由观测失败不推翻已成功的模型回答，Face 保留 requested model/effort，不声称它们是实际值。
 每次 HTTP 响应的读取都受同一个单调截止时刻约束。等待读超时和 Windows 同步读取返回的
 `WSA_IO_PENDING` 进入下一次读取；其他错误结束响应并保留诊断。读取期间不重发请求。
@@ -215,11 +215,12 @@ stderr 观测行（穷尽；非 Messages role）：
 - `{"type":"mei.obs","kind":"pulse"}` — 阻塞读满一个 pulse 间隔仍无字节时写一行
 - `{"type":"mei.obs","kind":"model","model":…,"context_tokens":…,"efforts":[…],"effort":…,"effort_source":"requested"}` — 本次请求实际携带的 model；只有它与目录选择一致时才带目录的 `context_tokens`/`efforts`，否则两者为空
 - `{"type":"mei.obs","kind":"route","model":…,"effort":…,"effort_source":"actual"}` — Magpie 已完成的实际路由；不可用时 `available=false`
-- `{"type":"mei.obs","kind":"usage","usage": <response.usage>}` — 响应带 usage 时写一行
+- `{"type":"mei.obs","kind":"usage","usage": <response.usage>}` — 响应带 usage 时写一行，保留整个值；同时保留响应存在的 `id`、`model`、`service_tier`
+- `{"type":"mei.obs","kind":"session","id": <string>}` — 无头进程建立会话 ID 时写一行，供会话日志保存和恢复
 - `{"type":"mei.obs","kind":"tool_start","id": <string>}` — 已通过校验的 Python 调用开始前，`id` 是必填的调用标识
 - `{"type":"mei.obs","kind":"workspace","agents": true}` — 已加载工作区 AGENTS.md，`agents` 是必填布尔值
 - `{"type":"mei.obs","kind":"image","preview": <string>}` — 生成灰阶字符预览时写一行，`preview` 是必填预览文本
-- `{"type":"mei.obs","kind":"system_prompt","system": <value>}` — 无头进程建立 system 快照时写一行，供会话日志保存和恢复
+- `{"type":"mei.obs","kind":"system_prompt","system": <value>}` — 无头进程建立 system 快照时写一行，供会话日志保存和恢复。仅在选用私有工具时带 `toolchains` 名称列表
 
 `Diagnostic` 渲染 toml 块字段：`code`、`description`、`cause`、`resolution`，
 以及可选 `path` / `value`（写入 cause 叙事所需处）。内部仍可用 action/subject/recovery
@@ -232,6 +233,13 @@ run 创建、结果分类、成功收口与未提交回收。
 启动请求：`model`、`max_tokens`（默认见 §14）、`thinking={"type":"adaptive"}`、
 `output_config={"effort":"high"}`、`system`、`tools = [python]`、messages。
 `HARNESS_EXTRA` 最后浅合并，因此 Calyx `/e` 可覆盖 thinking 与 effort；最终请求中的 effort 是 requested 事实。
+系统提示和消息前缀保持原形。默认沿用网关断点策略。`MEI_PROMPT_CACHE` 取 `gateway`、`5m` 或 `1h`；
+后两项显式为兼容的 Messages 网关设置顶层自动断点和存活时间。
+`HARNESS_EXTRA.cache_control` 具有优先权。缓存读取量取网关返回的 Anthropic `cache_read_input_tokens`
+或 OpenAI `input_tokens_details.cached_tokens` / `prompt_tokens_details.cached_tokens`。
+有新会话的进程为 `X-Magpie-Session` 生成 128 位随机值，以 `mei-` 和 32 位十六进制表示。
+无头工具在 `mei.obs session` 中发出首次会话 ID，Calyx 随首个成功回合保存。恢复时使用首个有效 ID，
+旧日志缺少 ID 时在成功回合迁移。显式 `HARNESS_MODEL` 也携带 ID；仅自动发现路由的请求读取路由观测。
 新会话且顶层 AGENTS 存在时，首个 user content 依次是指令文本块与 prompt 文本块；否则仍为字符串。
 resume 只重放日志已有消息，不读取或补注当前 AGENTS。工具描述以 `<python version="…">`
 说明已能确定的多个调用可以在同一响应内提交，按顺序执行并分别返回结果；下一步取决于反馈时等待下一轮。
@@ -239,14 +247,15 @@ resume 只重放日志已有消息，不读取或补注当前 AGENTS。工具描
 subprocess、`sys.executable` 和 `show_image(path)` 一致；内联数字由 `INLINE_BYTES` 生成；不写 REPL 或核内超时。
 `MEI_SYSTEM_PROMPT` 可显式指定一个 UTF-8 `MEI.md` 模板文件，路径相对进程启动目录；
 未设置时使用内嵌模板，读取或解码失败返回带路径的 `E_MEI_CONFIG`。
-无头新会话和 ACP 在启动时渲染一次 `system`；`--describe` 不读取模板或探测。
+无头新会话在启动时渲染一次 `system`。ACP 在启动时读取模板，在首个可执行回合以会话目录为准渲染一次；
+`--describe` 不读取模板或探测。
 恢复时复用首条已保存且带 system 的 `mei.obs system_prompt`。旧日志缺少快照时，Mei 在当次恢复尝试
 渲染并发出快照，Calyx 随本次成功回合提交该行。回合失败或取消时仍无快照，下次恢复按当时的环境重新渲染。
 没有快照且设置了 `HARNESS_EXTRA.system` 时直接用它。渲染只展开最后一个 `<toolchain>` 块中的
 `{{version:命令}}`。命令以 ASCII 字母或数字开头，可包含 ASCII 字母、数字、连字符、下划线和点；
 其他文本原样保留。每个不同的名称执行至多一次固定的 `--version`。
 `uv` 使用 doctor 选定的可执行文件。其余工具按启动 PATH 的顺序跳过无法检查或不可执行的候选，
-在首个可执行候选处结束查找，并在进程启动目录探测。
+在首个可执行候选处结束查找，并在 CLI 启动目录或 ACP 会话目录探测。
 成功时取标准输出首行中首个以数字开头、含点且只含 ASCII 字母、数字、点、连字符或加号的词；
 缺失、失败、超时或无符合条件的输出显示 `unavailable`。渲染只更新请求内存中的文本。
 `show_image` 是 python 命名空间内的展示原语，不是第二工具；按文件魔数只接受 PNG/JPEG/GIF/WebP，
@@ -369,7 +378,7 @@ Steer：任务进行中 Face 追加的指示。不打断当前 `exec` / `post`�
   失败 `kill_and_wait` 回收整个未提交 run。`Py` 被丢弃时，子解释器已退出且未 `close` 的 run 视为未交接，回收其未提交 run。
   Calyx 在强制取消后只删除它独占创建的 run 目录。`close` 的 5s 宽限后 kill+wait；成功收口的强制清理不是运行失败。
   Windows 等待子进程句柄就绪，Linux 等待 pidfd 可读。无这类等待源的平台在截止时间内退避检查。
-- doctor 以 `CARGO_PKG_VERSION` 和缓存 schema 判定代次；缓存命中不执行探测或安装，但记录里的两个程序
+- Python/uv 的 doctor 记录以 `CARGO_PKG_VERSION` 和缓存 schema 判定代次；命中时跳过这两个程序的探测与安装。记录里的两个程序
   必须仍是普通文件，否则整条记录作废并重建。
   缺失/EOL python 的修复先刷新 Mei 私有的最新稳定 uv，再在隔离目录安装最新稳定 python，
   不读取工作区 `.python-version`，不改系统 python、全局 PATH 或 shell profile。
@@ -381,6 +390,11 @@ Steer：任务进行中 Face 追加的指示。不打断当前 `exec` / `post`�
   成功探测使用同一绝对候选路径。`MEI_DOCTOR_DIR` 在切换 uv cwd 前转绝对路径；空或相对 XDG 缓存路径回退 HOME。
   探测脚本以 `-I` 运行：工作区文件与 `PYTHON*` 变量都不影响结果，只有 `NotFound` 视为"该程序缺席"，
   其他 I/O 失败按错误上报。缓存写入与锁错误均产生带路径、值、可执行修复命令的诊断；失败不写成功缓存。
+- 新会话只为模板选择的 Bun 和 Cargo 检查更新。缺席、预发布版、项目固定版本与未能验证发行日期的程序沿用现有选项。
+  现有稳定版比同渠道最新稳定版早至少 365 天时，才在 Mei 私有目录准备替代版本。Cargo 维护仅适用于 rustup 的默认 stable，
+  由 rustup 在私有目录安装对应工具链。Bun 私有副本由 Bun 自己的更新器更新。升级失败时使用已探测的程序。
+  每个工具的检查结论按 Mei 版本和所探测程序的路径及版本独立缓存，更新或换用程序后重新检查。成功结论在同一代次复用，
+  临时失败退避 24 小时。新会话复用已探测版本生成 system。恢复沿用已保存的 system，只对快照中选择过的私有工具重用已验证的本地缓存结论。
 -/
 
 /-! ## 11 边界枚举
@@ -478,6 +492,11 @@ Messages 接口每次接收完整历史；重新构造历史对象树会使每�
 默认模板仍随包分发。Calyx 把渲染的 system 和首个成功回合按 §8 一起提交；恢复时复用已提交的快照，
 使工具更新后旧会话仍发送相同 system 字节。ACP 的单会话复用启动快照。被否：固定工具白名单、隐式读取
 工作区的 MEI.md、启动时改写用户文件、从模板执行任意命令行、每轮或每次恢复重新探测。 -/
+/-! D32 Magpie 用会话 ID 查询上游账户亲和性；Calyx 每回合重启 Mei 仍从日志恢复同一个 ID，
+保住前缀可能所在的账户。默认沿用 Magpie 的断点及定价策略。显式 Messages 断点配置可用于确认兼容的网关，
+并保持历史内容不变。被否：按进程生成路由 ID、把提示词或工作区路径编码进 ID、默认强制一小时缓存写入。 -/
+/-! D33 可选工具的维护以发行日期差判断版本滞后，避免拿版本号的跳跃代替时间。保持工作区显式选择，
+私有安装失败时可继续用现有程序。把可选结论独立缓存，避免单一供应商的失败淘汰 Python 和 uv 的有效环境。 -/
 /-! D7 `close` 5s 后 kill；被否无限 wait。 -/
 /-! D8 传输 10s/600s；被否无时限与过短时限。路由观测是答案后的辅助读取，用它自己的 2 s 预算；被否：复用 600 s、不设上限、把观测放进后台线程。 -/
 /-! D9 会话斜杠与 JSONL 代次归 Calyx；核只提供 `--resume` 消息恢复。 -/

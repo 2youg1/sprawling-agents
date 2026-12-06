@@ -110,11 +110,17 @@ pub(crate) fn run(
     loop {
         let mut response = ports.post(request, trace)?;
         if let Some(usage) = response.get("usage") {
-            observation::write(
-                trace,
-                &json!({"type": "mei.obs", "kind": "usage", "usage": usage}),
-                "trace a mei.obs usage line",
-            )?;
+            let mut event = Map::from_iter([
+                ("type".to_owned(), Value::from("mei.obs")),
+                ("kind".to_owned(), Value::from("usage")),
+                ("usage".to_owned(), usage.clone()),
+            ]);
+            for field in ["id", "model", "service_tier"] {
+                if let Some(value) = response.get(field) {
+                    event.insert(field.to_owned(), value.clone());
+                }
+            }
+            observation::write(trace, &Value::Object(event), "trace a mei.obs usage line")?;
         }
         let stop = response
             .get("stop_reason")

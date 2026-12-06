@@ -88,17 +88,31 @@ fn onLine(ui: anytype, line: []u8) void {
 
 fn journalLine(value: std.json.Value) bool {
     if (value != .object) return false;
-    if (value.object.get("type")) |kind| {
-        if (kind == .string and std.mem.eql(u8, kind.string, "mei.obs")) {
-            const name = value.object.get("kind") orelse return false;
-            return name == .string and
-                (std.mem.eql(u8, name.string, "image") or std.mem.eql(u8, name.string, "system_prompt"));
+    if (observationKind(value)) |kind| {
+        for ([_][]const u8{ "image", "system_prompt", "session", "usage" }) |record| {
+            if (std.mem.eql(u8, kind, record)) return true;
         }
+        return false;
     }
     const role = value.object.get("role") orelse return false;
     return role == .string and
         (std.mem.eql(u8, role.string, "user") or std.mem.eql(u8, role.string, "assistant")) and
         value.object.get("content") != null;
+}
+
+fn observationKind(value: std.json.Value) ?[]const u8 {
+    if (value != .object) return null;
+    const ty = value.object.get("type") orelse return null;
+    if (ty != .string or !std.mem.eql(u8, ty.string, "mei.obs")) return null;
+    const kind = value.object.get("kind") orelse return null;
+    return if (kind == .string) kind.string else null;
+}
+
+fn usageLine(allocator: std.mem.Allocator, line: []const u8) bool {
+    const parsed = std.json.parseFromSlice(std.json.Value, allocator, line, .{}) catch return false;
+    defer parsed.deinit();
+    const kind = observationKind(parsed.value) orelse return false;
+    return std.mem.eql(u8, kind, "usage");
 }
 
 test "system prompt snapshots are journaled without appearing in the transcript" {
@@ -140,16 +154,20 @@ fn storeUsage(ui: anytype, successful: bool) CaptureFate {
     if (!successful and (ui.lost or session.resumePath() == null)) return .discard;
     var usage_buf: [256]u8 = undefined;
     const usage = ui.seen.sessionUsage(&usage_buf) catch unreachable;
-    const messages: []const []const u8 = if (successful) ui.pending.items else &.{};
-    if (messages.len == 0 and successful) return .discard;
-    const lines = ui.gpa.alloc([]const u8, messages.len + 1) catch {
+    if (ui.pending.items.len == 0 and successful) return .discard;
+    const lines = ui.gpa.alloc([]const u8, ui.pending.items.len + 1) catch {
         ui.printNote("could not save the Mei session statistics");
         return .discard;
     };
     defer ui.gpa.free(lines);
-    @memcpy(lines[0..messages.len], messages);
-    lines[messages.len] = usage;
-    const outcome = session.append(lines);
+    var count: usize = 0;
+    for (ui.pending.items) |line| {
+        if (!successful and !usageLine(ui.gpa, line)) continue;
+        lines[count] = line;
+        count += 1;
+    }
+    lines[count] = usage;
+    const outcome = session.append(lines[0 .. count + 1]);
     switch (outcome) {
         .ok => return if (successful) .keep else .discard,
         .err, .uncertain => |diag| {

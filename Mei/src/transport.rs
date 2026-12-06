@@ -9,8 +9,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 mod response;
+mod session;
 mod upload;
 use response::{Response, idle_is_open};
+pub use session::SessionId;
 pub(crate) use upload::Upload;
 
 use serde_json::{Value, json};
@@ -44,7 +46,8 @@ pub struct Client {
     authority: String,
     addresses: Vec<SocketAddr>,
     key: String,
-    session: Option<String>,
+    session: Option<SessionId>,
+    observe_route: bool,
     timeouts: Timeouts,
     probe: Timeouts,
     idle: Mutex<Option<TcpStream>>,
@@ -104,6 +107,7 @@ impl Client {
             addresses,
             key,
             session: None,
+            observe_route: false,
             idle: Mutex::new(None),
             compression_probe: None,
             probe: Timeouts {
@@ -115,12 +119,16 @@ impl Client {
         })
     }
 
-    pub fn discover(&mut self, now: u64) -> Result<Selection> {
+    pub fn bind_session(&mut self, session: SessionId) {
+        self.session = Some(session);
+    }
+
+    pub fn discover(&mut self) -> Result<Selection> {
         let compression = upload::Compression::from_env(&self.addresses)?;
         let answer = self.get("/v1/models", &self.timeouts, Some(&self.key))?;
         let selection = catalog::select(&answer)?;
         self.compression_probe = compression.probe(&answer);
-        self.session = Some(format!("mei-{}-{now}", std::process::id()));
+        self.observe_route = true;
         Ok(selection)
     }
 
@@ -149,10 +157,9 @@ impl Client {
         pulse: &mut dyn Write,
     ) -> Result<Value> {
         let path = format!("http://{}/v1/messages", self.authority);
-        let session = self
-            .session
-            .as_ref()
-            .map_or_else(String::new, |s| format!("X-Magpie-Session: {s}\r\n"));
+        let session = self.session.as_ref().map_or_else(String::new, |s| {
+            format!("X-Magpie-Session: {}\r\n", s.as_str())
+        });
         let upload::Body { parts, encoding } = upload.body(parts, self)?;
         let mut stream = self.open(&self.timeouts, &path)?;
         let head = format!(
@@ -174,7 +181,7 @@ impl Client {
             )
         })?;
         let answer = self.receive(stream, &self.timeouts, ResponseTrace { pulse, path: &path })?;
-        if self.session.is_some() {
+        if self.observe_route {
             let route = match self.route_observation() {
                 Ok(route) => route,
                 Err(error) => json!({
@@ -198,7 +205,7 @@ impl Client {
                 "use discover before post, or leave HARNESS_MODEL explicit",
             )));
         };
-        let target = format!("/v1/magpie/route?session={session}");
+        let target = format!("/v1/magpie/route?session={}", session.as_str());
         let answer = self.get(&target, &self.probe, Some(&self.key))?;
         let route = catalog::route(&answer)?;
         let effort_source = if route.effort.is_some() {
