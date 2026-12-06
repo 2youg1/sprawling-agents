@@ -187,6 +187,8 @@ step 2 · in 487 · high · actual-model
 
 Before Magpie confirms a route, the model and effort are marked `req.`. `step` counts model responses over the session. `in` totals the session's input, cache creation and cache read tokens. With incomplete historic usage, `—` means unknown and `≥` shows the lower bound.
 
+Use `/usage` to read the full usage JSON delivered by the gateway for each recorded response. It includes nested cache breakdowns and any response ID, model or service tier supplied by the gateway. The cache total includes only records with a comparable input total and cache-read count. You can inspect it while a task runs or after resuming the log.
+
 ### 4. Steer mid-task and close safely
 
 While a run is working, submitting ordinary text does not interrupt the current tool call: the words go to that run's `MEI_STEER_PATH`, and Mei appends them to the latest tool_result text after the wave finishes (prefixed `user: `). Esc still stops only that run and its descendants; `/q` closes that Calyx. Esc on an idle face does nothing.
@@ -195,9 +197,11 @@ While a run is working, submitting ordinary text does not interrupt the current 
 
 When a new session starts, Mei reads only the workspace root's regular `AGENTS.md`, without following symbolic links or opening non-regular entries, and places it before the actual prompt in the first user message. The log freezes that opening. Later tasks and `/resume` neither reread nor backfill AGENTS, even when the file appears, changes or disappears; `/new` starts a fresh reading. Skills, MCP configuration and environment tools are not automatically exposed.
 
-On the first start of a Mei version, doctor probes Python and uv and caches the complete environment. A valid cache skips doctor's probes and network access. A supported Python is reused; a missing, broken or end-of-life Python is replaced by the latest stable managed installation. Missing or broken uv is installed. Python repair refreshes Mei's private uv first.
+On the first start of a Mei version, doctor probes Python and uv and caches the complete environment. A valid Python/uv record skips repeated probes and network checks for those two programs. Doctor reuses a supported Python and installs the latest stable Python in its private directory when Python is missing, broken or end of life. Doctor installs uv when it is missing or broken. Python repair refreshes Mei's private uv first.
 
 Installs stay in the per-user doctor directory and never replace system Python, modify the global PATH, edit shell profiles, or write the Windows Python registry. One complete uv+Python repair has a 900-second deadline. Doctor never updates Mei itself. `MEI_DOCTOR_DIR` overrides the per-user directory for isolation and tests.
+
+Doctor checks installed stable Bun and Cargo dispatched by the default stable Rustup proxy when the template lists them. It prepares a private replacement when the installed release trails the latest stable release by at least 365 days. Bun pins in `.bun-version` and `packageManager` retain their selected version. Cargo consults Rustup for each invocation so project directories and explicit toolchains keep their own selection. A missing tool or a failed check leaves the local environment usable. A successful check is reused for 30 days while the Mei release, executable and observed version match. Temporary failures are retried after 24 hours. Set `MEI_DOCTOR_TOOLCHAINS=off` to use the tools already on PATH.
 
 The Python tool description reports the Python version. The default system prompt reports uv, Bun and Cargo in its final `<toolchain>` block. To change that list, copy [MEI.md](src/MEI.md) and set `MEI_SYSTEM_PROMPT` to your copy. Edit the block to add notes or change the commands. For example, keep uv, use pnpm and Lake, and remove the Cargo entry.
 
@@ -211,7 +215,9 @@ Lake {{version:lake}}
 
 Mei runs each named command once with `--version` when a new session starts. It uses doctor's uv and finds the first executable candidate for each other command on PATH. A missing or failed probe appears as `unavailable`. Later requests and resumed sessions reuse the recorded system prompt, so a tool upgrade takes effect in the next new session.
 
-When Calyx opens a new session or resumes a log without a snapshot, it saves the rendered system prompt with the first successful turn. If that attempt fails or is cancelled, the next attempt renders a fresh snapshot from the current environment. Headless callers should save the `mei.obs system_prompt` line together with the successful turn's messages for future resume.
+When Calyx opens a new session or resumes an older log, it saves the system prompt and the Magpie session ID with the first successful turn. If that attempt fails or is cancelled, the next attempt renders a fresh snapshot. Headless callers should save `mei.obs system_prompt` and `mei.obs session` with the successful turn's messages. The stable ID lets Magpie reuse its upstream-account affinity across Mei processes while the model can reuse the unchanged prefix.
+
+Magpie and the upstream provider select the cache policy and lifetime for each model. Mei reports the usage received from the gateway, including any cache lifetime breakdown.
 
 Every run owns a new capture directory. Small UTF-8 captures are inlined and reclaimed; large and non-UTF-8 captures are spilled with a full-capture path or lossless native-path expression. Interactive spilled paths belong to the session under `<session>.captures/<run>` and survive resume. Failed or cancelled interactive runs delete only the directory Calyx exclusively created for that run. Forced host crashes can leave orphan directories; no crash janitor is claimed.
 
@@ -224,7 +230,7 @@ Every run owns a new capture directory. Small UTF-8 captures are inlined and rec
 | `--replay` (Calyx) | Optional JSONL for the interactive face |
 | `--resume <jsonl>` | Optional complete message log |
 | stdout | Final answer, no added newline |
-| stderr | Message JSONL; `mei.obs` model/route/pulse/usage; failures as Description/Cause/Resolution |
+| stderr | Message JSONL, `mei.obs` observations including the system snapshot, session ID and full usage, and structured diagnostics |
 | cancel | Kill the process group |
 | tool_result | Text and optional image blocks; text over 16 KiB or non-UTF-8 becomes a notice and full-capture path |
 
@@ -239,6 +245,7 @@ Resume preserves legacy tool names and string/array content, including image blo
 | `MEI_BIN` | Optional path Calyx uses to spawn the core; sibling and PATH resolution need no setting |
 | `MEI_GATEWAY_COMPRESSION` | With automatic model selection, `auto` (default) probes marked remote Magpie catalogs anonymously. Use `1` to probe the configured gateway with its key, including shared catalogs and loopback tunnels. Use `0` for identity encoding. |
 | `MEI_DOCTOR_DIR` | Optional isolated doctor cache and private runtime directory |
+| `MEI_DOCTOR_TOOLCHAINS` | `off` disables optional Bun and Cargo maintenance |
 | `MEI_SYSTEM_PROMPT` | Optional path to a user-edited UTF-8 system prompt template |
 | `MEI_CAPTURE_DIR` | Internal per-run directory supplied by a face |
 | `MEI_CAPTURE_CREATED` | Internal `1` marker proving Calyx created the empty capture directory |

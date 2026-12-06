@@ -8,6 +8,8 @@ use std::collections::HashSet;
 use std::io::{BufWriter, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use serde::Serialize;
+use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
 use crate::error::{Result, protocol};
@@ -15,12 +17,16 @@ use crate::observation;
 use crate::python::{Execution, Py};
 use crate::request::{Request, Transcript};
 use crate::steer::{self, Intake};
-use crate::transport::Client;
+use crate::transport::{Client, MessagesReply};
 
 pub const TOOL_NAME: &str = "python";
 
 pub(crate) trait Ports {
-    fn post(&mut self, request: &mut dyn Transcript, pulse: &mut dyn Write) -> Result<Value>;
+    fn post(
+        &mut self,
+        request: &mut dyn Transcript,
+        pulse: &mut dyn Write,
+    ) -> Result<MessagesReply>;
     fn exec(&mut self, code: &str) -> Result<Execution>;
     fn steer(&mut self) -> Result<Vec<String>>;
 }
@@ -33,7 +39,11 @@ pub struct Live<'a> {
 }
 
 impl Ports for Live<'_> {
-    fn post(&mut self, request: &mut dyn Transcript, pulse: &mut dyn Write) -> Result<Value> {
+    fn post(
+        &mut self,
+        request: &mut dyn Transcript,
+        pulse: &mut dyn Write,
+    ) -> Result<MessagesReply> {
         refuse_if_cancelled(self.cancelled)?;
         request.post(self.client, pulse)
     }
@@ -101,6 +111,16 @@ struct Call<'a> {
     code: &'a str,
 }
 
+#[derive(Serialize)]
+struct UsageObservation<'a> {
+    #[serde(rename = "type")]
+    observation_type: &'static str,
+    kind: &'static str,
+    usage: &'a RawValue,
+    #[serde(flatten)]
+    metadata: Map<String, Value>,
+}
+
 pub(crate) fn run(
     request: &mut dyn Transcript,
     ports: &mut dyn Ports,
@@ -108,13 +128,22 @@ pub(crate) fn run(
 ) -> Result<String> {
     let mut first_response = true;
     loop {
-        let mut response = ports.post(request, trace)?;
-        if let Some(usage) = response.get("usage") {
-            observation::write(
-                trace,
-                &json!({"type": "mei.obs", "kind": "usage", "usage": usage}),
-                "trace a mei.obs usage line",
-            )?;
+        let MessagesReply {
+            usage,
+            fields: mut response,
+        } = ports.post(request, trace)?;
+        if let Some(usage) = usage {
+            let metadata = ["id", "model", "service_tier"]
+                .into_iter()
+                .filter_map(|field| Some((field.to_owned(), response.remove(field)?)))
+                .collect();
+            let event = UsageObservation {
+                observation_type: "mei.obs",
+                kind: "usage",
+                usage: &usage,
+                metadata,
+            };
+            observation::write(trace, &event, "trace a mei.obs usage line")?;
         }
         let stop = response
             .get("stop_reason")

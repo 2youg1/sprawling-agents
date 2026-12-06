@@ -108,7 +108,11 @@ impl Request {
 }
 
 pub(crate) trait Transcript {
-    fn post(&mut self, client: &crate::transport::Client, trace: &mut dyn Write) -> Result<Value>;
+    fn post(
+        &mut self,
+        client: &crate::transport::Client,
+        trace: &mut dyn Write,
+    ) -> Result<crate::transport::MessagesReply>;
     fn trace_prompt(&self, trace: &mut dyn Write) -> Result<()>;
     fn store(
         &mut self,
@@ -119,7 +123,11 @@ pub(crate) trait Transcript {
 }
 
 impl Transcript for Request {
-    fn post(&mut self, client: &crate::transport::Client, trace: &mut dyn Write) -> Result<Value> {
+    fn post(
+        &mut self,
+        client: &crate::transport::Client,
+        trace: &mut dyn Write,
+    ) -> Result<crate::transport::MessagesReply> {
         client.post_parts(
             [&self.history.bytes, &self.settings],
             &mut self.upload,
@@ -145,8 +153,12 @@ impl Transcript for Request {
 }
 
 impl Transcript for Value {
-    fn post(&mut self, client: &crate::transport::Client, trace: &mut dyn Write) -> Result<Value> {
-        client.post(self, trace)
+    fn post(
+        &mut self,
+        client: &crate::transport::Client,
+        trace: &mut dyn Write,
+    ) -> Result<crate::transport::MessagesReply> {
+        client.post_as(self, trace)
     }
 
     fn trace_prompt(&self, trace: &mut dyn Write) -> Result<()> {

@@ -3,15 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! The single writer for non-message `mei.obs` JSONL records.
-
 use std::io::Write;
 
-use serde_json::Value;
+use serde::Serialize;
 
 use crate::error::{Error, Result, protocol};
 
-pub fn write(trace: &mut dyn Write, observation: &Value, action: &str) -> Result<()> {
+pub fn write(trace: &mut dyn Write, observation: &impl Serialize, action: &str) -> Result<()> {
     serde_json::to_writer(&mut *trace, observation).map_err(|err| {
         protocol(action, err.to_string(), "keep stderr writable").with_path("trace")
     })?;

@@ -50,6 +50,7 @@ const verbs = [_]Verb{
     .{ .spelling = "/new", .takes = "", .summary = "start a new session", .then = .carry },
     .{ .spelling = "/resume", .takes = "[jsonl]", .summary = "resume a session", .then = .wait },
     .{ .spelling = "/effect", .takes = "", .summary = "choose reasoning effort", .then = .carry },
+    .{ .spelling = "/usage", .takes = "", .summary = "show provider usage and cache reads", .then = .carry },
     .{ .spelling = "/quit", .takes = "", .summary = "leave Mei", .then = .carry },
 };
 

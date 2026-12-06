@@ -10,7 +10,12 @@ use std::sync::OnceLock;
 use serde_json::Value;
 
 pub fn read_request_body(reader: &mut BufReader<std::net::TcpStream>) -> Vec<u8> {
+    read_request_parts(reader).0
+}
+
+fn read_request_parts(reader: &mut BufReader<std::net::TcpStream>) -> (Vec<u8>, Option<String>) {
     let mut length = 0;
+    let mut session = None;
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line).unwrap() == 0 {
@@ -22,17 +27,51 @@ pub fn read_request_body(reader: &mut BufReader<std::net::TcpStream>) -> Vec<u8>
         if let Some(value) = line.strip_prefix("Content-Length: ") {
             length = value.trim().parse::<usize>().unwrap();
         }
+        if let Some(value) = line.strip_prefix("X-Magpie-Session: ") {
+            session = Some(value.trim_end().to_owned());
+        }
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body).unwrap();
-    body
+    (body, session)
+}
+
+pub fn serve_with(
+    count: usize,
+    respond: impl FnMut(&Value, usize) -> Value + Send + 'static,
+) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+    serve_recorded(count, respond, |request, _| request)
+}
+
+#[allow(
+    dead_code,
+    reason = "shared support is compiled per integration test target"
+)]
+pub struct CapturedRequest {
+    pub body: Value,
+    pub session: Option<String>,
+}
+
+#[allow(
+    dead_code,
+    reason = "shared support is compiled per integration test target"
+)]
+pub fn serve_with_session(
+    count: usize,
+    respond: impl FnMut(&Value, usize) -> Box<serde_json::value::RawValue> + Send + 'static,
+) -> (String, std::thread::JoinHandle<Vec<CapturedRequest>>) {
+    serve_recorded(count, respond, |body, session| CapturedRequest {
+        body,
+        session,
+    })
 }
 
 #[expect(clippy::disallowed_methods, reason = "test gateway accept deadline")]
-pub fn serve_with(
+fn serve_recorded<T: Send + 'static, R: serde::Serialize>(
     count: usize,
-    mut respond: impl FnMut(&Value, usize) -> Value + Send + 'static,
-) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+    mut respond: impl FnMut(&Value, usize) -> R + Send + 'static,
+    mut record: impl FnMut(Value, Option<String>) -> T + Send + 'static,
+) -> (String, std::thread::JoinHandle<Vec<T>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let address = listener.local_addr().unwrap();
@@ -55,10 +94,10 @@ pub fn serve_with(
             };
             stream.set_nonblocking(false).unwrap();
             let mut reader = BufReader::new(stream);
-            let body = read_request_body(&mut reader);
+            let (body, session) = read_request_parts(&mut reader);
             let request = serde_json::from_slice(&body).unwrap();
-            requests.push(request);
-            let body = serde_json::to_vec(&respond(requests.last().unwrap(), index)).unwrap();
+            let body = serde_json::to_vec(&respond(&request, index)).unwrap();
+            requests.push(record(request, session));
             let mut stream = reader.into_inner();
             write!(
                 stream,
@@ -84,7 +123,6 @@ pub fn serve(answers: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>
     serve_with(count, move |_, _| answers.next().unwrap())
 }
 
-/// What one served request answers.
 #[allow(
     dead_code,
     reason = "shared support is compiled per integration test target"
@@ -94,8 +132,6 @@ pub enum Answer {
     Hang(std::time::Duration),
 }
 
-/// Serves `count` requests on one listener, dispatching on the request path so
-/// a catalog GET, a Messages POST and a route GET can answer differently.
 #[allow(
     dead_code,
     reason = "shared support is compiled per integration test target"
@@ -213,6 +249,7 @@ pub fn command(base: &str, prompt: &str) -> FixtureCommand {
         .env("ANTHROPIC_BASE_URL", base)
         .env("ANTHROPIC_API_KEY", "magpie")
         .env("MEI_DOCTOR_DIR", doctor.path())
+        .env("MEI_DOCTOR_TOOLCHAINS", "off")
         .env_remove("HARNESS_EXTRA")
         .env_remove("MEI_CAPTURE_DIR")
         .env_remove("MEI_CAPTURE_CREATED");

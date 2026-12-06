@@ -13,10 +13,13 @@ use serde_json::Value;
 use crate::error::{Code, Diagnostic, Error, Result};
 
 mod cache;
+pub mod cargo_proxy;
 mod install;
 mod lock;
 mod support;
+pub(crate) mod toolchain;
 
+pub(crate) use cache::state_root;
 use cache::{decode_path, read_environment, write_environment};
 use lock::LOCK_WAIT;
 use support::{Version, python_supported};
@@ -48,7 +51,14 @@ impl Environment {
     }
 
     pub fn child_path(&self) -> Result<OsString> {
-        let mut entries = Vec::new();
+        self.child_path_with(std::iter::empty())
+    }
+
+    pub(crate) fn child_path_with<'a>(
+        &self,
+        managed: impl Iterator<Item = &'a Path>,
+    ) -> Result<OsString> {
+        let mut entries: Vec<_> = managed.map(Path::to_path_buf).collect();
         if let Some(parent) = self.uv.executable.parent() {
             entries.push(parent.to_path_buf());
         }
@@ -122,7 +132,10 @@ impl<'a> Request<'a> {
 }
 
 pub fn ensure(now: u64) -> Result<Environment> {
-    let root = cache::state_root()?;
+    ensure_at(now, state_root()?)
+}
+
+pub(crate) fn ensure_at(now: u64, root: PathBuf) -> Result<Environment> {
     ensure_with(
         Request::new(root, env!("CARGO_PKG_VERSION"), now),
         probe_with,

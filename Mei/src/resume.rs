@@ -6,9 +6,10 @@
 use std::io::BufRead;
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::error::{Code, Diagnostic, Result};
+use crate::transport::SessionId;
 
 fn failure(
     action: impl Into<String>,
@@ -40,16 +41,43 @@ pub fn read(path: &Path) -> Result<Vec<Value>> {
 #[derive(Default)]
 pub struct Session {
     pub history: crate::request::History,
-    pub system: Option<Value>,
+    pub system: Option<SystemSnapshot>,
+    pub id: Option<SessionId>,
+}
+
+pub struct SystemSnapshot {
+    pub(crate) value: Value,
+    pub(crate) managed: Map<String, Value>,
+}
+
+impl SystemSnapshot {
+    fn read(event: &mut Map<String, Value>) -> Option<Self> {
+        let value = event.remove("system")?;
+        let managed = match event.remove("toolchains") {
+            Some(Value::Object(versions)) => versions,
+            _ => Map::new(),
+        };
+        Some(Self { value, managed })
+    }
 }
 
 pub fn session(path: &Path) -> Result<Session> {
     let mut history = crate::request::History::default();
-    let system = replay(path, |message| history.push(&message).map(|_| ()))?;
-    Ok(Session { history, system })
+    let Metadata { system, id } = replay(path, |message| history.push(&message).map(|_| ()))?;
+    Ok(Session {
+        history,
+        system,
+        id,
+    })
 }
 
-fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<Option<Value>> {
+#[derive(Default)]
+struct Metadata {
+    system: Option<SystemSnapshot>,
+    id: Option<SessionId>,
+}
+
+fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<Metadata> {
     let file = std::fs::File::open(path).map_err(|err| {
         failure(
             "open the Mei resume log",
@@ -59,7 +87,7 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<Op
     })?;
     let mut reader = std::io::BufReader::new(file);
     let mut last = None;
-    let mut system = None;
+    let mut metadata = Metadata::default();
     let mut line = String::new();
     let mut line_number = 0_usize;
     loop {
@@ -75,20 +103,30 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<Op
         let source = line.strip_suffix('\n').map_or(line.as_str(), |source| {
             source.strip_suffix('\r').unwrap_or(source)
         });
-        let mut value: Value = serde_json::from_str(source).map_err(|err| {
-            failure(
-                "parse a Mei resume log line",
-                err.to_string(),
-                where_failed(),
-            )
-        })?;
+        let mut value: Value = match serde_json::from_str(source) {
+            Ok(value) => value,
+            Err(_) if is_raw_usage_observation(source) => continue,
+            Err(err) => {
+                return Err(failure(
+                    "parse a Mei resume log line",
+                    err.to_string(),
+                    where_failed(),
+                )
+                .into());
+            }
+        };
         if value.get("type").and_then(Value::as_str) == Some("mei.obs") {
-            if system.is_none()
-                && value.get("kind").and_then(Value::as_str) == Some("system_prompt")
-            {
-                system = value
-                    .as_object_mut()
-                    .and_then(|record| record.remove("system"));
+            match value.get("kind").and_then(Value::as_str) {
+                Some("system_prompt") if metadata.system.is_none() => {
+                    metadata.system = value.as_object_mut().and_then(SystemSnapshot::read);
+                }
+                Some("session") if metadata.id.is_none() => {
+                    metadata.id = value
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .and_then(SessionId::parse);
+                }
+                _ => {}
             }
             continue;
         }
@@ -144,7 +182,7 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<Op
         append(Value::Object(object))?;
     }
     let offending = match last {
-        Some((true, Some(Value::String(stop)))) if stop == "end_turn" => return Ok(system),
+        Some((true, Some(Value::String(stop)))) if stop == "end_turn" => return Ok(metadata),
         Some((true, stop)) => offending_value(stop.as_ref()),
         Some((false, _)) => "\"user\"".to_owned(),
         None => "<empty log>".to_owned(),
@@ -156,6 +194,14 @@ fn replay(path: &Path, mut append: impl FnMut(Value) -> Result<()>) -> Result<Op
     )
     .with_value(offending)
     .into())
+}
+
+fn is_raw_usage_observation(source: &str) -> bool {
+    serde_json::from_str::<crate::transport::MessagesReply>(source).is_ok_and(|record| {
+        record.usage.is_some()
+            && record.fields.get("type").and_then(Value::as_str) == Some("mei.obs")
+            && record.fields.get("kind").and_then(Value::as_str) == Some("usage")
+    })
 }
 
 #[cfg(test)]

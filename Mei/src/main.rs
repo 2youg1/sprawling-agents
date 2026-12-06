@@ -12,9 +12,12 @@ use mei::acp::{self, Outcome, StopReason, Turn};
 use mei::error::{Code, Diagnostic, Error, Result};
 use mei::launch;
 use mei::request::Request;
-use mei::{agent, doctor, observation, python, resume, steer, transport, workspace};
+use mei::{agent, observation, python, resume, steer, transport, workspace};
 
 fn main() -> ExitCode {
+    if let Some(status) = mei::doctor::cargo_proxy::run() {
+        return status;
+    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -169,11 +172,24 @@ fn run_headless(arguments: Arguments) -> Result<String> {
     let base = launch::environment_or("ANTHROPIC_BASE_URL", launch::DEFAULT_BASE)?;
     let key = launch::environment_or("ANTHROPIC_API_KEY", "magpie")?;
     let mut client = transport::Client::new(&base, key)?;
+    let resuming = session.is_some();
+    let resume::Session {
+        history,
+        system,
+        id,
+    } = session.unwrap_or_default();
+    let new_session = id.is_none();
+    let id = match id {
+        Some(id) => id,
+        None => transport::SessionId::generate()?,
+    };
+    client.bind_session(id.clone());
     let (model, discovered) = launch::resolve_model(&mut client, now)?;
     let extra = launch::parse_extra(launch::optional_environment("HARNESS_EXTRA")?.as_deref())?;
-    let guide = match session {
-        Some(_) => None,
-        None => workspace::read_new_session()?,
+    let guide = if resuming {
+        None
+    } else {
+        workspace::read_new_session()?
     };
     if guide.is_some() {
         observation::write(
@@ -182,21 +198,35 @@ fn run_headless(arguments: Arguments) -> Result<String> {
             "trace loaded workspace instructions",
         )?;
     }
-    let environment = doctor::ensure(now)?;
-    let resume::Session { history, system } = session.unwrap_or_default();
     let record_system = system.is_none();
-    let fields = launch::request_settings(&model, extra, &environment, system)?;
+    let (environment, fields) = launch::prepare_request(&model, extra, system, now)?;
     trace_model(&fields, discovered.as_ref())?;
-    if record_system && let Some(system) = fields.get("system") {
+    if new_session {
         observation::write(
             &mut std::io::stderr(),
-            &json!({"type": "mei.obs", "kind": "system_prompt", "system": system}),
+            &json!({"type": "mei.obs", "kind": "session", "id": id.as_str()}),
+            "trace the Magpie session identifier for recovery",
+        )?;
+    }
+    if record_system && let Some(system) = fields.get("system") {
+        let mut event = serde_json::Map::from_iter([
+            ("type".to_owned(), Value::from("mei.obs")),
+            ("kind".to_owned(), Value::from("system_prompt")),
+            ("system".to_owned(), system.clone()),
+        ]);
+        let toolchains = environment.managed_toolchains();
+        if !toolchains.is_empty() {
+            event.insert("toolchains".to_owned(), Value::Object(toolchains));
+        }
+        observation::write(
+            &mut std::io::stderr(),
+            &Value::Object(event),
             "trace the system prompt for session recovery",
         )?;
     }
     let mut request = Request::new(fields, history)?;
     let prompt = workspace::opening_content(guide.as_deref(), &prompt);
-    let mut python = python::Py::prepare_in(&environment)?;
+    let mut python = environment.prepare_python()?;
     let mut intake = match launch::optional_environment("MEI_STEER_PATH")? {
         Some(path) => Some(steer::Intake::open(path)?),
         None => None,
@@ -228,10 +258,11 @@ fn run_acp() -> Result<()> {
     let base = launch::environment_or("ANTHROPIC_BASE_URL", launch::DEFAULT_BASE)?;
     let key = launch::environment_or("ANTHROPIC_API_KEY", "magpie")?;
     let mut client = transport::Client::new(&base, key)?;
+    client.bind_session(transport::SessionId::generate()?);
     let (model, discovered) = launch::resolve_model(&mut client, now)?;
     let extra = launch::parse_extra(launch::optional_environment("HARNESS_EXTRA")?.as_deref())?;
-    let environment = doctor::ensure(now)?;
-    let fields = launch::request_settings(&model, extra, &environment, None)?;
+    let startup = launch::Startup::new(extra, None, now)?;
+    let mut settings = None;
     let mut python: Option<python::Py> = None;
     let mut request: Option<Request> = None;
     let mut guide_pending = true;
@@ -239,9 +270,28 @@ fn run_acp() -> Result<()> {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let result = acp::serve(stdin, stdout, |turn: Turn| {
-        if !turn.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
-            launch::bind_python_to_cwd(&mut python, &mut opened_cwd, &turn.cwd, &environment)?;
+        if turn.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(Outcome {
+                stop: StopReason::Cancelled,
+                text: String::new(),
+            });
         }
+        let (environment, fields) = match settings.as_ref() {
+            Some(settings) => settings,
+            None => {
+                acp::enter_cwd(&turn.cwd)?;
+                opened_cwd = Some(turn.cwd.clone());
+                let prepared = startup.finish(&model, Some(&turn.cancelled));
+                if turn.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+                    return Ok(Outcome {
+                        stop: StopReason::Cancelled,
+                        text: String::new(),
+                    });
+                }
+                settings.insert(prepared)
+            }
+        };
+        environment.bind_python_to_cwd(&mut python, &mut opened_cwd, &turn.cwd)?;
         if turn.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
             return Ok(Outcome {
                 stop: StopReason::Cancelled,
@@ -258,7 +308,7 @@ fn run_acp() -> Result<()> {
                     None
                 };
                 guide_pending = false;
-                trace_model(&fields, discovered.as_ref())?;
+                trace_model(fields, discovered.as_ref())?;
                 let body = request.insert(Request::new(fields.clone(), Default::default())?);
                 (
                     body,

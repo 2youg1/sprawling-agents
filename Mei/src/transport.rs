@@ -9,10 +9,14 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 mod response;
+mod session;
 mod upload;
+pub(crate) use response::MessagesReply;
 use response::{Response, idle_is_open};
+pub use session::SessionId;
 pub(crate) use upload::Upload;
 
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::catalog::{self, Selection};
@@ -44,7 +48,8 @@ pub struct Client {
     authority: String,
     addresses: Vec<SocketAddr>,
     key: String,
-    session: Option<String>,
+    session: Option<SessionId>,
+    observe_route: bool,
     timeouts: Timeouts,
     probe: Timeouts,
     idle: Mutex<Option<TcpStream>>,
@@ -104,6 +109,7 @@ impl Client {
             addresses,
             key,
             session: None,
+            observe_route: false,
             idle: Mutex::new(None),
             compression_probe: None,
             probe: Timeouts {
@@ -115,12 +121,19 @@ impl Client {
         })
     }
 
-    pub fn discover(&mut self, now: u64) -> Result<Selection> {
+    pub fn bind_session(&mut self, session: SessionId) {
+        self.session = Some(session);
+    }
+
+    pub fn discover(&mut self, _now: u64) -> Result<Selection> {
         let compression = upload::Compression::from_env(&self.addresses)?;
         let answer = self.get("/v1/models", &self.timeouts, Some(&self.key))?;
         let selection = catalog::select(&answer)?;
+        if self.session.is_none() {
+            self.bind_session(SessionId::generate()?);
+        }
         self.compression_probe = compression.probe(&answer);
-        self.session = Some(format!("mei-{}-{now}", std::process::id()));
+        self.observe_route = true;
         Ok(selection)
     }
 
@@ -132,6 +145,14 @@ impl Client {
     }
 
     pub fn post(&self, request: &Value, pulse: &mut dyn Write) -> Result<Value> {
+        self.post_as(request, pulse)
+    }
+
+    pub(crate) fn post_as<T: DeserializeOwned>(
+        &self,
+        request: &Value,
+        pulse: &mut dyn Write,
+    ) -> Result<T> {
         let body = serde_json::to_vec(request).map_err(|err| {
             protocol(
                 "serialize a Messages request",
@@ -142,17 +163,16 @@ impl Client {
         self.post_parts([&body, &[]], &mut Upload::default(), pulse)
     }
 
-    pub(crate) fn post_parts(
+    pub(crate) fn post_parts<T: DeserializeOwned>(
         &self,
         parts: [&[u8]; 2],
         upload: &mut Upload,
         pulse: &mut dyn Write,
-    ) -> Result<Value> {
+    ) -> Result<T> {
         let path = format!("http://{}/v1/messages", self.authority);
-        let session = self
-            .session
-            .as_ref()
-            .map_or_else(String::new, |s| format!("X-Magpie-Session: {s}\r\n"));
+        let session = self.session.as_ref().map_or_else(String::new, |s| {
+            format!("X-Magpie-Session: {}\r\n", s.as_str())
+        });
         let upload::Body { parts, encoding } = upload.body(parts, self)?;
         let mut stream = self.open(&self.timeouts, &path)?;
         let head = format!(
@@ -174,7 +194,7 @@ impl Client {
             )
         })?;
         let answer = self.receive(stream, &self.timeouts, ResponseTrace { pulse, path: &path })?;
-        if self.session.is_some() {
+        if self.observe_route {
             let route = match self.route_observation() {
                 Ok(route) => route,
                 Err(error) => json!({
@@ -187,33 +207,6 @@ impl Client {
             observation::write(pulse, &route, "trace a Magpie route observation")?;
         }
         Ok(answer)
-    }
-
-    fn route_observation(&self) -> Result<Value> {
-        let Some(session) = &self.session else {
-            return Err(Error::Diagnostic(Diagnostic::new(
-                Code::Protocol,
-                "observe a Magpie route without a session",
-                "the client has no X-Magpie-Session id",
-                "use discover before post, or leave HARNESS_MODEL explicit",
-            )));
-        };
-        let target = format!("/v1/magpie/route?session={session}");
-        let answer = self.get(&target, &self.probe, Some(&self.key))?;
-        let route = catalog::route(&answer)?;
-        let effort_source = if route.effort.is_some() {
-            "actual"
-        } else {
-            "unstated"
-        };
-        Ok(json!({
-            "type": "mei.obs",
-            "kind": "route",
-            "available": true,
-            "model": route.model,
-            "effort": route.effort,
-            "effort_source": effort_source,
-        }))
     }
 
     fn get(&self, target: &str, budget: &Timeouts, key: Option<&str>) -> Result<Value> {
@@ -242,12 +235,12 @@ impl Client {
         )
     }
 
-    fn receive(
+    fn receive<T: DeserializeOwned>(
         &self,
         mut stream: TcpStream,
         budget: &Timeouts,
         trace: ResponseTrace<'_>,
-    ) -> Result<Value> {
+    ) -> Result<T> {
         let (value, reusable) = read_response(&mut stream, budget, trace, Read::read)?;
         if reusable {
             *self
@@ -307,12 +300,12 @@ impl Client {
     clippy::arithmetic_side_effects,
     reason = "the IO budget is measured from the transport's own monotonic clock, and a Duration added to an Instant cannot wrap inside any configured budget"
 )]
-fn read_response(
+fn read_response<T: DeserializeOwned>(
     stream: &mut TcpStream,
     timeouts: &Timeouts,
     ResponseTrace { pulse, path }: ResponseTrace<'_>,
     mut read: impl FnMut(&mut TcpStream, &mut [u8]) -> std::io::Result<usize>,
-) -> Result<(Value, bool)> {
+) -> Result<(T, bool)> {
     let mut last_pulse = Instant::now();
     let deadline = last_pulse + timeouts.io;
     let mut response = Response::default();

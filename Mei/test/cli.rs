@@ -13,10 +13,94 @@
 
 mod agent_loop;
 mod support;
+#[cfg(unix)]
+mod toolchain;
 
 use std::process::Command;
 
 use serde_json::Value;
+
+#[test]
+fn resumed_requests_preserve_the_cache_prefix_and_gateway_affinity() {
+    for model in ["anthropic/claude-sonnet", "openai/gpt-5.6"] {
+        let reply = "ok";
+        let raw_usage = r#"{"input_tokens":12,"cache_read_input_tokens":4096,"cache_creation_input_tokens":76,
+                "cache_creation":{"ephemeral_5m_input_tokens":76},
+                "vendor_detail":{"counter":123456789012345678901234567890,"wide":1e1000}}"#;
+        let (base, gateway) = support::serve_with_session(3, move |_, _| {
+            serde_json::value::RawValue::from_string(format!(
+                r#"{{"stop_reason":"end_turn","content":"{reply}","model":"{model}","usage":{raw_usage}}}"#,
+            )).unwrap()
+        });
+        let run = |resume: Option<&std::path::Path>| {
+            let mut command = support::command(
+                &base,
+                "Inspect the same workspace and return a concise report.",
+            );
+            command.env("HARNESS_MODEL", model);
+            if let Some(log) = resume {
+                command.arg("--resume").arg(log);
+            }
+            let output = command.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stderr).unwrap()
+        };
+
+        let first = run(None);
+        let log = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(log.path(), &first).unwrap();
+        let resumed = run(Some(log.path()));
+        let fresh = run(None);
+        let requests = gateway.join().unwrap();
+        let [opening, continued, fresh_request] = requests.as_slice() else {
+            panic!("three messages requests expected");
+        };
+        assert!(opening.session.is_some());
+        assert_eq!(opening.session, continued.session);
+        assert_ne!(opening.session, fresh_request.session);
+        let (opening, continued) = (&opening.body, &continued.body);
+        assert_eq!(opening["tools"], continued["tools"]);
+        assert_eq!(opening["system"], continued["system"]);
+        assert_eq!(opening["messages"][0], continued["messages"][0]);
+        assert_eq!(
+            continued["messages"][1],
+            serde_json::json!({"role": "assistant", "content": reply})
+        );
+        for fields in [opening, continued] {
+            for policy in [
+                "cache_control",
+                "prompt_cache_retention",
+                "prompt_cache_key",
+            ] {
+                assert!(fields.get(policy).is_none());
+            }
+        }
+        assert!(!resumed.contains("\"kind\":\"session\""));
+        for trace in [first, resumed, fresh] {
+            assert!(trace.contains("123456789012345678901234567890"));
+            let event = trace
+                .lines()
+                .map(|line| {
+                    serde_json::from_str::<
+                        std::collections::BTreeMap<String, Box<serde_json::value::RawValue>>,
+                    >(line)
+                    .unwrap()
+                })
+                .find(|record| {
+                    record
+                        .get("kind")
+                        .is_some_and(|kind| kind.get() == "\"usage\"")
+                })
+                .unwrap();
+            assert_eq!(event["usage"].get(), raw_usage.replace('\n', ""));
+            assert_eq!(event["model"].get(), format!("\"{model}\""));
+        }
+    }
+}
 
 #[cfg(unix)]
 #[test]

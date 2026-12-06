@@ -3,9 +3,32 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use serde_json::Value;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+use serde_json::value::RawValue;
+use serde_json::{Map, Value};
 
 use crate::error::{Error, Result, protocol};
+
+#[derive(Deserialize)]
+pub(crate) struct MessagesReply {
+    #[serde(default, deserialize_with = "present_usage")]
+    pub(crate) usage: Option<Box<RawValue>>,
+    #[serde(flatten)]
+    pub(crate) fields: Map<String, Value>,
+}
+
+fn present_usage<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<Box<RawValue>>, D::Error> {
+    let raw = Box::<RawValue>::deserialize(deserializer)?;
+    if raw.get().contains(['\r', '\n']) {
+        return RawValue::from_string(raw.get().replace(['\r', '\n'], ""))
+            .map(Some)
+            .map_err(serde::de::Error::custom);
+    }
+    Ok(Some(raw))
+}
 
 struct Head {
     status: u16,
@@ -44,7 +67,7 @@ impl Response {
         Ok(self.bytes.len() == end)
     }
 
-    pub(super) fn finish(self) -> Result<(Value, bool)> {
+    pub(super) fn finish<T: DeserializeOwned>(self) -> Result<(T, bool)> {
         let head = self.head.ok_or_else(|| {
             protocol(
                 "parse the HTTP header/body boundary",
@@ -195,7 +218,7 @@ mod tests {
                 offset == bytes.len()
             );
             assert!(response.extend(&bytes[offset..]).unwrap());
-            assert_eq!(response.finish().unwrap(), (Value::from(42), true));
+            assert_eq!(response.finish::<Value>().unwrap(), (Value::from(42), true));
         }
     }
 }

@@ -12,7 +12,7 @@ use crate::error::{Error, Result};
 
 const CACHE_SCHEMA: u64 = 1;
 
-pub(super) fn state_root() -> Result<PathBuf> {
+pub(crate) fn state_root() -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("MEI_DOCTOR_DIR") {
         if path.is_empty() {
             return Err(failure(
@@ -90,7 +90,7 @@ pub(super) fn read_environment(paths: &Paths, release: &str) -> Result<Option<En
     })
 }
 
-fn program(value: &Value, key: &str) -> Option<Program> {
+pub(super) fn program(value: &Value, key: &str) -> Option<Program> {
     let item = value.get(key)?;
     let version = item.get("version")?.as_str()?;
     let executable = decode_path(item.get("executable")?)?;
@@ -139,9 +139,6 @@ pub(super) fn write_environment(
         )
         .at(&temporary)
     })?;
-    // `rename` replaces the target on every platform this tree builds for, so
-    // concurrent writers of the same record converge instead of leaving the
-    // cache absent for a reader that is mid-probe.
     std::fs::rename(&temporary, &paths.cache).map_err(|err| {
         failure(
             "publish the doctor cache",
@@ -161,7 +158,7 @@ pub(super) fn temporary_cache_path(paths: &Paths) -> PathBuf {
     ))
 }
 
-fn program_json(program: &Program) -> Value {
+pub(super) fn program_json(program: &Program) -> Value {
     json!({"version": program.version, "executable": encode_path(&program.executable)})
 }
 

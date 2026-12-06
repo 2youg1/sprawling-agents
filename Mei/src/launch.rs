@@ -3,7 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use serde_json::{Value, json};
+use std::borrow::Cow;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+
+use serde_json::{Map, Value, json};
 
 use crate::agent;
 use crate::doctor;
@@ -117,6 +121,120 @@ pub fn request_settings(
     environment: &doctor::Environment,
     saved_system: Option<Value>,
 ) -> Result<serde_json::Map<String, Value>> {
+    let prompt = system_prompt_source(extra.as_ref(), saved_system)?;
+    let environment = PreparedEnvironment {
+        base: environment.clone(),
+        tools: Default::default(),
+    };
+    Ok(assemble_settings(model, extra, &environment, prompt))
+}
+
+pub fn prepare_request(
+    model: &str,
+    extra: Option<Map<String, Value>>,
+    saved_system: Option<crate::resume::SystemSnapshot>,
+    now: u64,
+) -> Result<(PreparedEnvironment, Map<String, Value>)> {
+    Ok(Startup::new(extra, saved_system, now)?.finish(model, None))
+}
+
+pub struct Startup {
+    root: PathBuf,
+    environment: doctor::Environment,
+    prompt: SystemPrompt,
+    managed: Map<String, Value>,
+    extra: Option<Map<String, Value>>,
+}
+
+impl Startup {
+    pub fn new(
+        extra: Option<Map<String, Value>>,
+        saved_system: Option<crate::resume::SystemSnapshot>,
+        now: u64,
+    ) -> Result<Self> {
+        let (saved_system, managed) = saved_system.map_or_else(
+            || (None, Map::new()),
+            |saved| (Some(saved.value), saved.managed),
+        );
+        let root = doctor::state_root()?;
+        Ok(Self {
+            managed,
+            prompt: system_prompt_source(extra.as_ref(), saved_system)?,
+            environment: doctor::ensure_at(now, root.clone())?,
+            root,
+            extra,
+        })
+    }
+
+    pub fn finish(
+        &self,
+        model: &str,
+        cancelled: Option<&AtomicBool>,
+    ) -> (PreparedEnvironment, Map<String, Value>) {
+        let tools = match &self.prompt {
+            SystemPrompt::Template(template) => {
+                let tools = system_prompt::selected_tools(template);
+                doctor::toolchain::select(&self.root, &self.environment.python, &tools, cancelled)
+            }
+            SystemPrompt::Fixed(_) => doctor::toolchain::restore(&self.root, &self.managed),
+        };
+        let environment = PreparedEnvironment {
+            base: self.environment.clone(),
+            tools,
+        };
+        let fields =
+            assemble_settings(model, self.extra.clone(), &environment, self.prompt.clone());
+        (environment, fields)
+    }
+}
+
+pub struct PreparedEnvironment {
+    base: doctor::Environment,
+    tools: doctor::toolchain::Selection,
+}
+
+impl PreparedEnvironment {
+    pub fn managed_toolchains(&self) -> Map<String, Value> {
+        self.tools.managed_tools()
+    }
+
+    pub fn prepare_python(&self) -> Result<python::Py> {
+        let path = self.base.child_path_with(self.tools.managed_bins())?;
+        python::Py::prepare_configured(&self.base, path)
+    }
+
+    pub fn bind_python_to_cwd(
+        &self,
+        python: &mut Option<python::Py>,
+        bound: &mut Option<PathBuf>,
+        cwd: &std::path::Path,
+    ) -> Result<()> {
+        bind_python(python, bound, cwd, || self.prepare_python())
+    }
+}
+
+#[derive(Clone)]
+enum SystemPrompt {
+    Template(Cow<'static, str>),
+    Fixed(Value),
+}
+
+fn system_prompt_source(
+    extra: Option<&Map<String, Value>>,
+    saved_system: Option<Value>,
+) -> Result<SystemPrompt> {
+    match saved_system.or_else(|| extra.and_then(|fields| fields.get("system").cloned())) {
+        Some(system) => Ok(SystemPrompt::Fixed(system)),
+        None => Ok(SystemPrompt::Template(system_prompt::template()?)),
+    }
+}
+
+fn assemble_settings(
+    model: &str,
+    extra: Option<Map<String, Value>>,
+    environment: &PreparedEnvironment,
+    prompt: SystemPrompt,
+) -> Map<String, Value> {
     let mut fields = serde_json::Map::from_iter([
         ("model".to_owned(), Value::from(model)),
         ("max_tokens".to_owned(), Value::from(MAX_TOKENS)),
@@ -127,17 +245,21 @@ pub fn request_settings(
         ),
         (
             "tools".to_owned(),
-            Value::Array(vec![python_tool(environment)]),
+            Value::Array(vec![python_tool(&environment.base)]),
         ),
     ]);
     fields.extend(extra.into_iter().flatten());
     fields.remove("messages");
-    if let Some(system) = saved_system {
-        fields.insert("system".to_owned(), system);
-    } else if let serde_json::map::Entry::Vacant(system) = fields.entry("system") {
-        system.insert(Value::from(system_prompt::render(environment)?));
-    }
-    Ok(fields)
+    let system = match prompt {
+        SystemPrompt::Fixed(value) => value,
+        SystemPrompt::Template(template) => Value::from(system_prompt::render(
+            template,
+            &environment.base,
+            &environment.tools,
+        )),
+    };
+    fields.insert("system".to_owned(), system);
+    fields
 }
 
 pub fn initial_request(
@@ -185,6 +307,17 @@ pub fn bind_python_to_cwd(
     cwd: &std::path::Path,
     environment: &doctor::Environment,
 ) -> Result<()> {
+    bind_python(python, bound, cwd, || {
+        crate::python::Py::prepare_in(environment)
+    })
+}
+
+fn bind_python(
+    python: &mut Option<crate::python::Py>,
+    bound: &mut Option<PathBuf>,
+    cwd: &std::path::Path,
+    prepare: impl FnOnce() -> Result<crate::python::Py>,
+) -> Result<()> {
     if bound.as_deref() != Some(cwd) {
         if let Some(mut previous) = python.take() {
             previous.kill_and_wait()?;
@@ -193,7 +326,7 @@ pub fn bind_python_to_cwd(
         *bound = Some(cwd.to_path_buf());
     }
     if python.is_none() {
-        *python = Some(crate::python::Py::prepare_in(environment)?);
+        *python = Some(prepare()?);
     }
     Ok(())
 }

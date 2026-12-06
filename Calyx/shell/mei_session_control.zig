@@ -18,6 +18,15 @@ const ResumeArg = enum { typed, resolved };
 pub fn dispatch(ui: anytype, typed: []const u8) Action {
     const parsed = command.parse(typed);
     if (parsed == .quit) return .quit;
+    if (parsed == .show_usage) {
+        const arena = ui.frame_arena.allocator();
+        const report = ui.seen.usageReport(arena) catch {
+            ui.printNote("could not display the provider usage reports");
+            return .handled;
+        };
+        ui.print(report);
+        return .handled;
+    }
     if (ui.process != null) {
         if (parsed == .task) return .steer;
         ui.printNote("one Mei task is already running; Esc stops it");
@@ -40,8 +49,8 @@ pub fn dispatch(ui: anytype, typed: []const u8) Action {
             }
         },
         .change_effort => return .effort_menu,
-        .unknown => ui.printNote("unknown Mei command; available: /new, /resume [jsonl], /effect, /quit"),
-        .quit => unreachable,
+        .unknown => ui.printNote("unknown Mei command; available: /new, /resume [jsonl], /effect, /usage, /quit"),
+        .quit, .show_usage => unreachable,
     }
     return .handled;
 }

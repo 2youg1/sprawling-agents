@@ -36,14 +36,16 @@ Calyx 通过 `MEI_CAPTURE_CREATED=1` 把空目录交给 Mei。成功段保留 se
   无参 `/resume` 恢复刚离开的非空会话。`/e`/`/effect` 打开 Magpie `reasoning_levels` 的二级选单，选择下一次请求的 effort。
   横幅显示 cwd、已有 Git 分支和已加载的 `AGENTS.md`；composer 显示实际或 requested model/effort、会话累计 `step` 和会话累计输入 token；
   已用量是 `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`，不是累计多轮账单。
+  `/usage` 显示记录中的每次供应商响应的完整 usage JSON，包括缓存读取、写入和供应商特有字段。
+  命中汇总只使用供应商同时报告可比输入总量与缓存读取量的响应。回放、恢复与进行中的任务均可查看。
   状态行在当前列宽内排版：room 名保留可见，过长 offer 以省略号截断；不得为画不下的 offer 预留空白挤掉 room。
   运行中用一处活动状态区分等待模型和执行工具；`mei.obs` pulse/model/route/usage 不落成 Note；图片块只显示简短图片提示，不显示 base64；Esc 在 Windows 上结束子树。
   Mei 视口在进入时清屏并立刻画出贴底的 composer；转写（含用户自己的每一轮）整帧重画，长答复向上滚动，输入框留在窗口底部；终端尺寸变化按新的列宽重排。`/ ` 打开 Mei 自己的命令菜单。方向键只在输入的最前／最后（或正在翻历史时）召回历史，否则在多行间移动，宽字符按列对齐。Python 调用默认折叠，显示状态与耗时，可展开输入、输出或两者。Mei 横幅不写 WebUI 提示。城继续使用主屏增量帧。
   Esc 仅清草稿或停止当前 run，空闲时不动作，绝不退出 Calyx；只有 `/quit`/`/q` 关闭终端面并回收其子树。
   `/resume <jsonl>` 在切换前拒绝空文件、损坏行与不满足 Mei 消息契约的日志，诊断为 `E_MEI_SESSION` toml 块；无参 `/resume` 在无非空前会话时提示明示路径。
-  成功回合将 Mei 发出的 `mei.obs system_prompt` 与消息一同提交，恢复时由 Mei 读取该快照。转写不显示此行。
+  成功回合将 Mei 发出的 `mei.obs system_prompt` 和 `mei.obs session` 与消息一同提交，恢复时由 Mei 读取快照与会话 ID。转写省略这两行。
   任务进行中提交的普通文本是 Steer：写入该 run 的 `MEI_STEER_PATH` JSONL，不启新进程、不杀组；
-  Mei 在下一波工具结果末尾消费它。斜杠命令在运行中仍被拒绝（Esc 才是停止）。
+  Mei 在下一波工具结果末尾消费它。运行中可用 `/usage` 查看用量，Esc 停止当前运行，`/quit` 关闭终端面；其余斜杠命令等待任务结束。
 - 城：`sprawling` 经宿主 ABI 进入同一套 Zig 壳；斜杠、远程钩子、生命周期与今日 Console 合同一致。
   CLI 的 Esc 每次只执行一个动作：关菜单、清草稿，或向宿主提交 `/stop`，复用当前房间的
   run 选择和空闲反馈。安静宿主的 Esc 请求回到 CLI，尚未确认的 `/quit` 用 Esc 取消确认。
@@ -331,7 +333,8 @@ python 调用允许的图片总量与 JSON 信封。被否：①加大固定缓�
 3. 线型：`{"type":"mei.stream","kind":"delta","text":…}` 追加草稿；
    `{"type":"mei.stream","kind":"commit"}` 把草稿提交为 `Reply`。完整
    `role`/`content` assistant 行仍按既有投影；若当时有草稿则先丢弃草稿再投影完整正文。
-4. 会话 JSONL 收完整消息行及恢复所需的 `mei.obs system_prompt`；`mei.stream` 不进 `pending` 追加。
+4. 会话 JSONL 收完整消息行、恢复所需的 `mei.obs system_prompt`、`mei.obs session` 和供应商 `mei.obs usage`。
+   失败的已建立会话可追加已收到的 usage 与累计计数，继续排除未完成的消息。`mei.stream` 不进 `pending` 追加。
 5. 本决定只约束 Calyx CLI（Mei 面）；不改 RefRain；不强制 Mei 核改 D2 非流式 HTTP——
    核仍可发完整消息，壳侧节拍对突发完整行与增量行同样生效。
 
