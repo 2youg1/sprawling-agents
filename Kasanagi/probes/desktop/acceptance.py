@@ -284,6 +284,43 @@ def scenario(window, directory):
     window.control("Initial reader group ownership restored on this device.")
 
 
+def legacy_scenario(window, directory, fixture):
+    first_message = "Synthetic legacy paragraph 在旧版中保存"
+    second_message = "Second paragraph from the legacy relay"
+    command("xdotool", "windowsize", "--sync", window.window, "1220", "810")
+    window.enter("Project file path", str(directory / "legacy.kasanagi"))
+    window.enter("Project passphrase", PASSPHRASE)
+    window.click("Create Project")
+    window.enter("Plan title", "Migration")
+    window.click("Create plan")
+    window.enter("Page title", "Reviewed old history")
+    window.click("Create page")
+    window.click("Legacy history")
+    window.enter("Old export file", str(fixture / "archive.ksnb"))
+    window.enter("Relay copy directory", str(fixture / "relay"))
+    window.enter("Old channel name", "alice")
+    window.enter("Old export recovery key", (fixture / "recovery.txt").read_text(encoding="utf-8"))
+    window.click("Verify and preview")
+    window.control(first_message)
+    window.control(second_message)
+    window.click("Entry 0")
+    window.click("This Project device")
+    window.click("Save selected local copies")
+    window.control("Staged local copies")
+    window.click("Done")
+    window.click("Close Project")
+    window.enter("Project passphrase", PASSPHRASE)
+    window.click("Open Project")
+    window.click("Migration")
+    window.click("Reviewed old history")
+    window.click("Legacy history")
+    window.control("Staged local copies")
+    window.control(first_message)
+    labels = dict(window.controls())
+    if second_message in labels or not any(label.startswith("Legacy peer ") for label in labels):
+        raise RuntimeError("The reopened page must expose only the selected copy and its local source")
+
+
 def role_scenario(window, directory, worker):
     command("xdotool", "windowsize", "--sync", window.window, "1360", "1000")
     checkout = directory / "role-repository"
@@ -461,18 +498,23 @@ if __name__ == "__main__":
     scenario_options = parser.add_mutually_exclusive_group()
     scenario_options.add_argument("--agent-role-executable", type=Path, help="run the local three-role acceptance using the native MCP probe")
     scenario_options.add_argument("--repository", action="store_true", help="review a disposable Git checkout in the native desktop")
+    scenario_options.add_argument("--legacy-fixture", type=Path, help="review and import the fixture from legacy_fixture.py")
     arguments = parser.parse_args()
     if not os.environ.get("DISPLAY"):
         parser.error("start an isolated X11 display before running this check")
     role_program = arguments.agent_role_executable
     if role_program is not None:
         drive = partial(role_scenario, worker=role_program.resolve(strict=True))
+    elif arguments.legacy_fixture is not None:
+        drive = partial(legacy_scenario, fixture=arguments.legacy_fixture.resolve(strict=True))
     else:
         drive = repository_scenario if arguments.repository else scenario
     with TemporaryDirectory(prefix="kasanagi-desktop-") as temporary:
         run(arguments.desktop.resolve(strict=True), Path(temporary), drive)
     if arguments.repository:
         print("Native desktop reviewed and bound an exact repository summary, opened its margin and refused a second checkout.")
+    elif arguments.legacy_fixture is not None:
+        print("Native desktop exposed the reviewed legacy entries and retained only the selected copy after reopen.")
     elif role_program is None:
         print("Native desktop kept narrow-window focus visible, restored the draft across project switches, and resumed its initial reader group after a trusted reopen.")
     else:

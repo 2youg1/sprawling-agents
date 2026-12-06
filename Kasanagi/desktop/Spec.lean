@@ -98,7 +98,9 @@ relay copy in the desktop, verifies the backup and preserved stream, selects the
 entries and current Project readers, then stages local copies. A Project-local
 anonymous label names the old source. The selected page and audience are
 checked again in the same storage operation as the copy. The publication and
-delivery actions are outside this import state. -/
+delivery actions are outside this import state. A screen reader can inspect
+each preview excerpt before selection and read the staged excerpt and its
+local source label on reopen. -/
 
 /-! 人在选中的段落批注区审核一个本地任务。预览列出逐字输入、实际的 Coordinator、二级角色、Worker 和本地审阅设备。
 所选程序的副本在可信端持有，授权后只启动标识与当前已签发范围相符的程序。Coordinator 与二级角色各可消耗一次

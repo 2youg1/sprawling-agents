@@ -6,13 +6,13 @@
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{Disableable as _, Selectable as _};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, div, px};
+use gpui_kit::{Context, Entity, Role, div, px};
 use kasanagi::legacy::LEGACY_VERSION;
 
 use crate::desktop::legacy::{LegacyAction, Review};
 use crate::desktop::{Action, Desktop};
 
-use super::{Palette, field_label, section_title, title};
+use super::{Palette, field_label, readable, section_title, title};
 
 impl Desktop {
     pub(super) fn legacy_view(&self, palette: Palette, cx: &mut Context<Self>) -> impl IntoElement {
@@ -21,6 +21,29 @@ impl Desktop {
             .as_ref()
             .and_then(|workspace| workspace.page_title())
             .unwrap_or("Selected page");
+        let copies = self.legacy.copies.iter().enumerate().map(|(index, entry)| {
+            let source = format!(
+                "{} · Verified legacy stream {LEGACY_VERSION} · Entry {}",
+                entry.source_label, entry.height,
+            );
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .bg(palette.margin)
+                .rounded_md()
+                .child(
+                    readable(("legacy-copy-source", index), Role::Paragraph, source)
+                        .text_sm()
+                        .text_color(palette.quiet),
+                )
+                .child(readable(
+                    ("legacy-copy-body", index),
+                    Role::Paragraph,
+                    sample(&entry.bytes),
+                ))
+        });
         div()
             .id("legacy-history")
             .flex_1()
@@ -72,22 +95,9 @@ impl Desktop {
                         panel.child(self.legacy_review(review, palette, cx))
                     })
                     .when(!self.legacy.copies.is_empty(), |panel| {
-                        panel.child(section_title("Staged local copies")).children(
-                            self.legacy.copies.iter().map(|entry| {
-                                div()
-                                .flex()
-                                .flex_col()
-                                .gap_1()
-                                .p_3()
-                                .bg(palette.margin)
-                                .rounded_md()
-                                .child(div().text_sm().text_color(palette.quiet).child(format!(
-                                    "{} · Verified legacy stream {LEGACY_VERSION} · Entry {}",
-                                    entry.source_label, entry.height,
-                                )))
-                                .child(sample(&entry.bytes))
-                            }),
-                        )
+                        panel
+                            .child(section_title("Staged local copies"))
+                            .children(copies)
                     }),
             )
     }
@@ -173,7 +183,11 @@ impl Desktop {
                         .outline()
                         .selected(review.selected.contains(&index)),
                     )
-                    .child(sample(entry.bytes()))
+                    .child(readable(
+                        ("legacy-preview-body", index),
+                        Role::Paragraph,
+                        sample(entry.bytes()),
+                    ))
             })
             .collect::<Vec<_>>();
         let readers = review

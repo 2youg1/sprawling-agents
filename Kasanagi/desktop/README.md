@@ -42,4 +42,6 @@ xvfb-run -a python3 Kasanagi/probes/desktop/acceptance.py target/kasanagi-deskto
 
 Pass `--repository` to exercise review, cancellation, attachment to a paragraph and refusal of a second checkout. This option uses `git` to build a disposable checkout.
 
+Pass `--legacy-fixture <directory>` with the synthetic fixture from `Kasanagi/release/legacy_fixture.py` to check that a screen reader can inspect both preview excerpts and read only the selected copy and its local source after reopening the Project.
+
 Build the [native MCP probe](../probes/mcp/README.md) and place the matching `kusanagi` beside the tested desktop executable. Pass `--agent-role-executable target/debug/kasanagi-mcp-probe` to the desktop acceptance command to exercise both handoffs, receipt review, adoption, human publication and a Coordinator that exits before returning a result.
