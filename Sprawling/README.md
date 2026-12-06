@@ -58,7 +58,7 @@ For release installation and first use, follow [Getting started](../docs/start/g
 
 ## The packages
 
-`cargo xtask docnum --write` generates the table below from three sources: `cargo metadata` gives the directory, the package name and the lib name; the `depmap` block in `ARCHITECTURE.md` gives the crates each one may depend on; and the `[family.<name>]` duties in [`architecture.toml`](../architecture.toml) give what each one owns. The `docnum` gate turns red when the table and its sources disagree, so change a source and run the command rather than editing a row. The package name is the one `cargo -p` takes, and it carries the `sprawling-` prefix because a name on crates.io is global; the lib name is the one Rust code writes in a path.
+`cargo xtask docnum --write` generates the table below. `cargo metadata` provides the directory, package name and library name. [`architecture.toml`](../architecture.toml) provides allowed dependencies in `[topology.crates]` and responsibilities in `[family.<name>]`. The `docnum` gate turns red when the table and its sources disagree, so change a source and run the command rather than editing a row. The package name is the one `cargo -p` takes, and it carries the `sprawling-` prefix because a name on crates.io is global; the lib name is the one Rust code writes in a path.
 
 <!-- xtask:begin crate_table -->
 | Directory | Package | Lib | Owns | May depend on | SPEC |
@@ -89,7 +89,7 @@ Two crates have a lint table of their own, the desktop's FFI seam `Sprawling/des
 
 ## Adding a crate
 
-1. A person rules on the new crate's place in the `depmap` block in `ARCHITECTURE.md` section 3, because the block is what the `depmap` gate holds every edge to.
+1. A person rules on the new crate's place in `[topology.crates]` in [`architecture.toml`](../architecture.toml), which the `depmap` gate enforces.
 2. The crate's SPEC is written before its code. `just spec <lib>` writes the skeleton into the crate's directory.
 3. Its modules and its family are registered in `architecture.toml`, where the `modmap` gate reads them.
 4. The package is named `sprawling-<lib>`, listed in the root `Cargo.toml` under `members` and `default-members`, and given one row in `[workspace.dependencies]` with its path and an exact version, which the other members inherit.

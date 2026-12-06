@@ -96,7 +96,7 @@ D2 后量子放在三处：TLS、设备认证、帧封装。TLS 负责浏览器�
 - 一帧属于哪个动词类（`Read`／`Act`／`LocalOnly`）的对照表住在 `Sprawling/wire/Spec.lean` §19-2，是 reach 旁边的 `class` 一列，`xtask wiring` 读那一张表并对照代码；逐帧查表、再问 `door::permits` 的中继在装配层，因为只有 `sprawling` 同时依赖 wire 与本 crate。本 crate 只给出 `door::permits(Authority, VerbClass)` 这条判定。
 - 随机字节、时钟、远程监听与它的路径、设备表的落盘与城钥匙种子的存取（何时生成、写进 vault、取回、更换）归装配层，种子的解封与派生归本 crate 的 `keys`（D23）（`bin::assembly` 取时钟与熵，`bin::outside` 持有门、远程监听与设备表，`Sprawling/app/Spec.lean` §8-139）；本 crate 只收参数、只给判定。
 
-依赖：`remote_access: kernel`（ARCHITECTURE §3 的 depmap）。`sprawling` 是唯一消费者。
+依赖：`remote_access: kernel`（`architecture.toml` 的 `[topology.crates]`）。`sprawling` 是唯一消费者。
 
 D8 局域网那一面不是通路。wire 的局域网面（绑定非回环地址，凭配对令牌）照旧，远程门不经过它。局域网地址是 `http://`，浏览器不把它当安全上下文，WebCrypto、service worker 与 `storage.persist()` 在那里都不可用，页面做不了握手，也装不成 PWA；那一面又是 `serve` 启动时一次定下的绑定，不能随门开关。落选的两种：给局域网配自签名的 HTTPS，浏览器会警告，iOS 上 service worker 装不上，还要多一份生成证书的依赖；把它照旧放进缝里，它既不经过门也不经过封装，名字却让人以为它受门保护。局域网上使用远程门时，在城的 `[remote]` 里配置 H3 入口，并为浏览器访问的 HTTPS 源提供受信任的证书。见 [远程门设置](../../docs/operate/operating.md#choosing-the-route)。
 
@@ -445,7 +445,7 @@ D21 浏览器一侧的 ML-KEM 与 ML-DSA 用 `@noble/post-quantum`，只由远�
 
 /-! ## 15 影响面
 
-- 新增 crate `remote_access`：根 `Cargo.toml` 的 members、`ARCHITECTURE.md` §3 的 depmap、`architecture.toml` 的模块图与 family 表。
+- 新增 crate `remote_access`：根 `Cargo.toml` 的 members、`architecture.toml` 的 `[topology.crates]`、模块表与 family 表。
 - 本文件与 `spec/` 下的三个分部由根 `lakefile.toml` 的 `Spec` 库按 glob 收进构建，不必登记。
 - 装配层（`bin::outside` 与 `bin::assembly::remote_door`，`Sprawling/app/Spec.lean` §8-139、§8-140、§8-151）调用安全内核。二维码的片段写法由装配层印、由客户端读，两边以 §8-6 为准；公网两条 WebTransport 路径与消息以 §8-10 为准。
 - `Tools/fixtures/remote-handshake/`（§8-12）由本 crate 的测试写、由客户端的 TS 测试读：改 §8-3 的派生、§8-4 的标签与握手记录、§8-5 的 nonce 布局与负载首字节，这些文件随之重生成，客户端的测试须仍过。
@@ -467,7 +467,7 @@ D11 与浏览器的互通只做组件级已知答案向量，加一条从 Rust �
 
 /-! ## 17 文档关系
 
-- `ARCHITECTURE.md`：§3 的依赖图记录 `remote_access`，§10 规则 3 记录公网监听任务的生命期。
+- `architecture.toml` 的 `[topology.crates]` 记录 `remote_access` 的依赖，`docs/ARCHITECTURE.md` §13.1 生成其依赖图。§10「Thread ownership」指向公网监听任务的拥有者 `Sprawling/app/src/outside/listener.rs`。
 - `architecture.toml`：本 crate 各行与 `[family.remote_access]`，锚点指向本文件或它的分部。新模块先在那里登记。
 - `docs/glossary.md`：远程门、纪元、配对码、邀请、设备、通路、远程会话，并写明远程门与 Gate 的 door、远程会话与房间的 Session 不是一物（§6）。§6 的词改了，两处一起改。
 - `Sprawling/kernel/Spec.lean` §8-76（设备表的路径）与 §8-81（远程门的五个事件）、`Sprawling/wire/Spec.lean` §19-2 的 `class` 列与 §8-66（中继与 `Refusal`）、`Sprawling/app/Spec.lean` §8-139 与 §8-140（门的看守、远程监听、控制台的 `/remote`）、`RefRain/Spec.lean` §9（配对页的交互契约落地时写在那里，§3）。§8-1 的动词类、§8-5 的负载、§8-6 的邀请写法或 §8-10 的两条路径改了，重读这几节。

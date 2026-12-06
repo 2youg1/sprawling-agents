@@ -3,36 +3,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A retired word must point at a defined one. `lexicon.toml` says
-//! which phrasings are out; `docs/glossary.md` says which word is in.
-//! Nothing kept them agreeing, so a retirement could name a replacement
-//! the glossary never defined - and a reader following the gate's advice
-//! would arrive at a word with no meaning behind it.
-
 use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::lexicon::PATH as LEXICON;
 use crate::report::{Violation, XtaskError};
 use crate::walk;
-
-/// Number words a document might spell a count with, and their values.
-const SPELLED: [(&str, usize); 14] = [
-    ("zero", 0),
-    ("one", 1),
-    ("two", 2),
-    ("three", 3),
-    ("four", 4),
-    ("five", 5),
-    ("six", 6),
-    ("seven", 7),
-    ("eight", 8),
-    ("nine", 9),
-    ("ten", 10),
-    ("eleven", 11),
-    ("twelve", 12),
-    ("thirteen", 13),
-];
 
 pub(crate) fn check(root: &Path) -> Result<Vec<Violation>, XtaskError> {
     let mut violations = Vec::new();
@@ -41,8 +17,6 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Violation>, XtaskError> {
     Ok(violations)
 }
 
-/// Every bold name the glossary defines, plus the file names it uses,
-/// since a replacement may legitimately point at a document.
 fn terms(root: &Path) -> Result<BTreeSet<String>, XtaskError> {
     let path = root.join("docs").join("glossary.md");
     let text = walk::read_text(&path)?;
@@ -79,8 +53,6 @@ fn check_replacements(
             continue;
         };
         let replacement = value.trim().trim_matches('"');
-        // A document is a definition too: pointing at `JOB.md` names a
-        // file whose content is the meaning.
         let defined =
             replacement.contains(".md") || glossary.iter().any(|term| replacement.contains(term));
         if !defined {
@@ -95,33 +67,6 @@ fn check_replacements(
         }
     }
     Ok(())
-}
-
-/// Every count a line states immediately before `phrase`.
-///
-/// `phrase` is matched as written, so a caller passing `kani harness`
-/// also reads `kani harnesses`; pass the longest unambiguous prefix.
-pub(crate) fn counts_before(line: &str, phrase: &str) -> Vec<usize> {
-    let lowered = line.to_ascii_lowercase();
-    let phrase = phrase.to_ascii_lowercase();
-    let mut found = Vec::new();
-    for (word, value) in SPELLED {
-        if lowered.contains(&format!("{word} {phrase}")) {
-            found.push(value);
-        }
-    }
-    for token in line.split(|c: char| !c.is_ascii_digit()) {
-        if token.is_empty() {
-            continue;
-        }
-        let Ok(value) = token.parse::<usize>() else {
-            continue;
-        };
-        if lowered.contains(&format!("{value} {phrase}")) {
-            found.push(value);
-        }
-    }
-    found
 }
 
 #[cfg(test)]

@@ -45,7 +45,7 @@ A request that went out and lost its answer is `Retry::Unknown` because the serv
 - No file handle. `harness::detect` judges evidence the caller read and handed in as text, and `catalog::bundled` compiles its snapshot into the binary, so a path stays a question the assembly layer answers.
 - Every HTTP client comes from `gateway::client_for`, which is the one place the proxy rule and the crypto backend are decided; this crate adds a user agent and a whole-request deadline and nothing else.
 - A child process starts from `child::command`, and an ACP agent is started on a whitelist rather than on that constructor's blacklist, because after the open list the program is one anybody wrote (D17).
-- `mcp::reading` and `mcp::sse` each start one reader thread bounded by the connection it serves; `ARCHITECTURE.md` §10 rule 3 lists both among the places a library crate starts a thread.
+- `mcp::reading` and `mcp::sse` each start one reader thread bounded by the connection it serves; the [thread ownership register](../../docs/ARCHITECTURE.md#thread-ownership) links both implementations.
 - Its SPEC §3 records what is specified and not built: the login executor after `-32000`, two further detection clues, the CLI's `/acp` list, and url elicitation. `AgentLogin` answers `not_built` today, and the ACP page draws no login key.
 
 ## Who uses it

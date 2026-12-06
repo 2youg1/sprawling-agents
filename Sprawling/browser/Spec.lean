@@ -126,7 +126,7 @@ usersbrowser 披露给模型的参数表（`Sprawling/app/src/browser_tool/perso
 4. **动作里页面文本恒是数据**：`quote` 是页面内容成为代码的唯一位置（`spec/Act.lean`）。
 5. **回路必有终点**：`LOOKS_MAX` 与 `QUIET_LOOKS` 把「不收敛」变成一个结局（`spec/Devloop.lean`）。
 
-D1 缝上有 trait，没有 conformance 套件。`BrowserPort` 是 trait，因为缝上有多个生产实现：`Sprawling/app/src/browser_bidi` 的 `BidiSocket`（直连）、`LazyEngine`（按需起引擎、首帧才连）与 `AttachedBrowser`（连人自己的浏览器），加上本 crate 的 `Recording`；撤 trait 会让这几条路合成一个类型。不设套件，因为它的证据为零：被测者 `Recording` 按构造就回 `frame.id()` 且回答不消费条目，断言恒真；生产适配器跑不了它，CI 没有浏览器驱动（ARCHITECTURE.md §11 具名的缺口之一）。这样的套件会让读者把「过了 conformance」读成「传输层被验过」。录制回放是重放证据，不是传输层的证据。重开参数：回复路由规则（读过无 id 的事件、按 id 认领答案）从 `socket.rs` 的 async 循环搬进本 crate 成为纯函数，且 `Sprawling/app` 的测试能用一对本地 socket 驱动它；那时套件与它的调用方在同一次改动里出现。
+D1 缝上有 trait，没有 conformance 套件。`BrowserPort` 是 trait，因为缝上有多个生产实现：`Sprawling/app/src/browser_bidi` 的 `BidiSocket`（直连）、`LazyEngine`（按需起引擎、首帧才连）与 `AttachedBrowser`（连人自己的浏览器），加上本 crate 的 `Recording`；撤 trait 会让这几条路合成一个类型。不设套件，因为它的证据为零：被测者 `Recording` 按构造就回 `frame.id()` 且回答不消费条目，断言恒真；这份套件也不经生产 WebDriver BiDi 适配器。这样的套件会让读者把「过了 conformance」读成「传输层被验过」。录制回放是重放证据，不是传输层的证据。重开参数：回复路由规则（读过无 id 的事件、按 id 认领答案）从 `socket.rs` 的 async 循环搬进本 crate 成为纯函数，且 `Sprawling/app` 的测试能用一对本地 socket 驱动它；那时套件与它的调用方在同一次改动里出现。
 
 D2 缝只运帧，套接字归装配层。被否决的是把 WebSocket 会话整体放进本 crate：读起来更像「一个浏览器客户端」，但它把异步运行时拖进一个本可纯的 crate，所有断言都要一个 runtime，第二适配器只能是一个假服务器。选中的做法让整段会话在无浏览器、无异步的条件下逐帧断言，录制回放能在一台没有 WebDriver 的机器上重放一次真实会话；它替代不了传输层的证据（D1）。代价：装配层多一段连接管理，帧的 id 必须由 `Session` 铸。
 
@@ -197,7 +197,7 @@ D13 「这个地址是不是城自己的一个监听」是本 crate 的一个纯
 
 /-! ## 17 文档关系
 
-- `architecture.toml` 里 browser 各行（锚点指向本文件与分部）与 ARCHITECTURE.md §4 缝清单（`BrowserPort`）；ARCHITECTURE.md §11 的 V3 一行引 D1。
+- `architecture.toml` 里 browser 各行（锚点指向本文件与分部）与 `architecture.toml` 的 `[topology].seams`（`BrowserPort`）；`BrowserPort` 的录制证据和生产传输层的 conformance 缺口见本规格 D1。
 - `docs/glossary.md` 的 **browser** 行（D4）与新增词汇。
 - `Sprawling/desktop/Spec.lean` §8-7（拖拽与滚动的同一份词汇，D9）；RefRain/Spec.lean §9（键表，D12）；`Sprawling/city/Spec.lean` §8-2 的 policy（confidential 与 `usersbrowser`，D10）；`Tools/xtask/Spec.lean` 的 `render` 一节与 §8-26 `survey`（D11）；`Sprawling/app/Spec.lean` 的 `browser_tool` 一节。这些节改了，重读本文件对应的决定。
 - 本 crate 没有 `conformance` feature（D1）。

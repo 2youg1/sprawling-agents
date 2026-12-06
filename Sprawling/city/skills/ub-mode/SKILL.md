@@ -1,6 +1,6 @@
 ---
 name: ub-mode
-description: "Use before designing, fixing, refactoring, or reviewing code. Align the scenario, choose a surgical or structural change from evidence, establish the contract and failing check, then review and verify the complete diff through the project's own checks."
+description: "Use when the scope of a repair is unclear or repeated fixes fail. Align the scenario, choose a surgical or structural change from evidence, establish the contract and failing check, then review and verify the complete diff through the project's own checks."
 license: MIT
 ---
 
@@ -71,10 +71,10 @@ For refactoring, compare behaviour against the pin and judge whether a reader no
 
 ## 5. Verify and deliver
 
-Use the repository's verification guide to run every check affected by the final diff and no unrelated suite by habit. Exercise the real behaviour or artifact when the claim needs more than compilation. Apply blast-radius before the final check; every safety fact it needs must reach a runnable proof, replay, property or formal check. Use authority-review only to resolve changed or conflicting authorities, then rerun the affected checks after every repair.
+Use the repository's verification guide to run every check affected by the final diff and no unrelated suite by habit. Exercise the real behaviour or artifact when the claim needs more than compilation. When the change can affect consumers outside the diff, apply blast-radius before the final check; every safety fact it needs must reach a runnable proof, replay, property or formal check. Use authority-review only to resolve changed or conflicting authorities, then rerun the affected checks after every repair.
 
 Before opening a pull request, follow the repository's contribution guide and submission template. Complete its required local checks and, when required, a green fork CI run rather than treating the pull request as the first test run. Commit, push, or publish only within the user's request and project rules; no workflow here pushes directly to the mainline by default.
 
 Keep the main thread small: send the bulk elsewhere, and keep the summary. Find what is safe to remove, confirm nothing still in use needs it, then reclaim the disk. Uncommitted work waits for a decision.
 
-**Stop only for a blocker**, as `AGENTS.md` defines one, and **a single `continue` is never a reason to stop.** Report the commands and evidence first, then the outcome they establish, then the blockers, corrected premises and inferred choices that qualify it, and at most two matters needing attention. **Report decisions and results, not a log of every action.**
+**Stop only for a blocker**, such as missing authority, credentials or an unresolved requirement, and **a single `continue` is never a reason to stop.** Report the commands and evidence first, then the outcome they establish, then the blockers, corrected premises and inferred choices that qualify it, and at most two matters needing attention. **Report decisions and results, not a log of every action.**

@@ -59,8 +59,7 @@
             or (throw "nixpkgs has no ${zigAttribute}, the series Sprawling/desktop/ffi/zig-version pins (${zigPin})");
 
         # Bun's version lives in `RefRain/package.json`, in the `packageManager`
-        # field `oven-sh/setup-bun` reads on every workflow (AGENTS.md, the
-        # loop). nixpkgs answers the same question from its own pin and lags:
+        # field `oven-sh/setup-bun` reads on CI. nixpkgs answers the same question from its own pin and lags:
         # it carries 1.4.2 while the client names 1.4.5, and this flake builds
         # the bundle the binary embeds, so a bundle built by another Bun is
         # another artifact. The version is read from that manifest and the

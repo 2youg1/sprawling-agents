@@ -3,15 +3,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! `wall` compares manifest lint tables with the workspace; `version`
-//! checks workspace package pins. Gate changes fix code, narrow a precise
-//! scope or delete a rule, never add an exception. No history is read.
-
 use std::path::Path;
 
 use crate::members;
 use crate::report::{Violation, XtaskError};
 
+mod reason;
 mod version;
 mod wall;
 
@@ -27,10 +24,10 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Violation>, XtaskError> {
         .collect::<Result<Vec<_>, _>>()?;
     let mut found = wall::tables(&workspace, &manifests);
     found.extend(version::pins(&workspace, &manifests));
+    found.extend(reason::check(root)?);
     Ok(found)
 }
 
-/// One manifest, read as a value.
 fn manifest(root: &Path, rel: &str) -> Result<toml::Value, XtaskError> {
     let text = crate::walk::read_text(&root.join(rel))?;
     toml::from_str(&text).map_err(|err| XtaskError::Doc {
@@ -39,7 +36,6 @@ fn manifest(root: &Path, rel: &str) -> Result<toml::Value, XtaskError> {
     })
 }
 
-/// A lint value or `absent`, rendered for a diagnostic.
 fn shown(value: Option<&toml::Value>) -> String {
     match value {
         None => "absent".to_owned(),

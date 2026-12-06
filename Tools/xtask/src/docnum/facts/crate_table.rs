@@ -3,13 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use crate::architecture::{self, Edges};
 use crate::lean;
 use crate::members::{self, Member};
+use crate::modmap;
 use crate::report::XtaskError;
-use crate::{architecture, depmap, modmap, walk};
 
 const HEAD: &str = "| Directory | Package | Lib | Owns | May depend on | SPEC |\n\
                     |---|---|---|---|---|---|";
@@ -19,7 +19,7 @@ pub(super) fn recount(root: &Path) -> Result<String, XtaskError> {
         .into_iter()
         .filter(Member::in_product_graph)
         .collect();
-    let allowed = depmap::parse_block(&walk::read_text(&root.join(architecture::PATH))?)?;
+    let allowed = architecture::topology(root)?.crates;
     let duties = modmap::duties(root, &product)?;
     let rows = product
         .iter()
@@ -32,18 +32,13 @@ pub(super) fn recount(root: &Path) -> Result<String, XtaskError> {
         .join("\n"))
 }
 
-fn row(
-    root: &Path,
-    member: &Member,
-    allowed: &BTreeMap<String, BTreeSet<String>>,
-    duty: &str,
-) -> Result<String, XtaskError> {
+fn row(root: &Path, member: &Member, allowed: &Edges, duty: &str) -> Result<String, XtaskError> {
     let name = member.name();
     let edges = allowed.get(name).ok_or_else(|| XtaskError::Doc {
-        file: architecture::PATH.to_owned(),
+        file: modmap::MAP.to_owned(),
         msg: format!(
-            "{name} is not in the depmap block, so the crate table cannot say what it may depend \
-             on; register it in the block first"
+            "{name} is not in `[topology.crates]`, so the crate table cannot say what it may depend \
+             on; add it to the table first"
         ),
     })?;
     let spec = if lean::migrated(root, &member.dir) {

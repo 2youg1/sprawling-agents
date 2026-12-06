@@ -196,6 +196,8 @@ sprawling playback check <file> [--bundle <file>] [--city <city>] [--include-con
 - **`check <file>`**：文件可以是 bundle，也可以是页面（`Sprawling/accounting/Spec.lean` §8-13 按首字节分）。`--bundle` 与 `--city` 可以一起给，各自成一项；`--observed <file>` 是 skill 写下的浏览器观察记录。stdout 写一行 JSON：`file` 是被查文件的 BLAKE3（十六进制，观察记录的 `page` 要写它）；`digest`（bundle 的 BLAKE3）与 `events`（十进制字符串）在读出了 bundle 时出现；`structure`、`bundle`、`source`、`offline`、`browser` 五项各是 `{"status": "passed" | "failed" | "unchecked"}`，`failed` 带 `found`，`unchecked` 带 `why`，`browser` 通过时带 `covered`（观察走过的路径）。
 - **退出码**（§8-103 的表）：0 是 `Report::holds`——没有一项失败，也没有一项要了而做不了；1 是其余，包括 `--city` 复核不了、观察记录说的是另一份字节；2 是命令行读不懂。没要的项写 `unchecked` 但不影响退出码。
 
+**D127 `check --city` 和 `export <city>` 用同一工作区解析。** 命令接收 User 传给 `init` 的工作区路径，复算读取该工作区对应的私有 Ledger。直接把工作区路径交给投影会使普通新城能导出却不能复核。生产 CLI 验收用相同工作区生成页面及 bundle，再要求结构、bundle、来源与离线四项通过。
+
 **居民的门：城工具 `playback`。**
 
 ```json

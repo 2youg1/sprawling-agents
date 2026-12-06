@@ -7,7 +7,7 @@ use std::path::Path;
 
 use crate::budget::REGISTER;
 use crate::report::XtaskError;
-use crate::{architecture, budget, depmap, gates, proof, walk};
+use crate::{budget, depmap, gates, proof, walk};
 
 mod crate_table;
 mod recount;
@@ -82,13 +82,13 @@ const FACTS: &[Fact] = &[
     },
     Fact {
         key: "crate_graph",
-        home: "the depmap block in docs/ARCHITECTURE.md section 3",
+        home: "the `[topology.crates]` table in architecture.toml",
         takes: None,
-        recount: |root, _arg| depmap::graph(&walk::read_text(&root.join(architecture::PATH))?),
+        recount: |root, _arg| depmap::graph(root),
     },
     Fact {
         key: "crate_table",
-        home: "cargo metadata, the depmap block in docs/ARCHITECTURE.md section 3, and the family \
+        home: "cargo metadata, the `[topology.crates]` table in architecture.toml, and the family \
                duties in architecture.toml",
         takes: None,
         recount: |root, _arg| crate_table::recount(root),
@@ -250,6 +250,13 @@ duty = "what k owns | and a bar"
 
 [family.bin]
 duty = "the assembly root"
+
+[topology]
+seams = []
+[topology.crates]
+k = []
+j = ["k"]
+[topology.directions]
 "#;
 
     fn tabled(label: &str, map: &str) -> std::path::PathBuf {

@@ -30,7 +30,7 @@ Each module instantiates one of the seven shapes in [`docs/ARCHITECTURE.md`](../
 | `offered`, `roster` | adapter | The agent offers the ACP page answered, and the city's `[[agent]]` rows read with the shipped catalog as one roster. |
 | `tuning`, `listed_facts` | adapter | An endpoint's tuning translated between the wire's shape and the book's, and what an attach read, written to the CAS before its line. |
 
-Four of these are the seam declarations [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 4 lists: `models`, `clock`, `connectors` and `machine` are declared here and implemented outside. The table's fifth row for this crate is `views::snapshot::start`'s `SnapshotFold`, which a fold implements so that a snapshot can be resumed: `views::Views` is one implementation and the worker's standing fold the other.
+The `seams` array under `[topology]` registers `models`, `clock`, `connectors`, `machine` and `views::snapshot::start` for accounting. The last declares `SnapshotFold`, implemented by `views::Views` and the worker's standing fold so that a snapshot can be resumed. [Seam registry](../../architecture.toml)
 
 The production adapters are wired in `Sprawling/app`. `Hands.clock` carries the wall clock from `Sprawling/app/src/assembly/production.rs`, `Hands.machine` the doctor's machine from `Sprawling/app/src/doctor/probe.rs`, and the endpoint book's model factory and the buildings' MCP links are installed by the worker's own constructor (`accounting D18`).
 
@@ -53,12 +53,12 @@ Every refusal is a `kernel::AxError`: the action that failed, the subject, and a
 - The writer is handed this machine as one `Hands` value (`accounting D20`), made in one place, `Sprawling/app/src/assembly/production.rs`. The worker's own tests build theirs from a fixture confined to test builds, in `worker::fixture`.
 - It starts two kinds of thread, both of them named in [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 10 rule 3: one lane per run in flight in `worker::pool`, and one thread per provider request handed off in `worker::errand`. The accounting thread and the view fold are started by the assembly root.
 - `unsafe_code` is forbidden by the workspace lint table, and no Zig leaf sits below this crate.
-- Of this workspace it may name only what the `depmap` block allows: `agent_protocols`, `city`, `collab`, `documents`, `gateway`, `kernel`, `runtime`, `storage`, `wire`.
+- Its allowed crate edges are listed under `accounting` in `[topology.crates]` in [`architecture.toml`](../../architecture.toml).
 - The interface sections of the modules that moved here from the assembly root still live in `Sprawling/app/Spec.lean`; `accounting D15` records how and when they move (`Sprawling/accounting/Spec.lean` §3).
 
 ## Who uses it
 
-Two workspace packages depend on it, as `cargo tree --workspace -i sprawling-accounting -e normal --depth 1` prints: `sprawling`, the assembly root, and `citysim`, the scenario runner in `Tools/citysim`. What it may name is its line in the `depmap` block of [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 3.
+Two workspace packages depend on it, as `cargo tree --workspace -i sprawling-accounting -e normal --depth 1` prints: `sprawling`, the assembly root, and `citysim`, the scenario runner in `Tools/citysim`. What it may name is its line in the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml).
 
 ## The specification
 

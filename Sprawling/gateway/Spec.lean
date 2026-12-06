@@ -389,7 +389,7 @@ kernel 已有码，语义照 Custody 一节；不新增码。
 - `secrecy`／`zeroize`：workspace 既钉。serde_json：wire 面。
 - **不引 tokio**：理由见 §3。
 
-规格本身不加依赖：分部只 import 工具链的库与本 crate 的分部（ARCHITECTURE.md §3 的 `depmap` 允许 gateway 引 kernel 的分部，kernel 的规格迁到 Lean 之前没有可引的）。
+本规格的当前 import 取自 Lean 工具链与本 crate。`spec` 门按 `architecture.toml` 的 `[topology.crates]` 检查跨 crate import，所以 gateway 也可以引 `Sprawling/kernel/Spec.lean` 及其分部。
 -/
 
 /-! ## 14 硬编码声明

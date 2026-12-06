@@ -10,7 +10,7 @@ What a caller receives is a configuration, not a running process. The arguments,
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-Package `sprawling-child`, library `child`. The empty row for `child` in the `depmap` block of [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) §3 is the point of it: it names nothing, so every unit that starts a process may name it.
+Package `sprawling-child`, library `child`. The empty row for `child` in the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml) is the point of it: it names nothing, so every unit that starts a process may name it.
 
 ## How it is shaped
 

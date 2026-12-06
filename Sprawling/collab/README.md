@@ -60,7 +60,7 @@ Three places treat a refusal as a result rather than a fault: `Handback::of` fol
 
 ## Who uses it
 
-Three workspace packages depend on it, as `cargo tree --workspace -i sprawling-collab -e normal --depth 1` prints: `sprawling`, the assembly root; `sprawling-accounting`, whose assembly layer builds one desk per round; and `citysim`, the scenario runner in `Tools/citysim`. What it may name is its line in the `depmap` block of [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 3.
+Three workspace packages depend on it, as `cargo tree --workspace -i sprawling-collab -e normal --depth 1` prints: `sprawling`, the assembly root; `sprawling-accounting`, whose assembly layer builds one desk per round; and `citysim`, the scenario runner in `Tools/citysim`. What it may name is its line in the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml).
 
 ## The specification
 

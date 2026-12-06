@@ -2,7 +2,7 @@
 
 Scripted scenarios on a counted clock, and the benches that time the product. A scenario drives the real turn loop with a second adapter for every port it needs, so a failure under a script replays byte for byte from that script; the same package times the product's load scenarios, its cold start, its memory and its Python arm. It owns no product behaviour: a scenario asserts on what the city did, and every rule it exercises belongs to the crate that owns that rule.
 
-The package sits outside the product graph. Its manifest writes `role = "tool"` and `publish = false`, the `depmap` block in [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 3 lists product crates only, and nothing here enters the `sprawling` binary or a release archive.
+The package sits outside the product graph. Its manifest writes `role = "tool"` and `publish = false`, the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml) lists product crates only, and nothing here enters the `sprawling` binary or a release archive.
 
 ## What it is made of
 
@@ -50,7 +50,7 @@ There is no random source here and no seed (`citysim D1`), so a red scenario rep
 - Instruments live here rather than in a crate of their own, because none has a production caller (`citysim D6`).
 - A bench reading is registered in `Tools/xtask/budgets.toml` and never gated (`citysim D17`); the measured feature set is `sprawling`'s default features (`citysim D9`); the long turn gates on the growth of the request window, with RSS only a reading (`citysim D10`); the Python family publishes nothing without a real CPython-WASI guest (`citysim D27`); the stand-in re-reads its script only when every run it holds is used up (`citysim D15`).
 - `serve_grouped` is the one Windows-only piece, with `win32job` under a `cfg(windows)` dependency.
-- It may name `kernel`, `storage`, `runtime`, `gateway`, `collab`, `wire`, `sprawling` and `accounting`. The `depmap` block does not list it.
+- It may name `kernel`, `storage`, `runtime`, `gateway`, `collab`, `wire`, `sprawling` and `accounting`. The product topology does not list it.
 
 ## Who uses it
 
@@ -58,7 +58,7 @@ No package depends on it: `cargo tree --workspace -i citysim -e normal --depth 1
 
 ## Specification
 
-The SPEC is [`Spec.lean`](Spec.lean), with a part per module under [`spec/`](spec/); [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 11, *Specifications in Lean*, describes that layout. Section 1 maps each module to its part, section 3 states the assumptions the proofs rest on and what is still open, section 8 lists which part defines each interface, section 12 holds the codes and the table of decisions, and section 16 names the Rust tests that hold what the proofs leave open. A decision is a comment that opens with `D<n>` and is cited as `citysim D<n>`. The SPEC is written in Chinese with concept names in English, as the *Language* section of [`AGENTS.md`](../../AGENTS.md) requires.
+The SPEC is [`Spec.lean`](Spec.lean), with a part per module under [`spec/`](spec/); [Specifications in Lean](../../docs/ARCHITECTURE.md#specifications-in-lean) describes that layout and [the Lake configuration](../../lakefile.toml) registers the entry and parts. Section 1 maps each module to its part, section 3 states the assumptions the proofs rest on and what is still open, section 8 lists which part defines each interface, section 12 holds the codes and the table of decisions, and section 16 names the Rust tests that hold what the proofs leave open. A decision is a comment that opens with `D<n>` and is cited as `citysim D<n>`. The SPEC is written in Chinese with concept names in English, as the *Language* section of [`AGENTS.md`](../../AGENTS.md) requires.
 
 ## Checking it
 

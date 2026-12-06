@@ -137,7 +137,7 @@ Building either package on Windows needs the Zig that `Sprawling/desktop/ffi/zig
 
 `cargo tree --workspace -i sprawling-desktop-ffi -e normal --depth 1` prints `sprawling`, `sprawling-desktop` and `sprawling-runtime`. `sprawling-desktop` reads the four desktop call groups; `sprawling` reads the processor topology, the calling thread's group and the power-throttling opt-out for its placement plan; `sprawling-runtime` reads the AppContainer launch and the run job's CPU weight, memory limit and memory-hit watch for a native `exec` command.
 
-The crates each package may name are its rows in the `depmap` block of [ARCHITECTURE.md](../../docs/ARCHITECTURE.md) §3.
+The crates each package may name are its rows in the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml).
 
 ## The specification
 

@@ -3,35 +3,28 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use crate::modmap::MAP;
 use crate::report::{Violation, XtaskError};
 use crate::walk;
 
-use super::ARCH;
-
 const TEST_ATTRIBUTE: &str = "#[cfg(test)]";
-
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Direction {
-    module: String,
-    forbidden: BTreeSet<String>,
-}
 
 pub(super) fn check(
     root: &Path,
-    text: &str,
+    directions: &BTreeMap<String, BTreeSet<String>>,
     violations: &mut Vec<Violation>,
 ) -> Result<(), XtaskError> {
-    for direction in parse_block(text)? {
-        let files = files_of(root, &direction.module)?;
+    for (module, forbidden) in directions {
+        let files = files_of(root, module)?;
         if files.is_empty() {
             violations.push(Violation {
                 gate: "depmap",
-                location: format!("{ARCH} ```directions {}", direction.module),
-                rule: "every module the directions block names exists in the tree".to_owned(),
-                violation: format!("no `{0}.rs` and no `{0}/` directory", direction.module),
+                location: format!("{MAP} [topology.directions] {module}"),
+                rule: "every module `[topology.directions]` names exists in the tree".to_owned(),
+                violation: format!("no `{module}.rs` and no `{module}/` directory"),
                 alternative: "rename the line to the module's present path, or delete it"
                     .to_owned(),
             });
@@ -42,11 +35,11 @@ pub(super) fn check(
                 continue;
             }
             let source = walk::read_text(&file)?;
-            for (line_no, forbidden) in named(&source, &direction.forbidden) {
+            for (line_no, forbidden) in named(&source, forbidden) {
                 violations.push(Violation {
                     gate: "depmap",
                     location: format!("{rel}:{line_no}"),
-                    rule: format!("`{}` never names `{forbidden}`", direction.module),
+                    rule: format!("`{module}` never names `{forbidden}`"),
                     violation: format!("production code names `{forbidden}`"),
                     alternative: format!(
                         "move what this line needs into a module `{forbidden}` depends on, \
@@ -57,44 +50,6 @@ pub(super) fn check(
         }
     }
     Ok(())
-}
-
-pub(super) fn parse_block(text: &str) -> Result<Vec<Direction>, XtaskError> {
-    let doc_error = |msg: String| XtaskError::Doc {
-        file: ARCH.to_owned(),
-        msg,
-    };
-    let mut lines = text.lines().map(str::trim);
-    if !lines.any(|line| line == "```directions") {
-        return Err(doc_error(
-            "no ```directions fenced block found in docs/ARCHITECTURE.md".to_owned(),
-        ));
-    }
-    let mut out = Vec::new();
-    for line in lines {
-        if line == "```" {
-            return Ok(out);
-        }
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let (module, paths) = line
-            .split_once(':')
-            .filter(|(module, _)| !module.contains("::"))
-            .ok_or_else(|| doc_error(format!("directions line without a module: {line:?}")))?;
-        out.push(Direction {
-            module: module.trim().to_owned(),
-            forbidden: paths
-                .split(',')
-                .map(str::trim)
-                .filter(|path| !path.is_empty())
-                .map(str::to_owned)
-                .collect(),
-        });
-    }
-    Err(doc_error(
-        "the ```directions block is never closed".to_owned(),
-    ))
 }
 
 fn files_of(root: &Path, module: &str) -> Result<Vec<std::path::PathBuf>, XtaskError> {

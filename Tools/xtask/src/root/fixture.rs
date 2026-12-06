@@ -22,7 +22,7 @@ pub(crate) fn write(root: &Path, path: &str, text: &str) {
     std::fs::write(full, text).unwrap();
 }
 
-const FILES: [(&str, &str); 8] = [
+const FILES: [(&str, &str); 7] = [
     (
         "Cargo.toml",
         "[workspace]\nmembers = [\"tools/k\", \"crates/j\"]\nresolver = \"3\"\n",
@@ -43,12 +43,9 @@ const FILES: [(&str, &str); 8] = [
     ),
     ("crates/j/src/lib.rs", ""),
     (
-        "docs/ARCHITECTURE.md",
-        "# Fixture\n\n## 2 Crates\n\n```depmap\nk:\nj: k\n```\n\n## 4 Seams\n\n```directions\n```\n",
-    ),
-    (
         "architecture.toml",
         "module = [\n  { name = \"k::a\", file = \"tools/k/src/a.rs\", owns = \"a module the map places under tools/\", \
-         shape = \"value\", since = \"T\", status = \"built\", spec = \"k-SPEC.md#8-9\" },\n]\n",
+         shape = \"value\", since = \"T\", status = \"built\", spec = \"k-SPEC.md#8-9\" },\n]\n\n\
+         [topology]\nseams = []\n[topology.crates]\nk = []\nj = [\"k\"]\n[topology.directions]\n",
     ),
 ];
