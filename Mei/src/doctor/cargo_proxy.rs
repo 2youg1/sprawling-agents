@@ -15,40 +15,59 @@ const RUSTUP: &str = if cfg!(windows) {
 } else {
     "rustup"
 };
-const PROXY_DIR: &str = "mei-cargo";
+const PROXY_DIR: &str = "mei-cargo-v2";
+const RELEASE: &str = env!("CARGO_PKG_VERSION");
 
 pub(super) fn bin(cargo: &Path) -> Option<PathBuf> {
-    let directory = cargo.parent()?.parent()?.join(PROXY_DIR);
-    let original = directory.join("original");
-    (directory.join(CARGO).is_file()
-        && original.join(CARGO).is_file()
-        && original.join(RUSTUP).is_file())
-    .then_some(directory)
+    let toolchain = cargo.parent()?.parent()?;
+    let legacy_rustup = toolchain.join("mei-cargo").join("original").join(RUSTUP);
+    prepare(cargo, &legacy_rustup).ok()
 }
 
-pub(super) fn prepare(cargo: &Path, rustup: &Path) -> io::Result<()> {
-    if bin(cargo).is_some() {
-        return Ok(());
-    }
+fn prepare(cargo: &Path, rustup: &Path) -> io::Result<PathBuf> {
     let toolchain = cargo
         .parent()
         .and_then(Path::parent)
         .ok_or_else(|| io::Error::other("invalid private Cargo path"))?;
-    let stage = tempfile::tempdir_in(toolchain)?;
-    let original = stage.path().join("original");
-    std::fs::create_dir(&original)?;
-    let rustup_copy = original.join(RUSTUP);
-    std::fs::copy(rustup, &rustup_copy)?;
-    let cargo_proxy = original.join(CARGO);
-    if std::fs::hard_link(&rustup_copy, &cargo_proxy).is_err() {
-        std::fs::copy(&rustup_copy, &cargo_proxy)?;
+    let base = toolchain.join(PROXY_DIR);
+    let original = base.join("original");
+    let proxy = base.join(RELEASE);
+    if !original.join(RUSTUP).is_file() || !original.join(CARGO).is_file() {
+        std::fs::create_dir_all(&base)?;
+        publish_directory(&base, &original, |stage| {
+            let rustup_copy = stage.join(RUSTUP);
+            std::fs::copy(rustup, &rustup_copy)?;
+            link_or_copy(&rustup_copy, &stage.join(CARGO))
+        })?;
     }
-    let mei = std::env::current_exe()?;
-    let proxy = stage.path().join(CARGO);
-    if std::fs::hard_link(&mei, &proxy).is_err() {
-        std::fs::copy(mei, &proxy)?;
+    if !proxy.join(CARGO).is_file() {
+        let mei = std::env::current_exe()?;
+        publish_directory(&base, &proxy, |stage| {
+            link_or_copy(&mei, &stage.join(CARGO))
+        })?;
     }
-    std::fs::rename(stage.path(), toolchain.join(PROXY_DIR))
+    Ok(proxy)
+}
+
+fn publish_directory(
+    base: &Path,
+    destination: &Path,
+    populate: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let stage = tempfile::tempdir_in(base)?;
+    populate(stage.path())?;
+    match std::fs::rename(stage.path(), destination) {
+        Ok(()) => Ok(()),
+        Err(_) if destination.join(CARGO).is_file() => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+fn link_or_copy(source: &Path, destination: &Path) -> io::Result<()> {
+    if std::fs::hard_link(source, destination).is_err() {
+        std::fs::copy(source, destination)?;
+    }
+    Ok(())
 }
 
 #[expect(
@@ -85,7 +104,9 @@ pub fn run() -> Option<ExitCode> {
     }
     let executable = std::env::current_exe().ok()?;
     let directory = executable.parent()?;
-    if directory.file_name()? != OsStr::new(PROXY_DIR) {
+    if directory.file_name()? != OsStr::new(RELEASE)
+        || directory.parent()?.file_name()? != OsStr::new(PROXY_DIR)
+    {
         return None;
     }
     let result = dispatch(directory);
@@ -103,14 +124,17 @@ pub fn run() -> Option<ExitCode> {
     reason = "the process is the Cargo command proxy"
 )]
 fn dispatch(directory: &Path) -> io::Result<ExitCode> {
-    let original = directory.join("original");
+    let base = directory
+        .parent()
+        .ok_or_else(|| io::Error::other("missing private Cargo proxy"))?;
+    let original = base.join("original");
     let rustup = original.join(RUSTUP);
     let mut args = std::env::args_os().skip(1).peekable();
     let explicit = args
         .peek()
         .is_some_and(|arg| arg.as_encoded_bytes().starts_with(b"+"))
         || std::env::var_os("RUSTUP_TOOLCHAIN").is_some();
-    let toolchain = directory
+    let toolchain = base
         .parent()
         .ok_or_else(|| io::Error::other("missing private Rust toolchain"))?;
     let private_bin = toolchain.join("bin");

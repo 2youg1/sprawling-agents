@@ -243,10 +243,26 @@ esac
     );
     assert!(tool_versions(&records).starts_with("1.4.0 cargo 1.120.0"));
     write_cache(&doctor, &environment(python.clone())).unwrap();
-    std::fs::write(&template, "<toolchain>\nBun {{version:bun}}\n</toolchain>").unwrap();
     let log = workspace.join("session.jsonl");
     std::fs::write(&log, &managed_log).unwrap();
+    let toolchain =
+        doctor.join("toolchains/cargo/rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu");
+    let legacy = toolchain.join("mei-cargo");
+    let current = toolchain.join("mei-cargo-v2");
+    if current.is_dir() {
+        std::fs::rename(current, &legacy).unwrap();
+    }
+    let stale = legacy.join("cargo");
+    if stale.is_file() {
+        std::fs::remove_file(&stale).unwrap();
+    }
+    executable(&stale, "exit 1\n");
+    std::fs::write(&template, "<toolchain>\nBun {{version:bun}}\n</toolchain>").unwrap();
     assert_versions(&run("default", Some(&log)).0, "1.4.0", "1.100.0");
+    assert_eq!(
+        std::fs::read_to_string(&stale).unwrap(),
+        "#!/bin/sh\nexit 1\n"
+    );
     let (records, unmanaged_log) = run("default", None);
     assert!(tool_versions(&records).starts_with("1.4.0 cargo 1.60.0"));
     std::fs::write(&log, unmanaged_log).unwrap();
