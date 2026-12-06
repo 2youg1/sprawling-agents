@@ -140,7 +140,7 @@ Lean 里的名字与 Rust 的对应：
 - Building 规则（confidential、写域、阅览室准入）归 `city::policy`：本模块只答「谁」，不答「他能做什么」。
 - 身份的**呈现**归客户端（`RefRain/`）：Dossier 是数值，界面怎么画它是客户端的事。
 
-workspace 内只依赖 `kernel`（ARCHITECTURE.md §3 的 `depmap`），规格也只 import kernel 的分部与本 crate 的分部。
+workspace 内只依赖 `kernel`（`architecture.toml` 的 `[topology.crates]`），规格也只 import kernel 的分部与本 crate 的分部。
 -/
 
 /-! ## 8 接口先行
@@ -331,7 +331,7 @@ workspace 内只依赖 `kernel`（拓扑硬约束）。dev 依赖 `tempfile`。�
 
 `cap-std` 与 `cap-fs-ext`（workspace 钉版）：技能包预检要按打开的目录句柄相对地列举与打开（§8-28），标准库只按路径打开。它们是安全 Rust 里的那一层 `openat`；其下的 `cap-primitives` 已在锁文件里（`wasmtime-wasi` 之下），许可相同。落选的另一条路是只收城自己控制的暂存区里的来源：它把「来源是谁的目录」变成一条安装方要遵守的约定，而不是由读法成立。
 
-规格本身只 import 工具链的库、本 crate 的分部与 kernel 的分部（`Sprawling/kernel/spec/Address.lean`、`Sprawling/kernel/spec/Layout.lean`），ARCHITECTURE.md §3 的 `depmap` 允许 city 依赖 kernel。
+规格本身只 import 工具链的库、本 crate 的分部与 kernel 的分部（`Sprawling/kernel/spec/Address.lean`、`Sprawling/kernel/spec/Layout.lean`），`architecture.toml` 的 `[topology.crates]` 允许 city 依赖 kernel。
 -/
 
 /-! ## 14 硬编码声明

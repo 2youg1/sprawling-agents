@@ -14,7 +14,7 @@
 /-!
 ## 8-10 第二个 wire 客户端
 
-**为什么存在**：ARCHITECTURE §8 写着「the wire is the whole API；一个第二客户端就照着它写」，而今天只有一个客户端——按仓库自己的依据（§4：一个适配器是假想缝，两个才成立），`wire::frames` 因此是一条假想缝。
+**为什么存在**：`docs/ARCHITECTURE.md` §7 把线定为独立客户端的边界，而今天只有一个客户端——按仓库自己的依据（§4：一个适配器是假想缝，两个才成立），`wire::frames` 因此是一条假想缝。
 
 ```rust
 // bin::wire_client（形状 4 adapter）

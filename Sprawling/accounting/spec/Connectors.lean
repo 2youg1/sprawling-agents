@@ -53,7 +53,7 @@ impl RunWorker {
 - **端口有状态，可被几条线程同时问**：生产适配器把连上的 server 按声明与 run root 留在表里，下一次 dispatch 直接拿它的工具；`McpLink::has_ended` 判定子进程已退出或 HTTP 会话已失效的那一行在这里被丢掉，经 `McpLink::open`、唯一 `handshake` 与 `tools/list` 重连，原调用不在这里重发；HTTP 失效共享于工具与表持有的链接克隆，无 session id 的 404 与效果未知的答复不因此重连。`connect` 取 `&self`、实现是 `Sync`，因为准备派活的 lane 各自问同一张表（`Sprawling/app/Spec.lean` §8-113），表自己按键上锁（`Sprawling/app/Spec.lean` §8-4）。
 - **换了 Key 的连接不再被复用**：一条常驻连接在打开时兑付 header 里的引用，之后一直带着那一刻的值。`PutSecret` 在 vault 成功写入之后、写 `secret_captured` 之前对这个引用调 `invalidate`，账本那一步被拒也照样已经丢掉旧连接；同一个引用换了值、账号 id 不变，所以 Session 的账号亲和不受影响。`ForgetSecret` 删成之后同样对这个引用调 `invalidate`（`Sprawling/accounting/spec/Worker.lean` §8-37）。
 - **固定值**：`RunWorker::new` 与 `over` 装上 `Residents::default()`；`with_connectors` 是唯一换掉它的门。
-- **依赖**：本 crate 因此依赖 `agent_protocols`（ARCHITECTURE.md §3 的 `depmap`）。
+- **依赖**：本 crate 因此依赖 `agent_protocols`（`architecture.toml` 的 `[topology.crates]`）。
 -/
 
 /-!

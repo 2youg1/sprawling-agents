@@ -53,7 +53,7 @@
 
 /-! ## 7 模块边界
 
-`child::command`（构造）与 `child::environment`（秘密的键与去掉它们的规则），`lib.rs` 只做再导出。本 crate 不依赖任何 crate，所以 ARCHITECTURE.md §3 的 `depmap` 里它的一行是空的，每一个有起点的 crate 都可以依赖它。
+`child::command`（构造）与 `child::environment`（秘密的键与去掉它们的规则），`lib.rs` 只做再导出。本 crate 不依赖任何 crate，所以 `architecture.toml` 的 `[topology.crates]` 里它的一行是空的，每一个有起点的 crate 都可以依赖它。
 -/
 
 /-! ## 8 接口先行
@@ -133,7 +133,7 @@ D4 `clippy.toml` 的 `disallowed-methods` 拒绝 `std::process::Command::new`，
 
 /-! ## 17 文档关系
 
-- ARCHITECTURE.md §3 的 `depmap`（`child:` 一行），`architecture.toml` 的 `[family.child]` 与两个模块行。
+- `architecture.toml` 的 `[topology.crates]`（`child` 项），`architecture.toml` 的 `[family.child]` 与两个模块行。
 - `Sprawling/gateway/spec/Credential.lean`（环境变量是 vault 的只读来源，键形 `SPRAWLING_SECRET_<REALM>_<NAME>`，前缀读自本 crate）。
 - `clippy.toml` 的 `disallowed-methods`（D4）。
 -/

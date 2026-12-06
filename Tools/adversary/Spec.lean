@@ -12,14 +12,14 @@ import Tools.adversary.spec.Model
 
 `Tools/adversary/` —— 仓外的对抗性性质检验器与验收世界。它不是 crate，不进 workspace，不进发布物；检验器不进 `just check`，本规格进 `just models`。
 
-权威顺序：人的决定 → `ARCHITECTURE.md` §8「the wire is the whole API; a second client writes against it」→ 本规格 → 检验器的代码与它的运行。本规格先于代码改动。
+权威顺序：人的决定 → `docs/ARCHITECTURE.md` §7「The wire」→ 本规格 → 检验器的代码与它的运行。本规格先于代码改动。
 
 本文件是规格的入口，分部在 `spec/` 下，布局见 ARCHITECTURE.md §11「Specifications in Lean」。能写成定理的性质在分部里证明；本文件的十七节记录其余的要求、理由与决定，决定写作 `D<n>`，别处引作 `adversary D<n>`。这份规格在 Markdown 时 §12 没有编号的条目，D1 从迁到 Lean 的那一版起编；号不复用，一条被取代的决定留着它的号，指向取代它的那一条。
 -/
 
 /-! ## 1 需求分解
 
-`ARCHITECTURE.md` §8 把线格式定为整个 API，并明说「用任何语言写第二个客户端都是支持的」。本目录行使这一条：它是**第三个**客户端，写在仓外，用来攻击而不是使用。拆成以下可独立验收的最小单元：
+`docs/ARCHITECTURE.md` §7 把线定为独立客户端的边界。本目录行使这一条：它是**第三个**客户端，写在仓外，用来攻击而不是使用。拆成以下可独立验收的最小单元：
 
 | 单元 | 交付物 | 独立验收 |
 |---|---|---|
@@ -603,7 +603,7 @@ D4 **整棵树串行跑。** 一座被端起来的城占着一个端口、一个
 /-! ## 17 文档关系
 
 1. 本文件与 `spec/` 下的分部。
-2. `ARCHITECTURE.md` §11 的验证层表——本目录是 V9 之外的一层，记为 V10，并写明它不是门。
+2. `docs/maintain/verification.md` 的定时工作流与 `docs/ARCHITECTURE.md` §11：对抗检查由 `just adversary` 与 `.github/workflows/adversary.yml` 运行，独立于源码门。
 3. `docs/verification.md` 的命令表（`just adversary` 一行）与 `docs/testing.md` 的边界那一节。
 4. `justfile` 的 `adversary` 配方。
 5. `.gitignore` 的 `/.lake`（Lean 包在仓库根），以及 `Tools/xtask/src/walk.rs` 的 `SKIP_DIRS`。

@@ -1,6 +1,6 @@
 # sprawling-fuzz
 
-The cargo-fuzz targets for the parsers that read bytes from outside the process: an address, a locator, the tail of a Ledger segment, an inbound wire frame, the text of a `CONFIG.toml` a person typed, and a line an MCP server wrote back. A parser meeting hostile bytes is where outside content first touches the city, so each target asserts a property of what the parser accepted, beyond the absence of a panic. [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 11 lists fuzzing as layer V4 of the verification, and the number of targets there is a generated figure rather than one this file repeats.
+The cargo-fuzz targets for the parsers that read bytes from outside the process: an address, a locator, the tail of a Ledger segment, an inbound wire frame, the text of a `CONFIG.toml` a person typed, and a line an MCP server wrote back. A parser meeting hostile bytes is where outside content first touches the city, so each target asserts a property of what the parser accepted, beyond the absence of a panic. The scheduled fuzz jobs and reproduction commands are documented in the [verification guide](../../docs/maintain/verification.md#scheduled-and-on-demand-workflows).
 
 This directory is a Cargo workspace of its own — the empty `[workspace]` table at the end of its manifest is what says so — and it is deliberately outside the product's: fuzzing needs a nightly toolchain and libFuzzer, and neither may enter the product's build graph. Its manifest writes `publish = false`. Nothing in the repository depends on it.
 

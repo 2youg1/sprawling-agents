@@ -592,7 +592,7 @@ D17 录制起的两个 ffmpeg（`windows::record::sink` 编码画面、`windows:
 
 /-! ## 15 影响面
 
-工作区成员，唯一的调用方是 `sprawling`：`Sprawling/app/Cargo.toml` 以 `desktop = { workspace = true }` 依赖它，`ARCHITECTURE.md` §3 的 depmap 块有它与 `desktop_ffi` 各一行。改 `kernel::AxCode` 那六个变体、`IMAGE_QUALITY`、`agent_protocols::PROTOCOL_VERSION` 或 `EFFECT_META_KEY` 波及本 package。它在 Windows 上按路径依赖 `desktop_ffi`，所以 Windows 上构建 `sprawling` 要有 `zig-version` 钉住的 Zig。改 `serve_stdio` 的签名波及 `bin::main::desktop`；改工具名或 `tools/list` 的形状波及 `kernel::gate::undoable`（按远端名前缀 `desktop.` 判）与 `Sprawling/app/tests/desktop.rs`。
+工作区成员，唯一的调用方是 `sprawling`：`Sprawling/app/Cargo.toml` 以 `desktop = { workspace = true }` 依赖它，`architecture.toml` 的 `[topology.crates]`有它与 `desktop_ffi` 各一行。改 `kernel::AxCode` 那六个变体、`IMAGE_QUALITY`、`agent_protocols::PROTOCOL_VERSION` 或 `EFFECT_META_KEY` 波及本 package。它在 Windows 上按路径依赖 `desktop_ffi`，所以 Windows 上构建 `sprawling` 要有 `zig-version` 钉住的 Zig。改 `serve_stdio` 的签名波及 `bin::main::desktop`；改工具名或 `tools/list` 的形状波及 `kernel::gate::undoable`（按远端名前缀 `desktop.` 判）与 `Sprawling/app/tests/desktop.rs`。
 
 ### 15.2 城里那一侧
 
@@ -646,7 +646,7 @@ D17 录制起的两个 ffmpeg（`windows::record::sink` 编码画面、`windows:
 
 /-! ## 17 文档关系
 
-`ARCHITECTURE.md` §3 depmap 块的 `desktop` 与 `desktop_ffi` 两行｜`Sprawling/desktop/README.md`（英文，讲清城怎么起它、叶子为什么有自己的一张 lint 表）｜Tools/xtask/Spec.lean §8-46（guard 判叶子那张表）｜`Sprawling/app/Spec.lean` §8-4d｜同步本 SPEC §13 与 §8-7 的实现状态｜`Sprawling/desktop/README.md` 的 The honest-refusal rule 一节｜`Sprawling/agent_protocols/Spec.lean` §8-1c（城怎么读 `isError` 与 `_meta`）。
+`architecture.toml` 的 `[topology.crates]`的 `desktop` 与 `desktop_ffi` 两行｜`Sprawling/desktop/README.md`（英文，讲清城怎么起它、叶子为什么有自己的一张 lint 表）｜Tools/xtask/Spec.lean §8-46（guard 判叶子那张表）｜`Sprawling/app/Spec.lean` §8-4d｜同步本 SPEC §13 与 §8-7 的实现状态｜`Sprawling/desktop/README.md` 的 The honest-refusal rule 一节｜`Sprawling/agent_protocols/Spec.lean` §8-1c（城怎么读 `isError` 与 `_meta`）。
 
 `docs/glossary.md` 的 **desktop connector** 一行；`Sprawling/browser/Spec.lean` D9（拖拽与滚动的同一份词汇，§8-7）；`Sprawling/agent_protocols/Spec.lean` §8-1c（城怎么读 `isError` 与 `_meta`，`EFFECT_META_KEY` 与 `PROTOCOL_VERSION` 的唯一定义）；`Sprawling/desktop/ffi/Spec.lean`（缝本身的规格）；`Sprawling/app/Spec.lean` §8-4d 与 §8-146；`architecture.toml` 里 desktop 各行的锚点指向本文件与分部。这些改了，重读本文件对应的节与决定。
 -/

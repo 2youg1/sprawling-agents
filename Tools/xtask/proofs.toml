@@ -1,0 +1,6 @@
+[required]
+sprawling-kernel = [
+  "backpressure::verification::admit_is_total_and_monotone_in_depth",
+  "backpressure::verification::an_overflowing_sum_never_admits",
+  "secret::scan::verification::log2_q10_is_total",
+]

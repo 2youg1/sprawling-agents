@@ -1730,7 +1730,7 @@ pub fn run_scenario_on(ledger: &mut MemLedger, scenario: Scenario) -> Result<Sce
 
 `README.md` 两处写着「多个 agent 同时工作」。此前这句话在产品里没有主语：`pursue` 一次只跑一轮活。
 此后它成立，但只在一个位置成立，文档必须把那个位置说出来，而不是继续说一句听上去更大的话。
-`ARCHITECTURE.md` §11 的性能记录增一行**并发墙**：一座城同时驾驶的轮数由车道数决定，
+`docs/maintain/performance.md` 的 CPU 配置与本节记录**并发墙**：一座城同时驾驶的轮数由车道数决定，
 而车道之外的第一堵墙是 provider 的 admission 天花板；账本仍然是串行的，那是 §10 规则 5 的价钱。
 
 ### 8-46-7 验收

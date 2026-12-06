@@ -3,14 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Component, Path};
 
 use super::ratchet::Tree;
 use super::rustpath::{Modules, inline_code, rust_path};
 use super::theorems;
-use crate::architecture;
-use crate::depmap;
+use crate::architecture::{self, Edges};
 use crate::lean;
 use crate::members::{self, Member};
 use crate::release;
@@ -62,7 +61,7 @@ fn owner_of<'a>(found: &'a [Member], rel: &str) -> Option<Owner<'a>> {
 
 pub(super) fn check(root: &Path, out: &mut Vec<Violation>) -> Result<(), XtaskError> {
     let found = members::members(root)?;
-    let allowed = depmap::parse_block(&walk::read_text(&root.join(architecture::PATH))?)?;
+    let allowed = architecture::topology(root)?.crates;
     let top = top_directories(root)?;
     for file in walk::files_with_ext(root, &["lean"])? {
         let walked = walk::rel(root, &file);
@@ -88,7 +87,7 @@ pub(super) fn check(root: &Path, out: &mut Vec<Violation>) -> Result<(), XtaskEr
                      never each other (Tools/xtask/Spec.lean §8-42)",
                     why,
                     "import the toolchain's libraries, this crate's parts, or the parts of a \
-                     crate the depmap block lets this one depend on",
+                     crate `[topology.crates]` in architecture.toml lets this one depend on",
                 ));
             }
         }
@@ -144,7 +143,7 @@ fn tactic_admit(line: &str) -> bool {
 
 struct Reach<'a> {
     found: &'a [Member],
-    allowed: &'a BTreeMap<String, BTreeSet<String>>,
+    allowed: &'a Edges,
 }
 
 impl Reach<'_> {
@@ -191,7 +190,7 @@ impl Reach<'_> {
                 .is_some_and(|deps| deps.contains(target.name()));
         (!permitted).then(|| {
             format!(
-                "imports `{module}`, a part of {}, which the depmap block does not let {} depend on",
+                "imports `{module}`, a part of {}, which `[topology.crates]` in architecture.toml does not let {} depend on",
                 target.name(),
                 own.name()
             )

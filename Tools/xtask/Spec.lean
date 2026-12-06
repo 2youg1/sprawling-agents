@@ -32,7 +32,7 @@ Markdown 时的标签 `8-n`，别处引作 `Tools/xtask/Spec.lean §8-n`。
 | header | 每个 `.rs` 与 `.zig` 开头恰是 MPL-2.0 通告三行加版权一行，四行逐字节相等，且整份文件只出现这一次（§14、§8-48） |
 | lexicon | Markdown、Rust 源码、Lean 与 `RefRain/src/lang.json` 里的退役词命中即红；退役词表是 `Tools/xtask/lexicon.toml` |
 | modmap | 每个包（§8-39，工具包 citysim 在内）目录下的 `src/**/*.rs` 与每个 `.zig`（§8-48）↔ `architecture.toml` 里文件落在这些目录下的条目一一对应，测试模块无条目也可（D40）；状态一致；`owns` 非空；索引文件零逻辑。本门所在的包 xtask 除外，它的模块由本规格 §7 描述（D9） |
-| depmap | crate 依赖边 ⊆ ARCHITECTURE §3 的 `depmap` 围栏块；一个 crate 之内的模块方向服从 `directions` 块（§8-33）；`pub trait` 只现于缝那一节（ARCHITECTURE §4）列出的文件 |
+| depmap | crate 依赖边 ⊆ `[topology.crates]`；模块方向服从 `[topology.directions]`（§8-33）；`pub trait` 只现于 `[topology].seams` 列出的文件 |
 | guard | 唯一一张自己的 lint 表（`Sprawling/desktop/ffi` 的）与根 `[workspace.lints]` 逐键相等，例外只在 `RECORDED`；其余每个成员都继承根表（§8-46）；工作区自己的包在 `[workspace.dependencies]` 里各钉 `=` 加工作区版本（§8-49） |
 | residue | 产品根只从 `architecture.toml` 的 `[[product_root]]` 读；`[[legacy_path]]` 在 `status = "retired"` 后不得以根目录或活动配置（toml／yaml／nix／json／sh／ps1／just／justfile／`.github/`）里的路径记号（`crates/` 形，含 `./`）残留；隔离区 `local/` 在遍历时跳过，历史内容按 `CHANGELOG.md` 文件名范围排除（无逐行豁免）；引号标签（如 CI 的 `'client'`）不算路径；`layout = "current"` 的根须在盘且拒绝错误大小写的同级目录（D45）；永久拒绝 `Calyx/src/console/{ui,ui.rs,editor.rs,screen.rs}` 壳实现残留（`Calyx/Spec.lean` D7） |
 | wording | 读者拿到的词出自短语表 `RefRain/src/lang.json`：`.tsx` JSX里文本节点与朗读型属性的字面量（`wording::markup`），`.ts` 里拒绝各段的实参（`wording::refusal`，§8-24），去掉插值后不得剩下相邻两个字母；`wording-ok:` 豁免它所在的块里的专名；生成的文件由它的生成器作证 |
@@ -53,7 +53,7 @@ Markdown 时的标签 `8-n`，别处引作 `Tools/xtask/Spec.lean §8-n`。
 | artifact | 发布出去的那件东西的形状：测试脚手架不得进产品二进制、客户端落点只有一个家（§8-18）、平台与归档命名只有一张表（§8-19）、挂到 tag 上的归档先有构件证明（§8-34） |
 | packaged | 可发布的包的生产编译单元里，`include!`、`include_str!`、`include_bytes!` 只指向包目录之内或构建脚本的 `OUT_DIR`（§8-49） |
 | unused | 清单里声明、源码里从不点名的依赖（§8-37） |
-| proof | kani harness 名册只住 `#[kani::proof]` 属性；CI 不得点名 harness，文档不得手写总数 |
+| proof | 发现的 `#[kani::proof]` 与 `Tools/xtask/proofs.toml` 按包名和 harness 全名相等（D71）；CI 不得点名 harness |
 | docnum | 文档里的数字由 `docnum::FACTS` 生成并由 `--write` 回写；区段陈旧、事实未知、标记不闭合各自即红（§8-16） |
 | wire-ts | `RefRain/src/wire/` 由 `wire::wire_schema()` 生成：`index.ts` 持常量与再导出，`cNN.ts` 按依赖拓扑分块写出每个具名类型的 Effect `Schema` 与 TS `type`（每块至多 450 行，守 length 的 500 行门），外加 `WIRE_V`、`WIRE_HASH`、`CITY_RUN`（§8-21）与 `BODY_PX`（§8-36）；不带 `--write` 时与盘上每个生成文件逐字节比对，第一处不同的行即红；残留的 `RefRain/src/wire.ts` 亦红 |
 | gates（命令） | 不带名字时跑全部门，带名字时只跑点名的那几道（按门表次序）；名字不在门表里即以 `unknown-gate` 退出码 2 拒绝并列出全部门名，不退回「全跑」；`length comments unsafe --files <path>...` 只判点名的文件，空清单判空且不退回全树，其他门配 `--files` 以使用错误拒绝（D44）；聚合报告，任一违规即退出码 1（D2，`spec/Report.lean`） |
@@ -67,7 +67,7 @@ Markdown 时的标签 `8-n`，别处引作 `Tools/xtask/Spec.lean §8-n`。
 | 顺手新建文件，堆出一个杂物模块 | modmap | 模块表是封闭清单，表外文件即红 |
 | 声称完成但状态未翻转 | modmap | 文件存在而状态仍是 `planned` → 红 |
 | 逻辑漏进 lib.rs／索引文件 | modmap | 纯索引文件只许注释、属性、mod、use |
-| 偷加依赖边、绕过分层 | depmap | 实际边 ⊆ 文档边；kernel 恒零内部依赖 |
+| 偷加依赖边、绕过分层 | depmap | 实际边 ⊆ 拓扑表中的边；kernel 恒零内部依赖 |
 | 娱乐性抽象（无第二实现的 trait） | depmap | `pub trait` 只许出现在缝清单文件 |
 | 悄悄放宽一张 lint 表 | guard | `Sprawling/desktop/ffi/Cargo.toml` 的 `[lints]` 与根 `[workspace.lints]` 逐键相等，例外只在 `RECORDED` 里且各带理由；其余每个成员的 `[lints]` 恰是 `workspace = true`（`spec/Guard/Wall.lean`） |
 | 词汇漂移、自造同义词 | lexicon | `Tools/xtask/lexicon.toml` 里的退役词，命中即红 |
@@ -114,7 +114,7 @@ Markdown 时的标签 `8-n`，别处引作 `Tools/xtask/Spec.lean §8-n`。
 
 /-! ## 5 权威信源
 
-AGENTS.md 的「Rust」一节（工程判断与平台调用）、ARCHITECTURE.md §10（硬化规则）、docs/gates.md（门表与门机械的提交纪律）；MPL 头全文（`LICENSE`）；退役词全集（`Tools/xtask/lexicon.toml`）；ARCHITECTURE.md §3（`depmap` 与 `directions` 围栏块）、§4（缝清单）、§11（「Specifications in Lean」：Lean 规格的布局与门读它的受限形状）；`architecture.toml`（模块图字段契约）；`Tools/xtask/budgets.toml`（每一项预算）；`skills/sdd/SKILL.md`（`spec` 骨架的十七节）。
+AGENTS.md 的「Rust」一节（工程判断与平台调用）、ARCHITECTURE.md §10（硬化规则）、docs/gates.md（门表与门机械的提交纪律）；MPL 头全文（`LICENSE`）；退役词全集（`Tools/xtask/lexicon.toml`）；ARCHITECTURE.md §11（「Specifications in Lean」：Lean 规格的布局与门读它的受限形状）；`architecture.toml`（模块图及拓扑字段契约）；`Tools/xtask/budgets.toml`（每一项预算）；`skills/sdd/SKILL.md`（`spec` 骨架的十七节）。
 -/
 
 /-! ## 6 命名统一
@@ -130,7 +130,7 @@ gate／Violation／rule／violation／alternative（三段式拒绝的施工侧�
 
 判定面一门一文件。门表与门序只住 `gates::GATES` 那张数组，`COUNT` 是它的长度类型参数——数目与清单相隔一个 token，故不可能各说各话。本文只说每道门判什么，不抄一份名册，也不手写门数，因为手写的名册与数组相隔一次代码改动而不是一个 token：要知道跑哪几道，读那张数组或跑 `cargo xtask gates --list`；门数只写在 D2 的受管标记里。
 
-三个不判只做的模块：`main`（分发）｜`report`（Violation 与渲染）｜`walk`（确定性文件遍历）。`source` 也不自成一门：它分别给出 length 的 Rust／TypeScript／TSX 文件面、comments 的扩展语言文件面与 unsafe 的全仓 Rust 文件面，并共用 `--files` 作用域，保证文件门不各写一套路径过滤。其余各文件各自被某一道门调用而不自成一门：`architecture`（这份文档的名字与按 `## N 标题` 切节这一个读法，被 `depmap` 与 `proof` 调用，§8-22）｜`vocabulary`（`lexicon` 用它让退役词指向被定义的词；`proof` 用它的数词表读 `kani harness` 前的数）｜`members`（包在哪、叫什么、是产品还是工具，`cargo metadata` 的唯一读者，被每一道按包取目录的门调用，§8-39）｜`product_roots`（`architecture.toml` 的 `[[product_root]]`／`[[legacy_path]]` 的唯一读者，被 `residue` 与 `release` 调用，并为搬迁提供 `path_of`，D45）｜`spec`（一个 crate 的 Lean 规格：命令新建骨架，同名的门判树，§8-41、§8-42）｜`lean`（把一份 `.lean` 当文本读出门要的几种受限形状，被 `spec`、`specalign`、`wiring` 调用，§8-43）｜`mem`／`sbom`／`repro`／`package`（`just` 的量具与交付物，恒不入 `gates`）｜`acp_catalog`（`cargo xtask acp-catalog`：从 ACP registry 的 CDN 读一次索引，只留城读的字段，连同 `Date` 与 `ETag` 写成 `Sprawling/agent_protocols/catalog/registry.json`；人在发版刷新目录时跑它，恒不入 `gates`，因为碰网络的门会因 CDN 的缘故变红，`Sprawling/agent_protocols/Spec.lean` D13）｜`survey`（一页画出来之后才有的那些事实的判定，被 `render` 调用，§8-26）｜`bundle`（客户端落点这一个事实的读法，被 `render`、`budget` 与 `artifact` 调用，§8-18）｜`platform`（平台与归档命名这一张表，被 `channel` 与 `artifact` 调用，§8-19）｜`attestation`（挂到 tag 上的归档先有构件证明，被 `artifact` 调用，§8-34）。
+三个不判只做的模块：`main`（分发）｜`report`（Violation 与渲染）｜`walk`（确定性文件遍历）。`source` 也不自成一门：它分别给出 length 的 Rust／TypeScript／TSX 文件面、comments 的扩展语言文件面与 unsafe 的全仓 Rust 文件面，并共用 `--files` 作用域，保证文件门不各写一套路径过滤。其余各文件各自被某一道门调用而不自成一门：`architecture`（拓扑表的唯一读取入口，§8-22）｜`vocabulary`（`lexicon` 用它让退役词指向被定义的词）｜`members`（包在哪、叫什么、是产品还是工具，`cargo metadata` 的唯一读者，被每一道按包取目录的门调用，§8-39）｜`product_roots`（`architecture.toml` 的 `[[product_root]]`／`[[legacy_path]]` 的唯一读者，被 `residue` 与 `release` 调用，并为搬迁提供 `path_of`，D45）｜`spec`（一个 crate 的 Lean 规格：命令新建骨架，同名的门判树，§8-41、§8-42）｜`lean`（把一份 `.lean` 当文本读出门要的几种受限形状，被 `spec`、`specalign`、`wiring` 调用，§8-43）｜`mem`／`sbom`／`repro`／`package`（`just` 的量具与交付物，恒不入 `gates`）｜`acp_catalog`（`cargo xtask acp-catalog`：从 ACP registry 的 CDN 读一次索引，只留城读的字段，连同 `Date` 与 `ETag` 写成 `Sprawling/agent_protocols/catalog/registry.json`；人在发版刷新目录时跑它，恒不入 `gates`，因为碰网络的门会因 CDN 的缘故变红，`Sprawling/agent_protocols/Spec.lean` D13）｜`survey`（一页画出来之后才有的那些事实的判定，被 `render` 调用，§8-26）｜`bundle`（客户端落点这一个事实的读法，被 `render`、`budget` 与 `artifact` 调用，§8-18）｜`platform`（平台与归档命名这一张表，被 `channel` 与 `artifact` 调用，§8-19）｜`attestation`（挂到 tag 上的归档先有构件证明，被 `artifact` 调用，§8-34）。
 
 `secret::nix`（`src/secret/nix.rs`，形状 value）拥有 `NarHashes::classify(rel, bytes) -> NarHashes` 与 `NarHashes::admits(&SecretSpan) -> bool`；私有 span 集只经 canonical JSON 属性分类构造，provider 与整段匹配规则也由它决定，`secret::check` 只询问分类结果（§8-9）。关联缺陷回归在 `src/secret/nix_tests.rs`，经真实 `secret::check` 验证。
 
@@ -457,7 +457,7 @@ D37 **替换测试使用解析后的绝对路径。** `vite.swap.config.ts` 把�
 
 **权威＝那张数组。** `docnum::FACTS` 的每一行是「键、事实的家、参数、重算函数」。不带参数的：`wire_v`（`wire::WIRE_V`）、`command_frames`／`query_frames`（两张名表的长度）、`command_names`／`query_names`（**线上的 snake_case 标签，取自 `wire::wire_schema()` 而不是由变体名小写而来**——`rename_all` 是 `wire` 的决定，在这里再实现一次就是第二个权威）、`gate_count`（`gates::COUNT`）、`kani_harnesses`（`proof::harnesses` 数出的条数）、`compile_fail_cases`、`fuzz_targets`、`citysim_scenarios`、`workspace_version`（根 `Cargo.toml` 的 `[workspace.package] version`，`CHANGELOG.md` 最新一节的标题引它，于是升了版本号却没写新一节的树会红）、`crate_table`（产品 crate 的整张表，§8-40）。**文档想引一个新数字，就往这张数组里加一行**，没有第二张清单需要同步。
 
-**一张图也是一个事实。** `crate_graph` 把 `ARCHITECTURE.md` §3 的 `depmap` 块画成一段 mermaid `flowchart TD`：块里每个 crate 一行，每条允许的边一个箭头（依赖方指向被依赖方），不做传递约简，因为约简掉的边正是 `depmap` 允许、读者要查的那一条。生成函数 `depmap::graph` 与门用同一个 `parse_block` 读块，故图与门不会读出两张依赖表；手画一张依赖图，就是依赖表的第二个权威。值自带 ```` ```mermaid ```` 围栏，标记放在围栏之外，因为 mermaid 不认 HTML 注释。
+**一张图也是一个事实。** `crate_graph` 把 `architecture.toml` 的 `[topology.crates]` 表画成一段 mermaid `flowchart TD`：表里每个 crate 一项，每条允许的边一个箭头（依赖方指向被依赖方），不做传递约简，因为约简掉的边正是 `depmap` 允许、读者要查的那一条。生成函数 `depmap::graph` 与门共用 `architecture::topology`，故图与门不会读出两张依赖表；手画一张依赖图，就是依赖表的第二个权威。值自带 ```` ```mermaid ```` 围栏，标记放在围栏之外，因为 mermaid 不认 HTML 注释。
 
 **带参数的事实，键写成 `<事实>:<参数>`**：`dep_version:<crate>`（读工作区与各成员清单钉的版本；同一个 crate 在两处钉成两个版本时，这个读数本身就是拒绝）、`budget_bytes:<行>` 与 `budget_reading:<行>`（`Tools/xtask/budgets.toml` 那一行的预算与读数，按文档的写法分三位一组）、`budget_headroom:<行>`（两者之比，四舍五入到一位小数）、`budget_figure:<行>.<字段>`（那一行任一整数字段，分三位一组、不带单位，单位由字段名给出；缺 `.字段` 即拒绝）。同一个读数只住在 `budgets.toml` 的一行里，文档里每处引用它的地方都是这一族的标记，不是第二份手写的数。一个生成器服务一族事实，于是加一个被引用的版本号或预算行不需要加一行代码。
 
@@ -469,7 +469,7 @@ D30 **standalone installer 的仓库默认由根清单生成并核验。** `docn
 
 **扫描面＝仓内全部 `.md` 与 `.lean`，排除隔离区 `local/`**：受管区段是给读者的承诺，而隔离区从不入库；Lean 规格也是给读者的文档，一对标记放进它的块注释里照样成立（§8-43）。
 
-**区段持有的数**：`WIRE_V` 与帧表条数、版本表单元格、ARCHITECTURE §11 的尺寸读数、验证读数里可数的那几项、`docs/wire.md` 的命令与查询清单。**它不持有的**：§11 的 kani 读数——那一处已经有执行者，`proof` 门读 `#[kani::proof]` 属性并与散文里的总数对账，再圈一段受管区段会让同一个数字有两道门，且 `proof` 的读法要求「数字」与「kani harness」在同一行相邻，一对标记插在中间就把它读没了。**叙事本身也不归它**：一段建立在错误基数上的论证要改写成指路，机器判不了它。
+**区段持有的数**：`WIRE_V` 与帧表条数、版本表单元格、ARCHITECTURE §11 的尺寸读数、验证读数里可数的那几项、`docs/wire.md` 的命令与查询清单。架构文档通过 `cargo xtask proof --list` 指向当前 harness；`proof` 按其身份核验覆盖集合（D71）。**叙事本身也不归它**：一段建立在错误基数上的论证要改写成指路，机器判不了它。
 
 D38 **测试函数的总数不是一个事实，文档不引它。** 每加一个测试，这个数就动一次；它进文档时，几乎每个修缺陷的变更都多出一处只改这个数的编辑，并行开发的分支在同一个单元格上互相冲突，而这个数从没有让哪个读者写错代码——它不是任何接口的一部分。读者按 `WIRE_V` 与帧表写代码，所以本门核对它们。被否：保留这个事实而只在发版时 `--write`——门照样在每个分支上判红，代价不变。重开参数：某份文档要用测试数做一个读者据以行动的承诺（例如某层验证的覆盖下限）。
 
@@ -628,13 +628,19 @@ Bun 的用户仍失败）；只在 JavaScript 中检测 Bun；推断执行 JavaS
 **本节属门禁机具，与产品代码分开提交。**
 -/
 
-/-! ### 8-22 `architecture`：按节读 ARCHITECTURE.md，不按表的形状认表（形状 6 数据面）
+/-! ### 8-22 `architecture`：机器拓扑（形状 6 数据面）
 
-**缝清单按位置读，不按表的样子读。** 若把「任何一行六格管道行，第二格是 `crates/**.rs`」当作缝表，那是在描述一张表的样子而不是一个位置：在这份文档任何地方新写一张同形的表，都会静默扩大允许声明 `pub trait` 的文件集合，且没有任何东西会说一句话。
+`architecture::topology(root: &Path) -> Result<Topology, XtaskError>` 从 `architecture.toml` 读取
+`[topology]`。三项均为必填：`[topology.crates]` 以 package 的 lib 名（无 lib 时用包名）映射到允许依赖的同类名称集合，
+`[topology.directions]` 以仓库相对的模块路径映射到禁止生产代码命名的 Rust 路径集合，
+`seams` 是允许声明 `pub trait` 的仓库相对 Rust 文件路径集合。表或字段缺失、形状错误或拓扑内有未知字段均报
+`XtaskError::Doc`，位置为 `architecture.toml`。
 
-**文档的结构因此只有一个读法**：`architecture::section(text, n)` 取 `## n 标题` 与下一个 `## ` 之间的全部行，`###` 子标题属于它上面的那一节。每一行带着它在整份文档里的行号回来，故拒词仍然指向人能打开的那一行。`PATH` 同时是「这份文档叫什么」的唯一一个家，`depmap` 与 `proof` 都从这里取。
-
-**节不在场是 `XtaskError::Doc`，不是空集合**：读成空集合时，缝表消失会表现为树上每一个 `pub trait` 各报一条，真正的发现淹在一百条里。
+D69 **架构拓扑由一个类型化表提供给所有机器读者。** `depmap`、`docnum` 的图和 crate 表、`spec` 的跨包导入判定
+共享同一读取入口。理由：Markdown 的编号、围栏和表格属于展示，编辑展示时不应同时改变门的输入。
+被否：保留机器围栏并生成 TOML；这仍把编排文档变成执行前提。
+`cargo xtask gates depmap docnum spec` 验证拓扑、生成引用与跨包导入；
+`cargo test --locked -p xtask depmap` 验证越界依赖、模块方向、公开 trait 和无 Markdown 时的读取。
 
 **本节属门禁机具，与产品代码分开提交。**
 -/
@@ -838,13 +844,21 @@ fn run(root: &Path, args: &[String]) -> Result<String, XtaskError>;
 **重议条件**：某个 crate 发布到仓外、有本仓之外的编译读者时，重议为它恢复公开面的比较。
 -/
 
+/-! D71 **证明覆盖按身份登记。** `Tools/xtask/proofs.toml` 的必填 `[required]` 表将 Cargo 包名映射到 Kani harness 全名集合。
+`cargo xtask gates proof` 比较登记与产品包源码 `#[kani::proof]` 的双向差集，报告每个缺失或未登记的身份。表形错误
+报 `XtaskError::Doc`，路径指向登记表。CI 经 `cargo xtask proof` 从源码发现并运行 harness；`--list` 列出可执行项。
+显式不证的决定仍记录在现有标记引用的规格。理由：移除一个证明并加入另一个能保持总数，却改变保证覆盖。被否：
+从散文读取总数，或让发现的源码同时定义期望覆盖。前者丢失身份，后者无法辨认删除。
+`cargo test --locked -p xtask proof` 在无架构文档的夹具上验证登记证明丢失与等量替换均触红。
+-/
+
 /-! ### 8-33 `depmap` 也读一个 crate 之内的方向（`depmap::directions`，形状 1 判定）
 
-**接口**：`depmap` 除了 crate 边与 `pub trait`，再读 ARCHITECTURE.md 的 ```` ```directions ```` 围栏块。每行 `模块路径: Rust 路径, Rust 路径`，模块路径是仓库相对、不带扩展名的路径（`Sprawling/accounting/src/views` 覆盖 `views.rs` 与 `views/` 下每个 `.rs`），右边是这个模块的产品代码永不写出的路径（`crate::assembly`）。违例报出文件与行号；块里点名的模块在树上不存在也是违例；块缺失或行无冒号是文档错误（`XtaskError::Doc`），不当作「没什么可判」。
+**接口**：`depmap` 除了 crate 边与 `pub trait`，再读 `[topology.directions]`；键为模块路径，值为 Rust 路径集合。模块路径是仓库相对、不带扩展名的路径（`Sprawling/accounting/src/views` 覆盖 `views.rs` 与 `views/` 下每个 `.rs`），右边是这个模块的产品代码永不写出的路径（`crate::assembly`）。违例报出文件与行号；表里点名的模块在树上不存在也是违例；拓扑表缺失或字段形状错误是文档错误（`XtaskError::Doc`），不当作「没什么可判」。
 
 **读法**：按行读文本。注释行不算代码；测试不算产品代码：名为 `tests.rs` 或以 `_tests.rs` 结尾的文件（本仓把拆出去的测试模块命名为 `<主题>_tests.rs`，如 `views/standing_tests.rs`）、`tests` 目录下的文件、`#[cfg(test)]` 下的那个条目（以 `;` 结尾则一行，否则直到花括号闭合；数花括号之前先去掉本行的字符串与字符字面量，因为 `"{"` 里的花括号不开块，照数会让跳过延续到条目之后，把后面的产品代码悄悄漏判）都跳过，因为测试可以经装配点造夹具，而被测模块并不因此依赖装配点。路径按整段匹配，`crate::assembly_line` 不算 `crate::assembly`。读不出来的写法有四种：`use crate::{assembly, …}` 这种分组写法、`super::assembly` 与 `super::super::assembly` 这种相对路径、拆在几行上的路径、经另一模块 `pub(crate) use` 转出的装配点条目；跨行的字符串字面量里的花括号也照数。这是按行文本读法的代价，块里的路径按树上实际的写法登记；要堵上它们，改为用 `syn` 解析 `use` 树并把相对路径解析成 `crate::` 形式。
 
-**决定**：模块方向写在 ARCHITECTURE.md 与 crate 边同一节，由同一道门读。**败给的方案**：一个在 sprawling 里扫自己源码的测试——它判的是树的形状而不是行为，放在被判的 crate 里会让产品 crate 知道自己的源码路径；也败给新开一道门，因为方向就是依赖图的一部分，门名册不必为它多一行。**重议条件**：某个 crate 的模块要按图而不是按禁止表来判（例如要求整个 crate 无环），那时改为从 `use` 解析出模块图。
+**决定**：模块方向写在 `architecture.toml` 的 `[topology.directions]`，由检查 crate 边的 `depmap` 门读取。**败给的方案**：一个在 sprawling 里扫自己源码的测试——它判的是树的形状而不是行为，放在被判的 crate 里会让产品 crate 知道自己的源码路径；也败给新开一道门，因为方向就是依赖图的一部分，门名册不必为它多一行。**重议条件**：某个 crate 的模块要按图而不是按禁止表来判（例如要求整个 crate 无环），那时改为从 `use` 解析出模块图。
 -/
 
 /-! ### 8-34 `xtask::attestation`：挂到 tag 上的每份归档都先有构件证明（形状 1 判定）
@@ -876,6 +890,9 @@ fn run(root: &Path, args: &[String]) -> Result<String, XtaskError>;
 **历史入口**：`cargo xtask commits --range <base>..<tip> [--title <标题>]` 需要调用者提供历史范围。`ci.yml` 与 `title-judge.yml` 共用 `.github/actions/commit-messages/action.yml` 解释 GitHub 事件：拉取请求判 `base..head` 与请求标题，推送判 `before..after`，手工派发从离开 main 处算起。
 
 D64 **本地分支检查每次判提交消息。** `just check-branch` 用 `just commits` 判从 merge base 到 HEAD 的提交，空范围通过；失败纳入本次结论。改写消息可以保留源码树和 merge base，故先判消息，再读取这两个值对应的源码检查记录。被否：把消息随源码结论复用，同树改写会交出前一次消息的结论；按提交缓存源码检查会让同树重复运行这些检查。
+
+读取工作树状态或提交差异失败时，`check-branch` 退出 2，不复用或写入缓存。Nextest
+过滤式生成失败记为分支检查失败，其余独立检查仍运行。
 
 **接口**：`pub(crate) enum Target<'a>` 是 `Range(&'a str)` 或 `RangeAndTitle { range, title }`——标题从不单判，没有一个调用点只有标题。`pub(crate) fn check(root: &Path, target: Target<'_>) -> Result<Vec<Violation>, XtaskError>` 对范围跑 `git log --no-merges --format=%H%x1f%B%x1e <range>`，逐条交给纯函数 `fn findings(message: &str) -> Vec<String>`，每条违规的 `location` 是提交的短哈希；标题交给纯函数 `fn title_findings(title: &str) -> Vec<String>`，违规的 `location` 是 `pull request title`。失败：git 起不来或返回非零时为 `XtaskError::Cmd`，缺 `--range` 时 main 打印用法并以 2 退出。
 
@@ -951,7 +968,7 @@ pub(crate) enum Publish { Registry, Never } // metadata 的 `publish` 是空表�
 impl Member {
     pub(crate) fn name(&self) -> &str;             // lib 名；没有 lib 的包用包名
     pub(crate) fn holds(&self, rel: &str) -> bool; // 仓库相对路径落在这个包的目录里
-    pub(crate) fn in_product_graph(&self) -> bool; // Product：depmap 块与 proof 名册只列这些
+    pub(crate) fn in_product_graph(&self) -> bool; // Product：拓扑表与 proof 名册只列这些
 }
 pub(crate) fn members(root: &Path) -> Result<Vec<Member>, XtaskError>; // 按 dir 排序
 pub(crate) fn product(root: &Path) -> Result<Vec<Member>, XtaskError>; // role 为 Product 的那些
@@ -968,12 +985,12 @@ pub(crate) fn run(root: &Path, args: &[String]) -> Result<String, XtaskError>; /
 
 | 读者 | 取什么 |
 |---|---|
-| `depmap` | `in_product_graph` 的包；块里的键是 `name()`；一条依赖边以被依赖包的 `name()` 比对，依赖的若不是工作区包则不判；违规的位置取 `dir`；`pub trait` 遍历 `product` 的目录 |
+| `depmap` | `in_product_graph` 的包；表里的键是 `name()`；一条依赖边以被依赖包的 `name()` 比对，依赖的若不是工作区包则不判；违规的位置取 `dir`；`pub trait` 遍历 `product` 的目录 |
 | `modmap` | 全部包减去本门所在的包（D9）的目录：条目过滤与磁盘遍历用同一组目录 |
 | `specalign` | 锚点里的 `<x>-SPEC.md` 在全部包目录里找，恰好一个包目录持有它 |
 | `artifact`、`secret` 的 `.expose(` 一半 | `product` 的目录 |
 | `length` | 每个包的 `src/`、每个包目录下的 `.zig` |
-| `proof` | `in_product_graph` 的包；`cargo kani -p` 取 `package` |
+| `proof` | `in_product_graph` 的包；`cargo kani -p` 和覆盖名册均取 `package` |
 | `boundary` | 一个文件归哪个包，那个包是什么角色 |
 | `spec` | 参数经 `find` 找包，`Spec.lean` 骨架写进它的 `dir` |
 | `unused`、`docnum` 的逐包计数 | 全部包的目录 |
@@ -992,12 +1009,12 @@ pub(crate) fn run(root: &Path, args: &[String]) -> Result<String, XtaskError>; /
 
 **本节属门禁机具，与产品代码分开提交。**
 
-D4 **一个包是产品还是工具，由它自己的清单声明。** `[package.metadata.sprawling] role = "tool"`，xtask 与 citysim 各写这一行；不写即 Product，写了别的值以 `unknown-role` 拒读（§8-39）。理由：声明跟着包走，搬目录、改包名都不必改 xtask；一个忘了声明的新工具按产品受更严的门（要进 depmap 块、要进模块图），失败的方向是一次看得见的红，而不是一道门静默少判。被击败的备选：在 `members` 模块里写一张常量表 `TOOLS`——包的一个属性就住进了另一个包，改包名的那次提交不碰 xtask 也能过编译，两份名字从那一刻起各说各话。
+D4 **一个包是产品还是工具，由它自己的清单声明。** `[package.metadata.sprawling] role = "tool"`，xtask 与 citysim 各写这一行；不写即 Product，写了别的值以 `unknown-role` 拒读（§8-39）。理由：声明跟着包走，搬目录、改包名都不必改 xtask；一个忘了声明的新工具按产品受更严的门（要进拓扑表、要进模块图），失败的方向是一次看得见的红，而不是一道门静默少判。被击败的备选：在 `members` 模块里写一张常量表 `TOOLS`——包的一个属性就住进了另一个包，改包名的那次提交不碰 xtask 也能过编译，两份名字从那一刻起各说各话。
 -/
 
 /-! ### 8-40 `crate_table`：产品 crate 的那张表由三个已有的权威拼出（形状 4 适配器）
 
-**要答的事实**：产品的每个 crate 住在哪个目录、在 crates.io 上叫什么、lib 名是什么、拥有什么、可以依赖谁、SPEC 在哪。这六件事各有一个家：目录、包名、lib 名由 `members` 给出（§8-39）；可以依赖谁住 ARCHITECTURE §3 的 `depmap` 块；拥有什么住 `architecture.toml` 的 `[family.<键>] duty`。在 `Sprawling/README.md` 里手写这张表，就是给这三个家各添一份抄件，而 ARCHITECTURE §1 的图与 family 表已经把同一份职责说了两遍。
+**要答的事实**：产品的每个 crate 住在哪个目录、在 crates.io 上叫什么、lib 名是什么、拥有什么、可以依赖谁、SPEC 在哪。这六件事各有一个家：目录、包名、lib 名由 `members` 给出（§8-39）；可以依赖谁住 `architecture.toml` 的 `[topology.crates]` 表；拥有什么住 `architecture.toml` 的 `[family.<键>] duty`。在 `Sprawling/README.md` 里手写这张表，就是给这三个家各添一份抄件，而 ARCHITECTURE §1 的图与 family 表已经把同一份职责说了两遍。
 
 **接口**：
 
@@ -1007,13 +1024,13 @@ D4 **一个包是产品还是工具，由它自己的清单声明。** `[package
 pub(super) fn recount(root: &Path) -> Result<String, XtaskError>;
 // modmap.rs：按 packages 的次序，每个包它的 family 的 duty（D5）
 pub(crate) fn duties(root: &Path, packages: &[Member]) -> Result<Vec<String>, XtaskError>;
-// depmap.rs：由私有改为 pub(crate)，crate → 块里允许它依赖的 crate
-pub(crate) fn parse_block(text: &str) -> Result<BTreeMap<String, BTreeSet<String>>, XtaskError>;
+// architecture.rs：读取拓扑，crate → 表里允许它依赖的 crate
+pub(crate) fn topology(root: &Path) -> Result<Topology, XtaskError>;
 ```
 
 **行**：`in_product_graph` 的包各一行，顺序即 `members` 的顺序（按目录）。
 
-**列**：`Directory | Package | Lib | Owns | May depend on | SPEC`。表头与单元格用英文，因为引用它的 `crates/README.md` 是英文文档。目录与 SPEC 写成仓库相对路径的代码片段，不写成链接：一个事实的读数与引用它的文档住在哪个目录无关，而相对链接的写法取决于那个目录。SPEC 一格写那个包的生效规格：目录里有 `Spec.lean` 就是 `<dir>/Spec.lean`，否则是 `<dir>/<name()>-SPEC.md`，不在盘上即以 `Doc` 拒读，因为一格指向不存在的文件比没有这一格更糟。依赖一列是块里那一行的 crate 名，按 `parse_block` 给出的次序（字母序）以逗号分隔，没有边的写 `nothing`；表与 `depmap` 门、`crate_graph` 读同一个 `parse_block`，所以三者不会读出两张依赖表。lib 一列在包没有 lib target 时写 `no lib`。duty 里的 `|` 转义成 `\|`，免得一个竖线把一行切成两格。值不带首尾换行，与 `crate_graph` 相同。
+**列**：`Directory | Package | Lib | Owns | May depend on | SPEC`。表头与单元格用英文，因为引用它的 `Sprawling/README.md` 是英文文档。目录与 SPEC 写成仓库相对路径的代码片段，不写成链接：一个事实的读数与引用它的文档住在哪个目录无关，而相对链接的写法取决于那个目录。SPEC 一格写那个包的生效规格：目录里有 `Spec.lean` 就是 `<dir>/Spec.lean`，否则是 `<dir>/<name()>-SPEC.md`，不在盘上即以 `Doc` 拒读，因为一格指向不存在的文件比没有这一格更糟。依赖一列是表中该项的 crate 名，按字母序以逗号分隔，没有边的写 `nothing`；表与 `depmap` 门、`crate_graph` 共用 `architecture::topology`，所以三者不会读出两张依赖表。lib 一列在包没有 lib target 时写 `no lib`。duty 里的 `|` 转义成 `\|`，免得一个竖线把一行切成两格。值不带首尾换行，与 `crate_graph` 相同。
 
 **拥有什么怎样找**：按模块名前缀找 family（D5）。family 表的解析加进 `modmap` 的 `Map`（字段 `family`，缺省为空表），与 `shapes`、`anchors` 共用 `read_map`，模块表仍只有一个读者（§7）。
 
@@ -1044,7 +1061,7 @@ pub(crate) fn notice(leader: Leader) -> [String; 4];
 - **只新建，不覆盖**：目录里已有 `Spec.lean` 时原样留下，答 `already exists, left untouched: <path>`。骨架之外的每一行都是施工者写下的规格，重写就会抹掉决定。
 - **不看 `<lib>-SPEC.md` 在不在**：迁移中的 crate 先有候选 `Spec.lean`，旧 SPEC 在同一个 change-set 里删除（`skills/sdd` 迁移第 4、5 步）。「一个 crate 只有一份生效规格」不由生成器判，由 `spec` 门判（§8-42）。
 - **不再生成 Markdown SPEC**：新 crate 从 `Spec.lean` 起步；尚未迁移的 `<lib>-SPEC.md` 由人改，迁移时整份换掉。
-- **骨架只有标题，没有每节该写什么**：每节写什么由 `skills/sdd` 规定，抄进骨架就是第二份定义。旧 Markdown 的 §8.5、§12、§17、§18 迁到哪里，由 ARCHITECTURE.md §11「Specifications in Lean」规定。
+- **骨架只有标题，没有每节该写什么**：每节写什么由 `skills/sdd` 规定，抄进骨架就是第二份定义。旧 Markdown 的节号按现行 `skills/sdd` 骨架迁移；`docs/ARCHITECTURE.md` §11「Specifications in Lean」说明入口、分部与 Lean 读取形状。
 - **头四行只有一处文字**：`header::NOTICE` 不带注释引导符，`notice(Leader::Rust)` 与 `notice(Leader::Zig)` 给 `header` 门（§8-48），`notice(Leader::Lean)` 给骨架。Lean 文件的头由哪道门判，不在本节。
 
 **失败**：缺 `<lib>` 时 `XtaskError::Doc`（`usage: cargo xtask spec <lib>`）；members 里没有这个 lib 时沿用 `members::find` 的 `unknown-package`；写盘失败 `XtaskError::Io { path }`。
@@ -1075,7 +1092,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Violation>, XtaskError>;   // 下
 
 1. **一个包恰有一份生效规格。** `members` 列出的每个包（工具在内），以及不是包的检验器 `Tools/adversary`（§8-47），目录里直接放着的 `*-SPEC.md` 与 `Spec.lean` 合起来恰好一份。两份都在，是一次迁移没有在一个变更集里完成（`skills/sdd` 迁移第 5 步）；一份都没有，是一个包没有规格。分部（`spec/` 下的 `.lean`）可以先于 `Spec.lean` 存在（ARCHITECTURE.md §11），不算一份规格。
 2. **散文不点名树上没有的 SPEC。** 散文取 `release::is_prose` 的定义（Markdown 与 HTML 的每一行、Rust 的 `//` 行、Lean 的整份）；其中每个 `<名>-SPEC`（带不带 `.md` 都算）都要有一个叫 `<名>-SPEC.md` 的文件在树上。拒词：若有一个包的目录名是 `<名>` 且它已有 `Spec.lean`，指向那份 Lean 规格（`<lib> D<n>` 或分部的路径）；否则让作者改正名字或删掉这句。`CHANGELOG.md` 豁免：它的每一节说的是那一版的树。代码里的字符串不算——测试夹具为它造的包造出 SPEC 文件，那些名字不是给读者的引用。
-3. **import 纪律。** `Tools/adversary/` 下的 `.lean`，除了检验器自己的规格（§8-47），只 import `Sprawling` 或 `Sprawling.*`，以及工具链自带的 `Init`、`Std`、`Lean`；检验器的规格只 import 工具链自带的库与它自己的分部；一个包目录下的 `.lean` 只 import 工具链自带的库、本包的规格、以及 ARCHITECTURE.md §3 的 `depmap` 块允许本包依赖的包的规格。模块名到包的对应按目录：`Sprawling.agent_protocols.spec.Harness.Session` 属于目录是 `Sprawling/agent_protocols` 的那个包。规格 import 检验器、检验器 import 规格、一个包的规格 import 它不许依赖的包，各是一条违规。
+3. **import 纪律。** `Tools/adversary/` 下的 `.lean`，除了检验器自己的规格（§8-47），只 import `Sprawling` 或 `Sprawling.*`，以及工具链自带的 `Init`、`Std`、`Lean`；检验器的规格只 import 工具链自带的库与它自己的分部；一个包目录下的 `.lean` 只 import 工具链自带的库、本包的规格、以及 `[topology.crates]` 允许本包依赖的包的规格。模块名到包的对应按目录：`Sprawling.agent_protocols.spec.Harness.Session` 属于目录是 `Sprawling/agent_protocols` 的那个包。规格 import 检验器、检验器 import 规格、一个包的规格 import 它不许依赖的包，各是一条违规。
 4. **没有 `sorry`、`admit`、`axiom`。** 每个 `.lean` 去掉注释与字符串之后，不出现 `sorry` 与 `admit` 这两个词，也没有以 `axiom`（前面可以带 `private`）开头的声明。这一条原在 `just models` 的一行 grep 里，只看 `crates/`、只在有 Lean 的机器上跑；门不要 Lean，也看得到检验器。`lakefile.toml` 的 `warningAsError` 仍让 `sorry` 在构建时失败，两者判的是同一件事的两端：门在编译之前、构建在 elaborate 之后。
 5. **规格引用的仓内路径在盘上。** 包目录下每个 `.lean` 里，以及检验器的规格里，首段是仓库根下一个目录、扩展名在 `release` 的 `CITED_EXTENSIONS` 里的路径，都指向一个存在的文件。`release` 判「首段不是这棵树的目录」，这里判「首段是，文件却不在」——规格点名它规定的 Rust 模块（ARCHITECTURE.md §11），模块搬走而规格没跟上，就是这一条。
 
@@ -1099,7 +1116,7 @@ D24 **第七条用模块表加文本扫描解析，不用 `syn`。** 模块表�
 
 **读法**：Lean 以源文本读（D8）。注释是 `--` 到行尾，与块注释从它的开记号（斜杠后跟连字符）到配对的闭记号（连字符后跟斜杠），块注释可以嵌套，字符串是 `"…"`（认 `\"`）；这三样在判第三、四条之前抹成空格，行号不变。
 
-**失败**：读不了文件是 `XtaskError::Io`；`ARCHITECTURE.md` 没有 `depmap` 块是 `Doc`。
+**失败**：读不了文件是 `XtaskError::Io`；`architecture.toml` 缺失或写错拓扑字段是 `Doc`。
 
 **败给的方案**：把第四条留在 `justfile` 里（只在有 Lean 的机器上跑，且看不到 `Tools/adversary/`）；门叫 `spec_gate`（名册里的名字就是门判的那样东西，而那样东西叫 spec）；第二条只判已迁移的包（`wording` 门的 rustdoc 引过一个早已删掉的 crate 的 SPEC，那一行说明悬空引用不只来自迁移）。
 
@@ -1205,7 +1222,16 @@ fn judged(all: &[String], stated: &Stated, coded: &…) -> Vec<Violation>;
 D11 **动词类由表与中继的匹配各写一次，门对照两者。** `wiring` 读 §19-2 的 `class` 列，也读 `sprawling` 包里 `command_class` 的每一臂，逐个动词比（§8-45）。理由：表是人读到并决定的地方，匹配是设备真正碰到的地方，两者都要；只有一处时，要么决定藏在代码里没人读，要么二进制要在启动时解析一份 Markdown 来授权。按文本读匹配而不是用 `syn` 解析：门要的只是「哪个动词归哪个值」，臂的形状由穷尽匹配自己守着，`syn` 的模式树在大版本之间换形，门不该为一张两列的对照表跟着它走。被击败的备选：①只判表里每行都有 class，不读代码——表与中继各自漂开时没有红；②在 wire 里给 `Command` 加 `class()` 再让门读它——wire 要么依赖 `remote_access`，要么另立一个同值的枚举（wire D6）。重开参数：`command_class` 的臂长出守卫条件（同一个动词按参数分两类）时，文本读法不够，改用 `syn`。
 -/
 
-/-! ### 8-46 `guard::wall` 判唯一一张自己的 lint 表（形状 1 判定）
+/-! ### 8-46 `guard` 判工作区 lint 表与源码抑制理由（形状 1 判定）
+
+`guard::reason` 读取源码树中的 Rust 属性，包括未在本平台编译的分支和
+`cfg_attr` 内嵌属性。每个 `expect` lint 属性必须给出非空白的字符串
+`reason`，违规位置为属性名所在的源码行。
+
+D91 **理由随 lint 属性进入源码门判定。** 只在文档约定会漏掉缺少理由的
+属性，为单个平台配置编译检查也会略过其余平台的分支。源码门检查属性形状，
+理由是否足以支持这处抑制由评审判断。被否：匹配源码文本，因为注释与字符串
+可以携带同形文本且合法的属性允许跨行。宏展开后的属性由编译阶段处理。
 
 `wall::check` 读根 `Cargo.toml` 的 `[workspace.lints]`，再经 `members`（§8-39）读每个成员的清单：
 
@@ -1422,6 +1448,7 @@ Unix 上固定基线比较也包括普通文件的 owner 执行位，副本保�
 两种 base 互斥；`--full` 与 `--base` 互斥，与 `--scope-base` 可同时使用。固定基线与 owned manifest 只比较一次，结果同时供选择与文件作用域使用。无法解析的基线报告原修订与恢复办法，保留原比较和选择，不替换成空差异。
 所有基线 Git 读取使用 `--no-replace-objects`，不允许可变 `refs/replace` 在固定对象号下替换 tree 或 blob 字节。
 图覆盖门表中的源码门并加入外部节点，生产切片测试核对门表。只有 `length`／`comments`／`unsafe` 接收文件作用域，其他门保持整树结论。
+`translation-skill` 用 Bun 运行翻译技能的测试。翻译检查器、测试文件和固定 Bun 版本的 `RefRain/package.json` 都进入该节点的输入。
 命令行路径继续经 `source::Scope::new` 校验；捕获清单的仓库相对 UTF-8 路径直接成为有序作用域，保留 Unix 名称中的合法冒号与反斜杠。执行和内容键共享同一范围，不重新打开清单或读取 live diff。
 `source::Scope::paths()` 只读地暴露规范化有序清单，供键和实际调用共享；`PreparedAction` 持有该已验证值。
 没有基线时 `None` 保留全树迁移盘点，显式空名单是 `Some(empty)` 且严格判空；非空名单只判那些触改文件。
@@ -1475,7 +1502,7 @@ D3 **判的是哪棵树。** 仓库根取「当前目录往上第一个含 `Carg
 
 1. **walk**：手写递归（不引 walkdir），跳过 `walk::SKIP_DIRS` 的五个构建目录名（`target`、`node_modules`、`.lake`、`.zig-cache`、`web-dist`），也不进根以下自带 `.git` 条目的目录（另一份检出）；名为 `.git` 的条目按结构跳过，不在表里。输出按路径字符串排序——报告顺序确定，diff 可比。路径统一正斜杠（Windows 反斜杠归一），因为模块表以正斜杠书写。理由见 §8「扫描面」一节。**隔离区**：仓库根 `local/`（gitignore，恒不入库）存一台机器自己的工作记录；从仓库根扫描的四门（header／lexicon／secret／color）排除它——门只对入库对象作证。modmap 扫除本门所在包之外每个包的目录，depmap 扫产品包的目录（§8-39），包目录里嵌套的 `local/` 仍被封闭清单咬住。
 2. **modmap**：读 `architecture.toml` 的 `module` 条目；只判 `name` 含 `::`、`file` 落在某个受判包的目录（§8-39 的全部包减去本门所在的包，D9）之下且以 `.rs` 或 `.zig` 结尾的条目，磁盘一侧遍历同一组目录里 `src/` 下的 `.rs` 与任何位置的 `.zig`（§8-48），嵌套包的文件只判一次，状态取 `planned`／`building`／`built`／`frozen` 之一。双向对账：表有文件无（状态不是 `planned` 才要求在盘）；盘有表无（lib.rs、索引文件与测试模块豁免，D40）；盘有而状态仍是 `planned` →「状态未翻转」。同一文件两个条目即红。索引文件的依据：文件名去 `.rs` 后与同目录某子目录同名，且该子目录内有表内文件。
-3. **depmap**：ARCHITECTURE §3 的 `depmap` 围栏块是 crate 边的机器权威；包与它的依赖取自 `members`（§8-39），块里的键是包的 lib 名，一条依赖边以被依赖包的 lib 名比对，工具包不进产品图；只查 normal 与 build 依赖（dev 依赖留给测试自由）。断言是子集而不是相等：文档可以先写下一条尚未使用的边。`directions` 块判一个 crate 之内的模块方向（§8-33）。
+3. **depmap**：`architecture.toml` 的 `[topology.crates]` 是 crate 边的机器权威；包与它的依赖取自 `members`（§8-39），表里的键是包的 lib 名，一条依赖边以被依赖包的 lib 名比对，工具包不进产品图；只查 normal 与 build 依赖（dev 依赖留给测试自由）。实际边是允许边的子集，允许边可以尚未使用。`[topology.directions]` 判一个 crate 之内的模块方向（§8-33）。
 4. **guard**：`wall` 把叶子的 `[lints]` 与根 `[workspace.lints]` 逐键比对，再判其余成员都继承根表（`spec/Guard/Wall.lean`）；`version` 判工作区自己的包在 `[workspace.dependencies]` 里各钉 `=` 加 `[workspace.package] version`，且没有成员绕过那张表按路径点名一个工作区包（§8-49）；只读工作树，不调 git。
 5. **vocabulary（挂在 lexicon 门下）**：**退役词必须指向被定义过的词**——`lexicon.toml` 说哪种说法作废，`docs/glossary.md` 说该用哪个词；二者不对账时，一条退役词可以指向一个词汇表从未定义的名字，照门的建议改词的人会落到一个没有释义的词上。依据宽一格：replacement 命中任一词汇表**粗体词**或含 `.md`（指向一份文件也是一种定义）。文档里的门数不在这里对账：`docnum` 的 `gate_count` 从 `gates::COUNT` 重算它，一个数只有一个重算者。重算只到受管标记为止：标记之外用数字或数词写出的门数，没有任何一道门读它，所以文档只在 `gate_count` 标记里写门数，别处写「全部门」，评审守这一条。
 6. **release**：公开树**由过滤生成**而不由手工挑选，分类是一条**封闭的前缀规则**（`is_scaffolding`）；未被规则点名的一律归产品面——**失败方向是故意的**：未分类的文件出现在产物里会被人看见，反过来则无声消失。其中三条的依据值得写下来：①公开树上零脚手架路径；②产品文档不得链向或在正文里点名脚手架（无链的「去看 SPEC」最好写也最难发现，故扫全文而不只扫链接）；③**任何发布文件不得携家目录路径**（`machine_path`）。第三条的口径是**隐私而非整洁**：`/tmp`、`/etc`、`C:/windows` 是关于一类机器的事实，而且「绝对路径被拒」那三条测试必须写出一个绝对路径，故规则收窄到家目录形状（`:\users\`／`:/users/`／`/home/`／`/root/` 等七种，大小写不计）。扫描面是**全部可读成文本的发布文件**，不只 `.md`：源码与清单里的硬编码家目录更坏而不是更好。报告只截二十字符，因为把整行引进 CI 日志就是把它再公开一次；文件自豁免（同 secret／color 两门：写不出不包含待检形状的检测器）。本规格的入口也在 `DETECTORS` 里，理由与 `AGENTS.md` 在那里相同：一份写下这条规矩的文档必须说得出它禁的是什么。
@@ -1513,7 +1540,7 @@ D45 **产品根路径表是搬迁与残留门的唯一权威；旧路径在标�
 
 **模块图 A（选中）：结构化清单 `architecture.toml`**——modmap 读它的字段（`name`、`file`、`status`、`owns`、形状）。杠杆：一个结构化文件没有「位置」要人维护，读者可以按名字问一个模块，而不是在一张七百行的表里扫。
 **模块图 B（落选）：modmap 直接解析 ARCHITECTURE.md 里的竖线表。** 单一权威、改表即改门，但每一行的位置与每个标题下的行数都由人维护，行数会在行都对的时候陈旧，而这份表占掉了架构文档的大半篇幅。重开参数：若模块图的读者变成人而不再是门（例如门被撤掉），表格回到文档里更近。
-依赖图与缝表仍住 ARCHITECTURE.md（`depmap`、`directions` 围栏块与 §4 的表）：它们短，人读它们的频率高于门读，由 `architecture` 按节切出后解析。
+依赖图、模块方向与缝清单在 `architecture.toml` 的 `[topology]`，由 `architecture` 读取（D69）。
 （lexicon 同样用 TOML：退役词是数据不是结构，必须有仓库内数据面。）
 
 **体积读数不渲染成徽章（人的裁定）。** 预算与读数只住 `budgets.toml`，`cargo xtask budget` 打印每一行的读数、最好读数与预算。README 不引体积，于是没有第二个要与读数对齐的呈现，也就不需要一道陈旧判定。README 顶部的徽章（npm、DeepWiki、CodeRabbit）由外部服务出图，每次打开 README 都向这些服务各发一次请求；本包既不生成也不校验它们。
@@ -1555,8 +1582,8 @@ D28 **发行 ZIP 使用 Deflate level 9，级别只在 `package::write_archive` 
 
 **zip**（`default-features = false, features = ["deflate-flate2"]`，净增两个包）：复用 xtask 已有的 flate2 做压缩后端。被击败的备选是在 justfile 与 CI 里按平台分支调 `Compress-Archive`／`zip`／`tar`：git-bash 携的是 GNU tar，不产 zip，三个平台因此需三段 shell，且一台开发机与 CI 的产物不同源——那正是这里要关掉的那类差异。维护成本：仅工作区工具链，恒不入产品二进制。
 
-分部只用 Lean 工具链自带的库，不 import 任何别的规格：xtask 不在 ARCHITECTURE.md §3 的 `depmap`
-块里，`spec` 门因此只准它 import 工具链与自己的分部。
+分部只用 Lean 工具链自带的库，不 import 任何别的规格：xtask 不在 `architecture.toml` 的 `[topology.crates]`
+表中，`spec` 门因此只准它 import 工具链与自己的分部。
 -/
 
 /-! ## 14 硬编码声明
@@ -1573,12 +1600,12 @@ MPL 头四行（通告三行加版权一行）的文字只写在 `header::NOTICE
 
 /-! ## 15 影响面
 
-CI 与 justfile 调用面；ARCHITECTURE.md §3（`depmap`、`directions` 围栏块）、§4（缝表）的格式，与 `architecture.toml` 的字段名，即本包的解析契约。改这些格式就是改本包。Lean 规格的受限形状（ARCHITECTURE.md §11、§8-43）同是解析契约：一份迁到 Lean 的规格改写它的 `inductive` 或一行一臂的 `def` 的写法，就是改 `specalign` 或 `wiring` 读到的东西。
+CI 与 justfile 调用面；`architecture.toml` 的模块表与拓扑表字段，即本包的解析契约。改这些格式就是改本包。Lean 规格的受限形状（`docs/ARCHITECTURE.md` §11 与本规格 §8-43）同是解析契约：一份迁到 Lean 的规格改写它的 `inductive` 或一行一臂的 `def` 的写法，就是改 `specalign` 或 `wiring` 读到的东西。
 -/
 
 /-! ## 16 测试与约束
 
-单测：`length` 的文件面在 500 行通过、501 行拒绝；`comments` 对精确 MPL 头通过，对任意其他注释拒绝，覆盖行尾注释、空文件、JSX 注释表达式与 markup URL、嵌套块注释、raw string、生命期、template 插值、regex、Zig 多行字符串、Python 三引号、f-string 替换表达式、格式说明符与 raw 前缀、docstring 与 CSS 字符串。TSX 属性的表达式经过 TypeScript 词法，字符串中的花括号与注释状文本保持内容。`unsafe` 在字符串、注释与 `unsafe_code` lint 名上不报，在普通块、unsafe extern 与宏 token 树内必报；真实违规夹具触红，文件作用域只交出目标文件。文件作用域空清单无违规，非相对路径与不支持局部判定的门各自拒绝。`spec/Comments.lean` 对同一零条件证明空输入、合法输入与两种拒绝都可实现。`members` 读本仓（kernel 在 `Sprawling/kernel`，desktop 与它的叶子都是成员，xtask 是 Tool，仓库根不是一个包）；包目录落在检出之外以 `member-outside-checkout` 拒读；一棵包名、lib 名、目录三种拼法各不相同的夹具检出（`root::fixture::relocated`：`sprawling-k`，lib `k`，住 `tools/k`）上，depmap 按 lib 名判边、`spec` 把骨架写进 `tools/k`、specalign 读到 `tools/` 下的模块行、proof 读到 `tools/k` 的 harness、`root::judged` 从 `Tools/xtask` 找到检出根，五条各一个测试；`architecture.toml` 条目解析（正例／状态非法／同一文件两个条目）；索引文件判定；三种拼法的测试模块无条目不报、旁边的生产文件照报（D40）；lexicon 命中与 `lexicon-ok:` 豁免；`wording-ok:` 豁免跨过格式化器折出的行、块关掉之后不再豁免、同行的豁免仍生效；shim 表被折成多行时每个条目仍读成一行；depmap 块解析；header 比对（CRLF）；隔离区前缀判定（`local/` 命中、`localx/` 不命中）；`guard::wall` 五例（叶子的表少一条 lint、放宽一条 lint、多一条 lint、一个别的成员写了自己的表、叶子不在成员里）加一条自清理断言（记下的差异消失即须划掉）；docnum 区段解析（整行形与行内形各保持自己的形状、陈旧区段的拒词带 `--write`、未知事实不写盘、三种坏标记各报一例）；`crate_table` 在 relocated 夹具上画出整张表（`sprawling-j` 的模块名写 `bin::`，于是读 `[family.bin]`；duty 里的竖线被转义；没有边的写 `nothing`），夹具缺 `[family.k]` 时以点名它的 `Doc` 拒读（§8-40）。不写「本仓自身通过」一类的单测：门在 `just check` 里对本仓跑一遍，同一断言再跑一遍只多花时间，不多判一件事。约束：直接执行门不接外部网络、不改受判树；`render` 使用临时浏览器资料与本机回环 HTTP／DevTools。CI 编排的临时副本与结果适配器另由 §8-55 约束（§7）；输出顺序确定。
+单测：`length` 的文件面在 500 行通过、501 行拒绝；`comments` 对精确 MPL 头通过，对任意其他注释拒绝，覆盖行尾注释、空文件、JSX 注释表达式与 markup URL、嵌套块注释、raw string、生命期、template 插值、regex、Zig 多行字符串、Python 三引号、f-string 替换表达式、格式说明符与 raw 前缀、docstring 与 CSS 字符串。TSX 属性的表达式经过 TypeScript 词法，字符串中的花括号与注释状文本保持内容。`unsafe` 在字符串、注释与 `unsafe_code` lint 名上不报，在普通块、unsafe extern 与宏 token 树内必报；真实违规夹具触红，文件作用域只交出目标文件。文件作用域空清单无违规，非相对路径与不支持局部判定的门各自拒绝。`spec/Comments.lean` 对同一零条件证明空输入、合法输入与两种拒绝都可实现。`members` 读本仓（kernel 在 `Sprawling/kernel`，desktop 与它的叶子都是成员，xtask 是 Tool，仓库根不是一个包）；包目录落在检出之外以 `member-outside-checkout` 拒读；一棵包名、lib 名、目录三种拼法各不相同的夹具检出（`root::fixture::relocated`：`sprawling-k`，lib `k`，住 `tools/k`）上，depmap 按 lib 名判边、`spec` 把骨架写进 `tools/k`、specalign 读到 `tools/` 下的模块行、proof 读到 `tools/k` 的 harness、`root::judged` 从 `Tools/xtask` 找到检出根，五条各一个测试；`architecture.toml` 条目解析（正例／状态非法／同一文件两个条目）；索引文件判定；三种拼法的测试模块无条目不报、旁边的生产文件照报（D40）；lexicon 命中与 `lexicon-ok:` 豁免；`wording-ok:` 豁免跨过格式化器折出的行、块关掉之后不再豁免、同行的豁免仍生效；shim 表被折成多行时每个条目仍读成一行；depmap 的类型化拓扑、脱离 Markdown 的判定与违例；header 比对（CRLF）；隔离区前缀判定（`local/` 命中、`localx/` 不命中）；`guard::wall` 五例（叶子的表少一条 lint、放宽一条 lint、多一条 lint、一个别的成员写了自己的表、叶子不在成员里）加一条自清理断言（记下的差异消失即须划掉）；docnum 区段解析（整行形与行内形各保持自己的形状、陈旧区段的拒词带 `--write`、未知事实不写盘、三种坏标记各报一例）；`crate_table` 在 relocated 夹具上画出整张表（`sprawling-j` 的模块名写 `bin::`，于是读 `[family.bin]`；duty 里的竖线被转义；没有边的写 `nothing`），夹具缺 `[family.k]` 时以点名它的 `Doc` 拒读（§8-40）。不写「本仓自身通过」一类的单测：门在 `just check` 里对本仓跑一遍，同一断言再跑一遍只多花时间，不多判一件事。约束：直接执行门不接外部网络、不改受判树；`render` 使用临时浏览器资料与本机回环 HTTP／DevTools。CI 编排的临时副本与结果适配器另由 §8-55 约束（§7）；输出顺序确定。
 
 **证明的性质**（`lake build Spec`，经 `just models`；不依赖 `sorry`、`admit`、`axiom`）：
 
@@ -1598,8 +1625,8 @@ CI 与 justfile 调用面；ARCHITECTURE.md §3（`depmap`、`directions` 围栏
 
 文档里的数字不靠同步，靠受管区段：把数字圈进一对 `xtask:begin` ／ `xtask:end` 注释，`cargo xtask docnum --write` 负责它此后的每一次取值（§8-16）。
 
-- ARCHITECTURE.md §3（`depmap` 与 `directions` 块）、§4（缝表）：depmap 的数据面；改格式即改本包（§15）。
-- ARCHITECTURE.md §11「Specifications in Lean」：Lean 规格的布局、`lakefile.toml` 的 glob（本规格是
+- `architecture.toml` 的 `[topology]`：depmap 的数据面；改格式即改本包（§15）。
+- `docs/ARCHITECTURE.md` §11「Specifications in Lean」：Lean 规格的布局、`lakefile.toml` 的 glob（本规格是
   `Tools.xtask.Spec` 与 `Tools.xtask.spec.+` 两条）、门读的受限形状；§8-42、§8-43 是它的门一侧。
 - `lakefile.toml` 的 `Spec` 库：本规格进 `just models` 的地方。
 - `architecture.toml`：modmap、specalign、`crate_table` 的数据面；xtask 自己的文件不登记在那里（D9）。

@@ -134,7 +134,7 @@ bin/bench、bin/bench_startup ──▶ sprawling、accounting、storage、wire 
 
 **不做什么**：`MemLedger` 不落盘；不采时钟（t 由 tick 计数器给出）；不另写 FaultFs（它住 storage）。
 
-规格本身不加依赖：分部只 import 工具链的库与本规格的分部。`depmap` 块不列 citysim（它在产品图之外），所以本规格不 import 任何 crate 的规格；用到 kernel、runtime 的性质时在注释里引用它们的分部。
+规格本身不加依赖：分部只 import 工具链的库与本规格的分部。`[topology.crates]` 不列 citysim（它在产品图之外），所以本规格不 import 任何 crate 的规格；用到 kernel、runtime 的性质时在注释里引用它们的分部。
 
 D6 **评估仪器住在 citysim，不另立 crate。** 五件仪器（§8-8）没有产品调用点：`suite` 只由 `tests/scenarios/evaluation.rs` 驱动，其余四件只由自己的测试驱动。为它们在产品拓扑里立一个 crate，换来的是一个不进二进制却占一格依赖图的单元，以及 `sprawling` 为一个交接探针多背一条边。citysim 本就是 dev-only 的第二个 Main，仪器与剧本同住，产品图少一个单元。交接探针有生产调用点，归它的拥有者 `accounting::worker::probing`（`Sprawling/app/Spec.lean` §8-39）。落选方案：独立的 `eval` crate——它唯一的生产面是那个探针。**重开条件**：一件仪器得到生产调用点。
 -/
@@ -275,7 +275,7 @@ D22 **过期基线的场景驱动一座真的城，而不是 `run::drive` 加剧
 
 - ARCHITECTURE.md §11「Specifications in Lean」：本规格的布局；仓库根 `lakefile.toml` 的 `Spec` 库以 `Tools.citysim.Spec` 与 `Tools.citysim.spec.+` 两个 glob 收进它。布局改了，分部的路径、两个 glob 与 `architecture.toml` 里 citysim 各行的 `spec` 锚点一起重看。
 - `architecture.toml` 的模块图：citysim 每一行的 `spec` 指向规定它的分部，`cargo xtask gates specalign` 检查锚点在盘上。
-- ARCHITECTURE.md §3（citysim 在产品图之外、驱动回合循环的第二个 Main）、§10（确定性七条）、§11 的 V6 一行（citysim 的场景数由 `cargo xtask docnum` 管）。
+- `docs/ARCHITECTURE.md` §3（citysim 在产品图之外，接入同一个回合驱动器）与 §10（确定性规则）；本规格 §16 列出现行场景的证据，D22 说明哪一条覆盖真实 dispatch。
 - `docs/glossary.md`：本规格用的词，`cargo xtask gates lexicon` 检查。
 - `justfile` 的 `sim`、`bench`、`bench-startup`、`mem`、`provider`、`acceptance` 配方，与 `Sprawling/app/Cargo.toml` 的默认 feature（D9）。
 - adversary 的规格：`Tools/adversary/Spec.lean` D3、D6、D7 与 `Tools/adversary/spec/Acceptance.lean` 依靠替身的脚本格式与放置规则（§3 未决的第一条）。

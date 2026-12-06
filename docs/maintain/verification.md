@@ -4,40 +4,7 @@ Only tier 1 runs on the machine the change is written on, because the whole chec
 
 ## The loop
 
-```bash
-cargo install just --locked   # once
-just prereqs                  # every other tool the loop needs, with the install line for each absent one
-just check                    # the whole check: fmt, gates, Lean specifications, clippy, features, nextest, client
-```
-
-`just check` opens with `just prereqs`, which reads the develop tier of the doctor's table (`Sprawling/app/src/doctor/table/prereqs.tsv`), so a missing tool is named at once. `build-web` runs inside `check` because the `render` and `npm` gates judge the built client.
-
-| Command | What it does |
-|---|---|
-| `just check` | the whole check; *Verification* says when it runs |
-| `just check-branch [base]` | runs local tier 2 checks for `<base>...HEAD`, checks the branch's commit messages on every invocation, and records the remaining checks by tree and merge base on a clean checkout |
-| `just check-all [phase...]` | every phase of `just check`, each run even after another fails; logs and `phases.tsv` under `$CARGO_TARGET_DIR/check-all`; named phases run alone, including the existing fmt, gates, desktop and console phases; unknown names fail |
-| `just gates` | the machine gates, then the supply-chain read |
-| `just verify-sources [--full] [--scope-base <base>]` | the complete source graph; only length/comments/unsafe use the optional changed-file scope |
-| `cargo xtask ci plan [--base <base>]` | content keys and selection; `--base` explicitly selects the affected graph |
-| `cargo xtask gates <name>...` | the named gates only; `--list` prints the roster |
-| `cargo xtask gates length comments unsafe --files <path>...` | file length, zero non-MPL comments and zero unsafe tokens only on the named changed sources; an empty list is an empty judgement |
-| `just commits <base>..<tip>` | commit subjects and `Verdict:` trailers in a range, judged against *Commits* in [AGENTS.md](../../AGENTS.md#commits); CI runs it on the change-set, while `just check` cannot, because a tree has no range |
-| `just models` | every Lean specification, built with no `sorry`, `admit` or `axiom`; fails where Lean is absent |
-| `just fmt` | rustfmt, `zig fmt` and `bun fmt` (width and file list in `bunfig.toml`); `just fmt-check` runs them in check mode |
-| `just features` | the two feature combinations nothing else compiles: default features, and `wire` without `server` |
-| `just check-client` | the client's lint, `bun check`, typecheck and tests on the `build-web` bundle |
-| `just build-web` | the client bundle, into `Sprawling/app/web-dist` |
-| `just dist` | client, binary, bill of materials |
-| `just sim` | citysim scenarios: fixed scripts on a counted clock, so a failure replays |
-| `just provider <script> <record>` | a stand-in provider on a loopback port playing a wire script and recording every exchange; prints `SPRAWLING_PROVIDER=<url>` first |
-| `just shots` | every page at 1440 and 1920, dark and light, in `target/shots`; a person reads them, no gate does |
-| `cargo xtask docnum [--write]` | every number and generated section a document carries, checked against the code; `--write` rewrites them |
-| `just adversary` | the out-of-tree property checker attacking the binary through the wire; never a gate, a no-op without Lean |
-| `just proof` | kani propositions on real MIR; never a gate, a no-op without kani (no Windows host); `cargo xtask proof --list` prints the roster |
-| `just --list` | every other recipe — SPEC skeletons, ledger replay, measurements, fuzzing, mutation testing — each commented |
-
-- Let a Rust command finish, and never kill it by PID; waiting on the build lock is expected. Time a slow build with `cargo build --timings` before tuning it, because the seconds sit in particular compilation units.
+Use `just --list` for repository recipes and `cargo xtask gates --list` for gate names. During development, run the affected test and pass changed source paths to `cargo xtask gates length comments unsafe --files <path>...`. Use `just check-branch <base>` to run the local branch checks for `<base>...HEAD`. Commit messages are checked every time. Only a clean worktree can reuse a result, and the result is keyed by tree and merge base. [Recipes](../../justfile)
 
 ## Source verdicts
 
@@ -100,6 +67,8 @@ Run `PLAYWRIGHT_MODULE=<installed module> REFRAIN_OPEN_URL_FILE=<one-use URL fil
 | Gallery stand state and offline rendering | Independent stand inputs, Git picks and navigation rails. Fixture use sends no city command. Back restores real directory access and browser drafts. The browser loads local CMaps, renders DOCX content and its counts, refuses an oversized DOCX, and shows preview HTML in a sandbox without an external request. |
 
 The Gallery inventory and these per-action traces are separate evidence. They identify controls that still need an interaction scenario. CDP touch input measures browser behaviour under emulation. Physical reach, display refresh, font coverage and total process memory require separate device observations.
+
+<a name="render-gate-with-a-served-client"></a>
 
 ### Render gate and screenshots
 

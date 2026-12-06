@@ -1,11 +1,9 @@
-# sprawling's daily loop. AGENTS.md says when each recipe runs; this file
-# is what it runs.
 set shell := ["bash", "-uc"]
 
 default: check
 
 # The whole check, run on the tree that merges a batch of branches into
-# `main` (AGENTS.md, Verification tier 3).
+# `main`.
 #
 # `build-web` sits before `gates` because two of the gates - render and
 # npm - judge artifacts rather than sources: they need `Sprawling/app/web-dist`
@@ -77,51 +75,53 @@ check-all *phases:
     column -t -s $'\t' "$out/phases.tsv"
     awk -F'\t' '$2 != 0 { red = 1 } END { exit red }' "$out/phases.tsv"
 
-# The branch check (AGENTS.md, Verification tier 2) on <base>...HEAD:
-# the guard over the branch's own commits, formatting, clippy on the
-# workspace when a package changed, every test of a changed package and
-# the tests of its dependents that name an item or module the diff
-# touched, every gate that reads sources, and the client, its artifact
-# gates and the desktop's Zig leaf when the branch touched them. Every step runs even
-# after another failed. Clippy lints the whole workspace on all features,
-# the set `check` compiles, because a `-p` selection unifies features
-# differently and recompiles shared dependencies for every selection.
-# A clean worktree can reuse the checks recorded against its tree and
-# merge base. Commit messages are checked each time because a reword
-# can preserve both values.
+# Local branch checks for <base>...HEAD (docs/maintain/verification.md).
+# The source graph runs with a fixed file scope. Changed packages select
+# workspace Clippy and the branch test filter. RefRain changes select the
+# client lane, and Lean inputs select the models lane. Independent checks
+# continue after a failure. A clean tree can reuse a result for its tree
+# and merge base. Commit messages are checked on every invocation.
 check-branch base="main":
     #!/usr/bin/env bash
     set -uo pipefail
     tree=$(git rev-parse 'HEAD^{tree}') && mb=$(git merge-base '{{base}}' HEAD) || exit 2
     mark="${CARGO_TARGET_DIR:-target}/check-branch/$tree-$mb.ok"
-    clean=$([ -z "$(git status --porcelain)" ] && echo yes)
+    worktree_status=$(git status --porcelain) || exit 2
     rc=0
     step() { echo "== $1"; shift; "$@" || { rc=1; echo "== red: $*"; }; }
     step commits just commits "$mb..HEAD"
-    if [ -n "$clean" ] && [ -f "$mark" ]; then
+    if [ -z "$worktree_status" ] && [ -f "$mark" ]; then
         [ "$rc" = 0 ] && echo "check-branch: tree $tree vs $mb is already green"
         exit "$rc"
     fi
-    mapfile -d '' -t changed < <(git diff --name-only -z "$mb" HEAD) || exit 2
-    touched() { printf '%s\0' "${changed[@]}" | grep -qz "^$1/"; }
+    paths=$(mktemp) || exit 2
+    trap 'rm -f "$paths"' EXIT
+    git diff --name-only -z "$mb" HEAD > "$paths" || exit 2
+    client=no
+    models=no
+    while IFS= read -r -d '' path; do
+        case "$path" in RefRain/*) client=yes ;; esac
+        case "$path" in *.lean|lakefile.toml|lean-toolchain|lake-manifest.json) models=yes ;; esac
+    done < "$paths"
     # Which package holds a path is cargo metadata's answer (Tools/xtask/Spec.lean
     # §8-39); the paths go through stdin, since a rename branch
     # lists more of them than one command line holds.
-    packages=$(printf '%s\0' "${changed[@]}" | tr '\0' '\n' | cargo xtask members --owning | tr -d '\r') || exit 2
+    packages=$(tr '\0' '\n' < "$paths" | cargo xtask members --owning | tr -d '\r') || exit 2
     step sources just verify-sources --full --scope-base "$mb"
-    touched RefRain && step build-web just build-web
+    [ "$client" = yes ] && step build-web just build-web
     if [ -n "$packages" ]; then
         step clippy just clippy
-        step tests just test --no-fail-fast --no-tests=warn -E "$(just branch-tests "$mb" $packages)"
+        if selection=$(just branch-tests "$mb" $packages); then
+            step tests just test --no-fail-fast --no-tests=warn -E "$selection"
+        else
+            rc=1
+            echo "== red: just branch-tests"
+        fi
     fi
     step deny just deny
-    touched RefRain && step client just client-checks && step artifacts cargo xtask gates render budget npm
-    # A Lean specification is proved by `models`, which no other step runs;
-    # the Lean package's own three files change what it proves
-    # (Tools/xtask/Spec.lean §8-43).
-    printf '%s\0' "${changed[@]}" | tr '\0' '\n' | grep -qE '\.lean$|^(lakefile\.toml|lean-toolchain|lake-manifest\.json)$' \
-        && step models just models
-    [ "$rc" = 0 ] && [ -n "$clean" ] && mkdir -p "$(dirname "$mark")" && touch "$mark"
+    [ "$client" = yes ] && step client just client-checks && step artifacts cargo xtask gates render budget npm
+    [ "$models" = yes ] && step models just models
+    [ "$rc" = 0 ] && [ -z "$worktree_status" ] && mkdir -p "$(dirname "$mark")" && touch "$mark"
     exit "$rc"
 
 # The nextest filterset `check-branch` runs: every test of each changed
@@ -133,18 +133,19 @@ branch-tests base +packages:
     #!/usr/bin/env bash
     set -uo pipefail
     changed=" {{packages}} "
-    names=$( { git diff -U0 '{{base}}' HEAD -- '*.rs' | grep -E '^[+-][^+-]' \
-                 | grep -oE '\b(fn|struct|enum|trait|const|static|type|mod)\s+[A-Za-z_][A-Za-z0-9_]*' | awk '{print $2}'
-               git diff --name-only '{{base}}' HEAD -- '*.rs' | sed -n 's#.*/src/##p' | sed 's#\.rs$##' | tr '/' '\n'; } \
-             | grep -Evx 'main|lib|mod|tests?|.{0,3}' | sort -u | paste -sd'|')
+    grep_optional() { "$@" || [ "$?" = 1 ]; }
+    names=$( { git diff -U0 '{{base}}' HEAD -- '*.rs' | grep_optional grep -E '^[+-][^+-]' \
+                 | grep_optional grep -oE '\b(fn|struct|enum|trait|const|static|type|mod)\s+[A-Za-z_][A-Za-z0-9_]*' | awk '{print $2}' || exit 2
+               git diff --name-only '{{base}}' HEAD -- '*.rs' | sed -n 's#.*/src/##p' | sed 's#\.rs$##' | tr '/' '\n' || exit 2; } \
+             | grep_optional grep -Evx 'main|lib|mod|tests?|.{0,3}' | sort -u | paste -sd'|') || exit 2
     filters=$(for p in {{packages}}; do printf 'package(%s)\n' "$p"; done)
     if [ -n "$names" ]; then
         for p in {{packages}}; do
-            cargo tree --workspace --locked -i "$p" -e normal,dev,build --depth 1 --prefix none --format '{p}' | awk '{print $1}'
+            cargo tree --workspace --locked -i "$p" -e normal,dev,build --depth 1 --prefix none --format '{p}' | awk '{print $1}' || exit 2
         done | sort -u | while read -r dep; do
             [[ "$changed" == *" $dep "* ]] && continue
             dir=$(cargo xtask members --dir "$dep" | tr -d '\r') || exit 2
-            git grep -lwE "$names" -- "$dir/tests/*.rs" "$dir/src/**/tests.rs" "$dir/src/**/*_tests.rs" | while read -r file; do
+            grep_optional git grep -lwE "$names" -- "$dir/tests/*.rs" "$dir/src/**/tests.rs" "$dir/src/**/*_tests.rs" | while read -r file; do
                 rel=${file#"$dir"/}; rel=${rel%.rs}
                 case $rel in
                     # A directory under tests/ is a test binary only with a main.rs
@@ -161,7 +162,7 @@ branch-tests base +packages:
                            *) printf '(package(%s) & test(/^%s::/))\n' "$dep" "${module//\//::}" ;;
                        esac ;;
                 esac
-            done
+            done || exit 2
         done
     fi | cat <(printf '%s\n' "$filters") - | sort -u | paste -sd'|' | sed 's/|/ | /g'
 

@@ -561,6 +561,32 @@ private def keyUsedTwice (door : Door) : IO Unit :=
     | _, _ =>
       ensure false s!"a history this check wrote did not verify: {once.toOption} then {twice.toOption}"
 
+/-- The same explicit workspace must attest its export from either working directory. -/
+private def playbackUsesNamedWorkspace (door : Door) : IO Unit := do
+  let template ← IO.FS.realPath "Sprawling/city/skills/playback/template.html"
+  let root ← IO.FS.createTempDir
+  try
+    let workspace := root / "workspace"
+    let home := root / "home"
+    IO.FS.createDirAll workspace
+    IO.FS.createDirAll home
+    let _ ← door.raise workspace home
+    let bundle := root / "history.json"
+    let page := root / "history.html"
+    let _ ← door.playback home workspace
+      #["export", workspace.toString, "--out", bundle.toString]
+    let _ ← door.playback home workspace
+      #["export", workspace.toString, "--page", template.toString, "--out", page.toString]
+    for cwd in [workspace, home] do
+      let checked ← door.playback home cwd
+        #["check", page.toString, "--bundle", bundle.toString, "--city", workspace.toString]
+      let result ← IO.ofExcept (Lean.Json.parse checked)
+      for name in ["structure", "bundle", "source", "offline"] do
+        let status := (result.getObjVal? name >>= (·.getObjValAs? String "status")).toOption
+        ensure (status == some "passed") s!"playback {name} did not pass in {cwd}: {checked}"
+  finally
+    try IO.FS.removeDirAll root catch _ => pure ()
+
 /-! ## The tree -/
 
 private def properties (door : Door) (seed : Nat) : Tree :=
@@ -569,6 +595,7 @@ private def properties (door : Door) (seed : Nat) : Tree :=
     , .group "the door"
         [ .leaf "a credential cannot be spelled onto the wire" (sealed door)
         , .leaf "the exit code says what the frames say" (exitCodeMeansWhatItSays door)
+        , .leaf "playback checks the named workspace from any directory" (playbackUsesNamedWorkspace door)
         , .leaf "a verb the city cannot perform still answers" (notBuiltStillAnswers door) ]
     , .group "what a person entered"
         [ .leaf "every spelling of one endpoint is one registration" (oneUrlHoweverTyped door)

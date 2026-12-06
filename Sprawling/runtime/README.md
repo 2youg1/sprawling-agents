@@ -116,8 +116,7 @@ fail to compile.
   ceiling through the `desktop_ffi` seam on Windows.
 - **`unsafe` and what it may name.** There is none in this crate: file identity
   comes from `same-file`, `winapi-util` and `winx`, and the Job Object from
-  `win32job`. The `depmap` block in
-  [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 3 allows `kernel`,
+  `win32job`. the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml) allows `kernel`,
   `storage`, `gateway`, `desktop_ffi` and `child`; the code takes every edge but
   `gateway`, and `cargo xtask gates depmap` holds the subset.
 - **Decisions that change how a caller uses it.** `runtime D36`: the lines a

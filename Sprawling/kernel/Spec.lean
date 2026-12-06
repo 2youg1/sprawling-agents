@@ -147,7 +147,7 @@ kernel 是纯判定函数层：只吃入参吐 verdict，零内部 crate 依赖�
 | OpenAI Chat Completions 请求与响应 | <https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/> |
 | OpenAI `reasoning.effort` | <https://developers.openai.com/api/docs/guides/reasoning> |
 
-Address；Ledger／EventRecord／IdemKey／BLAKE3；Locator；乐观并发；AxError／AxCode／carrier；reserved prefix；常量三源；类型加固十项；确定性七条；`docs/glossary.md`（词汇）；ARCHITECTURE.md §4（缝清单）、§9（七形状）、§10（确定性与硬化）；`architecture.toml`（kernel 的模块图）。
+Address；Ledger／EventRecord／IdemKey／BLAKE3；Locator；乐观并发；AxError／AxCode／carrier；reserved prefix；常量三源；类型加固十项；确定性七条；`docs/glossary.md`（词汇）；ARCHITECTURE.md §9（七形状）、§10（确定性与硬化）；`architecture.toml`（kernel 的模块图）。
 -/
 
 /-! ## 6 命名统一
@@ -215,7 +215,7 @@ gate ──▶ 上述全部（组合面）＋idem
 
 **本 crate 无 `#[non_exhaustive]`：每个枚举都是闭的，穷尽性交给编译器。** 给 `AxCode`、`EventKind`、`Effect`、`DialectKind`、`DelegateKind` 这类面标开放，下游就得写永远打不到的 `_ =>`，而新增一个变体本该在每个没处理它的读者那里成为编译错误。
 
-这条判定成立的前提是工作区之外没有下游，`#[non_exhaustive]` 在这里买不到任何兼容性。ARCHITECTURE.md §3 写明：每个包都发布到 crates.io，只因为 `cargo install sprawling` 从 registry 构建二进制，而 crates.io 要求它的每个依赖都在那里（`Sprawling/app/spec/Doctor.lean` §8-157）；这些包是一个二进制的部件，不是给别的项目用的库。发布之后这条判定照旧成立：发布只为 `cargo install`，没有对任何外部读者承诺兼容性，所以开放枚举仍买不到东西，却要每个工作区读者写打不到的通配臂（AGENTS.md 要求 match 不带通配臂）。**重开参数**：任一 kernel 类型作为库提供给别的项目、并为它承诺 semver 兼容的那天；单是发布到 crates.io 不算。
+这条判定成立的前提是 kernel 的公开类型只对本工作区的产品部件承诺契约。`Sprawling/app/spec/Doctor.lean` §8-157 记录发布这些依赖的用途：让 `cargo install sprawling` 能从 registry 构建二进制。当前的枚举由工作区内的穷尽匹配消费。**重开参数**：任一 kernel 类型作为库提供给别的项目、并为它承诺 semver 兼容的那天。
 
 外部开放枚举（`serde_json::Value`、`std::io::ErrorKind`、`git2::Delta`、tungstenite 的帧类型）与 `EventKind` 这样的词汇表仍会逼出通配臂：前者不归我们关，后者穷举一遍就是 `EventKind` 的第二份拷贝。这两类各带 `#[expect(clippy::wildcard_enum_match_arm, reason = …)]`，理由写在当处；除此之外通配臂即红。
 
@@ -431,7 +431,7 @@ gate ──▶ 上述全部（组合面）＋idem
 
 `serde`＋`serde_json`（规范字节与载荷）；`thiserror`（Display/Error derive）；`blake3`（唯一哈希）；`uuid`（v7 仅解析/格式化＋serde 特性，恒不启用生成特性——kernel 禁随机）；`url`（WHATWG URL 解析，只在 `gate::host_of` 一处，D59）；`secrecy`＋`zeroize`（Sealed）。版本由根 `Cargo.toml` 与 `Cargo.lock` 给出。dev：`proptest`、`insta`、`trybuild`。不引：hex、rand、chrono/time（时间是入参）、regex（C12：熵与形状判定手写定点算法）。
 
-规格本身不加依赖：分部只 import 工具链的库与本 crate 的分部；kernel 是 ARCHITECTURE.md §3 `depmap` 块的根，它的分部不 import 任何别的 crate 的分部。
+规格本身不加依赖：分部只 import 工具链的库与本 crate 的分部；kernel 是 `architecture.toml` 的 `[topology.crates]`的根，它的分部不 import 任何别的 crate 的分部。
 -/
 
 /-! ## 14 硬编码声明
@@ -488,7 +488,7 @@ storage::jsonl／storage::cas／runtime::replay／runtime::fork／citysim 全部
 
 /-! ## 17 文档关系
 
-- `pub trait` 只能声明在 seam 清单文件里（ARCHITECTURE §4；kernel 的是 `ledger.rs`、`tool.rs`、`model.rs`），由 `xtask depmap` 检查；所以这些模块拆成目录时，trait 留在原路径。
+- `pub trait` 只能声明在 seam 清单文件里（`architecture.toml` 的 `[topology].seams`；kernel 的是 `ledger.rs`、`tool.rs`、`model.rs`），由 `xtask depmap` 检查；所以这些模块拆成目录时，trait 留在原路径。
 - `spec/Event/Kind.lean` 与 `spec/Error.lean` 的两张表是 `xtask specalign` 的数据面：改 enum 必同集改表（§15）。
 - ARCHITECTURE.md §11「Specifications in Lean」：本规格的布局；它改了，分部的路径与 `architecture.toml` 里 kernel 各行的 `spec` 锚点一起重看。
 - `architecture.toml` 的模块图：kernel 每一行的 `spec` 指向规定它的分部，`cargo xtask gates specalign` 检查锚点在盘上。

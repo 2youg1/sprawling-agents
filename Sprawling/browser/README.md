@@ -24,7 +24,7 @@ Each module holds one decision:
 - `own` — whether an address is one of the city's own listeners, and the address a tab is on. A name is judged by its spelling and never resolved, because a lookup would make the answer depend on the network.
 - `survey` — what a page turns out to be once it has been laid out: alignment, text that outgrew its container, legibility, a word outside the declared vocabulary. It measures only what layout brings into existence, and reports boxes; mapping a box back to the line that drew it happens where a source tree exists.
 
-`BrowserPort` is the seam list row `browser::port` in [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 4. Its production adapters are `BidiSocket`, `LazyEngine` and `AttachedBrowser` in `Sprawling/app/src/browser_bidi`, and its second adapter is `Recording`; section 8 of the SPEC, decision D1, says why there is no conformance suite beside the trait.
+`BrowserPort` is declared in `Sprawling/browser/src/port.rs`, which [`architecture.toml`](../../architecture.toml) lists in `[topology].seams`. Its production adapters are `BidiSocket`, `LazyEngine` and `AttachedBrowser` in `Sprawling/app/src/browser_bidi`, and its second adapter is `Recording`; section 8 of the SPEC, decision D1, says why there is no conformance suite beside the trait.
 
 ## When a call fails
 
@@ -54,7 +54,7 @@ Each refusal carries a recovery. These are refused before a frame is built: acti
 
 Two workspace packages depend on it: `sprawling`, where `browser_bidi` implements the seam and `browser_tool` offers the tools, and `xtask`, whose `render` gate reads `survey`. `cargo tree --workspace -i sprawling-browser -e normal --depth 1` prints the current list.
 
-Its line in the `depmap` block of [`ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) section 3 allows it `kernel` alone.
+Its line in the `[topology.crates]` table in [`architecture.toml`](../../architecture.toml) allows it `kernel` alone.
 
 ## The specification
 

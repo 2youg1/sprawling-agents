@@ -58,7 +58,7 @@ impl RunWorker {
 - **worker 读的两处都经 `RunWorker.machine`**：`doctor_install` 的安装与它之后的重看，以及 `DoctorRefresh` 的 `look_at_this_machine`。需求表里没有的名字与没有配方的平台由 worker 交到的 `recipe_for`（生产是 `bin::doctor::recipe_for`）拒绝，这一步在端口被问到之前。
 - **一扇安装的门**：终端的 `sprawling doctor --install` 与 worker 的 `doctor_install` 都经 `accounting::Machine::install` 启动安装程序。`bin::doctor::Machine` 是它的子 trait，只多一个逐项的 `look`，自己不声明 `install`，所以一个装东西的实现只有一处要写，也只有一处能被脚本换掉。
 - **固定值**：生产的 `Hands`（`bin::assembly::production::hands`）装上 `ThisMachine`，经 `Hands.machine` 交给构造器；构造之后 `with_machine` 是唯一换掉它的门。
-- **依赖**：`report` 交回线上的 `wire::DoctorAnswer`，所以本 crate 依赖 `wire`（ARCHITECTURE.md §3 的 `depmap`）。
+- **依赖**：`report` 交回线上的 `wire::DoctorAnswer`，所以本 crate 依赖 `wire`（`architecture.toml` 的 `[topology.crates]`）。
 -/
 
 /-! ## 模型：只有命令配方造得出 `Runnable`，只有表里的名字问得到端口
