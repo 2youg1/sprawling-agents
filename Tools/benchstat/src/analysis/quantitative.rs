@@ -260,7 +260,12 @@ pub(super) fn quantitative_cell(
         );
     }
     if let Some(plan) = plan {
-        output.insert("sizing".to_owned(), sizing(&sorted, plan, &output)?);
+        let sample_size = if rounds.is_some() {
+            unavailable("whole-round percentile sensitivity cannot size a confirmatory sample")?
+        } else {
+            sizing(&sorted, plan, &output)?
+        };
+        output.insert("sizing".to_owned(), sample_size);
         let mut shape_stream = stream(manifest, round, &id, "kde_shape")?;
         let shape = shape::shape(&values, &bootstrap, manifest.resamples, &mut shape_stream)?;
         output.insert(

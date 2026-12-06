@@ -165,3 +165,33 @@ fn whole_round_sensitivity_resamples_singletons_with_distinct_values() {
         assert!(percentile.get("low").unwrap().as_f64() < percentile.get("high").unwrap().as_f64());
     }
 }
+
+#[test]
+fn whole_round_sensitivity_does_not_request_a_confirmatory_sample() {
+    let dir = fixture();
+    let raw = std::fs::read(dir.path().join("results.csv")).unwrap();
+    let rows = benchstat::observation::parse(&raw).unwrap();
+    let path = dir.path().join("manifest.json");
+    let content = std::fs::read_to_string(path).unwrap();
+    let mut manifest = benchstat::manifest::Manifest::parse(&content).unwrap();
+    manifest.bootstrap_unit = "round".to_owned();
+    manifest.resamples = 20;
+    let key = benchstat::observation::CellKey::of(rows.first().unwrap()).id();
+    manifest.cell_plans = vec![
+        serde_json::from_value(serde_json::json!({
+            "key": &key, "headline": "p95", "target_half_width": 0.25,
+            "observations_per_cohort": 4, "resource_ceiling": 100, "independent_unpaired": false
+        }))
+        .unwrap(),
+    ];
+    let result = benchstat::analysis::analyze(&manifest, &rows).unwrap();
+    let sizing = result
+        .get("cells")
+        .unwrap()
+        .get(&key)
+        .unwrap()
+        .get("sizing")
+        .unwrap();
+    assert_eq!(sizing.get("status").unwrap(), "unavailable");
+    assert!(sizing.get("required_n").is_none());
+}
