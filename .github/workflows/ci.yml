@@ -676,7 +676,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        recipe: [clippy-core, test-core]
+        recipe: [clippy-core, test-core, xtask]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -689,16 +689,17 @@ jobs:
         with:
           shared-key: ${{ matrix.recipe == 'test-core' && 'core-test-registry' || 'core' }}
           cache-targets: ${{ matrix.recipe != 'test-core' }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.recipe != 'xtask' }}
       - uses: ./.github/actions/ci-tools
         with:
           # xtask's ci tests and the source graph both run the Python AST gate.
           tool: cargo-nextest,just,uv
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: matrix.recipe != 'clippy-core'
         with:
           bun-version-file: RefRain/package.json
       - name: install optional verification cache adapter
-        if: ${{ !cancelled() && matrix.recipe == 'clippy-core' }}
+        if: ${{ !cancelled() && matrix.recipe == 'xtask' }}
         continue-on-error: true
         run: bun install --frozen-lockfile --cwd .github/ci-cache
       # The same scratch the `compile` test slice keeps, for the same
@@ -726,13 +727,13 @@ jobs:
         if: matrix.recipe == 'clippy-core'
         run: just clippy-core
       - name: xtask source verification clippy
-        if: ${{ !cancelled() && matrix.recipe == 'clippy-core' }}
+        if: ${{ !cancelled() && matrix.recipe == 'xtask' }}
         run: cargo clippy -p xtask --all-targets --all-features --locked -- -D warnings
       - name: xtask source verification tests
-        if: ${{ !cancelled() && matrix.recipe == 'clippy-core' }}
+        if: ${{ !cancelled() && matrix.recipe == 'xtask' }}
         run: "cargo test -p xtask --locked ci::"
       - name: source verification graph
-        if: ${{ !cancelled() && matrix.recipe == 'clippy-core' }}
+        if: ${{ !cancelled() && matrix.recipe == 'xtask' }}
         uses: ./.github/ci-cache
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: ${{ matrix.recipe == 'test-core' && github.ref == 'refs/heads/main' && steps.trybuild-scratch.outputs.cache-hit != 'true' }}

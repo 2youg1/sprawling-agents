@@ -742,7 +742,7 @@ D27 **验证编排只住 `.github/workflows/ci.yml`，release 经 `workflow_call
 
 `test-build` 的 Cargo 环境覆盖（两项 debug 与 linker）只在共享入口定义，main 与 tag 因而读同一种 test 缓存身份；gates/clippy/test 的用途仍各自独立，Rust cache 保持默认 workspace 产物清理，只有 main 写入。缓存恢复不是验证证据。release 调用的 concurrency 以 run id 隔离且不替代取消，普通 CI 仍按 ref 替代旧运行；release 对 ci.yml 的 verify 调用只有 contents read，不传 secrets。release 的 advisories 是本轮新读，发行 archive 仍并行构建，publish 等待 verify、advisories 与 archive 成功，发行消费者只下载 archive-*。verify/archive job 名与 Windows 签名输出 archive-Windows 的位置保留。
 
-Windows 的 `clippy` 汇合 `just clippy` 与 `just features` 两个并行判定；Linux 的 `core (ubuntu-latest)` 汇合核心包测试与静态检查。静态检查一侧另跑 xtask 的 clippy、ci 测试和源码图。Windows 两项共享依赖缓存，由 clippy 在 main 写入。Linux lint 与测试的缓存分别按用途写入。理由是独立的编译配置和测试进程可以同时启动，串行执行会把后一个判定的时间加到前一个上。两个汇总都要求矩阵成功。`.config/nextest.toml` 控制分片内调度，单独修改它也触发 Rust 检查。发行的阻塞范围沿用 D27。
+Windows 的 `clippy` 汇合 `just clippy` 与 `just features` 两个并行判定；Linux 的 `core (ubuntu-latest)` 汇合核心包测试、核心包 clippy 和 xtask 验证三项。xtask 自己的 runner 执行其 clippy、ci 测试和源码图。一次缓存命中的运行中，核心包 clippy 用 162 s，随后执行的 xtask 验证又用 104 s；两者均只读取本轮源码，可独立起跑。Windows 两项共享依赖缓存，由 clippy 在 main 写入。Linux lint 与测试的缓存分别按用途写入。理由是独立的编译配置和测试进程可以同时启动，串行执行会把后一个判定的时间加到前一个上。两个汇总都要求矩阵成功。`.config/nextest.toml` 控制分片内调度，单独修改它也触发 Rust 检查。发行的阻塞范围沿用 D27。
 
 Windows 的 nextest archive 和 Linux 的核心测试分别从 Cargo 为本轮实际报告的构建单元保存热 target。源码清单取自编译前的检出。每次 main 保存时筛掉旧图留下的单元；文件指纹、构建脚本输出和本轮二进制随活跃单元一起保存。整棵 `target/debug` 反复叠加会让已删除的测试和旧依赖的产物占用后续每个 runner 的传输与解包时间。缓存恢复后仍编译归档、按测试身份核对完整性并运行每个分片。
 
