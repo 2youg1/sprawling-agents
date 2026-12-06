@@ -226,14 +226,18 @@ pub const Seen = struct {
         const content = value.object.get("content") orelse return try noteEntries(arena, raw);
         if (role != .string) return try noteEntries(arena, raw);
         if (std.mem.eql(u8, role.string, "assistant")) {
-            self.step +|= 1;
-            if (self.response_input) |tokens| self.session_input +|= tokens else self.missing_usage +|= 1;
-            self.response_input = null;
+            self.countResponse();
             self.clearDraft();
             return try self.assistant(arena, content, at);
         }
         if (std.mem.eql(u8, role.string, "user")) return try self.userMessage(arena, content, at);
         return try noteEntries(arena, raw);
+    }
+
+    fn countResponse(self: *Seen) void {
+        self.step +|= 1;
+        if (self.response_input) |tokens| self.session_input +|= tokens else self.missing_usage +|= 1;
+        self.response_input = null;
     }
 
     fn stream(self: *Seen, arena: std.mem.Allocator, value: std.json.Value, at: u64) ![]write.Entry {
@@ -349,6 +353,8 @@ pub const Seen = struct {
                     }
                 }
             }
+        } else if (std.mem.eql(u8, kind, "tool_wave_unpairable")) {
+            self.countResponse();
         } else if (std.mem.eql(u8, kind, "session_usage")) {
             const steps = number(value.object.get("steps") orelse return &.{}) orelse return &.{};
             const input = number(value.object.get("input") orelse return &.{}) orelse return &.{};
@@ -704,6 +710,26 @@ test "usage displays full vendor records and adds only comparable cache counts" 
     seen.reset();
     const empty = try seen.usageReport(arena);
     try std.testing.expectEqualStrings("No provider usage reports in this session", empty[0].note);
+}
+
+test "discarded tool waves count once without adding transcript entries" {
+    const allocator = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var seen = try Seen.init(allocator, "fixture/model");
+    defer seen.deinit();
+    const discarded = "{\"type\":\"mei.obs\",\"kind\":\"tool_wave_unpairable\",\"content\":[]}";
+    _ = try seen.line(arena, "{\"type\":\"mei.obs\",\"kind\":\"usage\",\"usage\":{\"input_tokens\":100}}", 0);
+    try std.testing.expectEqual(@as(usize, 0), (try seen.line(arena, discarded, 0)).len);
+    try std.testing.expectEqual(@as(usize, 0), (try seen.line(arena, discarded, 0)).len);
+    _ = try seen.line(arena, "{\"type\":\"mei.obs\",\"kind\":\"usage\",\"usage\":{\"input_tokens\":200}}", 0);
+    _ = try seen.line(arena, "{\"role\":\"assistant\",\"content\":\"finished\"}", 0);
+    var buf: [256]u8 = undefined;
+    try std.testing.expectEqualStrings(
+        "{\"type\":\"mei.obs\",\"kind\":\"session_usage\",\"steps\":3,\"input\":300,\"missing\":1}",
+        try seen.sessionUsage(&buf),
+    );
 }
 
 pub fn tod(at: u64) ?u32 {

@@ -18,7 +18,76 @@ mod toolchain;
 
 use std::process::Command;
 
-use serde_json::Value;
+use serde_json::{Value, json};
+
+#[test]
+fn powershell_call_rejects_the_whole_wave_and_python_can_continue() {
+    let rejected = json!([
+        {"type": "tool_use", "name": "python", "id": "skipped", "input": {"code": "counter += 100"}},
+        {"type": "tool_use", "name": "powershell", "id": "wrong-tool", "input": {"code": "Write-Output 'hello'"}}
+    ]);
+    let (base, gateway) = support::serve(vec![
+        json!({"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "name": "python", "id": "first", "input": {"code": "counter = 40"}}
+        ]}),
+        json!({"stop_reason": "tool_use", "content": rejected.clone()}),
+        json!({"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "name": "python", "id": "retry", "input": {"code": "print(counter + 2)"}}
+        ]}),
+        json!({"stop_reason": "end_turn", "content": "done"}),
+    ]);
+    let workspace = tempfile::tempdir().unwrap();
+    let output = support::command(&base, "Use the local tool and report the result.")
+        .current_dir(workspace.path())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, b"done");
+    let requests = gateway.join().unwrap();
+    for request in &requests {
+        let tools = request["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0]["name"], "python");
+    }
+    let messages = requests[2]["messages"].as_array().unwrap();
+    let [.., attempted, feedback] = messages.as_slice() else {
+        panic!("expected the rejected call followed by feedback");
+    };
+    assert_eq!(
+        attempted,
+        &json!({"role": "assistant", "content": rejected})
+    );
+    assert_eq!(feedback["role"], "user");
+    let results = feedback["content"].as_array().unwrap();
+    assert_eq!(results.len(), 2);
+    for (result, id) in results.iter().zip(["skipped", "wrong-tool"]) {
+        assert_eq!(result["type"], "tool_result");
+        assert_eq!(result["tool_use_id"], id);
+        assert_eq!(result["is_error"], true);
+        assert_eq!(
+            result["content"],
+            "Mei provides only the python tool. Call python with a string code field. No calls in this batch were executed."
+        );
+    }
+    let after_retry = requests[3]["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(after_retry["content"][0]["tool_use_id"], "retry");
+    assert_eq!(
+        support::tool_result_text(&after_retry["content"][0]["content"]),
+        "42\n"
+    );
+    let trace = String::from_utf8(output.stderr).unwrap();
+    let started: Vec<_> = trace
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|event| event["kind"] == "tool_start")
+        .map(|event| event["id"].clone())
+        .collect();
+    assert_eq!(started, [json!("first"), json!("retry")]);
+}
 
 #[test]
 fn resumed_requests_preserve_the_cache_prefix_and_gateway_affinity() {
