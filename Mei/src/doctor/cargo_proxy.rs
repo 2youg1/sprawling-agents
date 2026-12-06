@@ -16,19 +16,17 @@ const RUSTUP: &str = if cfg!(windows) {
     "rustup"
 };
 const PROXY_DIR: &str = "mei-cargo";
-const VERSION: &str = "version";
 
 pub(super) fn bin(cargo: &Path) -> Option<PathBuf> {
     let directory = cargo.parent()?.parent()?.join(PROXY_DIR);
     let original = directory.join("original");
-    (directory.join(VERSION).is_file()
-        && directory.join(CARGO).is_file()
+    (directory.join(CARGO).is_file()
         && original.join(CARGO).is_file()
         && original.join(RUSTUP).is_file())
     .then_some(directory)
 }
 
-pub(super) fn prepare(cargo: &Path, rustup: &Path, version: &str) -> io::Result<()> {
+pub(super) fn prepare(cargo: &Path, rustup: &Path) -> io::Result<()> {
     if bin(cargo).is_some() {
         return Ok(());
     }
@@ -50,7 +48,6 @@ pub(super) fn prepare(cargo: &Path, rustup: &Path, version: &str) -> io::Result<
     if std::fs::hard_link(&mei, &proxy).is_err() {
         std::fs::copy(mei, &proxy)?;
     }
-    std::fs::write(stage.path().join(VERSION), version)?;
     std::fs::rename(stage.path(), toolchain.join(PROXY_DIR))
 }
 
@@ -58,7 +55,7 @@ pub(super) fn prepare(cargo: &Path, rustup: &Path, version: &str) -> io::Result<
     clippy::disallowed_methods,
     reason = "Mei asks rustup how it resolves the caller's directory"
 )]
-fn default_toolchain(rustup: &Path) -> Option<String> {
+fn default_toolchain(rustup: &Path) -> io::Result<Option<String>> {
     let mut command = Command::new(rustup);
     command
         .args(["show", "active-toolchain"])
@@ -68,14 +65,16 @@ fn default_toolchain(rustup: &Path) -> Option<String> {
         Duration::from_secs(3),
         "read the active rustup toolchain",
         rustup,
-    );
-    let active = String::from_utf8(active.ok()?).ok()?;
-    let toolchain = active.lines().next()?.trim().strip_suffix(" (default)")?;
-    let host = toolchain.strip_prefix("stable-")?;
-    host.as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_alphabetic)
-        .then(|| toolchain.to_owned())
+    )?;
+    let active = std::str::from_utf8(&active).map_err(io::Error::other)?;
+    Ok(active.lines().next().and_then(|line| {
+        let toolchain = line.trim().strip_suffix(" (default)")?;
+        let host = toolchain.strip_prefix("stable-")?;
+        host.as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+            .then(|| toolchain.to_owned())
+    }))
 }
 
 pub fn run() -> Option<ExitCode> {
@@ -111,20 +110,38 @@ fn dispatch(directory: &Path) -> io::Result<ExitCode> {
         .peek()
         .is_some_and(|arg| arg.as_encoded_bytes().starts_with(b"+"))
         || std::env::var_os("RUSTUP_TOOLCHAIN").is_some();
-    let mut command = if !explicit && default_toolchain(&rustup).is_some() {
-        let version = std::fs::read_to_string(directory.join(VERSION))?;
-        let home = directory
-            .ancestors()
-            .nth(3)
-            .ok_or_else(|| io::Error::other("missing private rustup home"))?;
-        let mut command = Command::new(rustup);
-        command
-            .env("RUSTUP_HOME", home)
-            .args(["run", version.trim(), "cargo"]);
-        command
+    let toolchain = directory
+        .parent()
+        .ok_or_else(|| io::Error::other("missing private Rust toolchain"))?;
+    let private_bin = toolchain.join("bin");
+    let private = !explicit && default_toolchain(&rustup).is_ok_and(|value| value.is_some());
+    let mut command = if private {
+        Command::new(private_bin.join(CARGO))
     } else {
         Command::new(original.join(CARGO))
     };
+    let bins = [directory, private_bin.as_path()];
+    if private {
+        command_path(&mut command, "PATH", &bins, &bins)?;
+    } else {
+        command_path(&mut command, "PATH", &[], &[&private_bin])?;
+    }
+    #[cfg(unix)]
+    {
+        let lib = toolchain.join("lib");
+        let libs = [lib.as_path()];
+        let variable = if cfg!(target_os = "macos") {
+            "DYLD_FALLBACK_LIBRARY_PATH"
+        } else {
+            "LD_LIBRARY_PATH"
+        };
+        command_path(
+            &mut command,
+            variable,
+            if private { &libs } else { &[] },
+            &libs,
+        )?;
+    }
     command.args(args);
     #[cfg(unix)]
     {
@@ -142,6 +159,33 @@ fn dispatch(directory: &Path) -> io::Result<ExitCode> {
         ))
     }
 }
+
+fn command_path(
+    command: &mut Command,
+    key: &str,
+    prepend: &[&Path],
+    remove: &[&Path],
+) -> io::Result<()> {
+    let previous = std::env::var_os(key);
+    let existing = previous
+        .iter()
+        .flat_map(|path| std::env::split_paths(path))
+        .filter(|path| !remove.contains(&path.as_path()));
+    let updated = std::env::join_paths(
+        prepend
+            .iter()
+            .copied()
+            .map(Path::to_path_buf)
+            .chain(existing),
+    )
+    .map_err(io::Error::other)?;
+    if updated.is_empty() {
+        command.env_remove(key);
+    } else {
+        command.env(key, updated);
+    }
+    Ok(())
+}
 #[expect(
     clippy::disallowed_methods,
     reason = "Mei uses rustup to install an isolated Cargo toolchain"
@@ -152,7 +196,7 @@ pub(super) fn install(
     expected: &str,
     cancelled: impl Fn() -> bool,
 ) -> io::Result<PathBuf> {
-    let stable = default_toolchain(rustup).ok_or(io::ErrorKind::Interrupted)?;
+    let stable = default_toolchain(rustup)?.ok_or(io::ErrorKind::Interrupted)?;
     let host = stable
         .strip_prefix("stable-")
         .ok_or(io::ErrorKind::InvalidData)?;
@@ -205,7 +249,7 @@ pub(super) fn install(
         ));
     }
     super::toolchain::verify_version(&executable, expected)?;
-    prepare(&executable, rustup, &selected)?;
+    prepare(&executable, rustup)?;
     Ok(executable)
 }
 
@@ -247,11 +291,12 @@ fn install_flags(installed: &str, host: &str) -> (String, String) {
     (components.join(","), targets.join(","))
 }
 
-pub(super) fn active_manager(cargo: &super::Program) -> Option<PathBuf> {
-    let rustup = std::path::absolute(super::first_path_executable("rustup")?).ok()?;
+pub(super) fn active_manager(cargo: &super::Program, path: &OsStr) -> Option<PathBuf> {
+    let rustup = std::path::absolute(super::first_path_executable("rustup", path)?).ok()?;
     let proxy = same_file::is_same_file(&cargo.executable, &rustup).unwrap_or(false)
         || same_contents(&cargo.executable, &rustup).unwrap_or(false);
-    (proxy && default_toolchain(&rustup).is_some()).then_some(rustup)
+    (proxy && default_toolchain(&rustup).is_ok_and(|toolchain| toolchain.is_some()))
+        .then_some(rustup)
 }
 
 fn same_contents(cargo: &Path, rustup: &Path) -> io::Result<bool> {

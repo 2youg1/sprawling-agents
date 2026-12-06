@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::ffi::OsStr;
 use std::io::{self, BufRead as _, Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -11,7 +12,9 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::{Paths, Program, cache, cargo_proxy, first_path_executable, install, lock};
+use super::{
+    Environment, Paths, Program, cache, cargo_proxy, first_path_executable, install, lock,
+};
 use crate::child_exit;
 
 const RELEASE: &str = env!("CARGO_PKG_VERSION");
@@ -59,11 +62,10 @@ impl Selection {
     pub(crate) fn version(&self, name: &str) -> Option<Option<&str>> {
         let tool = Tool::named(name)?;
         self.0.iter().find_map(|(selected, program)| {
-            (*selected == tool).then(|| {
-                program
-                    .as_ref()
-                    .map(|selected| selected.program.version.as_str())
-            })
+            let version = program
+                .as_ref()
+                .map(|selected| selected.program.version.as_str());
+            (*selected == tool).then_some(version)
         })
     }
 
@@ -90,12 +92,13 @@ impl Selection {
 }
 
 fn state_root(doctor: &Path) -> Option<PathBuf> {
-    (std::env::var_os("MEI_DOCTOR_TOOLCHAINS").as_deref() != Some(std::ffi::OsStr::new("off")))
+    (std::env::var_os("MEI_DOCTOR_TOOLCHAINS").as_deref() != Some(OsStr::new("off")))
         .then(|| doctor.join("toolchains"))
 }
 
 struct Maintenance<'a> {
     python: &'a Program,
+    path: &'a OsStr,
     cancelled: Option<&'a AtomicBool>,
 }
 
@@ -108,14 +111,21 @@ impl Maintenance<'_> {
 
 pub(crate) fn select(
     root: &Path,
-    python: &Program,
+    environment: &Environment,
     tools: &[Tool],
     cancelled: Option<&AtomicBool>,
 ) -> Selection {
     let Some(root) = state_root(root).filter(|_| !tools.is_empty()) else {
         return Selection::default();
     };
-    let check = Maintenance { python, cancelled };
+    let Ok(path) = environment.child_path() else {
+        return Selection::default();
+    };
+    let check = Maintenance {
+        python: &environment.python,
+        path: &path,
+        cancelled,
+    };
     Selection(
         tools
             .iter()
@@ -147,7 +157,7 @@ pub(crate) fn restore(root: &Path, tools: &Map<String, Value>) -> Selection {
 
 fn choose(tool: Tool, paths: &Paths, check: &Maintenance<'_>) -> Option<Selected> {
     let observed = Selected {
-        program: probe(tool.name())?,
+        program: probe(tool.name(), check.path)?,
         bin: None,
     };
     if stable(&observed.program.version).is_none()
@@ -158,7 +168,7 @@ fn choose(tool: Tool, paths: &Paths, check: &Maintenance<'_>) -> Option<Selected
     }
     let manager = match tool {
         Tool::Bun => observed.program.executable.clone(),
-        Tool::Cargo => match cargo_proxy::active_manager(&observed.program) {
+        Tool::Cargo => match cargo_proxy::active_manager(&observed.program, check.path) {
             Some(manager) => manager,
             None => return Some(observed),
         },
@@ -204,11 +214,9 @@ fn path_entry(path: &Path) -> bool {
     std::env::join_paths(std::iter::once(path)).is_ok()
 }
 
-fn probe(name: &str) -> Option<Program> {
-    let candidate = first_path_executable(name)?;
-    let executable = std::path::absolute(candidate).ok()?;
-    let version = version(&executable).ok()??;
-    Some(Program::new(version, executable))
+fn probe(name: &str, path: &OsStr) -> Option<Program> {
+    let executable = std::path::absolute(first_path_executable(name, path)?).ok()?;
+    Some(Program::new(version(&executable).ok()??, executable))
 }
 
 fn read_record(path: &Path) -> Option<Value> {

@@ -342,10 +342,9 @@ fn executable_candidates(program: &str, path: Option<OsString>) -> Result<Vec<Pa
     Ok(candidates)
 }
 
-pub(crate) fn first_path_executable(program: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
+pub(crate) fn first_path_executable(program: &str, path: &OsStr) -> Option<PathBuf> {
     let names = executable_names(program);
-    path_candidates(&names, &path)
+    path_candidates(&names, path)
         .find(|candidate| matches!(is_executable_file(candidate), Ok(true)))
 }
 

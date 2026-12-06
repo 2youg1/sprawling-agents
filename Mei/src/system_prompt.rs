@@ -121,7 +121,8 @@ fn probe(
     if name == "uv" {
         return toolchain::version(&environment.uv.executable);
     }
-    match doctor::first_path_executable(name) {
+    let path = environment.child_path().map_err(io::Error::other)?;
+    match doctor::first_path_executable(name, &path) {
         Some(executable) => toolchain::version(&std::path::absolute(executable)?),
         None => Ok(None),
     }
