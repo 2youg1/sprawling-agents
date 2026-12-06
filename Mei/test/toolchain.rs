@@ -94,10 +94,10 @@ case "$1" in
         if [ -f rust-toolchain.toml ]; then printf 'nightly-x86_64-unknown-linux-gnu (overridden by rust-toolchain.toml)\n'; exit; fi
         printf 'stable-x86_64-unknown-linux-gnu (%s)\n' "${MEI_TEST_RUSTUP_MODE:-default}" ;;
     component)
-        printf '%s\n' clippy-x86_64-unknown-linux-gnu rustfmt-x86_64-unknown-linux-gnu rust-std-wasm32-wasip1 ;;
+        printf '%s\n' clippy-x86_64-unknown-linux-gnu rustfmt-x86_64-unknown-linux-gnu rust-src rust-std-x86_64-unknown-linux-gnu rust-std-wasm32-wasip1 ;;
     toolchain)
-        [ "$2" = install ] && [ "$3" = 1.100.0 ] || exit 1
-        [ "$7" = --component ] && [ "$8" = clippy-x86_64-unknown-linux-gnu,rustfmt-x86_64-unknown-linux-gnu,rust-std-wasm32-wasip1 ] || exit 1
+        [ "$2" = install ] && [ "$3" = 1.100.0-x86_64-unknown-linux-gnu ] || exit 1
+        [ "$7" = --component ] && [ "$8" = clippy,rustfmt,rust-src ] && [ "$9" = --target ] && [ "${10}" = x86_64-unknown-linux-gnu,wasm32-wasip1 ] || exit 1
         out="$RUSTUP_HOME/toolchains/$3/bin"
         mkdir -p "$out"
         printf '#!/bin/sh\nprintf "cargo 1.100.0\\n"\n' > "$out/cargo"

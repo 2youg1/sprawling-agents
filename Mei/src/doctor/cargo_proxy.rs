@@ -58,7 +58,7 @@ pub(super) fn prepare(cargo: &Path, rustup: &Path, version: &str) -> io::Result<
     clippy::disallowed_methods,
     reason = "Mei asks rustup how it resolves the caller's directory"
 )]
-pub(super) fn default_stable(rustup: &Path) -> bool {
+fn default_toolchain(rustup: &Path) -> Option<String> {
     let mut command = Command::new(rustup);
     command
         .args(["show", "active-toolchain"])
@@ -69,15 +69,11 @@ pub(super) fn default_stable(rustup: &Path) -> bool {
         "read the active rustup toolchain",
         rustup,
     );
-    active
-        .ok()
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .is_some_and(|active| {
-            active.lines().next().is_some_and(|line| {
-                let line = line.trim();
-                line.starts_with("stable-") && line.ends_with(" (default)")
-            })
-        })
+    let active = String::from_utf8(active.ok()?).ok()?;
+    let toolchain = active.lines().next()?.trim().strip_suffix(" (default)")?;
+    toolchain
+        .starts_with("stable-")
+        .then(|| toolchain.to_owned())
 }
 
 pub fn run() -> Option<ExitCode> {
@@ -113,7 +109,7 @@ fn dispatch(directory: &Path) -> io::Result<ExitCode> {
         .peek()
         .is_some_and(|arg| arg.as_encoded_bytes().starts_with(b"+"))
         || std::env::var_os("RUSTUP_TOOLCHAIN").is_some();
-    let mut command = if !explicit && default_stable(&rustup) {
+    let mut command = if !explicit && default_toolchain(&rustup).is_some() {
         let version = std::fs::read_to_string(directory.join(VERSION))?;
         let home = directory
             .ancestors()
@@ -154,7 +150,13 @@ pub(super) fn install(
     expected: &str,
     cancelled: impl Fn() -> bool,
 ) -> io::Result<PathBuf> {
-    let components = installed_components(rustup)?;
+    let stable = default_toolchain(rustup).ok_or(io::ErrorKind::Interrupted)?;
+    let host = stable
+        .strip_prefix("stable-")
+        .ok_or(io::ErrorKind::InvalidData)?;
+    let installed = installed_components(rustup, &stable)?;
+    let (components, targets) = install_flags(&installed, host);
+    let selected = format!("{expected}-{host}");
     if cancelled() {
         return Err(io::ErrorKind::Interrupted.into());
     }
@@ -167,23 +169,29 @@ pub(super) fn install(
             .env_remove("RUSTUP_TOOLCHAIN");
         command
     };
+    let mut install = command();
+    install.args([
+        "toolchain",
+        "install",
+        &selected,
+        "--profile",
+        "minimal",
+        "--no-self-update",
+    ]);
+    if !components.is_empty() {
+        install.args(["--component", &components]);
+    }
+    if !targets.is_empty() {
+        install.args(["--target", &targets]);
+    }
     super::toolchain::output(
-        command().args([
-            "toolchain",
-            "install",
-            expected,
-            "--profile",
-            "minimal",
-            "--no-self-update",
-            "--component",
-            &components,
-        ]),
+        &mut install,
         Duration::from_secs(300),
         "install the private Rust toolchain",
         &home,
     )?;
     let path = super::toolchain::output(
-        command().args(["which", "--toolchain", expected, "cargo"]),
+        command().args(["which", "--toolchain", &selected, "cargo"]),
         Duration::from_secs(3),
         "find the private Cargo binary",
         &home,
@@ -195,7 +203,7 @@ pub(super) fn install(
         ));
     }
     super::toolchain::verify_version(&executable, expected)?;
-    prepare(&executable, rustup, expected)?;
+    prepare(&executable, rustup, &selected)?;
     Ok(executable)
 }
 
@@ -203,13 +211,10 @@ pub(super) fn install(
     clippy::disallowed_methods,
     reason = "preserve components from the original stable Rustup installation"
 )]
-fn installed_components(rustup: &Path) -> io::Result<String> {
-    if !default_stable(rustup) {
-        return Err(io::ErrorKind::Interrupted.into());
-    }
+fn installed_components(rustup: &Path, stable: &str) -> io::Result<String> {
     let mut command = Command::new(rustup);
     command
-        .args(["component", "list", "--installed"])
+        .args(["component", "list", "--installed", "--toolchain", stable])
         .env("RUSTUP_AUTO_INSTALL", "0");
     let installed = super::toolchain::output(
         &mut command,
@@ -217,21 +222,34 @@ fn installed_components(rustup: &Path) -> io::Result<String> {
         "read the installed stable Rust components",
         rustup,
     )?;
-    let components = std::str::from_utf8(&installed).map_err(io::Error::other)?;
-    let components: Vec<_> = components.split_ascii_whitespace().collect();
-    if components.is_empty() {
+    let components = String::from_utf8(installed).map_err(io::Error::other)?;
+    if components.trim().is_empty() {
         return Err(io::Error::other(
             "rustup returned no installed stable components",
         ));
     }
-    Ok(components.join(","))
+    Ok(components)
+}
+
+fn install_flags(installed: &str, host: &str) -> (String, String) {
+    let mut components = Vec::new();
+    let mut targets = Vec::new();
+    let suffix = format!("-{host}");
+    for package in installed.split_ascii_whitespace() {
+        if let Some(target) = package.strip_prefix("rust-std-") {
+            targets.push(target);
+        } else {
+            components.push(package.strip_suffix(&suffix).unwrap_or(package));
+        }
+    }
+    (components.join(","), targets.join(","))
 }
 
 pub(super) fn active_manager(cargo: &super::Program) -> Option<PathBuf> {
     let rustup = std::path::absolute(super::first_path_executable("rustup")?).ok()?;
     let proxy = same_file::is_same_file(&cargo.executable, &rustup).unwrap_or(false)
         || same_contents(&cargo.executable, &rustup).unwrap_or(false);
-    (proxy && default_stable(&rustup)).then_some(rustup)
+    (proxy && default_toolchain(&rustup).is_some()).then_some(rustup)
 }
 
 fn same_contents(cargo: &Path, rustup: &Path) -> io::Result<bool> {
