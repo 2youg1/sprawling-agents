@@ -22,7 +22,7 @@ release notes and their commits.
 
 ## v0.19.3-261207
 
-- Mei recovers within the same turn when a model calls an unsupported tool or supplies invalid Python arguments. It rejects the entire batch, prompts the model to retry and preserves the Python interpreter state (#469).
+- Mei recovers within the same turn when a model calls an unsupported tool or supplies invalid Python arguments. It rejects the entire batch, prompts the model to retry and preserves the Python interpreter state. Calyx includes usage from discarded responses in the session total (#469).
 - Kasanagi release acceptance can reuse verified evidence for scoped workspace version, release documentation and stylesheet changes (#468).
 
 The wire protocol is version 84 and the ledger format is 2. Kasanagi artifacts remain candidates pending [release acceptance](maintain/kasanagi-release.md#acceptance-evidence).
