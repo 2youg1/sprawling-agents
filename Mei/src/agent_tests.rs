@@ -150,3 +150,59 @@ fn a_wave_runs_in_order_and_preserves_thinking() {
         2
     );
 }
+
+#[test]
+fn a_tool_call_with_a_wrong_code_type_gets_a_paired_error() {
+    let (answer, request, _, executed) = drive(vec![
+        response(
+            "tool_use",
+            json!([{"type": "tool_use", "name": "python", "id": "bad-code", "input": {"code": 42}}]),
+        ),
+        response("end_turn", json!("recovered")),
+    ]);
+    assert_eq!(answer.unwrap(), "recovered");
+    assert!(executed.is_empty());
+    assert_eq!(
+        request["messages"][2],
+        json!({"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "bad-code", "is_error": true, "content": TOOL_WAVE_ERROR}
+        ]})
+    );
+}
+
+#[test]
+fn unpairable_waves_continue_without_replaying_the_invalid_envelope() {
+    for content in [
+        json!([{"type": "tool_use", "name": "python", "input": {"code": "raise RuntimeError()"}}]),
+        json!([
+            {"type": "tool_use", "name": "python", "id": "same", "input": {"code": "x = 1"}},
+            {"type": "tool_use", "name": "python", "id": "same", "input": {"code": "x = 2"}}
+        ]),
+        json!([
+            {"type": "tool_use", "name": "python", "id": "valid-id", "input": {"code": "x = 1"}},
+            {"type": "tool_use", "name": "shell", "id": "bad id", "input": {"code": "x = 2"}}
+        ]),
+        json!([{"type": "tool_use", "name": "web.search", "id": "valid-id", "input": {"code": "q"}}]),
+        json!([{"type": "tool_use", "name": "python", "id": "bad-input", "input": "x = 1"}]),
+        json!([]),
+    ] {
+        let (answer, request, trace, executed) = drive(vec![
+            response("tool_use", content.clone()),
+            response("end_turn", json!("recovered")),
+        ]);
+        assert_eq!(answer.unwrap(), "recovered");
+        assert!(executed.is_empty());
+        assert_eq!(
+            request["messages"],
+            json!([
+                {"role": "user", "content": "go"},
+                {"role": "user", "content": TOOL_WAVE_ERROR},
+                {"role": "assistant", "content": "recovered"}
+            ])
+        );
+        assert!(trace.lines().any(|line| {
+            serde_json::from_str::<Value>(line).unwrap()
+                == json!({"type": "mei.obs", "kind": "tool_wave_unpairable", "content": content})
+        }));
+    }
+}
