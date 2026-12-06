@@ -28,7 +28,7 @@ pub const IMAGE_MIB: usize = 5;
 pub fn tool_description(environment: &Environment) -> String {
     format!(
         concat!(
-            "<python version=\"{}\" uv_version=\"{}\">\nA persistent python interpreter. Variables, imports, and the working directory (cwd) persist across calls. ",
+            "<python version=\"{}\">\nA persistent python interpreter. Variables, imports, and the working directory (cwd) persist across calls. ",
             "Send calls you can already specify together in one response. They run in order and each returns its own result. ",
             "Wait for a result when it determines the next call. ",
             "An exception prints its traceback without ending the session, so you can recover and continue without rebuilding state. ",
@@ -43,7 +43,7 @@ pub fn tool_description(environment: &Environment) -> String {
             "Because capabilities like web_search, web_fetch or sub-agent delegation are not exposed as built-in tools, ",
             "python serves as your interface to invoke external APIs, CLIs, headless tools, and more directly via subprocess.\n</python>"
         ),
-        environment.python.version, environment.uv.version, INLINE_KIB, IMAGE_CALL_LIMIT, IMAGE_MIB
+        environment.python.version, INLINE_KIB, IMAGE_CALL_LIMIT, IMAGE_MIB
     )
 }
 

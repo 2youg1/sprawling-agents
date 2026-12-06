@@ -41,6 +41,7 @@ Calyx 通过 `MEI_CAPTURE_CREATED=1` 把空目录交给 Mei。成功段保留 se
   Mei 视口在进入时清屏并立刻画出贴底的 composer；转写（含用户自己的每一轮）整帧重画，长答复向上滚动，输入框留在窗口底部；终端尺寸变化按新的列宽重排。`/ ` 打开 Mei 自己的命令菜单。方向键只在输入的最前／最后（或正在翻历史时）召回历史，否则在多行间移动，宽字符按列对齐。Python 调用默认折叠，显示状态与耗时，可展开输入、输出或两者。Mei 横幅不写 WebUI 提示。城继续使用主屏增量帧。
   Esc 仅清草稿或停止当前 run，空闲时不动作，绝不退出 Calyx；只有 `/quit`/`/q` 关闭终端面并回收其子树。
   `/resume <jsonl>` 在切换前拒绝空文件、损坏行与不满足 Mei 消息契约的日志，诊断为 `E_MEI_SESSION` toml 块；无参 `/resume` 在无非空前会话时提示明示路径。
+  成功回合将 Mei 发出的 `mei.obs system_prompt` 与消息一同提交，恢复时由 Mei 读取该快照。转写不显示此行。
   任务进行中提交的普通文本是 Steer：写入该 run 的 `MEI_STEER_PATH` JSONL，不启新进程、不杀组；
   Mei 在下一波工具结果末尾消费它。斜杠命令在运行中仍被拒绝（Esc 才是停止）。
 - 城：`sprawling` 经宿主 ABI 进入同一套 Zig 壳；斜杠、远程钩子、生命周期与今日 Console 合同一致。
@@ -330,7 +331,7 @@ python 调用允许的图片总量与 JSON 信封。被否：①加大固定缓�
 3. 线型：`{"type":"mei.stream","kind":"delta","text":…}` 追加草稿；
    `{"type":"mei.stream","kind":"commit"}` 把草稿提交为 `Reply`。完整
    `role`/`content` assistant 行仍按既有投影；若当时有草稿则先丢弃草稿再投影完整正文。
-4. 会话 JSONL 只收完整消息行；`mei.stream` 不进 `pending` 追加。
+4. 会话 JSONL 收完整消息行及恢复所需的 `mei.obs system_prompt`；`mei.stream` 不进 `pending` 追加。
 5. 本决定只约束 Calyx CLI（Mei 面）；不改 RefRain；不强制 Mei 核改 D2 非流式 HTTP——
    核仍可发完整消息，壳侧节拍对突发完整行与增量行同样生效。
 

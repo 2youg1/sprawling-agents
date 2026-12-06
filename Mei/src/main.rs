@@ -160,10 +160,10 @@ fn prompt(argument: Option<String>) -> Result<String> {
 
 fn run_headless(arguments: Arguments) -> Result<String> {
     let prompt = prompt(arguments.prompt)?;
-    let history = arguments
+    let session = arguments
         .resume
         .as_deref()
-        .map(resume::history)
+        .map(resume::session)
         .transpose()?;
     let now = launch::current_unix_seconds()?;
     let base = launch::environment_or("ANTHROPIC_BASE_URL", launch::DEFAULT_BASE)?;
@@ -171,7 +171,7 @@ fn run_headless(arguments: Arguments) -> Result<String> {
     let mut client = transport::Client::new(&base, key)?;
     let (model, discovered) = launch::resolve_model(&mut client, now)?;
     let extra = launch::parse_extra(launch::optional_environment("HARNESS_EXTRA")?.as_deref())?;
-    let guide = match history {
+    let guide = match session {
         Some(_) => None,
         None => workspace::read_new_session()?,
     };
@@ -183,9 +183,18 @@ fn run_headless(arguments: Arguments) -> Result<String> {
         )?;
     }
     let environment = doctor::ensure(now)?;
-    let fields = launch::request_settings(&model, extra, &environment);
+    let resume::Session { history, system } = session.unwrap_or_default();
+    let record_system = system.is_none();
+    let fields = launch::request_settings(&model, extra, &environment, system)?;
     trace_model(&fields, discovered.as_ref())?;
-    let mut request = Request::new(fields, history.unwrap_or_default())?;
+    if record_system && let Some(system) = fields.get("system") {
+        observation::write(
+            &mut std::io::stderr(),
+            &json!({"type": "mei.obs", "kind": "system_prompt", "system": system}),
+            "trace the system prompt for session recovery",
+        )?;
+    }
+    let mut request = Request::new(fields, history)?;
     let prompt = workspace::opening_content(guide.as_deref(), &prompt);
     let mut python = python::Py::prepare_in(&environment)?;
     let mut intake = match launch::optional_environment("MEI_STEER_PATH")? {
@@ -222,6 +231,7 @@ fn run_acp() -> Result<()> {
     let (model, discovered) = launch::resolve_model(&mut client, now)?;
     let extra = launch::parse_extra(launch::optional_environment("HARNESS_EXTRA")?.as_deref())?;
     let environment = doctor::ensure(now)?;
+    let fields = launch::request_settings(&model, extra, &environment, None)?;
     let mut python: Option<python::Py> = None;
     let mut request: Option<Request> = None;
     let mut guide_pending = true;
@@ -248,9 +258,8 @@ fn run_acp() -> Result<()> {
                     None
                 };
                 guide_pending = false;
-                let fields = launch::request_settings(&model, extra.clone(), &environment);
                 trace_model(&fields, discovered.as_ref())?;
-                let body = request.insert(Request::new(fields, Default::default())?);
+                let body = request.insert(Request::new(fields.clone(), Default::default())?);
                 (
                     body,
                     workspace::opening_content(guide.as_deref(), &turn.prompt),

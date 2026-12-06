@@ -91,13 +91,25 @@ fn journalLine(value: std.json.Value) bool {
     if (value.object.get("type")) |kind| {
         if (kind == .string and std.mem.eql(u8, kind.string, "mei.obs")) {
             const name = value.object.get("kind") orelse return false;
-            return name == .string and std.mem.eql(u8, name.string, "image");
+            return name == .string and
+                (std.mem.eql(u8, name.string, "image") or std.mem.eql(u8, name.string, "system_prompt"));
         }
     }
     const role = value.object.get("role") orelse return false;
     return role == .string and
         (std.mem.eql(u8, role.string, "user") or std.mem.eql(u8, role.string, "assistant")) and
         value.object.get("content") != null;
+}
+
+test "system prompt snapshots are journaled without appearing in the transcript" {
+    const arena = std.testing.allocator;
+    const line = "{\"type\":\"mei.obs\",\"kind\":\"system_prompt\",\"system\":\"<toolchain>Bun 1.3.14</toolchain>\"}";
+    const parsed = try std.json.parseFromSlice(std.json.Value, arena, line, .{});
+    defer parsed.deinit();
+    try std.testing.expect(journalLine(parsed.value));
+    var seen = try observation.Seen.init(arena, "fixture/model");
+    defer seen.deinit();
+    try std.testing.expectEqual(@as(usize, 0), (try seen.line(arena, line, 0)).len);
 }
 
 fn onFinished(ui: anytype, finished: mei_process.Finished) void {

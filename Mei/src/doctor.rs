@@ -315,7 +315,7 @@ fn probe_uv_search(path: Option<OsString>) -> Result<Option<Program>> {
     Ok(None)
 }
 
-fn executable_candidates(program: &str, path: Option<OsString>) -> Result<Vec<PathBuf>> {
+pub(crate) fn executable_candidates(program: &str, path: Option<OsString>) -> Result<Vec<PathBuf>> {
     let Some(path) = path else {
         return Ok(Vec::new());
     };

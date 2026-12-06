@@ -12,7 +12,7 @@ Rust 核心通过 Magpie 把任务发给模型。一次运行中的 Python 调�
 
 这也决定了 Mei 该内置什么。两种语言要一起发版，这条约定值得写进项目，下次换个人或换个 Agent 都能读到、改动它。至于这次怎么查链接，Python 可以直接读 Markdown，也可以调用项目已经在用的检查器。将来团队换了检查器，改仓库里的指令就能接着用同一个 Worker。这是我想从极简 Harness 里得到的可预测性。
 
-按文档样例用 `o200k_base` 计数，内置系统提示词和工具定义合计 422 个 token。工作区指令、会话历史以及供应商追加的内容另计。[查看完整提示词、工具定义和计数口径](TOOL-CONTRACT.zh-CN.md)。
+按文档样例用 `o200k_base` 计数，内置系统提示词和工具定义合计 430 个 token。工作区指令、会话历史以及供应商追加的内容另计。[查看完整提示词、工具定义和计数口径](TOOL-CONTRACT.zh-CN.md)。
 
 > **安全优先：** Mei 没有沙箱、权限提示或撤销。生成的 Python 可以读写文件、访问网络，并以当前账户权限运行命令。只用于一次性项目副本和单独、可撤销且有限额的 API key。不要提供私密数据、重要凭证或项目唯一副本。
 
@@ -195,9 +195,21 @@ Magpie 尚未确认路由时，模型和思考强度标记为 `req.`。`step` �
 
 新会话启动时，Mei 只读取工作区根目录的普通 `AGENTS.md`，不跟随符号链接，也不打开非普通文件，并把它放在首个 user 消息中真正 prompt 之前。日志冻结这个开头。后续任务和 `/resume` 不重读也不补注 AGENTS，即使文件新出现、修改或删除；只有 `/new` 才重新读取。Skills、MCP 配置与环境工具不自动暴露。
 
-每个 Mei 版本首次启动时，doctor 探测 Python 和 uv 并缓存完整环境。当前版本的有效缓存会跳过所有探测和网络访问。受支持的 Python 直接复用；缺失、损坏或停止维护的 Python 会替换为最新稳定托管安装。uv 缺失或损坏时才安装。修复 Python 前会先更新 Mei 私有 uv。
+每个 Mei 版本首次启动时，doctor 探测 Python 和 uv 并缓存完整环境。有效缓存会跳过 doctor 的探测和网络访问。受支持的 Python 直接复用；缺失、损坏或停止维护的 Python 会替换为最新稳定托管安装。uv 缺失或损坏时才安装。修复 Python 前会先更新 Mei 私有 uv。
 
 安装只进入每用户 doctor 目录，不替换系统 Python、不修改全局 PATH、不改 shell profile、不写 Windows Python 注册表。一次完整 uv+Python 修复有 900 秒期限。doctor 不更新 Mei 本身。`MEI_DOCTOR_DIR` 可为隔离和测试覆盖该目录。
+
+Python 工具描述只显示 Python 版本。默认系统提示词在末尾的 `<toolchain>` 小节提供 uv、Bun 和 Cargo 的版本。要更改清单，复制一份 [MEI.md](src/MEI.md)，把 `MEI_SYSTEM_PROMPT` 设为副本路径，然后编辑这一小节。比如保留 uv，把 Bun 换成 pnpm，加入 Lake，再删掉 Cargo。
+
+```text
+<toolchain>
+uv {{version:uv}}
+pnpm {{version:pnpm}}
+Lake {{version:lake}}
+</toolchain>
+```
+
+新会话启动时，Mei 对清单中的每个命令执行一次 `--version`。uv 使用 doctor 选定的程序，其他命令由 PATH 查找。命令缺失或探测失败时显示 `unavailable`。后续请求及恢复旧会话时沿用记录的系统提示词，升级后的版本会在下一个新会话里出现。Calyx 在首个成功回合后保存快照。无头调用如需恢复，请在 JSONL 中保留 `mei.obs system_prompt` 行。没有快照的旧日志首次恢复时会生成一份快照。
 
 每次运行都有独立捕获目录。小型 UTF-8 捕获内联并回收；大输出和非 UTF-8 输出落盘，给出完整路径或无损原生路径表达式。交互会话的 spilled 路径位于 `<session>.captures/<run>`，可跨 resume 使用。失败或取消的交互运行只删除 Calyx 为该运行独占创建的目录。宿主强制崩溃可能留下 orphan 目录，不承诺崩溃清理器。
 
@@ -225,6 +237,7 @@ Resume 保留旧工具名、字符串/数组内容以及图片块，不恢复 Py
 | `MEI_BIN` | Calyx 启动核心的可选路径；同目录和 PATH 解析无需设置 |
 | `MEI_GATEWAY_COMPRESSION` | 自动选择模型时，缺省 `auto` 对带有 Magpie 标签的远端目录做匿名探测。设 `1` 用网关 key 探测已配置的网关，适用于共享目录和回环转发。设 `0` 发送原始 JSON。 |
 | `MEI_DOCTOR_DIR` | 可选的隔离 doctor 缓存与私有运行目录 |
+| `MEI_SYSTEM_PROMPT` | 可选的自定义 UTF-8 系统提示词模板路径 |
 | `MEI_CAPTURE_DIR` | Face 提供的内部单次运行捕获目录 |
 | `MEI_CAPTURE_CREATED` | 证明 Calyx 创建了空捕获目录的内部 `1` 标记 |
 | `MEI_STEER_PATH` | Face 提供的 Steer JSONL（每行 `{"text":"…"}`）；缺席则无追加 |

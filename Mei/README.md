@@ -12,7 +12,7 @@ If my team decides to ship both language editions of a guide together, I want my
 
 That division shapes what goes into Mei. A release rule belongs in the project, where the next person or agent can read and change it. For a link check, Python can read the Markdown itself or invoke the checker the project already uses. If the team adopts a new checker, it can change the instructions in the repository and use the same worker. That's the predictability I want from a small harness.
 
-The built-in system prompt and tool definition together measure 422 tokens in the documented `o200k_base` fixture. Workspace instructions, conversation history and provider additions are separate. [Read the prompt, schema and measurement](TOOL-CONTRACT.md).
+The built-in system prompt and tool definition together measure 430 tokens in the documented `o200k_base` fixture. Workspace instructions, conversation history and provider additions are separate. [Read the prompt, schema and measurement](TOOL-CONTRACT.md).
 
 > **Safety first:** Mei has no sandbox, permission prompts, or undo. Generated Python can read and write files, use the network, and run commands with the current account's authority. Use only disposable project copies and a separate, revocable API key with a spending limit. Never supply private data, important credentials, or the only copy of a project.
 
@@ -195,9 +195,21 @@ While a run is working, submitting ordinary text does not interrupt the current 
 
 When a new session starts, Mei reads only the workspace root's regular `AGENTS.md`, without following symbolic links or opening non-regular entries, and places it before the actual prompt in the first user message. The log freezes that opening. Later tasks and `/resume` neither reread nor backfill AGENTS, even when the file appears, changes or disappears; `/new` starts a fresh reading. Skills, MCP configuration and environment tools are not automatically exposed.
 
-On the first start of a Mei version, doctor probes Python and uv and caches the complete environment. A valid cache for that version skips all probes and network access. A supported Python is reused; a missing, broken or end-of-life Python is replaced by the latest stable managed installation. Missing or broken uv is installed. Python repair refreshes Mei's private uv first.
+On the first start of a Mei version, doctor probes Python and uv and caches the complete environment. A valid cache skips doctor's probes and network access. A supported Python is reused; a missing, broken or end-of-life Python is replaced by the latest stable managed installation. Missing or broken uv is installed. Python repair refreshes Mei's private uv first.
 
 Installs stay in the per-user doctor directory and never replace system Python, modify the global PATH, edit shell profiles, or write the Windows Python registry. One complete uv+Python repair has a 900-second deadline. Doctor never updates Mei itself. `MEI_DOCTOR_DIR` overrides the per-user directory for isolation and tests.
+
+The Python tool description reports the Python version. The default system prompt reports uv, Bun and Cargo in its final `<toolchain>` block. To change that list, copy [MEI.md](src/MEI.md) and set `MEI_SYSTEM_PROMPT` to your copy. Edit the block to add notes or change the commands. For example, keep uv, use pnpm and Lake, and remove the Cargo entry.
+
+```text
+<toolchain>
+uv {{version:uv}}
+pnpm {{version:pnpm}}
+Lake {{version:lake}}
+</toolchain>
+```
+
+Mei runs each named command once with `--version` when a new session starts. It uses doctor's uv and finds the other commands on PATH. A missing or failed probe appears as `unavailable`. Later requests and resumed sessions reuse the recorded system prompt, so a tool upgrade takes effect in the next new session. Calyx saves the snapshot with the first successful turn. Headless callers should keep the `mei.obs system_prompt` line in logs intended for resume. For older logs without one, Mei takes a snapshot on the first resume.
 
 Every run owns a new capture directory. Small UTF-8 captures are inlined and reclaimed; large and non-UTF-8 captures are spilled with a full-capture path or lossless native-path expression. Interactive spilled paths belong to the session under `<session>.captures/<run>` and survive resume. Failed or cancelled interactive runs delete only the directory Calyx exclusively created for that run. Forced host crashes can leave orphan directories; no crash janitor is claimed.
 
@@ -225,6 +237,7 @@ Resume preserves legacy tool names and string/array content, including image blo
 | `MEI_BIN` | Optional path Calyx uses to spawn the core; sibling and PATH resolution need no setting |
 | `MEI_GATEWAY_COMPRESSION` | With automatic model selection, `auto` (default) probes marked remote Magpie catalogs anonymously. Use `1` to probe the configured gateway with its key, including shared catalogs and loopback tunnels. Use `0` for identity encoding. |
 | `MEI_DOCTOR_DIR` | Optional isolated doctor cache and private runtime directory |
+| `MEI_SYSTEM_PROMPT` | Optional path to a user-edited UTF-8 system prompt template |
 | `MEI_CAPTURE_DIR` | Internal per-run directory supplied by a face |
 | `MEI_CAPTURE_CREATED` | Internal `1` marker proving Calyx created the empty capture directory |
 | `MEI_STEER_PATH` | Face-supplied steer JSONL (one `{"text":"…"}` per line); absent means no steers |
