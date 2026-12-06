@@ -171,7 +171,20 @@ fn install_face(out: &Path, target_os: &str) -> Result<(), String> {
         std::fs::set_permissions(&dest, perms)
             .map_err(|err| format!("chmod {}: {err}", dest.display()))?;
     }
-    println!("cargo::rerun-if-changed={}", built.display());
+    let input_time = std::fs::metadata("build.zig")
+        .and_then(|input| input.modified())
+        .map_err(|err| format!("read the build.zig modification time: {err}"))?;
+    std::fs::File::options()
+        .write(true)
+        .open(&dest)
+        .and_then(|file| file.set_modified(input_time))
+        .map_err(|err| {
+            format!(
+                "set the installed executable timestamp on {}: {err}",
+                dest.display()
+            )
+        })?;
+    println!("cargo::rerun-if-changed={}", dest.display());
     Ok(())
 }
 
