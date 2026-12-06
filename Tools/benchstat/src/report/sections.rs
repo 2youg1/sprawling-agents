@@ -223,9 +223,14 @@ pub(super) fn quantile(cell: &Value, point: &str, interval: &str) -> String {
     let Some(interval) = cell.get(interval) else {
         return estimate;
     };
-    let bca = interval.get("bca");
-    let low = bca.and_then(|value| value.get("low")).map(display);
-    let high = bca.and_then(|value| value.get("high")).map(display);
+    let endpoints =
+        if interval.get("status").and_then(Value::as_str) == Some("round_percentile_sensitivity") {
+            interval.get("percentile")
+        } else {
+            interval.get("bca")
+        };
+    let low = endpoints.and_then(|value| value.get("low")).map(display);
+    let high = endpoints.and_then(|value| value.get("high")).map(display);
     match (low, high) {
         (Some(low), Some(high)) => format!(
             "{estimate} [{low}, {high}] ({})",

@@ -11,7 +11,7 @@ use crate::error::BenchError;
 use crate::estimators::{Quantile, nearest_rank, range};
 use crate::manifest::Manifest;
 use crate::observation::Observation;
-use crate::resampling::{Interval, SeedStream};
+use crate::resampling::{Interval, ResamplingContract, SeedStream, order_quantile};
 
 pub(super) fn segments(rows: &[Observation], ordered: bool) -> Vec<Vec<f64>> {
     if !ordered {
@@ -27,6 +27,71 @@ pub(super) fn segments(rows: &[Observation], ordered: bool) -> Vec<Vec<f64>> {
         }
     }
     groups.into_values().collect()
+}
+
+pub(super) fn round_groups(rows: &[Observation]) -> Vec<Vec<f64>> {
+    let mut rounds = BTreeMap::<&str, Vec<f64>>::new();
+    for row in rows {
+        rounds
+            .entry(&row.round)
+            .or_default()
+            .extend(row.quantitative());
+    }
+    rounds.into_values().collect()
+}
+
+pub(super) fn round_block_length(rounds: usize) -> usize {
+    rounds.saturating_sub(1).min(4)
+}
+
+pub(super) fn round_interval(
+    rounds: &[Vec<f64>],
+    quantile: Quantile,
+    contract: ResamplingContract,
+    stream: &mut SeedStream,
+) -> Result<Value, BenchError> {
+    if rounds.iter().filter(|round| !round.is_empty()).count() < 2 {
+        return unavailable("whole-round sensitivity needs two or more observed rounds");
+    }
+    let block_length = round_block_length(rounds.len());
+    let mut replicates = Vec::new();
+    for _ in 0..contract.resamples {
+        let mut sample = Vec::new();
+        let mut remaining = rounds.len();
+        while remaining > 0 {
+            let start = stream.index(rounds.len())?;
+            let count = block_length.min(remaining);
+            sample.extend(
+                rounds
+                    .iter()
+                    .cycle()
+                    .skip(start)
+                    .take(count)
+                    .flatten()
+                    .copied(),
+            );
+            remaining = remaining.saturating_sub(count);
+        }
+        sample.sort_by(f64::total_cmp);
+        replicates.extend(nearest_rank(&sample, quantile));
+    }
+    replicates.sort_by(f64::total_cmp);
+    if replicates.is_empty() {
+        return unavailable("whole-round sensitivity has no usable replicates");
+    }
+    let alpha = (1.0 - contract.confidence) / 2.0;
+    Ok(json!({
+        "estimator": "circular_round_block_bootstrap_percentile_sensitivity",
+        "status": "round_percentile_sensitivity",
+        "confidence": contract.confidence,
+        "bca": null,
+        "percentile": {
+            "low": order_quantile(&replicates, alpha)?,
+            "high": order_quantile(&replicates, 1.0 - alpha)?,
+        },
+        "block_lengths": [block_length],
+        "usable_replicates": replicates.len(),
+    }))
 }
 
 pub(super) fn cohort_range(rows: &[Observation]) -> Result<Option<f64>, BenchError> {

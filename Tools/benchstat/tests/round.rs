@@ -128,3 +128,40 @@ fn cross_build_outcome_mapping_preserves_independence_checks() {
         "unavailable"
     );
 }
+
+#[test]
+fn whole_round_sensitivity_resamples_singletons_with_distinct_values() {
+    let dir = fixture();
+    let path = dir.path().join("manifest.json");
+    let content = std::fs::read_to_string(path).unwrap();
+    let revised = content.replace(
+        r#""bootstrap_unit":"cohort""#,
+        r#""bootstrap_unit":"round""#,
+    );
+    let manifest = benchstat::manifest::Manifest::parse(&revised).unwrap();
+    for rounds in [3, 40] {
+        let mut csv = format!("{HEADER}\n");
+        for index in 0..rounds {
+            writeln!(
+                csv,
+                "1,o{index},,,,,r{index:02},b1,baseline,sprawling,startup,smoke,help,c{index:02},,,latency,ms,0,{index},none,,0,1,1,,fixture,"
+            )
+            .unwrap();
+        }
+        let rows = benchstat::observation::parse(csv.as_bytes()).unwrap();
+        let output = benchstat::analysis::analyze(&manifest, &rows).unwrap();
+        let cells = output
+            .get("cells")
+            .and_then(serde_json::Value::as_object)
+            .unwrap();
+        let cell = cells.values().next().unwrap();
+        let interval = cell.get("p95_ci").unwrap();
+        assert_eq!(
+            interval.get("status").and_then(serde_json::Value::as_str),
+            Some("round_percentile_sensitivity")
+        );
+        assert!(interval.get("bca").unwrap().is_null());
+        let percentile = interval.get("percentile").unwrap();
+        assert!(percentile.get("low").unwrap().as_f64() < percentile.get("high").unwrap().as_f64());
+    }
+}

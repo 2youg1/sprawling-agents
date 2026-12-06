@@ -19,8 +19,8 @@ use crate::shape;
 
 use super::memory::sizing;
 use super::support::{
-    cohort_range, interval_json, number, numbers, numeric, optional_number, segments, stream,
-    unavailable,
+    cohort_range, interval_json, number, numbers, numeric, optional_number, round_block_length,
+    round_groups, round_interval, segments, stream, unavailable,
 };
 
 pub(super) struct QuantitativeContext<'a> {
@@ -173,6 +173,7 @@ pub(super) fn quantitative_cell(
     let ordered = rows.iter().all(|row| row.index.is_some());
     let segments = segments(rows, ordered);
     let bootstrap = BlockBootstrap::new(segments, ordered)?;
+    let rounds = (manifest.bootstrap_unit == "round").then(|| round_groups(rows));
     let mut output = Map::new();
     output.insert("key".to_owned(), json!(id));
     output.insert("label".to_owned(), json!(key.label()));
@@ -207,62 +208,35 @@ pub(super) fn quantitative_cell(
         "collection_order".to_owned(),
         json!(if ordered { "preserved" } else { "missing" }),
     );
-    output.insert("block_lengths".to_owned(), json!(bootstrap.lengths()));
+    let block_lengths = rounds.as_ref().map_or_else(
+        || json!(bootstrap.lengths()),
+        |groups| json!([round_block_length(groups.len())]),
+    );
+    output.insert("block_lengths".to_owned(), block_lengths);
     for quantile in [Quantile::P50, Quantile::P95, Quantile::P99] {
         let estimate = nearest_rank(&sorted, quantile).ok_or_else(|| numeric("quantile", &id))?;
         output.insert(quantile.name().to_owned(), number(estimate)?);
         let statistic = format!("{}_ci", quantile.name());
         let mut stream = stream(manifest, round, &id, &statistic)?;
-        let interval = bootstrap.quantile_interval(
-            &values,
-            quantile,
-            ResamplingContract {
-                resamples: manifest.resamples,
-                confidence: manifest.confidence,
-            },
-            &mut stream,
-        )?;
-        output.insert(statistic, interval_json(interval, manifest.confidence)?);
+        let contract = ResamplingContract {
+            resamples: manifest.resamples,
+            confidence: manifest.confidence,
+        };
+        let interval = if let Some(groups) = &rounds {
+            if ordered {
+                round_interval(groups, quantile, contract, &mut stream)?
+            } else {
+                unavailable("whole-round sensitivity requires recorded collection order")?
+            }
+        } else {
+            interval_json(
+                bootstrap.quantile_interval(&values, quantile, contract, &mut stream)?,
+                manifest.confidence,
+            )?
+        };
+        output.insert(statistic, interval);
     }
-    output.insert(
-        "cv".to_owned(),
-        optional_number(coefficient_of_variation(&values))?,
-    );
-    if let Some((ratio, over2, over5)) = tail_counts(&values) {
-        output.insert("max_over_p99".to_owned(), number(ratio)?);
-        output.insert("over_2x_p99".to_owned(), json!(over2));
-        output.insert("over_5x_p99".to_owned(), json!(over5));
-    }
-    output.insert(
-        "split_half_ratio".to_owned(),
-        optional_number(split_half_ratio(&values))?,
-    );
-    output.insert("cusum".to_owned(), optional_number(cusum(&values))?);
-    output.insert(
-        "cohort_range_over_median".to_owned(),
-        optional_number(cohort_range(rows)?)?,
-    );
-    let dip = shape::dip(&values).map_err(|error| {
-        BenchError::numeric(
-            "compute dip for cell",
-            format!("{id}: {error}"),
-            "inspect the repeated values and hull indices in this cell",
-        )
-    })?;
-    output.insert("dip".to_owned(), number(dip.statistic)?);
-    output.insert(
-        "dip_modal_interval".to_owned(),
-        json!({"low": dip.low, "high": dip.high}),
-    );
-    output.insert(
-        "dip_p".to_owned(),
-        json!({
-            "value": Value::Null,
-            "status": "unavailable",
-            "reason": "no validated dependent-null calibration is registered",
-            "estimator": "dependent_unimodal_null_required",
-        }),
-    );
+    describe_distribution(&mut output, &id, &values, rows)?;
     if ordered {
         if let Some((statistic, change)) = pettitt(&values) {
             let mut stream = stream(manifest, round, &id, "pettitt")?;
@@ -340,4 +314,52 @@ pub(super) fn quantitative_cell(
         "reason": if publishable { Value::Null } else { json!("requires n >= 200 and a finite BCa half-width no greater than 25% of P99") },
     }));
     Ok(Value::Object(output))
+}
+
+fn describe_distribution(
+    output: &mut Map<String, Value>,
+    id: &str,
+    values: &[f64],
+    rows: &[Observation],
+) -> Result<(), BenchError> {
+    output.insert(
+        "cv".to_owned(),
+        optional_number(coefficient_of_variation(values))?,
+    );
+    if let Some((ratio, over2, over5)) = tail_counts(values) {
+        output.insert("max_over_p99".to_owned(), number(ratio)?);
+        output.insert("over_2x_p99".to_owned(), json!(over2));
+        output.insert("over_5x_p99".to_owned(), json!(over5));
+    }
+    output.insert(
+        "split_half_ratio".to_owned(),
+        optional_number(split_half_ratio(values))?,
+    );
+    output.insert("cusum".to_owned(), optional_number(cusum(values))?);
+    output.insert(
+        "cohort_range_over_median".to_owned(),
+        optional_number(cohort_range(rows)?)?,
+    );
+    let dip = shape::dip(values).map_err(|error| {
+        BenchError::numeric(
+            "compute dip for cell",
+            format!("{id}: {error}"),
+            "inspect the repeated values and hull indices in this cell",
+        )
+    })?;
+    output.insert("dip".to_owned(), number(dip.statistic)?);
+    output.insert(
+        "dip_modal_interval".to_owned(),
+        json!({"low": dip.low, "high": dip.high}),
+    );
+    output.insert(
+        "dip_p".to_owned(),
+        json!({
+            "value": Value::Null,
+            "status": "unavailable",
+            "reason": "no validated dependent-null calibration is registered",
+            "estimator": "dependent_unimodal_null_required",
+        }),
+    );
+    Ok(())
 }
