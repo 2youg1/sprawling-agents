@@ -178,6 +178,11 @@ fn unpairable_waves_continue_without_replaying_the_invalid_envelope() {
             {"type": "tool_use", "name": "python", "id": "same", "input": {"code": "x = 1"}},
             {"type": "tool_use", "name": "python", "id": "same", "input": {"code": "x = 2"}}
         ]),
+        json!([
+            {"type": "tool_use", "name": "python", "id": "valid-id", "input": {"code": "x = 1"}},
+            {"type": "tool_use", "name": "shell", "id": "bad id", "input": {"code": "x = 2"}}
+        ]),
+        json!([{"type": "tool_use", "name": "web.search", "id": "valid-id", "input": {"code": "q"}}]),
         json!([{"type": "tool_use", "name": "python", "id": "bad-input", "input": "x = 1"}]),
         json!([]),
     ] {

@@ -344,6 +344,13 @@ fn client_calls(content: &Value) -> impl Iterator<Item = &Value> {
         .filter(|block| block.get("type").and_then(Value::as_str) == Some("tool_use"))
 }
 
+fn tool_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+}
+
 fn preflight(content: &Value) -> ToolWave {
     let mut ids = HashSet::new();
     let mut rejected = false;
@@ -356,14 +363,11 @@ fn preflight(content: &Value) -> ToolWave {
         let id = block
             .get("id")
             .and_then(Value::as_str)
-            .filter(|id| !id.is_empty());
-        let name = block.get("name").and_then(Value::as_str).filter(|name| {
-            !name.is_empty()
-                && name.len() <= 64
-                && name
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-        });
+            .filter(|id| tool_identifier(id));
+        let name = block
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|name| name.len() <= 64 && tool_identifier(name));
         let input = block.get("input").and_then(Value::as_object);
         let (Some(id), Some(name), Some(input)) = (id, name, input) else {
             return ToolWave::Unpairable;

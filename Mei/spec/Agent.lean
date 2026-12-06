@@ -9,7 +9,7 @@
 本模型只描述 `Mei/src/agent.rs` 的串行控制面：一个可变 Messages 历史、一次响应、
 一波预检、顺序执行与追加。HTTP、Python 异常、进程死亡的外部效果不在模型内；
 `Exec` 返回 `none` 表示私有信道或解释器死亡，此时允许此前效果已经发生，但不伪造
-完整的 tool-result 消息。模型中的调用名与参数已解码，Rust 实现另外校验 JSON 封装。
+完整的 tool-result 消息。模型检查已解码的调用名与 ID 语法，Rust 实现另检查 JSON 封装和参数类型。
 -/
 
 namespace Mei.Agent
@@ -84,9 +84,14 @@ def distinctIds : List String → Bool
   | [] => true
   | id :: rest => !rest.contains id && distinctIds rest
 
-/-- 本模型中的调用名和参数已经解码，尚需检查本波能否按唯一非空 ID 配对。 -/
+def toolIdentifier (value : String) : Bool :=
+  !value.isEmpty && value.toList.all (fun c => c.isAlphanum || c == '_' || c == '-')
+
+/-- 可配对的调用须能在 Messages 历史中合法重放，且每个 ID 在该波中唯一。 -/
 def pairableWave (calls : List Call) : Bool :=
-  !calls.isEmpty && calls.all (fun call => !call.id.isEmpty) && distinctIds (calls.map Call.id)
+  !calls.isEmpty &&
+    calls.all (fun call => toolIdentifier call.id && toolIdentifier call.name && call.name.utf8ByteSize <= 64) &&
+    distinctIds (calls.map Call.id)
 
 /-- 只有可配对且整波使用 `python` 的调用才执行。 -/
 def validWave (calls : List Call) : Bool :=
@@ -253,7 +258,8 @@ example (exec : Exec) :
       .python "python" "a" "write_file()",
       .client "shell" "b" "rm_file()"
     ]⟩).effects = [] := by
-  simp [step, Content.calls, Block.call, validWave, pairableWave, distinctIds, Outcome.effects]
+  apply invalid_wave_has_no_effects
+  native_decide
 
 /-- 重复 ID 也在副作用之前拒绝。 -/
 example (exec : Exec) :
@@ -267,7 +273,17 @@ example (exec : Exec) :
 example :
     (step (fun _ => none) [] [] ⟨.toolUse, .items [.python "python" "a" "exit(7)"]⟩)
     = .failed [assistant (.items [.python "python" "a" "exit(7)"])] := by
-  simp [step, Content.calls, Block.call, validWave, pairableWave, distinctIds]
+  native_decide
+
+example :
+    (step (fun _ => some []) [] [] ⟨.toolUse, .items [.client "web.search" "valid-id" "q"]⟩) =
+      .again [retryNotice] [] := by
+  native_decide
+
+example :
+    (step (fun _ => some []) [] [] ⟨.toolUse, .items [.client "shell" "bad id" "q"]⟩) =
+      .again [retryNotice] [] := by
+  native_decide
 
 /-- 文本与图片在同一调用结果中保序，图片不是另一次工具调用。 -/
 example :
