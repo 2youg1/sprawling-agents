@@ -260,26 +260,23 @@ Calyx reports Program Status Protocol (OSC 7501) states: `working`, `done`, `err
 
 ## Performance
 
-Mei 0.18.3 and Pi 1.6.1 ran on the same Linux x86-64 host with a 4-vCPU quota and a 16 GiB memory limit. Each task starts a fresh headless process against the same scripted local provider. Both sides run the same Python code for the file task, through Mei's persistent guest or Pi's Bash tool, and resume the same 1 MiB of history in the session workload.
+Mei 0.19.1 from `main` (`ef04d6d96`) and Pi 1.8.0 ran on the same Linux x86-64 host with a 4-vCPU quota and a 16 GiB memory limit. Each task starts a fresh headless process against the same scripted local model. Both run the same Python code. Mei reuses its Python guest and Pi invokes Python through Bash.
 
-The table shows selected workloads where Mei's P50 and P95 were both favorable. Read each cell as **P50 / P95 / CV**. CV is the sample standard deviation divided by the mean. Throughput is measured per batch, and active memory is total process-tree PSS at the final request.
+The stress test ran 40 interleaved rounds at 1, 4, and 8 concurrent tasks. Each implementation passed 1,560 tasks, for 364,000 tool round trips combined. The table shows P95 at eight-way concurrency, with 320 tasks per implementation for each row.
 
 <!-- mei-pi:begin -->
-| Metric | Workload | Parallel | Samples Mei / Pi | Mei | Pi |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Launch to first request (ms) | Short answer | 1 | 40 / 40 | 1.66 / 2.18 / 17.1% | 277.23 / 366.19 / 14.5% |
-| Task wall time (ms) | Short answer | 8 | 320 / 320 | 5.86 / 9.15 / 57.9% | 847.97 / 1,031.37 / 17.8% |
-| Task wall time (ms) | 64 KiB input | 8 | 320 / 320 | 8.71 / 11.64 / 23.9% | 836.53 / 1,030.74 / 18.6% |
-| Task wall time (ms) | 1 MiB history resume | 8 | 320 / 320 | 30.54 / 43.20 / 80.7% | 852.85 / 1,055.11 / 17.0% |
-| Task wall time (ms) | Three tool calls | 1 | 40 / 40 | 28.37 / 34.19 / 70.3% | 384.34 / 536.38 / 14.9% |
-| Task wall time (ms) | Three tool calls | 8 | 320 / 320 | 58.08 / 75.65 / 31.4% | 1,174.17 / 1,403.07 / 14.3% |
-| Later tool round trips (ms) | Three tool calls | 8 | 640 / 640 | 1.78 / 7.27 / 102.0% | 69.80 / 138.30 / 44.3% |
-| Batch throughput (tasks/s) | Three tool calls | 8 | 40 / 40 | 117.55 / 136.58 / 15.0% | 6.33 / 6.93 / 7.5% |
-| Active tree PSS (MiB) | Three tool calls | 1 | 40 / 40 | 8.78 / 8.81 / 0.5% | 100.75 / 102.98 / 1.1% |
-| Active tree PSS (MiB) | Three tool calls | 8 | 40 / 40 | 51.70 / 51.71 / 0.04% | 610.96 / 620.41 / 1.3% |
+| Consecutive calls per task | Task P95, Mei / Pi (s) | Tool round-trip P95, Mei / Pi (ms) |
+| ---: | ---: | ---: |
+| 50 | 1.17 / 4.65 | 7.73 / 107.69 |
+| 100 | 1.27 / 8.19 | 6.59 / 101.44 |
+| 200 | 1.78 / 15.82 | 8.22 / 102.89 |
 <!-- mei-pi:end -->
 
-The report covers all tested settings, including 1, 4 and 8 parallel tasks, distribution charts, intervals, outcomes and measurement details. The fixture measures local harness behavior with scripted responses. To view the charts, select “Download raw file” on the report page and open the saved HTML file in a browser. [HTML report](https://github.com/2youg1/sprawling-agents/blob/main/docs/benchmarks/mei-pi/report.html) · [CSV results](https://github.com/2youg1/sprawling-agents/blob/main/docs/benchmarks/mei-pi/results.csv)
+A separate same-host comparison of Mei builds put the 200-call task P95 at **1.49 s** for 0.18.3 and **1.50 s** for 0.19.1 at eight-way concurrency. In a single-concurrency startup test after warm-up, resolving the default template's tool versions raised first-request P95 from **2.23 ms** with literal versions to **8.29 ms** with runtime probes, while sending identical system prompt text. The trace captured `uv --version` before the first request. That startup cost is paid once when Mei first renders the default system prompt for a session and is amortized across its tool calls. [Startup diagnosis and build comparison](../docs/benchmarks/mei-pi-main-ef04d6d/build-comparison.md)
+
+In the separate three-call workload at eight-way concurrency, median active process-tree PSS was 52.45 MiB for Mei and 522.24 MiB for Pi. [Startup, resume, and memory report](../docs/benchmarks/mei-pi-main-ef04d6d/README.md)
+
+The full stress report includes the concurrency matrix, distributions, intervals, and raw observations. Download the HTML to view the charts offline. [Stress report and test data](../docs/benchmarks/mei-pi-main-ef04d6d-stress/README.md) · [Offline HTML](../docs/benchmarks/mei-pi-main-ef04d6d-stress/report.html)
 
 ## Prompt and tool contract
 
