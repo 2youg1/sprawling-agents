@@ -195,6 +195,9 @@ esac
         std::fs::read_to_string(&checks).unwrap(),
         "bun 1.3.8\ncargo 1.60.0\n"
     );
+    let copy = workspace.join("bin/cargo-copy");
+    std::fs::copy(workspace.join("bin/rustup"), &copy).unwrap();
+    std::fs::rename(copy, workspace.join("bin/cargo")).unwrap();
     std::fs::write(&version, "1.0.0\n").unwrap();
     let (records, managed_log) = run("default", None);
     assert_versions(&records, "1.4.0", "1.100.0");

@@ -4,7 +4,7 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 use std::ffi::OsStr;
-use std::io;
+use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Duration;
@@ -41,7 +41,10 @@ pub(super) fn prepare(cargo: &Path, rustup: &Path, version: &str) -> io::Result<
     std::fs::create_dir(&original)?;
     let rustup_copy = original.join(RUSTUP);
     std::fs::copy(rustup, &rustup_copy)?;
-    std::fs::hard_link(rustup_copy, original.join(CARGO))?;
+    let cargo_proxy = original.join(CARGO);
+    if std::fs::hard_link(&rustup_copy, &cargo_proxy).is_err() {
+        std::fs::copy(&rustup_copy, &cargo_proxy)?;
+    }
     let mei = std::env::current_exe()?;
     let proxy = stage.path().join(CARGO);
     if std::fs::hard_link(&mei, &proxy).is_err() {
@@ -187,6 +190,28 @@ pub(super) fn install(rustup: &Path, root: &Path, expected: &str) -> io::Result<
 
 pub(super) fn active_manager(cargo: &super::Program) -> Option<PathBuf> {
     let rustup = std::path::absolute(super::first_path_executable("rustup")?).ok()?;
-    (same_file::is_same_file(&cargo.executable, &rustup).ok()? && default_stable(&rustup))
-        .then_some(rustup)
+    let proxy = same_file::is_same_file(&cargo.executable, &rustup).unwrap_or(false)
+        || same_contents(&cargo.executable, &rustup).unwrap_or(false);
+    (proxy && default_stable(&rustup)).then_some(rustup)
+}
+
+fn same_contents(cargo: &Path, rustup: &Path) -> io::Result<bool> {
+    let cargo = std::fs::File::open(cargo)?;
+    let rustup = std::fs::File::open(rustup)?;
+    if cargo.metadata()?.len() != rustup.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut cargo, mut rustup) = (BufReader::new(cargo), BufReader::new(rustup));
+    loop {
+        let (left, right) = (cargo.fill_buf()?, rustup.fill_buf()?);
+        let shared = left.len().min(right.len());
+        if shared == 0 {
+            return Ok(left.is_empty() && right.is_empty());
+        }
+        if left.get(..shared) != right.get(..shared) {
+            return Ok(false);
+        }
+        cargo.consume(shared);
+        rustup.consume(shared);
+    }
 }
