@@ -1,0 +1,217 @@
+{
+  "alpha": 0.05,
+  "analysis_revision": "b783bfbeb9f6107d7d1192ae13e8704bd9ba0b62",
+  "bootstrap_unit": "round",
+  "builds": {
+    "Mei": {
+      "profile": "release",
+      "revision": "ef04d6d964304b036a10e5d8c1b0afc4bbf268b1",
+      "rustflags": null,
+      "version": "0.19.1"
+    },
+    "Pi": {
+      "package": "@earendil-works/pi-coding-agent",
+      "resolved_dist_tag": "latest",
+      "version": "1.8.0"
+    }
+  },
+  "cell_plans": [],
+  "claim_rung": "description",
+  "claims": [],
+  "confidence": 0.95,
+  "coverage": [
+    {
+      "measured_by": null,
+      "reading": null,
+      "reason": "This matrix measures complete serial-tool tasks.",
+      "reopen_when": "An independent headless startup workload records its readiness endpoint.",
+      "series": "startup",
+      "status": "deferred"
+    },
+    {
+      "measured_by": null,
+      "reading": null,
+      "reason": "Headless clients use a preconfigured loopback endpoint.",
+      "reopen_when": "An interactive pairing fixture reaches the first successful connection.",
+      "series": "first_pairing",
+      "status": "deferred"
+    },
+    {
+      "measured_by": null,
+      "reading": null,
+      "reason": "The workload calls print mode.",
+      "reopen_when": "A common interactive readiness endpoint is specified and instrumented.",
+      "series": "cold_boot_gui",
+      "status": "deferred"
+    },
+    {
+      "measured_by": "Monotonic response-write to next complete request body, for serial file-read tool calls.",
+      "reading": "tool-round-trips.csv.gz",
+      "reason": null,
+      "reopen_when": null,
+      "series": "local_tool",
+      "status": "measured"
+    },
+    {
+      "measured_by": null,
+      "reading": null,
+      "reason": "The tool trace records round trips without per-request model, tool and queue decomposition.",
+      "reopen_when": "Both clients expose aligned per-request model, tool and queue endpoints.",
+      "series": "request_latency",
+      "status": "deferred"
+    },
+    {
+      "measured_by": "Monotonic spawn-to-exit and pipe completion.",
+      "reading": "results.csv",
+      "reason": null,
+      "reopen_when": null,
+      "series": "task_wall",
+      "status": "measured"
+    },
+    {
+      "measured_by": "Count of observed POST requests to the loopback Messages fixture.",
+      "reading": "results.csv",
+      "reason": null,
+      "reopen_when": null,
+      "series": "task_requests",
+      "status": "measured"
+    },
+    {
+      "measured_by": null,
+      "reading": null,
+      "reason": "The loopback provider emits synthetic token values.",
+      "reopen_when": "Both clients use a shared live model with complete usage reporting.",
+      "series": "task_tokens",
+      "status": "deferred"
+    },
+    {
+      "measured_by": "Normal exit, expected answer and unchanged input, exact serial tool results and complete transcript.",
+      "reading": "results.csv",
+      "reason": null,
+      "reopen_when": null,
+      "series": "task_outcomes",
+      "status": "measured"
+    },
+    {
+      "measured_by": null,
+      "reading": null,
+      "reason": "This matrix has no process memory barrier.",
+      "reopen_when": "Phase-aligned memory is captured at a declared step in independent batches.",
+      "series": "session_memory",
+      "status": "deferred"
+    },
+    {
+      "measured_by": null,
+      "reading": null,
+      "reason": "This round samples one active PSS value per cohort.",
+      "reopen_when": "A sustained fixture defines a common observation window and stores ordered samples.",
+      "series": "sustained_memory",
+      "status": "deferred"
+    },
+    {
+      "measured_by": null,
+      "reading": null,
+      "reason": "The fixture returns deterministic responses without a live model.",
+      "reopen_when": "The same live model is configured with matched loads and acceptance checks.",
+      "series": "real_model_capacity",
+      "status": "deferred"
+    }
+  ],
+  "estimator_version": "benchstat 0.19.1 + whole-round sensitivity",
+  "input_hashes": {
+    "Cargo.lock": "07da60956f4930f664ab45a45b7e8271dfaee77092aa5a9c6f3b50ed9168c2a3",
+    "common_run.py": "5e547ce914f06020ff6a5fd3a9382d75527b9515b68278db59f0f8ab9130d7c9",
+    "fixture_file_bytes": "7a7f75001e8a8772fbbd7aa7e85a756d6c21629680cbf885a83788f92486d027",
+    "mei_binary": "2ef1fd0070410f70764e1decd2d30a62660bce4a62ead1b912f1a336f24d7406",
+    "pi_bun_lock": "7b0df2ed1f86de4fcaffa6656b94a9b7067e3b69dee70abed8787978680d58f6",
+    "pi_npm_tarball": "32b0ba6dc151a4ca3ef46384e7a62835df5a785f74f81ba0cf11d7be2a5db6bc",
+    "results.csv": "8335d126217ed109f21d4f0475c84c3435d4016c437272abee86ff2b194e5d11",
+    "resume_message_text_bytes": "3fa630ff7fc844800b791c35bba49719535bffa442cb39661d4918079b0ce757",
+    "run.py": "3ba4f31dcd358654e306d50b3088b57c3650f9fba7290e9ab60a566cb758bbbc",
+    "tool-round-trips.csv.gz": "fb64c1d8538edff64a306f986cb8902fb40abfa2bbe517d7b41cc2521dc07f3f"
+  },
+  "machine": {
+    "architecture": "x86_64",
+    "background_load": "shared cloud host; background load uninstrumented",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cpu_quota_vcpu": 4,
+    "kernel": "6.18.64",
+    "memory_limit_bytes": 17179869184,
+    "storage": "overlay",
+    "visible_logical_cpus": 5
+  },
+  "measurement_source": {
+    "revision": "cd35bf4f61aecf133116f5ea182ae299ea320936",
+    "runner_sha256": {
+      "docs/benchmarks/mei-0191-stress/run.py": "1bfc08a6f065877b5892576363a8a2fd17b7c94987c1654858d6d96d4b6bf020",
+      "docs/benchmarks/mei-0191/run.py": "5a29cc8db054a0cb81c4158c6ec543cf92b0683bd890b63b6e478ab0d30d7117"
+    }
+  },
+  "method_version": "1",
+  "power": 0.8,
+  "resamples": 10000,
+  "run": {
+    "cells": [
+      [
+        50,
+        1
+      ],
+      [
+        50,
+        4
+      ],
+      [
+        50,
+        8
+      ],
+      [
+        100,
+        1
+      ],
+      [
+        100,
+        4
+      ],
+      [
+        100,
+        8
+      ],
+      [
+        200,
+        1
+      ],
+      [
+        200,
+        4
+      ],
+      [
+        200,
+        8
+      ]
+    ],
+    "listen_backlog": 128,
+    "measured_npm_lock_sha256": "086f3e24ab779ce15f29486cfe832d925dfa2bd263fedf141b3be5f371c9322f",
+    "order": "Python Random(271127) shuffles cells each round. Product order alternates by round and canonical cell index.",
+    "provider": "Loopback Anthropic Messages with deterministic responses, JSON for Mei and SSE for Pi.",
+    "rounds": 40,
+    "task_deadline_seconds": 180,
+    "tool_ci": {
+      "block_length_rounds": 4,
+      "draws": 10000,
+      "level": 0.95,
+      "method": "circular whole-round percentile sensitivity",
+      "seed": 271127
+    },
+    "warmup_rounds": 1,
+    "workspaces": "One empty temporary working directory per attempt."
+  },
+  "schema_version": 1,
+  "seed_string": "271127",
+  "toolchain": {
+    "node": "v24.22.3",
+    "npm": "11.19.1",
+    "python": "3.12.14",
+    "rust": "1.100.0",
+    "uv": "uv 0.13.9 (x86_64-unknown-linux-gnu)"
+  }
+}
