@@ -899,6 +899,8 @@ jobs:
           python-version: "3.12"
       - name: build the headless MCP server
         run: cargo build --locked --release -p kasanagi --bin kusanagi --target ${{ matrix.target }}
+      - name: verify Project authorization and local cutoff on the target platform
+        run: cargo test --locked --release -p kasanagi --lib --target ${{ matrix.target }}
       - name: pack and install the npm tarballs locally
         shell: bash
         env:

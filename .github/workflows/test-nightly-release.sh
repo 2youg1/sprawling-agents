@@ -193,8 +193,12 @@ with tempfile.TemporaryDirectory() as temp:
     reports = pathlib.Path(temp, acceptance.REPORTS)
     reports.mkdir()
     (reports / 'source.txt').write_text(f'{source}\n', encoding='utf-8')
+
+    def report(name, result='pass', reviewed_source=source, body='Synthetic report'):
+        return f'Case: {name}\nSource: {reviewed_source}\nResult: {result}\n\n{body}\n'
+
     for name in acceptance.REQUIRED:
-        (reports / f'{name}.md').write_text(f'Synthetic report for {name}\n', encoding='utf-8')
+        (reports / f'{name}.md').write_text(report(name), encoding='utf-8')
     git('add', acceptance.REPORTS)
     git('commit', '-qm', 'Reports on a separate ref')
     reports_commit = git('rev-parse', 'HEAD')
@@ -221,15 +225,31 @@ with tempfile.TemporaryDirectory() as temp:
 
     receipts = list(manifest['cases'].items())
     with patch.object(acceptance, 'github', return_value=report_zip()):
-        acceptance.archived_reports(42, receipts)
-    (staged / 'security-review.md').write_text('Changed after review\n', encoding='utf-8')
+        acceptance.archived_reports(42, source, receipts)
+    review = staged / 'security-review.md'
+    review.write_text(report('security-review', body='Changed after review'), encoding='utf-8')
     with patch.object(acceptance, 'github', return_value=report_zip()):
         try:
-            acceptance.archived_reports(42, receipts)
+            acceptance.archived_reports(42, source, receipts)
         except ValueError as error:
             assert 'security-review: security-review.md does not match' in str(error)
         else:
             raise AssertionError('The manifest must pin each reviewed report by digest')
+
+    for invalid in (report('security-review', result='fail'),
+                    report('security-review', reviewed_source=reports_commit)):
+        review.write_text(invalid, encoding='utf-8')
+        generation = subprocess.run(['python', str(script), 'manifest', str(staged), '42'],
+                                    cwd=temp, capture_output=True, text=True, check=False)
+        assert generation.returncode != 0 and 'must explicitly record a pass' in generation.stderr
+        manifest['cases']['security-review']['sha256'] = acceptance.hashlib.sha256(invalid.encode()).hexdigest()
+        with patch.object(acceptance, 'github', return_value=report_zip()):
+            try:
+                acceptance.archived_reports(42, source, receipts)
+            except ValueError as error:
+                assert 'security-review must explicitly record a pass' in str(error)
+            else:
+                raise AssertionError('A valid digest cannot authorize an unapproved report')
 print('Kasanagi scoped authorization and acceptance report receipts passed')
 PY
 
