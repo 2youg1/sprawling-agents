@@ -91,7 +91,7 @@ jobs:
           ref: ${{ inputs.source-sha || github.sha }}
       - name: install pinned toolchain
         run: rustup show
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2
         with:
           tool: cargo-deny
       - name: advisories
@@ -189,7 +189,7 @@ jobs:
       - uses: ./.github/actions/client-artifacts
         with:
           want: bundle
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2
         with:
           tool: just
       # The same two recipes for all three rows: `just dist` here and
@@ -653,7 +653,7 @@ jobs:
           pattern: *release-archives
           path: assets
           merge-multiple: true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           registry-url: https://registry.npmjs.org
@@ -894,7 +894,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/toolchain
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -956,7 +956,7 @@ jobs:
           python3 -c 'import os, tomllib; version = tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"]; open(os.environ["GITHUB_OUTPUT"], "a").write("required=" + str(version != "0.19.0").lower() + "\n")'
       - uses: ./.github/actions/toolchain
         if: steps.scope.outputs.required == 'true'
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.scope.outputs.required == 'true'
         with:
           node-version: "24"
@@ -1056,7 +1056,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
@@ -1077,7 +1077,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -1105,7 +1105,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
