@@ -93,7 +93,7 @@ jobs:
       # install-action carries no recipe for cargo-fuzz and falls back to
       # cargo-binstall, which fetches the musl build. Which is fine, and
       # is also why the next step names a target.
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2
         with:
           tool: cargo-fuzz
       # Stable compile of the standalone fuzz workspace: left ci.yml's
@@ -292,7 +292,7 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2
         with:
           tool: cargo-deny
       - name: what has been published against what we depend on
