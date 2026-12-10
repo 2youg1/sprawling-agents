@@ -29,21 +29,21 @@
     "@lezer/python": "^1.1.21",
     "@lezer/rust": "^1.0.3",
     "@lezer/yaml": "^1.0.4",
-    "@lucide/solid": "^1.87.0",
+    "@lucide/solid": "^1.88.0",
     "@noble/post-quantum": "^0.7.1",
-    "@solidjs/web": "^2.0.4",
+    "@solidjs/web": "^2.0.5",
     "docx-preview": "^0.4.1",
-    "effect": "^4.2.0",
+    "effect": "^4.2.1",
     "katex": "^0.19.1",
     "mermaid": "~12.4.1",
     "pdfjs-dist": "^6.5.438",
-    "solid-js": "^2.0.4"
+    "solid-js": "^2.0.5"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "^3.0.1",
     "@types/bun": "^1.4.5",
     "eslint-plugin-solid": "^0.20.1",
-    "oxlint": "^1.96.0",
+    "oxlint": "^1.97.0",
     "oxlint-tsgolint": "^7.0.2009",
     "vite": "^8.4.1"
   }
