@@ -2,20 +2,6 @@
   "agents": [
     {
       "distribution": {
-        "npx": {
-          "args": [
-            "--acp"
-          ],
-          "package": "agoragentic-mcp@1.3.0"
-        }
-      },
-      "id": "agoragentic-acp",
-      "license": "MIT",
-      "name": "Agoragentic",
-      "version": "1.3.0"
-    },
-    {
-      "distribution": {
         "binary": {
           "darwin-aarch64": {
             "cmd": "./amp-acp"
