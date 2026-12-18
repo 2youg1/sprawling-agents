@@ -51,6 +51,16 @@ fn a_recorded_index_reads_every_distribution_kind_into_a_launch() {
 }
 
 #[test]
+fn the_shipped_snapshot_omits_the_withdrawn_agoragentic_launcher() {
+    let catalog = Catalog::bundled().unwrap();
+    for entry in catalog.entries {
+        for arg in entry.launch.args {
+            assert_ne!(arg, "agoragentic-mcp@1.3.0", "{}", entry.id.as_str());
+        }
+    }
+}
+
+#[test]
 fn the_shipped_snapshot_holds_every_builtin_entry_pinned() {
     let catalog = Catalog::bundled().unwrap();
     assert!(!catalog.date.is_empty() && !catalog.etag.is_empty());
