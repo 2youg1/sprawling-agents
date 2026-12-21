@@ -60,7 +60,7 @@
 
         # Bun's version lives in `RefRain/package.json`, in the `packageManager`
         # field `oven-sh/setup-bun` reads on CI. nixpkgs answers the same question from its own pin and lags:
-        # it carries 1.4.2 while the client names 1.4.5, and this flake builds
+        # its Bun can differ from the client pin, and this flake builds
         # the bundle the binary embeds, so a bundle built by another Bun is
         # another artifact. The version is read from that manifest and the
         # archives come from Bun's own release, digested per platform; a bump
@@ -78,19 +78,19 @@
           {
             aarch64-darwin = {
               name = "darwin-aarch64";
-              hash = "b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10";
+              hash = "f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67";
             };
             x86_64-darwin = {
               name = "darwin-x64";
-              hash = "a4972e778cce4b6a194d7d289f326aa61576d71d80b7a53e9da2f3739566e5fd";
+              hash = "02fc11bf84ae4fc0ff8b63e744f4e25599a277109e144f65b0e2f491bc9e29d5";
             };
             aarch64-linux = {
               name = "linux-aarch64";
-              hash = "18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84";
+              hash = "24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159";
             };
             x86_64-linux = {
               name = "linux-x64-baseline";
-              hash = "dcb23a18a1c2fff12d57bcef696dbbb42eb67fde29f43816ecb595459a24c463";
+              hash = "95e57eecbe15d4570b0353bad0e9eee33656c8a4e533aee867781adbe2da701d";
             };
           }
           .${system}

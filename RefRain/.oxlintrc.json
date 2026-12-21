@@ -74,6 +74,5 @@
       }
     }
   ],
-  "ignorePatterns": ["**/*.html", "**/*.json", "**/*.css"],
-  "$schema": "./node_modules/oxlint/configuration_schema.json"
+  "ignorePatterns": ["**/*.html", "**/*.json", "**/*.css"]
 }

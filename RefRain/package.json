@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "license": "MPL-2.0",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "oxlint --type-aware --deny-warnings src swap scripts",
+    "lint": "bun lint --no-script --type-aware --deny-warnings src swap scripts",
     "test": "bun test --conditions=browser"
   },
   "dependencies": {
@@ -43,8 +43,6 @@
     "@solidjs/vite-plugin": "^3.0.1",
     "@types/bun": "^1.4.5",
     "eslint-plugin-solid": "^0.20.1",
-    "oxlint": "^1.96.0",
-    "oxlint-tsgolint": "^7.0.2009",
     "vite": "^8.4.1"
   }
 }
