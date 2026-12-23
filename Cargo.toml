@@ -77,8 +77,8 @@ publish = true
 
 [workspace.dependencies]
 thiserror = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 # The person's face of `sprawling view` and the console read keys and draw
 # frames in a raw terminal; no colour or clipboard features, so it links
@@ -247,7 +247,7 @@ zip = { version = "9.0.3", default-features = false, features = ["deflate-flate2
 # The checkpoint store is git: libgit2, vendored, no system dependency.
 # storage links it; the tests that open the repository a merge landed in
 # read it too. One version authority for all of them.
-git2 = { version = "0.21", default-features = false }
+git2 = { version = "0.22", default-features = false }
 # The encrypted vault file's two primitives (14.5, `Sprawling/gateway/Spec.lean` §8-21), and
 # nothing beyond them. ChaCha20-Poly1305 is an RFC 8439 AEAD that is fast in
 # pure software on a machine without AES-NI, and Argon2id (RFC 9106) is the

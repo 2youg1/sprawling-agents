@@ -371,7 +371,7 @@ impl Worktrees {
             })?;
         let mut out = Vec::new();
 
-        for name in names.iter().flatten().flatten() {
+        for name in names.iter().flatten() {
             if name != stock::STOCK {
                 out.push(WorktreeName::parse(name)?);
             }

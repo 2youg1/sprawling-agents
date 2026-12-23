@@ -37,7 +37,7 @@ impl Worktrees {
             .repo
             .worktrees()
             .map_err(|err| refuse("list worktrees", err))?;
-        for name in names.iter().flatten().flatten() {
+        for name in names.iter().flatten() {
             let tree = trees
                 .repo
                 .find_worktree(name)
@@ -190,7 +190,9 @@ pub(super) fn restore(
             true
         });
     for spec in crate::checkpoint::scan::pathspec::of(scopes) {
-        checkout.path(spec);
+        checkout
+            .path(spec)
+            .map_err(|err| refuse("scope a kept worktree", err))?;
     }
     repo.checkout_head(Some(&mut checkout))
         .map_err(|err| refuse("reset a kept worktree", err))?;

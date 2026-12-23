@@ -48,10 +48,11 @@ pub(crate) fn between_in(
     };
     let old = find(base)?;
     let mut options = git2::DiffOptions::new();
+    options.update_index(false);
 
     options.context_lines(0);
     if let Some(scope) = scope {
-        options.pathspec(scope);
+        options.pathspec(scope).map_err(git_err("scope the diff"))?;
     }
     let mut diff = match head {
         Head::Commit(oid) => {
