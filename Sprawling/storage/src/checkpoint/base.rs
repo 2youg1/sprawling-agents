@@ -73,7 +73,7 @@ impl Checkpoint {
     }
 
     pub(super) fn reopened(&self) -> Result<Checkpoint, StorageError> {
-        let repo = git2::Repository::open(self.repo.path())
+        let mut repo = git2::Repository::open(self.repo.path())
             .map_err(git_err("open the city repository for a base"))?;
         if let Some(workdir) = self.repo.workdir() {
             repo.set_workdir(workdir, false)

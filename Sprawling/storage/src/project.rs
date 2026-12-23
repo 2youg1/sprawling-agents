@@ -133,9 +133,9 @@ impl ProjectRepository {
     }
 
     fn read_repository(&self) -> Result<git2::Repository, StorageError> {
-        let repo = git2::Repository::open(self.root())
+        let mut repo = git2::Repository::open(self.root())
             .map_err(source::failed("read private project history", self.root()))?;
-        self.attach(&repo)?;
+        self.attach(&mut repo)?;
         Ok(repo)
     }
 
@@ -164,8 +164,8 @@ impl ProjectRepository {
     }
 
     pub fn checkpoint(&self) -> Result<Checkpoint, StorageError> {
-        let checkpoint = Checkpoint::open(&self.root)?;
-        self.attach(&checkpoint.repo)?;
+        let mut checkpoint = Checkpoint::open(&self.root)?;
+        self.attach(&mut checkpoint.repo)?;
         Ok(checkpoint)
     }
 
@@ -208,7 +208,7 @@ impl ProjectRepository {
         actor: &Address,
     ) -> Result<Checkpoint, StorageError> {
         let project = Self::at(city, actor)?;
-        let repo = git2::Repository::open(project.root())
+        let mut repo = git2::Repository::open(project.root())
             .map_err(source::failed("open the run repository", project.root()))?;
         let name = format!("run-{run}");
         let registered = project
@@ -242,12 +242,12 @@ impl ProjectRepository {
     }
 
     pub fn trees(&self) -> Result<Worktrees, StorageError> {
-        let trees = Worktrees::open(&self.root)?;
-        self.attach(&trees.repo)?;
+        let mut trees = Worktrees::open(&self.root)?;
+        self.attach(&mut trees.repo)?;
         Ok(trees)
     }
 
-    fn attach(&self, repo: &git2::Repository) -> Result<(), StorageError> {
+    fn attach(&self, repo: &mut git2::Repository) -> Result<(), StorageError> {
         repo.set_workdir(&self.city, false)
             .map_err(|err| StorageError::Checkpoint {
                 op: "attach the private project's working directory",

@@ -80,11 +80,15 @@ pub(crate) fn working_status_in(
         None => None,
     };
     let mut options = git2::DiffOptions::new();
+    // Keep status and diff reads from writing refreshed index entries.
+    options.update_index(false);
     options.context_lines(0);
     options.include_untracked(true);
     options.recurse_untracked_dirs(true);
     if let Some(scope) = scope {
-        options.pathspec(scope);
+        options
+            .pathspec(scope)
+            .map_err(git_err("scope the status"))?;
     }
     let mut diff = repo
         .diff_tree_to_workdir_with_index(tree.as_ref(), Some(&mut options))
@@ -160,6 +164,49 @@ mod tests {
                 effort: None,
             },
         )
+    }
+
+    #[test]
+    fn inspecting_the_working_tree_does_not_refresh_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, "lab/lex.rs", "one\n");
+        let repo = git2::Repository::init(root).unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("lab/lex.rs")).unwrap();
+        index.write().unwrap();
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let signature = git2::Signature::now("tester", "tester@example.invalid").unwrap();
+        let base = repo
+            .commit(Some("HEAD"), &signature, &signature, "base", &tree, &[])
+            .unwrap();
+        let base = GitOid::parse(&base.to_string()).unwrap();
+        let index_path = repo.path().join("index");
+        let before = std::fs::read(&index_path).unwrap();
+        // Change stat information without changing the blob. Git 2.0's
+        // default would refresh the stale entry during a workdir diff.
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(root.join("lab/lex.rs"))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
+            .unwrap();
+
+        assert!(
+            working_status(root, Some("lab"), Some(base))
+                .unwrap()
+                .files
+                .is_empty()
+        );
+        assert_eq!(std::fs::read(&index_path).unwrap(), before);
+        assert!(
+            crate::changes::between(root, base, crate::Head::WorkingTree)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(std::fs::read(&index_path).unwrap(), before);
+        crate::hunks::of_file(root, base, crate::Head::WorkingTree, "lab/lex.rs").unwrap();
+        assert_eq!(std::fs::read(&index_path).unwrap(), before);
     }
 
     #[test]

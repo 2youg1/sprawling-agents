@@ -53,7 +53,11 @@ pub fn of_file(
     };
     let old = find(base)?;
     let mut options = git2::DiffOptions::new();
-    options.pathspec(path);
+    // Keep status and diff reads from writing refreshed index entries.
+    options.update_index(false);
+    options
+        .pathspec(path)
+        .map_err(git_err("scope the file diff"))?;
     let diff = match head {
         Head::Commit(oid) => {
             let new = find(oid)?;

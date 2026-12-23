@@ -247,7 +247,7 @@ zip = { version = "9.0.3", default-features = false, features = ["deflate-flate2
 # The checkpoint store is git: libgit2, vendored, no system dependency.
 # storage links it; the tests that open the repository a merge landed in
 # read it too. One version authority for all of them.
-git2 = { version = "0.21", default-features = false }
+git2 = { version = "0.22", default-features = false }
 # The encrypted vault file's two primitives (14.5, `Sprawling/gateway/Spec.lean` §8-21), and
 # nothing beyond them. ChaCha20-Poly1305 is an RFC 8439 AEAD that is fast in
 # pure software on a machine without AES-NI, and Argon2id (RFC 9106) is the

@@ -256,7 +256,6 @@ mod tests {
             .unwrap()
             .iter()
             .flatten()
-            .flatten()
             .map(str::to_owned)
             .collect();
         registered.sort();
@@ -272,7 +271,7 @@ mod tests {
         let mut branches: Vec<String> = repo
             .branches(Some(git2::BranchType::Local))
             .unwrap()
-            .map(|branch| branch.unwrap().0.name().unwrap().unwrap().to_owned())
+            .map(|branch| branch.unwrap().0.name().unwrap().to_owned())
             .collect();
         branches.sort();
         let mut checkpoints: Vec<String> = repo
