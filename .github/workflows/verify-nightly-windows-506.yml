@@ -1,0 +1,236 @@
+# Transient validation only. Do not merge; no publication/signing paths.
+# Windows archive job copied from #506 candidate release.yml at 36f9c95143b77d9164a62df15c2c166db122de21;
+# exact candidate checkout, fixed nightly configuration, only Windows matrix row.
+# The source/release jobs and advisories are not modified or bypassed.
+name: verify Windows nightly archive for PR 506
+on:
+  push:
+    branches: [verify-nightly-windows-506-36f9c95]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+jobs:
+  archive:
+    timeout-minutes: 90
+    # Keep compilation read-only when a nightly caller must admit the formal
+    # publication jobs' grants during static graph expansion.
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: ""
+    runs-on: ${{ matrix.os }}
+    # `aws-lc-sys` compiles AWS-LC's own C, and `libgit2-sys` and
+    # `libz-sys` compile theirs, so a musl build needs a C compiler that
+    # targets musl rather than the runner's glibc gcc. `musl-gcc` is what
+    # `musl-tools` installs; `cargo zigbuild` was measured against it and
+    # lost, because its link is not position-independent and so drops
+    # ASLR (`Sprawling/app/spec/Install.lean` D57). Declared for the
+    # whole job because only the row that builds this triple ever reads a `CC_<triple>` variable;
+    # the two host rows never look at it.
+    #
+    # No bindgen is needed: aws-lc-sys 0.44.0 ships
+    # `src/x86_64_unknown_linux_musl_crypto.rs` and lists that triple in
+    # its pregenerated-bindings table, so the rustls backend stays
+    # `aws-lc-rs` and all three archives keep one crypto implementation.
+    env:
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      RELEASE_CHANNEL: nightly
+      SPRAWLING_RELEASE_CHANNEL: nightly
+      NIGHTLY_TAG: nightly-261223-36f9c95143b77d9164a62df15c2c166db122de21
+      SOURCE_SHA: 36f9c95143b77d9164a62df15c2c166db122de21
+      SIGN_ARCHIVES: 'false'
+      LOOPBACK_RELEASE_TAG: nightly-261223-36f9c95143b77d9164a62df15c2c166db122de21
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Nightly and release-warm pass `source-sha`; a `workflow_run`
+          # caller's github.sha is tip of main, not that green commit.
+          ref: 36f9c95143b77d9164a62df15c2c166db122de21
+      # The same pinned, isolated toolchain and Windows work-drive Cargo home
+      # as CI, so the cache key and small-file writes follow D27's measurements.
+      - uses: ./.github/actions/toolchain
+      # The Zig the desktop's leaf is built with, on the Windows row; the
+      # action installs nothing on the other two (`Sprawling/desktop/Spec.lean` 8-12).
+      - uses: ./.github/actions/zig
+      # The pinned toolchain installs the host target only, and adding
+      # `targets` to `rust-toolchain.toml` would make every job on every
+      # platform download a musl std nothing else compiles against.
+      - name: the musl target and a C compiler that targets musl
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-unknown-linux-musl
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends musl-tools
+      # Reuse the bundle main built from these exact client inputs. On a miss
+      # the action builds it; --no-deps below then skips only dist's build-web
+      # prerequisite, never the binary or its bill of materials.
+      - uses: ./.github/actions/client-artifacts
+        with:
+          want: bundle
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
+        with:
+          tool: just
+      # The same two recipes for all three rows: `just dist` here and
+      # `just archive` after the Windows row signs, the two halves of
+      # `just package`. Both take the triple the matrix names, and only the
+      # justfile turns it into the `--target` that `cargo xtask package`
+      # reads to find `target/<triple>/release` and name the archive
+      # (Tools/xtask/Spec.lean §8-11). An empty triple is the host build,
+      # whose two archive names are what they always were.
+      # Only main saves, and a tag push never runs on main, so the tag run
+      # is warm when a prior main build wrote the three-platform `release`
+      # entries: `release-warm.yml` after a green main CI whose commit
+      # touched the cache key inputs, a qualifying main nightly archive, or
+      # a build-only dispatch of this workflow on the commit about to be
+      # tagged. A tag ref restores caches its default branch saved. The key
+      # is the shared key, the runner OS and architecture, a hash of the
+      # installed toolchains and of the job's CARGO*/CC*/CFLAGS*/CXX*/
+      # CMAKE*/RUST* variables (the step above makes the first a function of
+      # the tree), and a hash of the manifests, Cargo.lock,
+      # `.cargo/config.toml` and `rust-toolchain.toml` - not the event, the
+      # ref or the matrix target, so the warm and the tag compute the same
+      # key. A manifest change between them still restores through the
+      # prefix without the lock hash, and `cache_hit` below then reads
+      # false, because it reports an exact key only. Only what cargo would
+      # build identically is reused: workspace crates are cleaned before the
+      # save, and the fat-LTO link of the binary always runs here.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        id: archive-cache
+        with:
+          shared-key: release
+          save-if: false
+      - name: the checkout is the commit a caller named
+        if: env.SOURCE_SHA != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RELEASE_CHANNEL" = nightly ]; then
+            test -n "$NIGHTLY_TAG"
+          fi
+          checked_out=$(git rev-parse HEAD)
+          test "$checked_out" = "$SOURCE_SHA" || {
+            echo "::error::this run names $SOURCE_SHA but checked out $checked_out"
+            exit 1
+          }
+      - name: build the client and the binary
+        shell: bash
+        env:
+          RELEASE_REF: ${{ github.ref_name }}
+          ARCHIVE_TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p target/release-evidence
+          git rev-parse HEAD 'HEAD^{tree}' > target/release-evidence/source.txt
+          rustc --version --verbose > target/release-evidence/toolchain.txt
+          start=$SECONDS
+          case "$RELEASE_CHANNEL" in
+            release)
+              export SPRAWLING_RELEASE_TAG="$RELEASE_REF"
+              unset SPRAWLING_NIGHTLY_TAG SPRAWLING_SOURCE_SHA
+              ;;
+            nightly)
+              export SPRAWLING_NIGHTLY_TAG="$NIGHTLY_TAG"
+              export SPRAWLING_SOURCE_SHA="$SOURCE_SHA"
+              unset SPRAWLING_RELEASE_TAG
+              ;;
+            source)
+              unset SPRAWLING_RELEASE_TAG SPRAWLING_NIGHTLY_TAG SPRAWLING_SOURCE_SHA
+              ;;
+            *)
+              echo "unknown release channel: $RELEASE_CHANNEL" >&2
+              exit 1
+              ;;
+          esac
+          # xtask (dev profile, target/debug) compiles beside the release
+          # build (target/release), which ends in one fat-LTO codegen unit
+          # on one core: cargo locks each profile directory on its own, so
+          # neither waits, and `cargo xtask sbom` after the build finds it
+          # fresh instead of compiling it then. A failure here fails that
+          # same command, and `wait` reports it too.
+          cargo build --locked -p xtask > target/release-evidence/xtask-build.log 2>&1 &
+          xtask_build=$!
+          just --no-deps dist "$ARCHIVE_TARGET"
+          wait "$xtask_build"
+          if [ "$RELEASE_CHANNEL" != nightly ]; then
+            just dist-mei "$ARCHIVE_TARGET"
+          fi
+          echo "build_seconds=$((SECONDS - start))" > target/release-evidence/timing.txt
+      - name: assemble the archive
+        shell: bash
+        env:
+          ARCHIVE_TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          just archive "$ARCHIVE_TARGET"
+          if [ "$RELEASE_CHANNEL" != nightly ]; then
+            just archive-mei "$ARCHIVE_TARGET"
+          fi
+          if [ "$RELEASE_CHANNEL" != nightly ]; then
+            if [ "$RUNNER_OS" = macOS ]; then
+              shasum -a 256 target/package/*.zip > target/release-evidence/archives.sha256
+            else
+              sha256sum target/package/*.zip > target/release-evidence/archives.sha256
+            fi
+          fi
+      - name: name a nightly archive after its complete snapshot
+        if: env.RELEASE_CHANNEL == 'nightly'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "sprawling") | .version')
+          archives=(target/package/*.zip)
+          test "${#archives[@]}" -eq 1
+          for path in "${archives[@]}"; do
+            name=$(basename "$path")
+            suffix=${name#"sprawling-$version-"}
+            test "$suffix" != "$name"
+            mv "$path" "target/package/sprawling-$NIGHTLY_TAG-$suffix"
+          done
+          if [ "$RUNNER_OS" = macOS ]; then
+            shasum -a 256 target/package/*.zip > target/release-evidence/archives.sha256
+          else
+            sha256sum target/package/*.zip > target/release-evidence/archives.sha256
+          fi
+      - name: record the archive cache and run identity
+        if: always()
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.archive-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          mkdir -p target/release-evidence
+          {
+            echo "commit=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "attempt=$GITHUB_RUN_ATTEMPT"
+            echo "cache_hit=$CACHE_HIT"
+          } > target/release-evidence/run.txt
+          cat target/release-evidence/run.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: install and uninstall the archive through the Windows production installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .github/workflows/install-windows.ps1 -Archives target/package -Evidence target/release-evidence -Tag "$env:LOOPBACK_RELEASE_TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: release-evidence-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          # `cargo-timing.html` is `just dist`'s `--timings` report: where
+          # the archive build's minutes went, crate by crate.
+          path: |
+            target/release-evidence
+            target/package/*.zip
+            target/cargo-timings/cargo-timing.html
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: archive-${{ runner.os }}${{ matrix.target && format('-{0}', matrix.target) || '' }}
+          path: target/package/*.zip
+          if-no-files-found: error
+
