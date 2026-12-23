@@ -80,7 +80,6 @@ pub(crate) fn working_status_in(
         None => None,
     };
     let mut options = git2::DiffOptions::new();
-    // Keep status and diff reads from writing refreshed index entries.
     options.update_index(false);
     options.context_lines(0);
     options.include_untracked(true);
@@ -183,8 +182,6 @@ mod tests {
         let base = GitOid::parse(&base.to_string()).unwrap();
         let index_path = repo.path().join("index");
         let before = std::fs::read(&index_path).unwrap();
-        // Change stat information without changing the blob. Git 2.0's
-        // default would refresh the stale entry during a workdir diff.
         std::fs::OpenOptions::new()
             .write(true)
             .open(root.join("lab/lex.rs"))

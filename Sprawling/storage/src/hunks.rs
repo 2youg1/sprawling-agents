@@ -53,7 +53,6 @@ pub fn of_file(
     };
     let old = find(base)?;
     let mut options = git2::DiffOptions::new();
-    // Keep status and diff reads from writing refreshed index entries.
     options.update_index(false);
     options
         .pathspec(path)

@@ -48,7 +48,6 @@ pub(crate) fn between_in(
     };
     let old = find(base)?;
     let mut options = git2::DiffOptions::new();
-    // Keep status and diff reads from writing refreshed index entries.
     options.update_index(false);
 
     options.context_lines(0);
