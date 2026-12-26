@@ -27,6 +27,11 @@ impl From<NodeId> for String {
 }
 
 impl NodeId {
+    #[must_use]
+    pub fn for_room(room: &Address) -> Self {
+        Self(room.as_str().to_owned())
+    }
+
     pub fn parse(raw: &str) -> Result<NodeId, AxError> {
         if raw.is_empty() || raw.chars().any(char::is_whitespace) {
             return Err(AxError::failure(

@@ -61,11 +61,12 @@ impl WorkshopDesk {
             self.handed.clone(),
             delegates.beside(),
         );
-        let mut handed = Vec::new();
-        for work in underway.hand_next(&done)? {
-            handed.push(NodeId::parse(work.room.as_str())?);
-            delegates.ask(work)?;
-        }
+        let ready = underway.hand_next(&done)?;
+        let handed = ready
+            .iter()
+            .map(|work| NodeId::for_room(&work.room))
+            .collect();
+        delegates.ask_all(ready)?;
         let schedule = underway.schedule();
         let waiting = schedule
             .iter()
@@ -125,9 +126,9 @@ impl WorkshopTool {
             (
                 "nodes",
                 "array",
-                "for lay_out: each node is {room, goal, done_check, stop, depends_on?}. `room` \
-                 is where that node works and is also its id; `depends_on` lists the rooms it \
-                 waits for",
+                "for lay_out, give at least one node {room, goal, done_check, stop, depends_on?}. \
+                 The room address is also the node's id. Use an array of room addresses from \
+                 this call for `depends_on`, even when waiting for only one room.",
             ),
             (
                 "answer",
@@ -216,7 +217,18 @@ fn contract_of(node: &Value, owner: &str) -> Result<NodeContract, AxError> {
     })?;
     let room = Address::parse(&text(map, "room")?)?;
     let mut depends_on = BTreeSet::new();
-    if let Some(list) = map.get("depends_on").and_then(Value::as_array) {
+    if let Some(value) = map.get("depends_on").filter(|value| !value.is_null()) {
+        let list = value.as_array().ok_or_else(|| {
+            AxError::failure(
+                AxCode::InvalidArgs,
+                "run a workshop",
+                format!("`depends_on` for {room} must be an array"),
+            )
+            .with_recovery(
+                "give an array of room addresses from this call, even for one dependency, \
+                 or omit `depends_on` when the room can start immediately",
+            )
+        })?;
         for entry in list {
             let raw = entry.as_str().ok_or_else(|| {
                 AxError::failure(
@@ -229,11 +241,11 @@ fn contract_of(node: &Value, owner: &str) -> Result<NodeContract, AxError> {
                      node in this same call",
                 )
             })?;
-            depends_on.insert(NodeId::parse(raw)?);
+            depends_on.insert(NodeId::for_room(&Address::parse(raw)?));
         }
     }
     NodeContract::new(
-        NodeId::parse(room.as_str())?,
+        NodeId::for_room(&room),
         text(map, "goal")?,
         depends_on,
         Vec::new(),
@@ -269,15 +281,15 @@ impl Tool for WorkshopTool {
                 let nodes = args
                     .get("nodes")
                     .and_then(Value::as_array)
+                    .filter(|nodes| !nodes.is_empty())
                     .ok_or_else(|| {
                         AxError::failure(
                             AxCode::InvalidArgs,
                             "run a workshop",
-                            "lay_out needs a `nodes` array",
+                            "lay_out needs a nonempty `nodes` array",
                         )
-                        .with_recovery("give at least one node; one node is a `delegate` call")
-                    })?
-                    .clone();
+                        .with_recovery("give at least one node or use `delegate` for a single room")
+                    })?;
                 let owner = desk.who().to_owned();
                 let contracts = nodes
                     .iter()

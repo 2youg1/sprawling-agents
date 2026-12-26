@@ -155,17 +155,26 @@ impl Handback {
 #[serde(tag = "handback", rename_all = "snake_case")]
 enum HandbackBody {
     Finished {
+        #[serde(deserialize_with = "read_room")]
         room: NodeId,
         at: Locator,
         verified_by: String,
         text: String,
     },
     Stopped {
+        #[serde(deserialize_with = "read_room")]
         room: NodeId,
         at: Locator,
         because: String,
         text: String,
     },
+}
+
+fn read_room<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<NodeId, D::Error> {
+    let raw = String::deserialize(reader)?;
+    NodeId::parse(&raw)
+        .or_else(|_| Address::parse(&raw).map(|room| NodeId::for_room(&room)))
+        .map_err(serde::de::Error::custom)
 }
 
 impl HandbackBody {
@@ -257,5 +266,34 @@ mod tests {
         assert!(text.contains("E_MODEL_UNCHOSEN"), "{text}");
         assert!(text.contains("pick a model for this tag"), "{text}");
         assert_eq!(Handback::from_signal(&signal).unwrap(), Some(back));
+    }
+
+    #[test]
+    fn handbacks_can_name_rooms_without_relaxing_branch_ids() {
+        let body = |room: &str| {
+            serde_json::json!({
+                "handback": "finished", "room": room,
+                "at": Locator::cas(B3Hash::digest(b"the account")),
+                "text": "finished", "verified_by": "city",
+            })
+        };
+        for room in [
+            "lab/helper east",
+            "lab/校对　东",
+            "lab/helper%20east",
+            "legacy:node",
+        ] {
+            let original = body(room);
+            let back = serde_json::from_value::<HandbackBody>(original.clone()).unwrap();
+            assert_eq!(serde_json::to_value(back).unwrap(), original);
+        }
+        for room in ["", "lab/a b ", "lab/a b/../here", "lab/a\tb", "lab/a b:bad"] {
+            assert!(
+                serde_json::from_value::<HandbackBody>(body(room)).is_err(),
+                "{room}"
+            );
+        }
+        assert!(NodeId::parse("lab/helper east").is_err());
+        assert!(serde_json::from_value::<NodeId>(serde_json::json!("lab/helper east")).is_err());
     }
 }

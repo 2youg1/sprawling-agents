@@ -13,32 +13,8 @@
 )]
 
 use super::super::*;
-use super::tests::move_in;
+use super::tests::{dispatch_lead, ledger_lines, move_in};
 use crate::worker::fixture::*;
-
-fn ledger_lines(ledger_dir: &std::path::Path) -> Vec<serde_json::Value> {
-    runtime::replay::verify_ledger_dir(ledger_dir)
-        .unwrap()
-        .raw_lines()
-        .iter()
-        .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
-        .collect()
-}
-
-fn dispatch_lead(model: Option<&str>) -> wire::Command {
-    wire::Command::Dispatch {
-        addr: Address::parse("lab/lead").unwrap(),
-        task: "get it measured".to_owned(),
-        goal: "the number is written down, then stop".to_owned(),
-        policy: kernel::RunPolicy::of(kernel::Mode::Work),
-        idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"dispatch"),
-        session: None,
-        resume: None,
-        images: Vec::new(),
-        effort: None,
-        model: model.map(str::to_owned),
-    }
-}
 
 #[test]
 fn workspace_policy_routes_every_difficulty_and_defaults_to_medium() {
