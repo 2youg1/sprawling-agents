@@ -16,6 +16,7 @@ import { LABELS } from "../../core/keys";
 import type { Action } from "../../core/keys";
 import { canRecord } from "../../core/speaking";
 import { LANGS, endonym, say } from "../../core/lang";
+import { dispatchGoal } from "../talk/criteria";
 import { MAYOR, current, toFragment } from "../../core/route";
 import type { View } from "../../core/route";
 import { cityIsShut, CITY } from "../../core/scope";
@@ -262,7 +263,7 @@ export function paletteController(props: PaletteInput) {
       },
       policy: policy(),
       setPolicy: u.choosePolicy,
-      goal: say(lang(), "talk_goal"),
+      goal: dispatchGoal(here(), lang()),
       write: (line) => {
         written.line = line;
         setQuery(line);

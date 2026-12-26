@@ -5,6 +5,7 @@
 
 import { Option, Result, Schema } from "effect";
 
+import type { IdemKey } from "../../wire";
 import type { DraftAttachment } from "./attachments";
 
 const databaseName = "refrain-attachment-drafts";
@@ -52,10 +53,6 @@ let opened: Promise<IDBDatabase | null> | undefined;
 
 function database(): Promise<IDBDatabase | null> {
   opened ??= new Promise((resolve) => {
-    if (typeof indexedDB === "undefined") {
-      resolve(null);
-      return;
-    }
     const opening = Result.try(() => indexedDB.open(databaseName, 2));
     if (Result.isFailure(opening)) {
       resolve(null);
@@ -131,11 +128,83 @@ export async function readStoredOperation(draft: string): Promise<unknown> {
   });
 }
 
-export async function editStoredOperation(draft: string, flight: unknown): Promise<boolean> {
+interface Operation {
+  readonly key: string;
+  readonly earlier?: unknown;
+}
+
+function operation(value: unknown): value is Operation {
+  return (
+    typeof value === "object" && value !== null && "key" in value && typeof value.key === "string"
+  );
+}
+
+export function matchesOperation(stored: unknown, key: IdemKey): boolean {
+  return operation(stored) && stored.key === key;
+}
+
+export function pendingOperations(stored: unknown): readonly Operation[] {
+  if (!operation(stored)) return [];
+  const { earlier, ...latest } = stored;
+  return Array.isArray(earlier) ? [latest, ...earlier.filter(operation)] : [latest];
+}
+
+function packed(operations: readonly Operation[]): Operation | undefined {
+  const [latest, ...earlier] = operations;
+  if (latest === undefined || earlier.length === 0) return latest;
+  return { ...latest, earlier };
+}
+
+export function rememberOperation(stored: unknown, flight: { readonly key: IdemKey }) {
+  const earlier = pendingOperations(stored).filter((row) => !matchesOperation(row, flight.key));
+  return earlier.length === 0 ? flight : { ...flight, earlier };
+}
+
+export function retireOperation(stored: unknown, key: IdemKey) {
+  const pending = pendingOperations(stored);
+  const index = pending.findIndex((row) => matchesOperation(row, key));
+  if (index < 0) return { next: stored, previous: undefined };
+  return {
+    next: packed(pending.filter((row) => !matchesOperation(row, key))),
+    previous: packed(pending.slice(index + 1)),
+  };
+}
+
+function changeOperations(draft: string, replace: (stored: unknown) => unknown): Promise<boolean> {
   return transact(operations, (store) => {
-    if (flight === null) store.delete(draft);
-    else store.put(flight, draft);
+    const request = store.get(draft);
+    request.onsuccess = () => {
+      const result = Result.try(() => {
+        const next = replace(request.result);
+        if (next === request.result) return;
+        if (next === undefined) store.delete(draft);
+        else store.put(next, draft);
+      });
+      if (Result.isFailure(result)) store.transaction.abort();
+    };
   });
+}
+
+export function saveStoredOperation(
+  draft: string,
+  flight: { readonly key: IdemKey },
+): Promise<boolean> {
+  return changeOperations(draft, (stored) => rememberOperation(stored, flight));
+}
+
+export async function forgetStoredOperation(
+  draft: string,
+  key: IdemKey,
+  recover?: (previous: unknown) => void,
+): Promise<boolean> {
+  let previous: unknown;
+  const saved = await changeOperations(draft, (stored) => {
+    const retired = retireOperation(stored, key);
+    previous = retired.previous;
+    return retired.next;
+  });
+  if (saved && previous !== undefined) recover?.(previous);
+  return saved;
 }
 
 async function transact(name: string, change: (store: IDBObjectStore) => void): Promise<boolean> {

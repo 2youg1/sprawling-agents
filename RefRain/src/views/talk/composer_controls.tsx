@@ -5,7 +5,10 @@
 
 import { Show } from "solid-js";
 import type { Sending } from "../../core/doing";
+import { say } from "../../core/lang";
 import { canRecord } from "../../core/speaking";
+import { storeValue } from "../../core/solid_store";
+import { ui } from "../../ui";
 import type { Address, RunId } from "../../wire";
 import type { PopoverBinding, PopoverColumn, PopoverRow } from "../parts/popover";
 import Popover from "../parts/popover_view";
@@ -83,11 +86,21 @@ export function ComposerFooter(props: {
   readonly draws: RowDraws;
   readonly kept: boolean;
 }) {
+  const lang = storeValue(ui().lang);
   return (
     <>
       <Handed room={props.room} sent={props.sent} />
-      <Show when={props.unkept && props.words() !== ""}>
-        <Unkept words={props.words} />
+      <Show when={props.unkept}>
+        <Show
+          when={props.words() !== ""}
+          fallback={
+            <p role="alert" class="text-note text-alert">
+              {say(lang(), "talk_draft_cleanup")}
+            </p>
+          }
+        >
+          <Unkept words={props.words} />
+        </Show>
       </Show>
       <DropRefused refused={props.refused} />
       <SettingsRow picker={props.picker} room={props.room} draws={props.draws} kept={props.kept} />

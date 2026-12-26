@@ -30,7 +30,8 @@ import { fill, say } from "../../core/lang";
 import { toFragment } from "../../core/route";
 import { offered } from "../../core/slash";
 import type { Turn } from "../../wire";
-import { RunId, Seq, TimeMs } from "../../wire";
+import Stand from "./stand.solid";
+import { Address, B3Hash, RunId, Seq, TimeMs } from "../../wire";
 import { motherName } from "../talk/forking";
 import type { Utterance } from "./served";
 import { CALLS, EARLIER_SEGMENT, ONE_QUESTION, ROUND, TURNS, WAITING } from "./served";
@@ -47,6 +48,14 @@ const POSTURES: readonly Doing[] = [
 ];
 
 const MOTHER = RunId.make("0199c0de-1a2b-4c3d-8e4f-5a6b7c8d9e0f");
+const project = Address.make("lab/review");
+const assignment = {
+  run: MOTHER,
+  who: "city",
+  addr: project,
+  prev: B3Hash.make("0".repeat(64)),
+  v: 1,
+} as const;
 const MOTHER_TASK = EARLIER_SEGMENT.find((line) => line.speaker === "person")?.text ?? "";
 const LANDED: Turn = {
   calls: [],
@@ -145,6 +154,39 @@ export default function Conversation() {
         />
       </GalleryCase>
 
+      <GalleryCase label="composer · one assignment in a project room">
+        <Stand
+          link={{ kind: "live", city: "sprawling" }}
+          unread={[]}
+          waiting={[]}
+          records={[
+            {
+              ...assignment,
+              kind: "run_started",
+              seq: Seq.make(1),
+              t: TimeMs.make(1),
+              data: { task: "Check the guide", goal: "List every broken link" },
+            },
+            {
+              ...assignment,
+              kind: "run_frozen",
+              seq: Seq.make(2),
+              t: TimeMs.make(2),
+              data: { completion: "done" },
+            },
+          ]}
+          children={() => (
+            <Composer
+              draft={project}
+              room={project}
+              conversation={{ room: project, session: null, run: undefined }}
+              placeholder={fill(say(lang(), "talk_placeholder_room"), { room: project })}
+              sending="dispatch"
+              onStop={() => false}
+            />
+          )}
+        />
+      </GalleryCase>
       <GalleryCase label="composer · an empty room lifts the box, the address line in its placeholder">
         <div class="flex flex-col items-center gap-base pt-[18vh] text-center">
           <div class="w-full">

@@ -9143,6 +9143,18 @@
     "en": "received by the city",
     "zh": "城市已接收"
   },
+  "talk_check_tab_only": {
+    "en": "Keep this tab open. Only this tab can check the receipt for this message.",
+    "zh": "请保留此标签页。只有这里能核对这条消息的回执。"
+  },
+  "talk_check_message": {
+    "en": "Receipt unconfirmed. Checking again resends the original message below with the same request ID.",
+    "zh": "尚未确认回执。再次核对会用原请求编号重发下面这条消息。"
+  },
+  "talk_refused_original": {
+    "en": "View the rejected message",
+    "zh": "查看被拒绝的原消息"
+  },
   "talk_delivery_unknown": {
     "en": "Receipt unconfirmed. Your draft is still here.",
     "zh": "尚未确认回执。草稿仍保留在此处。"
@@ -9226,6 +9238,62 @@
   "talk_empty_mayor": {
     "en": "the Mayor",
     "zh": "市长室"
+  },
+  "talk_criteria": {
+    "en": "What counts as done? (optional)",
+    "zh": "怎样算完成（可选）"
+  },
+  "talk_criteria_summary": {
+    "en": "Done when · {goal}",
+    "zh": "完成条件 · {goal}"
+  },
+  "talk_criteria_reuse": {
+    "en": "Use the last condition",
+    "zh": "复用上次的条件"
+  },
+  "talk_criteria_empty": {
+    "en": "Leave this blank to work directly in the conversation. No new JOB.md will be written.",
+    "zh": "留空就直接对话，本次不会写入新的 JOB.md。"
+  },
+  "talk_criteria_brief": {
+    "en": "The task below and this condition will go in JOB.md for this assignment.",
+    "zh": "本次派活会把下面的任务和这条完成条件写入 JOB.md。"
+  },
+  "talk_criteria_unkept": {
+    "en": "This browser could not save the condition. Copy it before leaving.",
+    "zh": "浏览器没有保存完成条件，离开前请先复制。"
+  },
+  "talk_draft_cleanup": {
+    "en": "This browser could not clear the saved message. It may reappear after a reload.",
+    "zh": "浏览器未能清除已保存的消息，刷新后它可能重新出现。"
+  },
+  "talk_criteria_cleanup": {
+    "en": "This browser could not clear the saved condition. It may reappear after a reload. Check it before your next assignment.",
+    "zh": "浏览器未能清除已保存的完成条件。刷新后它可能重新出现，下次派活前请核对。"
+  },
+  "talk_criteria_legacy": {
+    "en": "The previous assignment used “{goal}”. Include it this time?",
+    "zh": "上次的完成条件是「{goal}」。这次重发要保留吗？"
+  },
+  "talk_criteria_changed": {
+    "en": "The saved condition changed or is unavailable. Use “{goal}” for this assignment? Choose before sending.",
+    "zh": "保存的条件已变动或无法读取。本次派活要使用「{goal}」吗？请先选择，再发送。"
+  },
+  "talk_criteria_omit": {
+    "en": "Leave it out",
+    "zh": "本次不带条件"
+  },
+  "talk_criteria_keep": {
+    "en": "Use this condition",
+    "zh": "本次使用这条条件"
+  },
+  "talk_retry_without_criteria": {
+    "en": "retry without condition",
+    "zh": "不带条件重发"
+  },
+  "talk_retry_with_criteria": {
+    "en": "retry with this condition",
+    "zh": "保留条件重发"
   },
   "talk_goal": {
     "en": "read the city, answer, and plan where planning is needed",

@@ -5,20 +5,22 @@
 
 import type { Belief } from "../../core/belief/shape";
 import type { AxError } from "../../wire";
+import type { PriorAssignment } from "./criteria";
 
 export type Handing =
   | { readonly kind: "idle" }
   | {
       readonly kind: "handed";
       readonly words: string;
+      readonly assignment: PriorAssignment | undefined;
       readonly refusal: AxError | null;
       readonly mark: number;
     };
 
 export const IDLE: Handing = { kind: "idle" };
 
-export function hand(words: string, belief: Belief): Handing {
-  return { kind: "handed", words, refusal: belief.refusal, mark: newestSeq(belief) };
+export function hand(words: string, belief: Belief, assignment?: PriorAssignment): Handing {
+  return { kind: "handed", words, assignment, refusal: belief.refusal, mark: newestSeq(belief) };
 }
 
 export function settle(

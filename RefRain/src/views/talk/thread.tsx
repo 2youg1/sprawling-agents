@@ -22,6 +22,7 @@ import { phaseOf } from "../runs/lineage";
 import { turnsAround } from "./around";
 import { heard, landed, lost } from "./arrivals";
 import { callWord } from "./calls";
+import { retryCondition, type PriorAssignment } from "./criteria";
 import Failed from "./failed_view";
 import { planFork, roundsThrough, type ForkEntry, type ForkPlan } from "./forking";
 import { firstHeadSaid } from "./frozen";
@@ -42,7 +43,7 @@ export interface ThreadProps {
   readonly run: RunBelief;
   readonly stream?: RunBelief | undefined;
   readonly onFork?: ((plan: ForkPlan) => void) | undefined;
-  readonly onRetry?: ((task: string) => void) | undefined;
+  readonly onRetry?: ((task: string, prior: PriorAssignment) => void) | undefined;
   readonly facts?: FrozenFacts | undefined;
   readonly around?: Seq | null | undefined;
 }
@@ -50,6 +51,7 @@ export interface ThreadProps {
 export default function Thread(props: ThreadProps) {
   const u = ui();
   const lang = storeValue(u.lang);
+  const policy = storeValue(u.policy);
   const held = storeValue(u.prefs.held);
   let active: ForkEntry | null = null;
   const hoverFork = (entry: ForkEntry | null): void => {
@@ -68,6 +70,7 @@ export default function Thread(props: ThreadProps) {
   const drawn = createMemo(() => turnsAround(turns(), props.around ?? null));
   const shown = createMemo(() => turns().slice(drawn().from, drawn().to));
   const task = createMemo(() => answer()?.opening?.task ?? props.run.task ?? "");
+  const goal = createMemo(() => answer()?.opening?.goal ?? props.run.goal);
   const sources = createMemo(() => sourcesOf(task(), turns()));
   const spoken = storeValue(() => runText(props.stream ?? props.run, "saying"));
   const thoughts = storeValue(() => runText(props.stream ?? props.run, "thinking"));
@@ -337,6 +340,12 @@ export default function Thread(props: ThreadProps) {
           what={failureWord()}
           error={failure() ?? undefined}
           settings={wayOut()}
+          retryCondition={retryCondition(
+            props.run.addr,
+            policy().mode,
+            goal(),
+            answer()?.opening?.dispatched_by,
+          )}
           onRetry={
             !emptyRun() ||
             answer()?.opening == null ||
@@ -344,8 +353,12 @@ export default function Thread(props: ThreadProps) {
             task().trim() === "" ||
             props.onRetry === undefined
               ? undefined
-              : () => {
-                  props.onRetry?.(task());
+              : (keepGoal) => {
+                  props.onRetry?.(task(), {
+                    addr: props.run.addr,
+                    goal: goal(),
+                    keepGoal,
+                  });
                 }
           }
         />

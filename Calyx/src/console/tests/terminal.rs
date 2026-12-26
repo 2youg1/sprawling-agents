@@ -126,3 +126,50 @@ fn a_wire_verb_without_a_key_gets_the_line_key() {
         commands.len()
     );
 }
+
+#[test]
+fn project_dispatch_only_has_a_goal_when_the_person_supplies_one() {
+    let deliberate = |mode, goal: &str| {
+        let body = serde_json::json!({
+            "addr": "lab/review",
+            "task": "check both guides",
+            "goal": goal,
+            "policy": wire::RunPolicy::of(mode)
+        });
+        format!("/wire dispatch {body}\n")
+    };
+    let mut script = "/room lab/review\ncheck both guides\n".to_owned();
+    script.push_str(&deliberate(wire::Mode::Work, "list broken links"));
+    script.push_str(&deliberate(wire::Mode::Chat, ""));
+    let commands = posted(&script);
+    let runs: Vec<_> = commands
+        .iter()
+        .filter_map(|command| {
+            if let wire::Command::Dispatch {
+                addr,
+                task,
+                goal,
+                policy,
+                ..
+            } = command
+            {
+                Some((addr.as_str(), task.as_str(), goal.as_str(), policy.mode))
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            ("lab/review", "check both guides", "", wire::Mode::Work),
+            (
+                "lab/review",
+                "check both guides",
+                "list broken links",
+                wire::Mode::Work
+            ),
+            ("lab/review", "check both guides", "", wire::Mode::Chat),
+        ]
+    );
+}

@@ -23,7 +23,7 @@ import Produced from "./produced.solid";
 import type { RuleLook, RulePart } from "./rule";
 import Rule, { AsideLink, Fold } from "./rule_view";
 import { sourcesOf, withoutSources } from "./source_context";
-import Thread from "./thread";
+import Thread, { type ThreadProps } from "./thread";
 
 interface EarlierProps {
   readonly session?: Seq | null | undefined;
@@ -57,7 +57,7 @@ export function Divider(
   props: EarlierProps & {
     readonly shown: number;
     readonly onFork: (plan: ForkPlan) => void;
-    readonly onRetry: (task: string) => void;
+    readonly onRetry: ThreadProps["onRetry"];
   },
 ) {
   const u = ui();

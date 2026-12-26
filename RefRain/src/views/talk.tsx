@@ -12,6 +12,7 @@ import { forkAsked } from "../core/forking";
 import { fill, say } from "../core/lang";
 import { landingOf, sentFrom, type Landing, type Sent } from "../core/landing";
 import { drawsCalls } from "../core/results";
+import { retryAssignment, retryGoal, type PriorAssignment } from "./talk/criteria";
 import { MAYOR } from "../core/route";
 import { storeValue } from "../core/solid_store";
 import { lineIn } from "../core/stretches";
@@ -69,6 +70,7 @@ export default function Talk(props: TalkProps) {
   const [delivery, setDelivery] = createSignal<Delivery>(NONE);
   const [refused, setRefused] = createSignal<{
     readonly words: string;
+    readonly assignment: PriorAssignment | undefined;
     readonly error: AxError;
   } | null>(null);
   const [picking, setPicking] = createSignal(false);
@@ -224,17 +226,18 @@ export default function Talk(props: TalkProps) {
       : fill(say(lang(), "talk_placeholder_room"), { room: who() }),
   );
 
-  function awaitAnswer(words: string): void {
+  function awaitAnswer(words: string, prior?: PriorAssignment): void {
     setRefused(null);
-    handing = hand(words, belief());
+    handing = hand(words, belief(), prior);
     u.conversing.set({ kind: "waiting", handing });
   }
   function noteDispatch(task: string): void {
     setSent(sentFrom(props.address, task, belief().runs));
   }
-  function send(words: string): boolean {
+  function send(words: string, prior?: PriorAssignment): boolean {
     const run = live();
     if (run !== undefined) {
+      if (prior !== undefined) return false;
       const sent = u.send(steer(run.run, words));
       if (sent) {
         setSent(null);
@@ -243,11 +246,12 @@ export default function Talk(props: TalkProps) {
       }
       return sent;
     }
+    const assignment = retryAssignment(prior, policy().mode);
     const sent = u.send(
       dispatch({
         addr: props.address,
         task: words,
-        goal: say(lang(), "talk_goal"),
+        goal: retryGoal(props.address, lang(), assignment),
         effort: effort(),
         policy: policy(),
       }),
@@ -255,7 +259,7 @@ export default function Talk(props: TalkProps) {
     if (sent) {
       noteDispatch(words);
       setDelivery(leftTheBox(words, hear()));
-      awaitAnswer(words);
+      awaitAnswer(words, assignment);
     }
     return sent;
   }
@@ -265,7 +269,7 @@ export default function Talk(props: TalkProps) {
     handing = next.handing;
     if (prior.kind !== "handed" || next.handing.kind !== "idle") return;
     const error = next.box === null ? null : now.refusal;
-    if (error !== null) setRefused({ words: prior.words, error });
+    if (error !== null) setRefused({ words: prior.words, assignment: prior.assignment, error });
     u.conversing.set(error === null ? NOT_CONVERSING : { kind: "answered", refusal: error });
   });
   onCleanup(() => {
@@ -344,7 +348,7 @@ export default function Talk(props: TalkProps) {
                 shown={shown().length}
                 boundary={boundary()}
                 onFork={doFork}
-                onRetry={send}
+                onRetry={live() === undefined ? send : undefined}
               />
               <For each={shown()} keyed={(run) => run.run}>
                 {(run, at) => (
@@ -358,7 +362,7 @@ export default function Talk(props: TalkProps) {
                       run={run()}
                       facts={factsAt(props.seat, at(), run().run)}
                       onFork={doFork}
-                      onRetry={send}
+                      onRetry={live() === undefined ? send : undefined}
                     />
                   </>
                 )}
@@ -417,12 +421,14 @@ export default function Talk(props: TalkProps) {
                         : "talk_failed_refused",
                     )}
                     error={fault().error}
-                    onRetry={() => {
-                      const words = refused()?.words;
-                      setRefused(null);
-                      if (words !== undefined) return send(words);
-                      return false;
-                    }}
+                    onRetry={
+                      live() === undefined
+                        ? () => {
+                            const failed = refused();
+                            if (failed !== null) send(failed.words, failed.assignment);
+                          }
+                        : undefined
+                    }
                   />
                 )}
               </Show>

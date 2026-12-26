@@ -6,8 +6,18 @@
 import { describe, expect, test } from "bun:test";
 
 import table from "../lang.json";
+import { fill, say } from "./lang";
 
 describe("lang", () => {
+  test("conditions are literal text in a preview, never replacement patterns or more slots", () => {
+    const goal = "preserve $& and $$ and {room}";
+    expect(fill(say("en", "talk_criteria_summary"), { goal })).toBe("Done when · " + goal);
+    expect(fill(say("zh", "talk_criteria_summary"), { goal })).toBe("完成条件 · " + goal);
+    expect(fill("{goal} / {room} / {goal} / {other}", { goal, room: "lab" })).toBe(
+      goal + " / lab / " + goal + " / {other}",
+    );
+  });
+
   const term = (phrase: string) =>
     phrase.startsWith("/") || phrase.startsWith("{") || (!/\s/.test(phrase) && phrase.length <= 12);
 
