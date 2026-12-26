@@ -16,6 +16,7 @@ import { layersKey } from "../src/views/edge";
 import { Address } from "../src/wire";
 import type { Command, Mode } from "../src/wire";
 import { DevTools } from "./walk_devtools";
+import { quietPairing } from "./walk_pairing";
 import type { Frame, Lighting, Outcome } from "./walk_devtools";
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -143,38 +144,32 @@ async function standIn(
     : { url, process: provider };
 }
 
-const STYLING = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[ -/]*[@-~]`, "g");
-
 async function serve(
   city: string,
   env: Record<string, string | undefined>,
   webDir: string | undefined,
 ): Promise<{ readonly code: string; readonly process: ReturnType<typeof Bun.spawn> }> {
-  let said = "";
+  let code: string | undefined;
+  const read = quietPairing();
   const disk = webDir === undefined ? [] : ["--web-dir", webDir];
   const served = Bun.spawn([binary("sprawling"), "up", city, AT, "--no-open", ...disk], {
     env,
     terminal: {
       cols: 120,
       rows: 40,
-      data: (_terminal, bytes) => {
-        said += decoder.decode(bytes);
+      data: (terminal, bytes) => {
+        code ??= read(bytes, (keys) => {
+          terminal.write(keys);
+        });
       },
     },
   });
   started.push(() => {
     served.kill();
   });
-  let asked = false;
   for (let tries = 0; tries < 150; tries += 1) {
-    const screen = said.replace(STYLING, "");
-    if (!asked && screen.includes("C: show a pairing code")) {
-      const terminal = served.terminal ?? fail("the city has no terminal");
-      terminal.write("c");
-      asked = true;
-    }
-    const code = /pairing code[ \t]+([a-f0-9]{32})\b/i.exec(screen)?.[1];
     if (code !== undefined) return { code, process: served };
+    if (served.exitCode !== null) break;
     await Bun.sleep(200);
   }
   served.kill();

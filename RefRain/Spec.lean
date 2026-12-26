@@ -310,6 +310,12 @@ export function readRunId(raw: string): Option.Option<RunId>;  // 地址栏与�
 
 /-! ## 9 工作流程
 
+### 浏览器演练的本地终端
+
+`scripts/walk.ts` 启动临时城市并配对浏览器。演练、键盘与会话测试共用这条路径。按 Calyx D21a 处理安静宿主，测试终端等到键盘模式查询和完整的按键提示后才报告释放事件支持，按住 Ctrl+G。只从下一个完整画面里读开页码所在的一行，取得后立即释放。终端可能拆分 UTF-8 字节或同一控制序列。网址、服务密钥、截断行与未请求的画面都不能充当开页码，不打印终端原文。仅测试工具模拟按键，正式入口的授权方式不变。
+
+键盘演练先构建 Web、sprawling 和 citysim 的 provider，再在 RefRain 下运行 `bun scripts/HotKeyE2E.ts`。配对、填表、导航和派活均使用输入事件，不调用控件的 `focus()` 或 `click()`。普通 Enter 的 DevTools `keyDown` 带回车字符，才包含原生按钮的激活行为；修饰键组合仍发原始键盘事件。设置树的分支名称与服务商条目的首字母取自 `src/lang.json` 的英文文案。按 D17 等会话输入框挂载后再试密度键，长按显示临时活动层，释放时恢复，短按在专注与检阅之间切换。画廊只读 DOM、定位样例、固定动画帧和截图。只显示文本的场景按 `FIGURED` 检查可见行，探测出的隐藏视频行不在其中。会话续发和分叉的鼠标演练在滚动后重新确认同一个可用控件的中心位置稳定，再点一次；不重复提交。
+
 ### 主页侧栏返回控件
 
 `views/pages/home_side_view.tsx` 的两侧返回控件都是原生 `button`，以 `lang.json` 的 `page_home` 为可访问名称；Tab 与 Shift+Tab 按文档顺序进入和离开，Enter 与 Space 各按平台按钮行为触发一次 `onHome`。窄屏隐藏时不进入 Tab 顺序。两侧按钮调用外壳的 `homeTalk`，导航到 `DEFAULT_VIEW` 并保留当前图层；普通导航在新页面绘制后将焦点落在 `main h1`（`tabindex="-1"`，不加入 Tab 顺序），不返回已离开的侧栏按钮。对话页之间换房间或换当前一段时，焦点落进对话框，不启动 document view transition（D112）：那一次导航仍在同一页上说话，把焦点交给看不见的标题会把下一击键盘吞掉。只读的过去一段没有对话框，仍落在 `main h1`。设置面的主页键调用 `homeZen`：在导航前清除待落地的图层切换并设置 zen，后续 hashchange 不得用过期图层覆盖 zen。
