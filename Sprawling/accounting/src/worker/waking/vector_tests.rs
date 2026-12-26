@@ -164,6 +164,100 @@ fn until_joined(worker: &mut RunWorker, count: usize) {
     }
 }
 
+fn refused_branches(held: &[&str]) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut worker, ledger, _provider) = laid_out(dir.path(), &[], Arc::new(|_| {}));
+    for child in held {
+        worker
+            .set_admission(
+                &wire::HaltScope::Workshop(Address::parse(child).unwrap()),
+                kernel::event::record::Admittance::Halted,
+            )
+            .unwrap();
+    }
+    let landing = worker.land_the_rest();
+    let order = handed(&ledger);
+    assert!(!order.iter().any(|room| room == "lab/n4"), "{order:?}");
+    assert_eq!(order.iter().filter(|room| *room == "lab/n1").count(), 1);
+    for room in ["lab/n2", "lab/n3"] {
+        assert_eq!(
+            order.iter().filter(|started| *started == room).count(),
+            usize::from(!held.contains(&room)),
+            "{order:?}"
+        );
+    }
+
+    let verified = runtime::replay::verify_ledger_dir(&ledger).unwrap();
+    let mut trigger = None;
+    let mut returned = BTreeSet::new();
+    let mut landed = BTreeSet::new();
+    for line in verified.lines() {
+        let runtime::replay::VerifiedLine::Known { record, .. } = line else {
+            continue;
+        };
+        if record.kind() == kernel::EventKind::RunStarted
+            && record.addr().is_some_and(|room| room.as_str() == "lab/n1")
+        {
+            trigger = Some(record.run());
+        }
+        if record.kind() == kernel::EventKind::SignalLanded {
+            let entry = record
+                .data()
+                .read::<kernel::event::record::SignalLanded>()
+                .unwrap();
+            assert!(landed.insert(entry.signal.as_str().to_owned()));
+        }
+        if record.kind() != kernel::EventKind::SignalEnqueued {
+            continue;
+        }
+        let signal = collab::Signal::from_payload(record.data()).unwrap();
+        if !held.contains(&signal.from()) {
+            continue;
+        }
+        assert_eq!(record.run(), RunId::CITY);
+        assert_eq!(signal.room().as_str(), PARENT);
+        let Some(collab::Handback::Stopped { claim, because }) =
+            collab::Handback::from_signal(&signal).unwrap()
+        else {
+            panic!("a refused node must not join");
+        };
+        assert!(because.contains("halted"), "{because}");
+        assert_eq!(claim.node().as_str(), signal.from());
+        let at = if signal.from() == "lab/n2" { 0 } else { 1 };
+        assert_eq!(
+            signal.id().as_str(),
+            format!("handback-{}-after-{}-{at}", RunId::CITY, trigger.unwrap())
+        );
+        assert!(returned.insert(signal.id().as_str().to_owned()));
+    }
+    assert_eq!(returned.len(), held.len());
+    assert!(returned.is_subset(&landed));
+    landing.unwrap();
+    assert_eq!(joined(&worker), 3 - held.len());
+}
+
+#[test]
+fn a_refusal_in_the_next_wave_reaches_the_parent_and_the_other_room_still_runs() {
+    refused_branches(&["lab/n2"]);
+    refused_branches(&["lab/n3"]);
+}
+
+#[test]
+fn the_original_desk_keeps_its_numeric_place_and_later_waves_have_their_own_names() {
+    use crate::worker::dispatching::handback::RequestPlace;
+    let first = RunId::from_bytes([1; 16]);
+    let second = RunId::from_bytes([2; 16]);
+    assert_eq!(RequestPlace::Desk(7).to_string(), "7");
+    let place = |trigger| RequestPlace::After { trigger, offset: 7 }.to_string();
+    assert_eq!(place(first), format!("after-{first}-7"));
+    assert_ne!(place(first), place(second));
+}
+
+#[test]
+fn two_refusals_in_one_wave_return_two_distinct_letters_and_never_join() {
+    refused_branches(&["lab/n2", "lab/n3"]);
+}
+
 #[test]
 fn vector_failed_hands_nothing_after_the_parent_fails() {
     let dir = tempfile::tempdir().unwrap();

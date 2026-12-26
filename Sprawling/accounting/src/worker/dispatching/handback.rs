@@ -14,18 +14,60 @@ use super::super::waking::landing::Arrival;
 use super::super::{Assignment, CITY_VERIFIER, KnockChain, Owing, RunWorker};
 use super::Dispatched;
 
+pub(in crate::worker) enum RequestPlace {
+    Desk(usize),
+    After { trigger: RunId, offset: usize },
+}
+
+impl std::fmt::Display for RequestPlace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Desk(place) => write!(f, "{place}"),
+            Self::After { trigger, offset } => write!(f, "after-{trigger}-{offset}"),
+        }
+    }
+}
+
 pub(in crate::worker) struct Unstarted<'a> {
     pub(in crate::worker) parent: &'a Address,
 
     pub(in crate::worker) asker: RunId,
 
-    pub(in crate::worker) place: usize,
+    pub(in crate::worker) place: RequestPlace,
     pub(in crate::worker) child: &'a Address,
     pub(in crate::worker) refusal: &'a AxError,
 }
 
 impl RunWorker {
-    pub(in crate::worker) fn deliver_unstarted(
+    pub(in crate::worker) fn report_unstarted(
+        &mut self,
+        unstarted: Unstarted<'_>,
+        policy: kernel::RunPolicy,
+        chain: &KnockChain,
+    ) {
+        let parent = unstarted.parent.as_str();
+        let child = unstarted.child.as_str();
+        self.note(
+            runtime::diagnostics::Level::Refuse,
+            "collab::delegate",
+            &format!(
+                "{parent} handed work to {child} and it could not start: {}",
+                unstarted.refusal.subject()
+            ),
+        );
+        if let Err(err) = self.deliver_unstarted(unstarted, policy, chain) {
+            self.note(
+                runtime::diagnostics::Level::Refuse,
+                "collab::delegate",
+                &format!(
+                    "{parent} was not told that {child} could not start: {}",
+                    err.subject()
+                ),
+            );
+        }
+    }
+
+    fn deliver_unstarted(
         &mut self,
         unstarted: Unstarted<'_>,
         policy: kernel::RunPolicy,
@@ -165,6 +207,7 @@ recovery: {}
         &mut self,
         parent: &Address,
         sibling: &Assignment,
+        trigger: RunId,
         owing: &Owing,
     ) -> Result<(), kernel::AxError> {
         let done: BTreeSet<collab::NodeId> =
@@ -183,13 +226,14 @@ recovery: {}
         if underway.is_joined(&done) {
             self.collaborating.workshops.remove(parent);
         }
-        for work in ready {
+        for (offset, work) in ready.into_iter().enumerate() {
+            let child = work.room.clone();
             self.note(
                 runtime::diagnostics::Level::Effect,
                 "collab::workshop",
                 &format!("{} handed work to {}", parent.as_str(), work.room.as_str()),
             );
-            self.dispatch_into_lane(
+            let started = self.dispatch_into_lane(
                 Assignment {
                     addr: work.room,
                     session: None,
@@ -209,7 +253,23 @@ recovery: {}
                 work.task,
                 work.goal,
                 owing.child(parent.clone()),
-            )?;
+            );
+            if let Err(refusal) = started {
+                let Some(asker) = sibling.parent else {
+                    return Err(refusal);
+                };
+                self.report_unstarted(
+                    Unstarted {
+                        parent,
+                        asker,
+                        place: RequestPlace::After { trigger, offset },
+                        child: &child,
+                        refusal: &refusal,
+                    },
+                    sibling.policy,
+                    owing.knock_chain(),
+                );
+            }
         }
         Ok(())
     }
