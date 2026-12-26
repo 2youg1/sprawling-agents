@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import { Result } from "effect";
+import { Result, Schema } from "effect";
 import { writable } from "./store";
 import type { Readable } from "./store";
 
@@ -33,7 +33,16 @@ import { closeCity } from "./access";
 import type { Link, LinkAction, LinkEvent, LinkState } from "./link";
 import type { Dial, Line } from "./line";
 import { AskId, IdemKey } from "../wire";
-import type { AxError, CloseMode, Command, Query, RunId, ServerFrame } from "../wire";
+import type {
+  Address,
+  AxError,
+  CloseMode,
+  Command,
+  EventRecord,
+  Query,
+  RunId,
+  ServerFrame,
+} from "../wire";
 
 export interface Connection {
   readonly state: Readable<LinkState>;
@@ -58,7 +67,11 @@ export interface Connection {
 }
 
 export type CommandReceipt =
-  { readonly kind: "accepted" } | { readonly kind: "refused"; readonly error: AxError };
+  | {
+      readonly kind: "accepted";
+      readonly opening?: { readonly run: RunId; readonly addr: Address };
+    }
+  | { readonly kind: "refused"; readonly error: AxError };
 
 const RECEIPTS_KEPT = 128;
 
@@ -84,9 +97,23 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
 
   function receipt(key: IdemKey, next: CommandReceipt): void {
     receipts.update((held) => {
-      if (held.has(key)) return held;
-      const entries = [...held, [key, next] as const];
-      return new Map(entries.slice(-RECEIPTS_KEPT));
+      const prior = held.get(key);
+      if (
+        prior !== undefined &&
+        (prior.kind !== "accepted" ||
+          prior.opening !== undefined ||
+          next.kind !== "accepted" ||
+          next.opening === undefined)
+      )
+        return held;
+      const entries = new Map(held);
+      entries.delete(key);
+      entries.set(key, next);
+      if (entries.size > RECEIPTS_KEPT) {
+        const first = entries.keys().next();
+        if (!first.done) entries.delete(first.value);
+      }
+      return entries;
     });
   }
 
@@ -117,7 +144,37 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
       store.refused({ ...error, recovery: say(lang, phrase) });
     },
   );
-  const walk = createGapWalk(sendAsk, store, asking, lang);
+  function apply(record: EventRecord): string | null {
+    const bad = store.apply(record);
+    const { kind, data, run, addr } = record;
+    if (
+      bad === null &&
+      (kind === "run_started" || kind === "steer_received") &&
+      Schema.is(IdemKey)(data.idem)
+    ) {
+      receipt(
+        data.idem,
+        kind === "run_started" && addr != null
+          ? { kind: "accepted", opening: { run, addr } }
+          : { kind: "accepted" },
+      );
+    }
+    return bad;
+  }
+
+  const walk = createGapWalk(
+    sendAsk,
+    {
+      apply,
+      refused: store.refused,
+      forget() {
+        store.forget();
+        receipts.set(new Map());
+      },
+    },
+    asking,
+    lang,
+  );
 
   function perform(action: LinkAction): void {
     switch (action.kind) {
@@ -143,15 +200,6 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
         }
         asking.invalidate(action.event);
         if (bad !== null) store.refused(unreadableRecord(lang, bad));
-        const { kind, data } = action.event;
-        if (
-          bad === null &&
-          (kind === "run_started" || kind === "steer_received") &&
-          typeof data.idem === "string"
-        ) {
-          const key = IdemKey.make(data.idem, { disableChecks: true });
-          receipt(key, { kind: "accepted" });
-        }
         return;
       }
       case "accepted":

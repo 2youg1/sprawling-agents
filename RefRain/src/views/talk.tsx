@@ -51,6 +51,7 @@ export default function Talk(props: TalkProps) {
   const u = ui();
   const lang = storeValue(u.lang);
   const belief = storeValue(u.conn.belief);
+  const receipts = storeValue(u.conn.receipts);
   const effort = storeValue(u.effort);
   const policy = storeValue(u.policy);
   const held = storeValue(u.prefs.held);
@@ -190,11 +191,7 @@ export default function Talk(props: TalkProps) {
   const landing = createMemo<Landing>(() => {
     const last = sent();
     if (last?.from !== props.address) return { kind: "pending" };
-    const known = belief().runs;
-    const found = landingOf(last, known);
-    return found.kind === "elsewhere" && known[found.run]?.doing.kind === "frozen"
-      ? { kind: "pending" }
-      : found;
+    return landingOf(last, receipts());
   });
   function hear(): Heard {
     const now = belief();
@@ -229,9 +226,6 @@ export default function Talk(props: TalkProps) {
     handing = hand(words, belief(), prior);
     u.conversing.set({ kind: "waiting", handing });
   }
-  function noteDispatch(task: string): void {
-    setSent(sentFrom(props.address, task, belief().runs));
-  }
   function send(words: string, prior?: PriorAssignment): boolean {
     const run = live();
     if (run !== undefined) {
@@ -245,17 +239,16 @@ export default function Talk(props: TalkProps) {
       return sent;
     }
     const assignment = retryAssignment(prior, policy().mode);
-    const sent = u.send(
-      dispatch({
-        addr: props.address,
-        task: words,
-        goal: retryGoal(props.address, lang(), assignment),
-        effort: effort(),
-        policy: policy(),
-      }),
-    );
+    const command = dispatch({
+      addr: props.address,
+      task: words,
+      goal: retryGoal(props.address, lang(), assignment),
+      effort: effort(),
+      policy: policy(),
+    });
+    const sent = u.send(command);
     if (sent) {
-      noteDispatch(words);
+      setSent(sentFrom(command));
       setDelivery(leftTheBox(words, hear()));
       awaitAnswer(words, assignment);
     }
@@ -441,7 +434,7 @@ export default function Talk(props: TalkProps) {
                   run: live()?.run,
                   imageInput: live()?.imageInput,
                 }}
-                onDispatch={noteDispatch}
+                onRequest={(command) => setSent(sentFrom(command))}
                 hearing={u.hearing()}
                 room={props.address}
                 band={props.band ? lastSaid : undefined}

@@ -18,7 +18,7 @@ import { storeValue } from "../../core/solid_store";
 import { get, readable } from "../../core/store";
 import { markEndAtFrame, markStart } from "../../core/timing";
 import { ui } from "../../ui";
-import type { Address, RunId } from "../../wire";
+import type { Address, Command, RunId } from "../../wire";
 import type { PopoverBinding, PopoverColumn, PopoverRow } from "../parts/popover";
 import { attachmentsAt, attachmentStorageAt, removeAttachments } from "./attachments";
 import { TextBox } from "./box";
@@ -70,7 +70,7 @@ export interface ComposerProps {
   readonly door?: (() => JSX.Element) | undefined;
   readonly conversation?: SpeechTarget | undefined;
   readonly contextRun?: RunId | undefined;
-  readonly onDispatch?: ((task: string) => void) | undefined;
+  readonly onRequest?: ((command: Command) => void) | undefined;
 }
 
 export default function Composer(props: ComposerProps) {
@@ -149,6 +149,9 @@ export default function Composer(props: ComposerProps) {
     () => props.draft,
     (draft) => (draft === undefined ? undefined : hearQuotes(draft, quoted)),
   );
+  createEffect(speech, (state) => {
+    if ("flight" in state) props.onRequest?.(state.flight.command);
+  });
   watchSpeech(
     u.conn,
     () => (props.conversation === undefined ? undefined : props.draft),
@@ -283,7 +286,6 @@ export default function Composer(props: ComposerProps) {
         taskVersion: keptDraft.version,
         effort: effort(),
         policy: policy(),
-        onDispatch: props.onDispatch,
       }).then((result) => {
         if (origin !== props.draft) return;
         setSendProblem(result === "sent" || result === "busy" ? null : result);

@@ -197,7 +197,6 @@ interface DispatchChoice extends Pick<Dispatch, "effort" | "policy" | "goal"> {
   readonly criteriaVersion?: string | undefined;
   readonly taskVersion?: string | undefined;
   readonly guard?: (() => boolean) | undefined;
-  readonly onDispatch?: ((task: string) => void) | undefined;
 }
 
 export type SpeechResult =
@@ -259,7 +258,7 @@ export async function submitSpeech(
     return "offline";
   }
   const task = withSources(words, attachments);
-  const { onDispatch, criteriaVersion, taskVersion, guard, ...options } = choice;
+  const { criteriaVersion, taskVersion, guard, ...options } = choice;
   if (guard?.() === false) {
     set(draft, state ?? empty);
     return "changed";
@@ -295,7 +294,6 @@ export async function submitSpeech(
     if (stored) retire(draft, key);
     return changed ? "changed" : "offline";
   }
-  if ("dispatch" in command) onDispatch?.(task);
   set(draft, { kind: "pending", flight, tabOnly: !stored });
   return "sent";
 }
