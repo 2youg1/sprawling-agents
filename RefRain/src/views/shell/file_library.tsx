@@ -228,17 +228,15 @@ export function FileLibrary(props: FileLibraryProps) {
     });
   }
 
+  let listed: string | null | undefined;
   createEffect(
-    () => props.workspace,
-    (space) => {
-      positions.clear();
-      enter(space, "");
-    },
-  );
-  createEffect(
-    () => props.visible,
-    (visible) => {
-      if (visible) refresh();
+    () => [props.workspace, props.visible] as const,
+    ([space, visible]) => {
+      if (listed !== space) {
+        listed = space;
+        positions.clear();
+        enter(space, "");
+      } else if (visible) refresh();
       else stopWatching();
     },
   );

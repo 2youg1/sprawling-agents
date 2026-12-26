@@ -7,6 +7,7 @@ import { createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
 import { say } from "../core/lang";
 import { storeValue } from "../core/solid_store";
 import type { View } from "../core/route";
+import type { Subject } from "../core/shell_visit";
 import { ui } from "../ui";
 import { backLookOf } from "./pages/back";
 import Back from "./pages/back.look.solid";
@@ -27,7 +28,10 @@ function variant<K extends View["kind"]>(page: View, kind: K): page is Extract<V
   return page.kind === kind;
 }
 
-export default function Pages(props: { readonly view: View }) {
+export default function Pages(props: {
+  readonly view: View;
+  readonly enterFromGuide: (subject: Subject) => void;
+}) {
   const u = ui();
   const lang = storeValue(u.lang);
   const samples = storeValue(u.conn.monitor.samples);
@@ -74,7 +78,9 @@ export default function Pages(props: { readonly view: View }) {
         <Match when={page("registry")}>
           <Registry />
         </Match>
-        <Match when={page("welcome")}>{(now) => <Welcome step={now().step} />}</Match>
+        <Match when={page("welcome")}>
+          {(now) => <Welcome step={now().step} enter={props.enterFromGuide} />}
+        </Match>
         <Match when={page("monitor")}>
           <Monitor samples={samples()} watch={u.conn.monitor.watch} beat={u.conn.monitor.setBeat} />
         </Match>

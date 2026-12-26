@@ -9,7 +9,8 @@ import { readAnswer } from "../../core/answered";
 import { QUERIES } from "../../core/asking";
 import { putGuide } from "../../core/commands";
 import { say } from "../../core/lang";
-import { MAYOR } from "../../core/route";
+import { toFragment } from "../../core/route";
+import type { Subject } from "../../core/shell_visit";
 import { storeValue } from "../../core/solid_store";
 import { ui } from "../../ui";
 import type { GuideProgress, GuideStep } from "../../wire";
@@ -30,6 +31,7 @@ import {
   type Configured,
 } from "./guide";
 import { ABOUT, bodyId, stepLookOf } from "./step";
+import Door from "./door.look.solid";
 import Step from "./step.look.solid";
 
 export interface GuidePageProps {
@@ -37,6 +39,7 @@ export interface GuidePageProps {
   readonly step?: GuideStep | undefined;
   readonly back?: JSX.Element;
   readonly body: (step: GuideStep) => JSX.Element;
+  readonly enter: (subject: Subject) => void;
 }
 
 function named(value: string | null | undefined): boolean {
@@ -150,7 +153,7 @@ export default function GuidePage(props: GuidePageProps) {
   function leave(next: GuideProgress): void {
     write(next);
     u.prefs.setWelcomed(true);
-    u.go({ kind: "talk", address: MAYOR });
+    props.enter("session");
   }
 
   return (
@@ -162,8 +165,35 @@ export default function GuidePage(props: GuidePageProps) {
           note={say(lang(), "welcome_note")}
           rank={props.rank}
         >
-          <div class="@container min-w-0">
+          <div class="@container/page min-w-0">
             <div class="flex min-w-0 flex-col">
+              <div class="grid min-w-0 grid-cols-2 gap-wide border-b border-edge pb-wide @max-measure/page:grid-cols-1">
+                <section class="flex min-w-0 flex-col items-start gap-snug">
+                  <h2 class="text-body font-label">{say(lang(), "guide_files")}</h2>
+                  <p class="text-note text-text-quiet">{say(lang(), "guide_files_note")}</p>
+                  <Button
+                    label={say(lang(), "guide_files_open")}
+                    onPress={() => props.enter("files")}
+                  />
+                </section>
+                <section class="flex min-w-0 flex-col items-start gap-snug">
+                  <h2 class="text-body font-label">{say(lang(), "guide_agents")}</h2>
+                  <p class="text-note text-text-quiet">{say(lang(), "guide_agents_note")}</p>
+                  <div class="flex min-w-0 flex-wrap items-center gap-x-base gap-y-snug">
+                    <Button
+                      label={say(lang(), ready() ? "guide_model_change" : "guide_model_choose")}
+                      onPress={() => {
+                        if (open() !== "provider") toggle("provider");
+                        focusStep("provider");
+                      }}
+                    />
+                    <Door
+                      label={say(lang(), "guide_acp")}
+                      wire={{ href: toFragment({ kind: "setup", group: "agents" }) }}
+                    />
+                  </div>
+                </section>
+              </div>
               <Show when={lost()}>
                 {(failure) => <Unanswered query={failure().query} asked={QUERIES.guide} />}
               </Show>

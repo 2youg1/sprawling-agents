@@ -47,7 +47,7 @@ import {
   setupPlacement,
 } from "./views/settings/hosted";
 import { motionOff } from "./views/shared/motion";
-import { launchOf, opensGuide } from "./views/welcome/guide";
+import { destinationOf, launchOf, opensGuide } from "./views/welcome/guide";
 import { keepSheets } from "./views/sheets";
 
 export function appController() {
@@ -187,6 +187,14 @@ export function appController() {
     visit.setSubject(next);
     closeNavigation(false);
     gestures.cancelDensity();
+  }
+
+  function enterFromGuide(next: Subject): void {
+    const target = destinationOf(next, visit.talk());
+    chooseSubject(next);
+    setNavigation(target.navigation);
+    setDraft(false);
+    u.go(target.view);
   }
 
   function switchSubject(): void {
@@ -471,6 +479,7 @@ export function appController() {
     lang,
     chrome,
     homeTalk,
+    enterFromGuide,
     mailboxAsked,
     stopsWithoutRun,
     closeSheet,

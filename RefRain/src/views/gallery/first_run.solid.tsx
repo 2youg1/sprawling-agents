@@ -93,7 +93,7 @@ export default function FirstRunCases() {
                       answers={answering(__rrItem0().value)}
                       children={() => (
                         <>
-                          <Welcome rank="section" />
+                          <Welcome rank="section" enter={() => undefined} />
                         </>
                       )}
                     />

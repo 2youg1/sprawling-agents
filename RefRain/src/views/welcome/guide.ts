@@ -3,6 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+import { MAYOR, type View } from "../../core/route";
+import type { Subject, Navigation } from "../../core/shell_visit";
 import { GuideStep } from "../../wire";
 import type { EndpointsAnswer, GuideMark, GuideProgress } from "../../wire";
 
@@ -81,6 +83,15 @@ export function advanced(
     return standing !== "configured" && standing !== "skipped";
   });
   return next === undefined ? null : opened(progress, next);
+}
+
+export function destinationOf(
+  subject: Subject,
+  lastTalk: View,
+): { readonly view: View; readonly navigation: Navigation } {
+  return subject === "files"
+    ? { view: lastTalk, navigation: "library" }
+    : { view: { kind: "talk", address: MAYOR }, navigation: "closed" };
 }
 
 export interface Launch {

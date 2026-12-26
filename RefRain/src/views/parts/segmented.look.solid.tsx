@@ -52,7 +52,13 @@ function Cell(props: { readonly cell: CellLook; readonly tone: Tone }) {
 
 export default function SegmentedLookView(look: SegmentedLook) {
   return (
-    <div class="inline-flex max-w-full items-end gap-snug" {...look.group}>
+    <div
+      class={[
+        "inline-flex max-w-full items-end gap-snug",
+        look.bands.length > 1 && "refrain-segmented-bands",
+      ]}
+      {...look.group}
+    >
       <For each={look.bands} keyed={(band) => band.key}>
         {(band, index) => (
           <>
