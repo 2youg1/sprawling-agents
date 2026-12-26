@@ -63,7 +63,10 @@ impl Calls {
             self.external_gap = true;
             return;
         }
-        if call.id.is_empty() || self.pending.len() >= CALL_LIMIT {
+        if call.id.trim().is_empty()
+            || call.id.contains("secret:redacted")
+            || self.pending.len() >= CALL_LIMIT
+        {
             self.read_gap = true;
             self.external_gap = true;
             return;
@@ -92,7 +95,15 @@ impl Calls {
             return;
         };
         let id = B3Hash::digest(answer.tool_use_id.as_bytes());
-        let Some(pending) = self.pending.get_mut(&id).and_then(Option::take) else {
+        let Some(slot) = self.pending.get_mut(&id) else {
+            if answer.name.as_str() == ReadTool::NAME {
+                self.read_gap = true;
+            } else {
+                self.external_gap = true;
+            }
+            return;
+        };
+        let Some(pending) = slot.take() else {
             return;
         };
         let gap = match &pending.request {
@@ -110,15 +121,26 @@ impl Calls {
             return;
         };
         let fields = result.as_map();
+        if fields.contains_key("error")
+            || fields
+                .get("isError")
+                .is_some_and(|flag| flag != &Value::Bool(false))
+            || fields
+                .get("ok")
+                .is_some_and(|flag| flag != &Value::Bool(true))
+            || fields
+                .get("_meta")
+                .and_then(|meta| meta.get(agent_protocols::EFFECT_META_KEY))
+                .is_some_and(|flag| flag != &Value::Bool(false))
+        {
+            *gap = true;
+            return;
+        }
         match pending.request {
             Request::Read(key) => {
-                if fields.get("path").and_then(locator) == Some(key)
-                    && fields
-                        .get("text")
-                        .and_then(Value::as_str)
-                        .is_some_and(|text| !text.is_empty())
-                    && !fields.contains_key("next_offset")
-                    && !fields.contains_key("offset")
+                if answer.attachments.is_empty()
+                    && fields.get("path").and_then(locator) == Some(key)
+                    && full_text(&result)
                 {
                     self.reads.entry(key).or_insert(record.seq());
                 } else {
@@ -126,18 +148,7 @@ impl Calls {
                 }
             }
             Request::External(key) => {
-                if !fields.contains_key("error")
-                    && fields.get("isError") != Some(&Value::Bool(true))
-                    && fields.get("ok") != Some(&Value::Bool(false))
-                    && fields
-                        .get("_meta")
-                        .and_then(|meta| meta.get(agent_protocols::EFFECT_META_KEY))
-                        != Some(&Value::Bool(true))
-                {
-                    self.external.entry(key).or_insert(record.seq());
-                } else {
-                    *gap = true;
-                }
+                self.external.entry(key).or_insert(record.seq());
             }
         }
     }
@@ -197,6 +208,24 @@ fn earliest(rows: &BTreeMap<B3Hash, Seq>) -> Option<Mark> {
         .min_by_key(|mark| mark.at)
 }
 
+fn full_text(result: &Payload) -> bool {
+    let fields = result.as_map();
+    let Some(text) = fields.get("text").and_then(Value::as_str) else {
+        return false;
+    };
+    !fields.contains_key("next_offset")
+        && !fields.contains_key("offset")
+        && fields
+            .get("unchanged")
+            .is_none_or(|flag| flag == &Value::Bool(false))
+        && fields
+            .get("bytes")
+            .is_none_or(|count| count == &Value::from(text.len()))
+        && fields
+            .get("total_lines")
+            .is_none_or(|count| count == &Value::from(text.split_inclusive('\n').count()))
+}
+
 fn locator(value: &Value) -> Option<B3Hash> {
     let location = Locator::parse(value.as_str()?).ok()?;
     Some(B3Hash::digest(location.to_string().as_bytes()))
@@ -217,10 +246,18 @@ fn external(call: &ToolCalled) -> bool {
 fn request_of(call: &ToolCalled) -> Option<Request> {
     let effect = call.effect.as_ref()?;
     if call.name.as_str() == ReadTool::NAME {
-        if *effect != Effect::Read {
+        let args = call.args.as_map();
+        if *effect != Effect::Read
+            || args
+                .get("offset")
+                .is_some_and(|line| !matches!(line.as_u64(), Some(0 | 1)))
+            || args
+                .get("limit")
+                .is_some_and(|limit| limit.as_u64().is_none_or(|n| n == 0))
+        {
             return None;
         }
-        return locator(call.args.as_map().get(ReadTool::FILE_PATH)?).map(Request::Read);
+        return locator(args.get(ReadTool::FILE_PATH)?).map(Request::Read);
     }
     if !external(call) {
         return None;

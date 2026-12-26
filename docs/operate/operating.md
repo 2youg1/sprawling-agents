@@ -243,9 +243,9 @@ To see what a successor actually did, give replay the run ID of the resident tha
 sprawling replay "<private-city-dir>/.sprawling/ledger" --handoff "<predecessor-run-id>"
 ```
 
-Replay verifies the entire chain before printing one JSON report. It stays offline and leaves the city unchanged. A null `successor` means the Ledger has no opening for a successor. The three observations use `matched`, `different` or `unknown`. Follow the `before` and `after` sequence numbers to check the evidence.
+Replay verifies the entire chain before printing one JSON report. It stays offline and leaves the city unchanged. The selected run must have an opening and must already be frozen. A null `successor` means no opening in the Ledger names that run as its predecessor. The three observations use `matched`, `different` or `unknown`. Follow the `before` and `after` sequence numbers to check the evidence.
 
-- `first_required_file` compares the first required locator with confirmed full text reads. A bare path cannot establish a particular version.
+- `first_required_file` compares the first required locator with confirmed full text reads. An empty text file counts. A bare path cannot establish a particular version, and a page of text or a picture caption cannot confirm a full read.
 - `first_roadmap_claim` compares the unfinished node and item with the successor’s first claim.
 - `repeated_external_request` looks for the same tool, external effect and arguments with successful replies on both sides. A match warrants checking the external service. It cannot establish that the service applied a change twice.
 

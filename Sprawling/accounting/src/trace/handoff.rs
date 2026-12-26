@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use kernel::event::record::{HandoffWritten, RoadmapMoved, RoadmapStep};
-use kernel::{Address, AxCode, AxError, B3Hash, EventKind, EventRecord, RunId, Seq};
+use kernel::{Address, AxCode, AxError, B3Hash, EventKind, EventRecord, NodeId, RunId, Seq};
 use serde::Serialize;
 
 mod calls;
@@ -68,7 +68,12 @@ fn compared(before: Option<Mark>, after: Option<Mark>) -> Observation {
     }
 }
 
-fn claimed(record: &EventRecord) -> Option<Mark> {
+fn predecessor_of(record: &EventRecord) -> Option<RunId> {
+    let id = record.data().as_map().get("predecessor")?.as_str()?;
+    RunId::parse(id).ok()
+}
+
+fn claimed(record: &EventRecord) -> Option<(NodeId, Mark)> {
     let movement = record.data().read::<RoadmapMoved>().ok()?;
     let RoadmapStep::Claimed { item } = movement.step else {
         return None;
@@ -77,10 +82,14 @@ fn claimed(record: &EventRecord) -> Option<Mark> {
     if text.is_empty() || text.contains("secret:redacted") {
         return None;
     }
-    Some(Mark {
-        key: B3Hash::digest(format!("{}\n{text}", movement.node).as_bytes()),
-        at: record.seq(),
-    })
+    let key = B3Hash::digest(format!("{}\n{text}", movement.node).as_bytes());
+    Some((
+        movement.node,
+        Mark {
+            key,
+            at: record.seq(),
+        },
+    ))
 }
 
 fn first_required(record: &EventRecord) -> Option<Mark> {
@@ -99,7 +108,7 @@ struct Pair {
     before: Calls,
     after: Calls,
     required: Option<Mark>,
-    prior_claim: Option<Mark>,
+    prior_claim: Option<(NodeId, Mark)>,
     first_claim: Option<Mark>,
     saw_claim: bool,
 }
@@ -111,14 +120,7 @@ impl Pair {
             return;
         }
         if record.kind() == EventKind::RunStarted {
-            if record
-                .data()
-                .as_map()
-                .get("predecessor")
-                .and_then(serde_json::Value::as_str)
-                .and_then(|id| RunId::parse(id).ok())
-                == Some(predecessor)
-            {
+            if predecessor_of(record) == Some(predecessor) {
                 if !self.before.frozen()
                     || self.successor.is_some()
                     || record.run() == RunId::CITY
@@ -137,7 +139,7 @@ impl Pair {
         if Some(record.run()) == self.successor && !self.after.frozen() {
             if record.kind() == EventKind::RoadmapClaimed && !self.saw_claim {
                 self.saw_claim = true;
-                self.first_claim = claimed(record);
+                self.first_claim = claimed(record).map(|(_, mark)| mark);
             }
             self.after.observe(record);
         }
@@ -146,7 +148,10 @@ impl Pair {
     fn observe_before(&mut self, record: &EventRecord) {
         let kind = record.kind();
         if kind == EventKind::RunStarted {
-            self.ambiguous |= self.room.is_some() || self.before.frozen();
+            self.ambiguous |= self.room.is_some()
+                || self.before.frozen()
+                || record.addr().is_none()
+                || predecessor_of(record) == Some(record.run());
             self.room = record.addr().cloned();
         }
         if self.room.is_none() || self.successor.is_some() {
@@ -155,8 +160,17 @@ impl Pair {
         if matches!(
             kind,
             EventKind::RoadmapFinished | EventKind::RoadmapSplit | EventKind::RoadmapBlocked
-        ) {
-            self.prior_claim = None;
+        ) && let Some((node, _)) = &self.prior_claim
+        {
+            let closed = record
+                .data()
+                .as_map()
+                .get("node")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|id| NodeId::parse(id).ok());
+            if closed.as_ref() == Some(node) {
+                self.prior_claim = None;
+            }
         }
         if self.before.frozen() {
             return;
@@ -171,17 +185,24 @@ impl Pair {
     }
 
     fn report(&self, predecessor: RunId, verified_lines: u64) -> Result<HandoffReport, AxError> {
-        if self.room.is_none() || self.ambiguous || predecessor == RunId::CITY {
+        if self.room.is_none()
+            || !self.before.frozen()
+            || self.ambiguous
+            || predecessor == RunId::CITY
+        {
             return Err(AxError::failure(
                 AxCode::InvalidArgs, "locate the handoff", predecessor.to_string(),
-            ).with_recovery("give the id of one run with an opening in this ledger and at most one successor in its room"));
+            ).with_recovery("give the id of one frozen run with an opening in this ledger and at most one successor in its room"));
         }
         Ok(HandoffReport {
             verified_lines,
             predecessor,
             successor: self.successor,
             first_required_file: self.after.required(self.required),
-            first_roadmap_claim: compared(self.prior_claim, self.first_claim),
+            first_roadmap_claim: compared(
+                self.prior_claim.as_ref().map(|(_, mark)| *mark),
+                self.first_claim,
+            ),
             repeated_external_request: self.before.repeated_in(&self.after),
         })
     }
