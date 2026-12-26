@@ -35,6 +35,10 @@ impl Process {
         match self {
             Self::Host { child, exit } => {
                 if exit.is_none() {
+                    #[cfg(any(target_os = "linux", target_os = "macos"))]
+                    if !ready_to_reap(child).map_err(stop_failed)? {
+                        return Ok(None);
+                    }
                     *exit = Exit::polled(child);
                 }
                 Ok(*exit)
@@ -57,14 +61,7 @@ impl Process {
     pub(super) fn stop(&mut self) -> Result<(), AxError> {
         match self {
             Self::Host { exit: Some(_), .. } => Ok(()),
-            Self::Host { child, exit: None } => stop_host(child).map_err(|err| {
-                AxError::failure(
-                    AxCode::ToolUnavailable,
-                    "stop the backlog process",
-                    err.to_string(),
-                )
-                .with_recovery("retry Halt; the backlog retains this process")
-            }),
+            Self::Host { child, exit: None } => stop_host(child).map_err(stop_failed),
             #[cfg(windows)]
             Self::Native(child) => child.kill().map_err(|err| {
                 crate::tools::native_windows::denied("stop the native process tree", err)
@@ -74,19 +71,49 @@ impl Process {
     }
 }
 
+fn stop_failed(err: std::io::Error) -> AxError {
+    AxError::failure(
+        AxCode::ToolUnavailable,
+        "stop the backlog process",
+        err.to_string(),
+    )
+    .with_recovery("retry Halt; the backlog retains this process")
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn ready_to_reap(child: &Child) -> std::io::Result<bool> {
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    match waitid(WaitId::Pid(Pid::from_child(child)), options) {
+        Ok(None) | Err(rustix::io::Errno::INTR) => Ok(false),
+        Ok(Some(_)) => {
+            stop_group(child)?;
+            Ok(true)
+        }
+        Err(_) => Ok(true),
+    }
+}
+
 fn stop_host(child: &mut Child) -> std::io::Result<()> {
     #[cfg(unix)]
-    {
-        use rustix::process::{Pid, Signal, kill_process_group};
-
-        let group = Pid::from_child(child);
-        if group != Pid::INIT {
-            match kill_process_group(group, Signal::KILL) {
-                Ok(()) => return Ok(()),
-                Err(rustix::io::Errno::SRCH) => {}
-                Err(err) => return Err(err.into()),
-            }
-        }
+    if stop_group(child)? {
+        return Ok(());
     }
     child.kill()
+}
+
+#[cfg(unix)]
+fn stop_group(child: &Child) -> std::io::Result<bool> {
+    use rustix::process::{Pid, Signal, kill_process_group};
+
+    let group = Pid::from_child(child);
+    if group == Pid::INIT {
+        return Ok(false);
+    }
+    match kill_process_group(group, Signal::KILL) {
+        Ok(()) => Ok(true),
+        Err(rustix::io::Errno::SRCH) => Ok(false),
+        Err(err) => Err(err.into()),
+    }
 }

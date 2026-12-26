@@ -61,11 +61,21 @@ fn a_run_owns_the_processes_its_commands_started() {
 }
 
 #[test]
+fn releasing_a_run_stops_a_descendant_that_holds_a_file() {
+    check_owners(false);
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[test]
+fn harvesting_a_leader_cannot_abandon_a_descendant_with_a_lock() {
+    check_owners(true);
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "a test child stays in the process group of its parent"
 )]
-fn releasing_a_run_stops_a_descendant_that_holds_a_file() {
+fn check_owners(leader_exits: bool) {
     use std::fs::File;
     use std::path::Path;
     use std::time::Duration;
@@ -92,6 +102,11 @@ fn releasing_a_run_stops_a_descendant_that_holds_a_file() {
             assert!(prepare("member").status().unwrap().success());
             return;
         }
+        Ok("exiting-leader") => {
+            assert!(wait(&|| Path::new("start").is_file()));
+            drop(prepare("member").spawn().unwrap());
+            return;
+        }
         Ok("member") => {
             let held = File::create("held").unwrap();
             held.lock().unwrap();
@@ -102,9 +117,9 @@ fn releasing_a_run_stops_a_descendant_that_holds_a_file() {
         _ => {}
     }
     let backlog = Backlog::with_window(crate::PollBudget::new(1, 1));
-    let start = |id, room: &str| {
+    let start = |id, room: &str, stage| {
         let dir = tempfile::tempdir().unwrap();
-        let mut leader = prepare("leader");
+        let mut leader = prepare(stage);
         leader.current_dir(dir.path());
         let run = kernel::RunId::from_bytes([id; 16]);
         let scope = kernel::Address::parse(room).unwrap();
@@ -123,8 +138,8 @@ fn releasing_a_run_stops_a_descendant_that_holds_a_file() {
         ));
         (run, dir, held)
     };
-    let release = |(run, dir, held): (kernel::RunId, tempfile::TempDir, File)| {
-        assert_eq!(backlog.release(run), 1);
+    let release = |(run, dir, held): (kernel::RunId, tempfile::TempDir, File), active| {
+        assert_eq!(backlog.release(run), active);
         assert_eq!(backlog.release(run), 0);
         let freed = (0..100).any(|_| {
             std::thread::sleep(Duration::from_millis(10));
@@ -137,12 +152,27 @@ fn releasing_a_run_stops_a_descendant_that_holds_a_file() {
             "a released command left a descendant holding the file"
         );
     };
-    let first = start(7, "lab/one");
-    let other = start(8, "lab/two");
-    release(first);
+    let stage = if leader_exits {
+        "exiting-leader"
+    } else {
+        "leader"
+    };
+    let first = start(7, "lab/one", stage);
+    let other = start(8, "lab/two", "leader");
+    if leader_exits {
+        assert!(wait(&|| {
+            let done = backlog.harvest(first.0).unwrap();
+            let Some(leader) = done.first() else {
+                return false;
+            };
+            assert_eq!(leader.exit, crate::Exit::Ended { code: 0 });
+            true
+        }));
+    }
+    release(first, usize::from(!leader_exits));
     assert!(matches!(
         other.2.try_lock(),
         Err(std::fs::TryLockError::WouldBlock)
     ));
-    release(other);
+    release(other, 1);
 }
