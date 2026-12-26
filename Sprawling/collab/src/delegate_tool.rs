@@ -69,7 +69,7 @@ impl DelegateDesk {
         DelegateDesk::new(self.depth, self.building.clone(), self.check.clone())
     }
 
-    pub fn ask(&mut self, work: Delegated) -> Result<&Delegated, AxError> {
+    fn admit(&self, work: &Delegated) -> Result<(), AxError> {
         match kernel::gate::spawn(self.depth, &work.kind) {
             GateOutcome::Allow => {}
             GateOutcome::Deny { refusal } => return Err(*refusal),
@@ -88,7 +88,19 @@ impl DelegateDesk {
                 self.building.as_str()
             )));
         }
-        (self.check.0)(&work.room)?;
+        (self.check.0)(&work.room)
+    }
+
+    pub(crate) fn ask_all(&mut self, batch: Vec<Delegated>) -> Result<(), AxError> {
+        for work in &batch {
+            self.admit(work)?;
+        }
+        self.asked.extend(batch);
+        Ok(())
+    }
+
+    pub fn ask(&mut self, work: Delegated) -> Result<&Delegated, AxError> {
+        self.admit(&work)?;
         self.asked.push(work);
         self.asked.last().ok_or_else(|| {
             AxError::failure(AxCode::InvalidArgs, "delegate work", "the request vanished")

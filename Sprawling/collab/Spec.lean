@@ -110,6 +110,8 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 
 - workshop 是派生的扇出，不是第二条派生通路：每个节点都过 `DelegateDesk::ask`，一层深与准入两道门是同一段代码，工具的 `Effect` 也是 `Spawn`。
 - 节点 id 就是它的房间地址。房间、依赖、已派集合和 `Handback::node()` 都用 `NodeId::for_room` 取经内核校验的完整地址。原样保留内部空白，带空格的房间、含字面 `%20` 的房间和用下划线的房间各自独立。
+- 工具的 `lay_out` 至少需要一个节点。`depends_on` 可省略，沿用 `null` 与空数组均无依赖的含义。有依赖时，即使只等一个房间，也用本次图中房间地址组成的数组。空图、字段类型错误、无效地址或找不到对应节点都在派发前拒绝整张图，改正后仍可在本次运行里提交。
+- 第一批就绪的节点交给 `DelegateDesk::ask_all`。与单项 `ask` 共用派生门、楼界和开工检查，整批通过后才一次加入本次运行的队列。若预检后房间配置发生变化导致拒绝，不留下部分请求，原队列和已交出的位置不变，仍可重新布局。
 - `lay_out` 只派 `Underway::hand_next(done)`，`done` 是这个房间的 join 已收下 Artifact 的节点。回答里 `schedule` 是整张图的序，`handed` 是这次派出的那一组，其余在 `waiting`。
 - 下一组就绪集在 handback 到达时派出：摆出的 `Underway` 在调用时由装配层收走（`take_underway`，只交出一次），按房间与 join 并排保存（`Collaborating.workshops`）；一个节点的 handback 汇入父房间的 join 之后，装配层对同一个 `Underway` 调 `hand_next`，新就绪的节点按上一个兄弟节点的派法（同一个父 run、同一个 run policy）派出；全部汇合后这张图删去。父 run 被取消或失败时，它摆出的图关掉，没派的节点就此不派（D14）。再摆同一张图仍然允许，桌子带着这个房间的已派集开张，在飞的节点不会再派一次，新的 `Underway` 取代旧的。图只在内存里：进程重启后由这个房间后来的某个 run 再摆一次，join 已收下的节点被跳过。
 - 一个 run 一张图：第二次 `lay_out` 即拒，一个 session 里两张图是「这次在造什么」的两个答案。不认的动词被拒绝，不舍入到无害的那个。两张桌子取锁失败时的拒词只有 `poisoned(which)` 一个家。
