@@ -134,7 +134,7 @@ winreg = "0.56"
 winsafe = { version = "0.0.29", features = ["user", "ole"] }
 # The Win32 binding the desktop server reads constants from, and the one
 # its seam's test fixture opens windows through; each names its features.
-windows = "0.62"
+windows = "0.101"
 # S2 pins: Sealed<T> zeroization.
 secrecy = "0.10"
 zeroize = "1.9"
