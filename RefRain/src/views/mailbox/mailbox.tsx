@@ -110,6 +110,7 @@ export default function Mailbox(props: MailboxProps) {
   const proposed = storeValue(openCards(u.conn.asking));
   const [open, setOpen] = createSignal(false);
   let column: HTMLElement | undefined;
+  let focusedCard: HTMLElement | undefined;
   let key: HTMLButtonElement | undefined;
   let heard = 0;
   const uid = createUniqueId();
@@ -167,7 +168,8 @@ export default function Mailbox(props: MailboxProps) {
     if (!next.shown) setSelected(null);
     if (input === "escape" && focus === "inside" && origin !== undefined) {
       requestAnimationFrame(() => {
-        if (open()) return;
+        const active = document.activeElement;
+        if (open() || (active !== null && active !== document.body)) return;
         if (origin.isConnected && origin.getClientRects().length > 0) origin.focus();
         else focusEdgeKey(keyId());
       });
@@ -192,7 +194,11 @@ export default function Mailbox(props: MailboxProps) {
   createEffect(
     () => ({ request: selected(), id: card() }),
     ({ request, id }) => {
+      const previous = focusedCard;
+      focusedCard = undefined;
       if (request === null) return;
+      if (previous?.contains(document.activeElement) && previous.dataset.approvalCard !== id)
+        column?.focus({ preventScroll: true });
       const frame = requestAnimationFrame(() => {
         if (!open() || selected() !== request || card() !== id) return;
         const active = document.activeElement;
@@ -204,6 +210,7 @@ export default function Mailbox(props: MailboxProps) {
           column?.focus({ preventScroll: true });
           return;
         }
+        focusedCard = target;
         target.focus({ preventScroll: true });
         target.scrollIntoView({ block: "nearest" });
       });

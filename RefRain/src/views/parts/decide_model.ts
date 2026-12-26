@@ -8,6 +8,20 @@ import type { GlyphName } from "./glyph";
 
 export type DecideKind = "question" | "ask" | "proposal";
 
+export interface ApprovalEntry {
+  readonly id: string;
+  readonly label: string;
+}
+
+export function decisionEntry(asker: string, approval?: ApprovalEntry) {
+  return {
+    "data-entry": "",
+    "data-approval-card": approval?.id,
+    "aria-labelledby": approval === undefined ? asker : undefined,
+    "aria-label": approval?.label,
+  };
+}
+
 export type Answer = "yes" | "edit" | "no";
 
 export interface Choice {

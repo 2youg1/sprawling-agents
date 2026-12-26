@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { ACTIONS, type Action } from "../../core/keys";
-import { answering, KEY, ordered, type Answer, type Choice } from "./decide";
+import { answering, KEY, lookOf, ordered, type Answer, type Choice } from "./decide";
 
 type Offer = "absent" | "offered" | "refused";
 const OFFERS: readonly Offer[] = ["absent", "offered", "refused"];
@@ -44,4 +44,29 @@ describe("a chord answers only what the card offers", () => {
       }
     }
   });
+});
+
+test("the approval destination is the named keyboard entry itself", () => {
+  const seat = { uid: "mail", hear: () => undefined, marksOf: () => [] };
+  const question = lookOf(
+    {
+      kind: "question",
+      asker: "alice",
+      at: "now",
+      choices: [],
+      approval: { id: "request-2", label: "alice · publish the report" },
+    },
+    seat,
+  );
+  expect(question.card).toMatchObject({
+    role: "group",
+    tabindex: -1,
+    "data-entry": "",
+    "data-decide": "question",
+    "data-approval-card": "request-2",
+    "aria-label": "alice · publish the report",
+  });
+  expect(question.card["aria-labelledby"]).toBeUndefined();
+  const gate = lookOf({ kind: "ask", asker: "door", at: "now", choices: [] }, seat);
+  expect(gate.card["aria-labelledby"]).toBe(gate.asker.id);
 });

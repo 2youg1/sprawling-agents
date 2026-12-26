@@ -10,11 +10,21 @@ import type { JSX } from "@solidjs/web";
 import type { Action } from "../../core/keys";
 import type { GlyphName } from "./glyph";
 
-import { GLYPH, KEY, ordered, type Answer, type Choice, type DecideKind } from "./decide_model";
+import {
+  decisionEntry,
+  GLYPH,
+  KEY,
+  ordered,
+  type Answer,
+  type ApprovalEntry,
+  type Choice,
+  type DecideKind,
+} from "./decide_model";
 export { answering, KEY, ordered, type Answer, type Choice, type DecideKind } from "./decide_model";
 
 export interface DecideProps {
   readonly kind: DecideKind;
+  readonly approval?: ApprovalEntry;
 
   readonly asker: string;
 
@@ -62,9 +72,8 @@ export function lookOf(props: Omit<DecideProps, "body">, deciding: Deciding): De
     card: {
       role: "group",
       tabindex: -1,
-      "aria-labelledby": asker.id,
       "data-decide": props.kind,
-      "data-entry": "",
+      ...decisionEntry(asker.id, props.approval),
       [HEAR]: deciding.hear,
     },
     glyph: GLYPH[props.kind],
