@@ -3,8 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-//! A member's actual execution owner (`Sprawling/runtime/spec/Tools/Exec/Container.lean`).
-
 use std::process::Child;
 
 use kernel::{AxCode, AxError};
@@ -14,7 +12,10 @@ use crate::tools::ContainerLease;
 use super::Exit;
 
 pub(super) enum Process {
-    Host(Child),
+    Host {
+        child: Child,
+        exit: Option<Exit>,
+    },
     #[cfg(windows)]
     Native(Box<desktop_ffi::confinement::OwnedProcess>),
     Container(Box<ContainerLease>),
@@ -23,7 +24,7 @@ pub(super) enum Process {
 impl Process {
     pub(super) fn client(&self) -> Option<&Child> {
         match self {
-            Self::Host(child) => Some(child),
+            Self::Host { child, exit } => exit.is_none().then_some(child),
             #[cfg(windows)]
             Self::Native(_) => None,
             Self::Container(lease) => lease.client(),
@@ -32,7 +33,12 @@ impl Process {
 
     pub(super) fn poll(&mut self) -> Result<Option<Exit>, AxError> {
         match self {
-            Self::Host(child) => Ok(Exit::polled(child)),
+            Self::Host { child, exit } => {
+                if exit.is_none() {
+                    *exit = Exit::polled(child);
+                }
+                Ok(*exit)
+            }
             #[cfg(windows)]
             Self::Native(child) => child
                 .try_wait()
@@ -50,7 +56,8 @@ impl Process {
 
     pub(super) fn stop(&mut self) -> Result<(), AxError> {
         match self {
-            Self::Host(child) => child.kill().map_err(|err| {
+            Self::Host { exit: Some(_), .. } => Ok(()),
+            Self::Host { child, exit: None } => stop_host(child).map_err(|err| {
                 AxError::failure(
                     AxCode::ToolUnavailable,
                     "stop the backlog process",
@@ -65,4 +72,21 @@ impl Process {
             Self::Container(lease) => lease.stop(),
         }
     }
+}
+
+fn stop_host(child: &mut Child) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use rustix::process::{Pid, Signal, kill_process_group};
+
+        let group = Pid::from_child(child);
+        if group != Pid::INIT {
+            match kill_process_group(group, Signal::KILL) {
+                Ok(()) => return Ok(()),
+                Err(rustix::io::Errno::SRCH) => {}
+                Err(err) => return Err(err.into()),
+            }
+        }
+    }
+    child.kill()
 }

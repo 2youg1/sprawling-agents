@@ -59,3 +59,90 @@ fn a_run_owns_the_processes_its_commands_started() {
     backlog.release(mine);
     assert!(!backlog.processes().unwrap().contains_key(&mine));
 }
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test child stays in the process group of its parent"
+)]
+fn releasing_a_run_stops_a_descendant_that_holds_a_file() {
+    use std::fs::File;
+    use std::path::Path;
+    use std::time::Duration;
+
+    const STAGE: &str = "BACKLOG_DESCENDANT_STAGE";
+    let prepare = |stage: &str| {
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command.args([
+            "--exact",
+            "backlog::tests::releasing_a_run_stops_a_descendant_that_holds_a_file",
+        ]);
+        command.env(STAGE, stage);
+        command
+    };
+    let wait = |ready: &dyn Fn() -> bool| {
+        (0..500).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            ready()
+        })
+    };
+    match std::env::var(STAGE).as_deref() {
+        Ok("leader") => {
+            assert!(wait(&|| Path::new("start").is_file()));
+            assert!(prepare("member").status().unwrap().success());
+            return;
+        }
+        Ok("member") => {
+            let held = File::create("held").unwrap();
+            held.lock().unwrap();
+            File::create("ready").unwrap();
+            wait(&|| !Path::new("start").is_file());
+            return;
+        }
+        _ => {}
+    }
+    let backlog = Backlog::with_window(crate::PollBudget::new(1, 1));
+    let start = |id, room: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut leader = prepare("leader");
+        leader.current_dir(dir.path());
+        let run = kernel::RunId::from_bytes([id; 16]);
+        let scope = kernel::Address::parse(room).unwrap();
+        let started = backlog.run(run, &scope, "tree".to_owned(), leader).unwrap();
+        assert!(matches!(started, crate::Started::Backgrounded { .. }));
+        File::create(dir.path().join("start")).unwrap();
+        assert!(wait(&|| dir.path().join("ready").is_file()));
+        let held = File::options()
+            .read(true)
+            .write(true)
+            .open(dir.path().join("held"))
+            .unwrap();
+        assert!(matches!(
+            held.try_lock(),
+            Err(std::fs::TryLockError::WouldBlock)
+        ));
+        (run, dir, held)
+    };
+    let release = |(run, dir, held): (kernel::RunId, tempfile::TempDir, File)| {
+        assert_eq!(backlog.release(run), 1);
+        assert_eq!(backlog.release(run), 0);
+        let freed = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            assert!(backlog.harvest(run).unwrap().is_empty());
+            held.try_lock().is_ok()
+        });
+        std::fs::remove_file(dir.path().join("start")).unwrap();
+        assert!(
+            freed,
+            "a released command left a descendant holding the file"
+        );
+    };
+    let first = start(7, "lab/one");
+    let other = start(8, "lab/two");
+    release(first);
+    assert!(matches!(
+        other.2.try_lock(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+    release(other);
+}

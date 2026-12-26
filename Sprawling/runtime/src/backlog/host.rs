@@ -25,6 +25,8 @@ impl Backlog {
             .stdin(Stdio::null())
             .stdout(Stdio::from(out))
             .stderr(Stdio::from(errs));
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
         let child = command.spawn().map_err(|err| {
             AxError::failure(
                 AxCode::ToolUnavailable,
@@ -41,7 +43,7 @@ impl Backlog {
                 scope: scope.clone(),
                 what: what.clone(),
                 body: Body::Command {
-                    child: process::Process::Host(child),
+                    child: process::Process::Host { child, exit: None },
                     dir: dir.clone(),
                     claim: Claim::Window(owner),
                     tail: Tail::default(),

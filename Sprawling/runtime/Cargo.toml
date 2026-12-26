@@ -45,12 +45,16 @@ serde_json.workspace = true
 # The sieve's filter table is a TOML file in the reserved
 # subtree, and its shape has one reader.
 toml.workspace = true
-# One Job Object per run, so a run's whole process tree can be read
-# (`Sprawling/runtime/Spec.lean` §8-13-3); the crate's public surface is safe.
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.5", features = ["process"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # F_GETPATH queries the opened descriptor, independent of replaceable names.
 rustix = { version = "1.1.5", features = ["fs"] }
 
+# One Job Object per run, so a run's whole process tree can be read
+# (`Sprawling/runtime/Spec.lean` §8-13-3); the crate's public surface is safe.
 [target.'cfg(windows)'.dependencies]
 win32job = { workspace = true }
 # A file's identity for an edit's read stamp (volume serial number and
