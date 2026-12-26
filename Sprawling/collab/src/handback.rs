@@ -31,6 +31,21 @@ impl Handback {
     }
 
     #[must_use]
+    pub fn from_completion(claim: Claim, ending: &kernel::Completion, verifier: &str) -> Self {
+        let because = match ending {
+            kernel::Completion::Done(_) => return Self::of(claim, true, verifier),
+            kernel::Completion::Limit => {
+                "the run ended with a limit, an empty answer, or a refusal"
+            }
+            kernel::Completion::Cancelled => "the run was cancelled",
+        };
+        Self::Stopped {
+            claim,
+            because: because.to_owned(),
+        }
+    }
+
+    #[must_use]
     pub fn unstarted(claim: Claim, refusal: &AxError) -> Handback {
         Handback::Stopped {
             claim,
@@ -65,7 +80,7 @@ impl Handback {
             for node in graph.waiting_for(claim.node(), &done) {
                 because.push_str(&format!(
                     "\n{} waits for {} (owner: {}).",
-                    node.id().as_str(),
+                    node.write_domain().as_str(),
                     claim.node().as_str(),
                     node.owner()
                 ));
@@ -81,8 +96,8 @@ impl Handback {
                 at: artifact.at().clone(),
                 verified_by: artifact.verified_by().to_owned(),
                 text: format!(
-                    "{} finished the work you handed down; its account is pinned at {}",
-                    self.by(),
+                    "{} finished its run.\nAccount: {}",
+                    artifact.node().as_str(),
                     artifact.at()
                 ),
             },
@@ -91,8 +106,8 @@ impl Handback {
                 at: claim.at().clone(),
                 because: because.clone(),
                 text: format!(
-                    "{} did not finish the work you handed down: {because}\nAccount: {}",
-                    self.by(),
+                    "No result was accepted from {} because {because}\nAccount: {}",
+                    claim.node().as_str(),
                     claim.at()
                 ),
             },
@@ -177,6 +192,46 @@ mod tests {
             digest,
             by.to_owned(),
         )
+    }
+
+    #[test]
+    fn the_parent_receives_a_run_ending_and_a_locator_without_a_project_verdict() {
+        let claim = claim("delegate");
+        let at = claim.at().to_string();
+        let back = Handback::of(claim, true, "city");
+        let signal = back
+            .signal(
+                SignalId::parse("handback-4").unwrap(),
+                Address::parse("lab/room1").unwrap(),
+                TimeMs::new(94),
+            )
+            .unwrap();
+        let text = signal.payload().as_map()["text"].as_str().unwrap();
+        assert!(text.contains("lab/helper finished its run"), "{text}");
+        assert_eq!(signal.from(), "delegate");
+        assert!(text.contains(&at));
+        assert!(!text.contains("finished the work"));
+        assert_eq!(Handback::from_signal(&signal).unwrap(), Some(back));
+    }
+
+    #[test]
+    fn a_limit_also_covers_a_refusal_and_cannot_certify_the_state_of_the_work() {
+        let back = Handback::from_completion(claim("delegate"), &kernel::Completion::Limit, "city");
+        let signal = back
+            .signal(
+                SignalId::parse("handback-5").unwrap(),
+                Address::parse("lab/room1").unwrap(),
+                TimeMs::new(95),
+            )
+            .unwrap();
+        let text = signal.payload().as_map()["text"].as_str().unwrap();
+        assert!(text.contains("lab/helper"), "{text}");
+        assert_eq!(signal.from(), "delegate");
+        for reason in ["limit", "empty answer", "refusal"] {
+            assert!(text.contains(reason), "{text}");
+        }
+        assert!(!text.contains("did not finish the work"), "{text}");
+        assert_eq!(Handback::from_signal(&signal).unwrap(), Some(back));
     }
 
     #[test]

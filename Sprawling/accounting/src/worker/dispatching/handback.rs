@@ -115,11 +115,7 @@ recovery: {}
             digest,
             child.who.clone(),
         );
-        let back = collab::Handback::of(
-            claim,
-            matches!(child.completion, kernel::Completion::Done(_)),
-            CITY_VERIFIER,
-        );
+        let back = collab::Handback::from_completion(claim, &child.completion, CITY_VERIFIER);
         let signal = back
             .in_workshop(
                 self.collaborating.workshops.get(parent),

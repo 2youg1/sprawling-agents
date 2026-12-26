@@ -150,6 +150,8 @@ impl CommandDesk {
 /-! ### 父房间的阻塞说明
 
 `accounting::worker::dispatching::handback` 送出子房间的回程之前，将此刻父房间的图和汇合集借给 `collab::Handback::in_workshop`（collab §8）。已停与未启动的回程都带回它挡住的直接后继与负责人，完成的回程照旧。没有图时不凭旧消息猜测依赖。只在落地时说明，不改变图、重派或另外敲门。
+
+已启动的子 run 根据原来的 `Completion` 生成交回信。只把 `Done` 交给城市验证者确认结束。`Limit` 可能来自空回答、达到限制或外部执行器报告的拒绝（`Sprawling/runtime/src/run/harness.rs` 的 `HarnessStop::Refusal`、`Sprawling/runtime/spec/Run.lean` §8-37），`Cancelled` 表示取消。回信与对话都不得凭这两个结局宣称项目检查失败。
 -/
 
 /-! D54 交接时开不起来的子 run，写诊断，并以 `Handback::unstarted` 回到父房间（`accounting::worker::waking::handing` 的 `hand_over_at_call`、`accounting::worker::dispatching::handback` 的 `deliver_unstarted`；collab D19）

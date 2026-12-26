@@ -228,6 +228,8 @@ fn a_stopped_branch_names_what_waits_for_it_and_who_can_intervene() {
         panic!("a stopped node cannot become a result")
     };
     let text = back.payload().as_map()["text"].as_str().unwrap();
+    assert!(because.contains("limit"), "{because}");
+    assert!(!because.contains("done check"), "{because}");
     assert!(because.contains("lab/n4 waits for lab/n2"), "{because}");
     assert!(because.contains("owner: lab/room1"), "{because}");
     assert!(text.contains(&because), "{text}");
@@ -240,4 +242,42 @@ fn a_stopped_branch_names_what_waits_for_it_and_who_can_intervene() {
             .workshops
             .contains_key(&Address::parse(PARENT).unwrap())
     );
+}
+
+#[test]
+fn a_stop_without_a_graph_reports_the_run_ending_instead_of_a_failed_project_check() {
+    let dir = tempfile::tempdir().unwrap();
+    crate::worker::fixture::init_city(dir.path()).unwrap();
+    let mut worker = RunWorker::new(
+        dir.path(),
+        runtime::diagnostics::Diagnostics::off(),
+        crate::worker::fixture::hands(),
+    )
+    .unwrap();
+    let parent = Address::parse(PARENT).unwrap();
+    for (id, completion, reason) in [
+        (1, kernel::Completion::Limit, "limit"),
+        (2, kernel::Completion::Cancelled, "cancelled"),
+    ] {
+        let child = Dispatched {
+            run: RunId::from_bytes([id; 16]),
+            addr: Address::parse("lab/helper").unwrap(),
+            who: "lab/helper".to_owned(),
+            completion,
+        };
+        let arrived = worker.deliver_handback(&parent, &child).unwrap();
+        let signal = arrived.signal();
+        let Some(collab::Handback::Stopped { claim, because }) =
+            collab::Handback::from_signal(signal).unwrap()
+        else {
+            panic!("a stopped child must not join")
+        };
+        assert!(because.contains(reason), "{because}");
+        assert!(!because.contains("done check"), "{because}");
+        assert!(!because.contains("waits for"), "{because}");
+        let body = signal.payload().as_map()["text"].as_str().unwrap();
+        assert!(body.contains(&because));
+        assert!(body.contains(&claim.at().to_string()));
+        assert!(!worker.collaborating.joins.contains_key(&parent));
+    }
 }

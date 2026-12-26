@@ -91,3 +91,42 @@ fn waiting_names_only_direct_unfinished_dependents_that_have_not_been_handed_dow
     assert!(graph.waiting_for(&source, &[&source].into()).is_empty());
     assert_eq!(graph.handed(), &held);
 }
+
+#[test]
+fn a_refusal_names_the_waiting_room_even_when_the_contract_uses_a_short_id() {
+    let source = NodeId::parse("lab/source").unwrap();
+    let source_contract = NodeContract::new(
+        source.clone(),
+        "collect records".to_owned(),
+        BTreeSet::new(),
+        Vec::new(),
+        Address::parse(source.as_str()).unwrap(),
+        "lab/room1".to_owned(),
+        "records exist".to_owned(),
+        "stop when ready".to_owned(),
+    )
+    .unwrap();
+    let graph = Underway::new(
+        Workshop::new(vec![source_contract, node("report", &["lab/source"])]).unwrap(),
+        [source.clone()].into(),
+        crate::DelegateDesk::new(
+            kernel::Depth::Root,
+            Address::parse("lab").unwrap(),
+            crate::StartCheck::new(|_room: &Address| Ok(())),
+        ),
+    );
+    let hash = kernel::B3Hash::digest(b"refused");
+    let claim = crate::Claim::new(source, Locator::cas(hash), hash, "lab/source".to_owned());
+    let refusal = AxError::failure(AxCode::ModelUnchosen, "select a model", "missing model")
+        .with_recovery("choose a model");
+    let back = crate::Handback::unstarted(claim, &refusal).in_workshop(Some(&graph), None);
+    let crate::Handback::Stopped { because, .. } = back else {
+        panic!("a refusal must not produce an artifact")
+    };
+    assert!(because.contains("E_MODEL_UNCHOSEN"));
+    assert!(because.contains("choose a model"));
+    assert!(
+        because.contains("lab/report waits for lab/source (owner: lab/room1)"),
+        "{because}"
+    );
+}
