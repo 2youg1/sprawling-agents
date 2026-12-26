@@ -20,6 +20,24 @@ release notes and their commits.
 
 ---
 
+## v0.20.0-261226
+
+The wire protocol moves from 84 to 87 and the ledger format stays at 2. Stop the city and verify a restorable backup before upgrading, then reload any open RefRain tabs.
+
+### RefRain
+
+- The city results page can page through older runs and show recorded commits, checks and evidence links. Pending approvals open the matching mailbox card. Results and checkpoint comparisons retain their recorded times and endpoints across reconnects (#520, #522, #533, #534, #542, #543).
+- Inspect recent replies and calls with unknown outcomes after an interruption, then draft a handoff to the original room on request. Project assignments carry explicit completion criteria, and each dispatch links to its own run (#521, #528, #536).
+- Open local files directly from the first visit. City names and building paths wrap on narrow screens (#526, #538).
+
+### Project review and delegated work
+
+- Project admission ties declared checks and their exit status to the reviewed commit. The review queue follows project permissions (#523).
+- Workshop handbacks identify the child run, include links to its recorded evidence, explain which work is waiting and report individual dispatch refusals. Room addresses with spaces survive the handback, and private checkouts restore empty room directories (#524, #531, #532, #535, #539).
+- Releasing a run also stops the remaining processes owned by its commands on Linux, macOS and Windows (#527).
+
+Kasanagi artifacts remain candidates pending [release acceptance](maintain/kasanagi-release.md#acceptance-evidence).
+
 ## v0.19.3-261207
 
 - Mei recovers within the same turn when a model calls an unsupported tool or supplies invalid Python arguments. It rejects the entire batch, prompts the model to retry and preserves the Python interpreter state. Calyx includes usage from discarded responses in the session total (#469).

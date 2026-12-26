@@ -1,9 +1,9 @@
-sprawling <!-- xtask:begin workspace_version -->0.19.3<!-- xtask:end --> 修复了 Mei 因模型调用不支持的工具或传入无效 Python 参数而中断当前轮次的问题。Mei 会拒绝整批调用，向模型说明如何重试，并保留 Python 解释器的已有状态。Calyx 会把被拒绝响应的用量计入会话总量。
+sprawling <!-- xtask:begin workspace_version -->0.20.0<!-- xtask:end --> 让你在 RefRain 的城市结果页翻阅历史运行，查看记录中的提交和检查，或直接打开对应的待审批事项。运行意外中断时，可以检查最近的回复和结果未确认的调用，再按需起草交接。项目合入审核会核对检查所针对的提交及退出状态。
 
-Wire 协议版本为 84，账本格式为 2。Kasanagi 0.19.3 候选制品留在 GitHub Actions，等待 A1–A9 验收和独立安全审阅。
+Wire 协议从 84 升至 87，账本格式仍为 2。升级前请停止城市并确认备份可恢复，升级后重新加载已打开的 RefRain 标签页。Kasanagi 0.20.0 候选制品留在 GitHub Actions，等待 A1–A9 验收和独立安全审阅。
 
 ---
 
-sprawling 0.19.3 keeps the current Mei turn running when the model calls an unsupported tool or sends invalid Python arguments. Mei rejects the entire batch, tells the model how to retry, and preserves the existing Python interpreter state. Calyx includes usage from discarded responses in the session total.
+sprawling 0.20.0 lets you browse older runs in RefRain's city results, see their recorded commits and checks, and open the matching mailbox item for a pending approval. After an interruption, you can inspect recent replies and calls with unknown outcomes and draft a handoff on request. Project admission checks the commit and exit status recorded for each declared check.
 
-The wire protocol is version 84 and the ledger format is 2. Kasanagi 0.19.3 candidates remain in GitHub Actions pending A1–A9 acceptance and an independent security review.
+The wire protocol moves from 84 to 87 and the ledger format stays at 2. Stop the city and verify a restorable backup before upgrading, then reload any open RefRain tabs. Kasanagi 0.20.0 candidates remain in GitHub Actions pending A1–A9 acceptance and an independent security review.
