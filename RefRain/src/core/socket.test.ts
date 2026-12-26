@@ -272,6 +272,37 @@ describe("the browser half", () => {
     },
   );
 
+  test("a draft can check received session changes without applying a later batch early", () => {
+    install();
+    const painting = waitForPaint();
+    const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
+    const socket = FakeSocket.opened[0];
+    socket?.onopen?.();
+    const hear = (value: unknown) => socket?.onmessage?.({ data: JSON.stringify(value) });
+    hear({ welcome: { wire_v: WIRE_V, schema: WIRE_HASH } });
+    const addr = "docs/worker";
+    const event = {
+      v: 1,
+      kind: "session_opened",
+      who: addr,
+      addr,
+      run: "00000000-0000-4000-8000-000000000003",
+      prev: "0".repeat(64),
+      t: 10,
+      data: { carried: false },
+    };
+    hear({ event: { ...event, seq: 1 } });
+    expect(get(conn.belief).sessions[addr]).toBeUndefined();
+    conn.flushReceived();
+    expect(get(conn.belief).sessions[addr]).toBe(Seq.make(1));
+    hear({ event: { ...event, seq: 2 } });
+    expect(painting).toHaveLength(2);
+    painting[0]?.();
+    expect(get(conn.belief).sessions[addr]).toBe(Seq.make(1));
+    painting[1]?.();
+    expect(get(conn.belief).sessions[addr]).toBe(Seq.make(2));
+  });
+
   test("retries after consuming the old connection's frames and closes that connection", () => {
     install();
     const painting = waitForPaint();

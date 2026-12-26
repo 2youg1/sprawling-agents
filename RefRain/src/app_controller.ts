@@ -132,7 +132,8 @@ export function appController() {
       if (next.item?.kind === "workspace-file") chooseSubject("files");
       else if (next.item !== undefined) chooseSubject("session");
     }
-    if (switched) closeNavigation(false);
+    if (composing && subject() === "files" && !split()) setDraft(true);
+    if (switched || composing) closeNavigation(false);
     if (arrived && next.kind !== "setup") {
       requestAnimationFrame(() => {
         if (view() !== next) return;

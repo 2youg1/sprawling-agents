@@ -74,6 +74,7 @@ export default function Stand(props: StandProps) {
     ...outer.conn,
     state: held(() => props.link),
     belief: kept.belief,
+    flushReceived: () => undefined,
     asking: {
       ...outer.conn.asking,
       ask: (query) => held(() => answer(query)),

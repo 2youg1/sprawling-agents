@@ -7203,6 +7203,106 @@
     "en": "evidence",
     "zh": "证据"
   },
+  "recovery_title": {
+    "en": "Check before continuing",
+    "zh": "核对现场"
+  },
+  "recovery_last": {
+    "en": "Latest recorded reply",
+    "zh": "最近一条回执"
+  },
+  "recovery_no_receipt": {
+    "en": "No matching reply in these records",
+    "zh": "这段记录里没有可核对的回执"
+  },
+  "recovery_reply": {
+    "en": "Model reply",
+    "zh": "模型回复"
+  },
+  "recovery_harness": {
+    "en": "Agent reply",
+    "zh": "外部 Agent 回复"
+  },
+  "recovery_tool": {
+    "en": "Tool call",
+    "zh": "工具调用"
+  },
+  "recovery_checkpoint": {
+    "en": "Last recorded commit",
+    "zh": "最后记录的提交"
+  },
+  "recovery_unpinned": {
+    "en": "Cannot confirm both recorded versions.",
+    "zh": "无法确认起止版本。"
+  },
+  "recovery_same": {
+    "en": "Both checkpoints record the same commit.",
+    "zh": "两次记录指向同一提交。"
+  },
+  "recovery_diff": {
+    "en": "Inspect recorded changes",
+    "zh": "查看已记录的改动"
+  },
+  "recovery_task": {
+    "en": "Original request",
+    "zh": "原任务"
+  },
+  "recovery_goal": {
+    "en": "Completion criteria",
+    "zh": "完成条件"
+  },
+  "recovery_partial": {
+    "en": "The start is outside this history or older records are missing. Check earlier entries in the ledger.",
+    "zh": "当前记录未覆盖开头或缺少较早的记录。请到事件账本核对。"
+  },
+  "recovery_next": {
+    "en": "A previous run was interrupted. First inspect the recorded replies, any outstanding operations and the file changes. Report what is confirmed and what still needs checking.",
+    "zh": "上一次运行意外中断。请先核对下列回执、待确认的操作和文件改动，说明哪些已经确认、哪些仍需检查。"
+  },
+  "recovery_caution": {
+    "en": "Check the current state before proceeding. Do not repeat a write, request or external action whose result is unknown.",
+    "zh": "继续前请核对现场。结果未知的写入、请求或外部操作不要重复执行。"
+  },
+  "recovery_draft": {
+    "en": "Review a handoff draft",
+    "zh": "查看接手草稿"
+  },
+  "recovery_place": {
+    "en": "Prepare a new draft in this room",
+    "zh": "在原房间起草新任务"
+  },
+  "recovery_copy": {
+    "en": "Copy the handoff draft",
+    "zh": "复制接手草稿"
+  },
+  "recovery_preview": {
+    "en": "Only the text below will go into the draft. Review it in the room before sending.",
+    "zh": "只会放入下方文字。请在原房间检查后自行发送。"
+  },
+  "recovery_kept": {
+    "en": "The room or its draft has changed, or storage is unavailable. You can copy this text. Nothing was sent.",
+    "zh": "房间或草稿已变化，或无法确认存储状态。可复制这段文字，尚未发送。"
+  },
+  "recovery_busy": {
+    "en": "Another run is active in that room. Wait for it to finish before starting a new task.",
+    "zh": "原房间已有任务在运行，请等它结束后再起草新任务。"
+  },
+  "recovery_unconfirmed": {
+    "en": "The history does not confirm this interruption. Check the ledger before taking action.",
+    "zh": "这段历史尚未确认本次中断，请先核对账本。"
+  },
+  "recovery_no_pending": {
+    "en": "No unresolved tool calls found in these records.",
+    "zh": "这段记录里没有待核对的工具调用。"
+  },
+  "recovery_recent": {
+    "en": "Checking the records for this run…",
+    "zh": "正在核对这次运行的记录…"
+  },
+  "recovery_attention": {
+    "en": "Calls to check",
+    "zh": "待核对的调用"
+  },
   "run_goal": {
     "en": "what counts as done",
     "zh": "做到什么算完"

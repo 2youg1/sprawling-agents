@@ -106,6 +106,7 @@ function disconnected(): Opening {
     conn: {
       state: readable<LinkState>({ kind: "idle" }),
       belief: createBelief(() => 0).belief,
+      flushReceived: () => undefined,
       live: readable({}),
       asking: {
         ask: () => readable<Answer | undefined>(undefined),

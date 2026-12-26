@@ -49,6 +49,7 @@ import type {
 export interface Connection {
   readonly state: Readable<LinkState>;
   readonly belief: Readable<Belief>;
+  readonly flushReceived: () => void;
   readonly asking: Asking;
 
   readonly live: Readable<Readonly<Partial<Record<RunId, Tail>>>>;
@@ -367,6 +368,7 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
   return {
     state,
     belief: store.belief,
+    flushReceived: drain,
     asking,
     unsent: unsent.count,
     receipts,
