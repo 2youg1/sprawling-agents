@@ -3,8 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { Answer, EventKind, EventRecord, Query } from "../../wire";
-import { Address, B3Hash, GitOid, RunId, Seq, TimeMs } from "../../wire";
+import { createUniqueId } from "solid-js";
+import type { Answer, ApprovalItem, EventKind, EventRecord, Query } from "../../wire";
+import { Address, ApprovalId, B3Hash, GitOid, Locator, RunId, Seq, TimeMs } from "../../wire";
 const ROOMS = [
   "release/ledger",
   "memory/gate",
@@ -110,6 +111,7 @@ export function finished(query: Query): Answer | undefined {
   };
 }
 import Results from "../city/results.solid";
+import Mailbox from "../mailbox/mailbox";
 import { ui } from "../../ui";
 import { GalleryCase } from "./case";
 import Stand from "./stand.solid";
@@ -117,6 +119,21 @@ import Stand from "./stand.solid";
 export default function ResultsCases() {
   const now = ui().now();
   const records = recordsAt(now);
+  const pending: ApprovalItem[] = records.flatMap((item) =>
+    item.kind === "approval_requested"
+      ? [
+          {
+            id: ApprovalId.make(`pending-${String(item.seq)}`),
+            actor: item.addr ?? item.who,
+            action_desc: String(item.data.action_desc),
+            artifact: Locator.make(`cas:b3-${"0".repeat(64)}`),
+            cluster_key: { class: "question", detail: String(item.seq) },
+            created: item.t,
+            tainted: false,
+          },
+        ]
+      : [],
+  );
   const stopped = [
     record(20, now - 7_200_000, "run_started", { task: "Review the guide links" }),
     record(20, now - 1_000, "run_frozen", { completion: "cancelled", cause: "process_died" }),
@@ -135,11 +152,12 @@ export default function ResultsCases() {
         <Stand
           link={{ kind: "live", city: "sprawling" }}
           unread={[]}
-          waiting={[]}
+          waiting={pending}
           answers={finished}
           records={records}
           children={() => (
             <>
+              <Mailbox asked={0} keyId={createUniqueId()} hint={(words) => words} />
               <Results />
             </>
           )}

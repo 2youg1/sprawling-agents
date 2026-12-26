@@ -8,8 +8,9 @@ import { describe, expect, test } from "bun:test";
 import type { RunBelief } from "../../core/belief";
 import type { Doing } from "../../core/doing";
 import { toFragment } from "../../core/route";
-import { Address, RunId, Seq, TimeMs } from "../../wire";
-import { resultsLookOf } from "./results";
+import { Address, ApprovalId, Locator, RunId, Seq, TimeMs, type ApprovalItem } from "../../wire";
+import { approvalCard } from "../mailbox/returning";
+import { cityResults, resultsLookOf } from "./results";
 
 function run(index: number, doing: Doing, more: Partial<RunBelief> = {}): RunBelief {
   return {
@@ -103,5 +104,94 @@ describe("the results city's rows", () => {
       { kind: "stopped", text: "limit" },
     ]);
     expect(look.bands[0]?.rows[0]?.wire.href).toBe(toFragment({ kind: "run", run: done.run }));
+  });
+});
+
+function question(id: number, detail: string, tainted = false): ApprovalItem {
+  return {
+    id: ApprovalId.make(`approval-${String(id)}`),
+    actor: "docs/worker",
+    action_desc: "Publish a report",
+    artifact: Locator.make(`cas:b3-${"1".repeat(64)}`),
+    cluster_key: { class: "question", detail },
+    created: TimeMs.make(100 - id),
+    tainted,
+  };
+}
+
+describe("the results city's approval cards", () => {
+  test("an approval can outlive a run and is counted independently of its own ending", () => {
+    const runs = [
+      ...Array.from({ length: 8 }, (_, n) => run(n, { kind: "frozen", completion: "done" })),
+      run(
+        8,
+        { kind: "frozen", completion: "cancelled" },
+        {
+          outcome: {
+            cause: "process_died",
+            seq: Seq.make(60),
+            at: TimeMs.make(1000),
+            failed: false,
+          },
+        },
+      ),
+      run(9, { kind: "frozen", completion: "cancelled" }),
+      run(10, {
+        kind: "awaiting_reply",
+        wait: { on: Address.make("lab/room1"), until: TimeMs.make(2_000) },
+      }),
+    ];
+    const pending = [question(1, "publish")];
+    const first = cityResults(runs, pending, "all", 5);
+    expect([first.listed, first.shown, first.rest, first.more]).toEqual([10, 7, 2, 3]);
+    expect(first.cards[0]?.first.id).toBe(pending[0]?.id);
+    expect(cityResults(runs, pending, "all", 10).shown).toBe(10);
+    expect(cityResults(runs, pending, "done", 5).total).toBe(8);
+    expect(cityResults(runs, pending, "interrupted", 5).total).toBe(1);
+    expect(cityResults(runs, [], "waiting", 5).total).toBe(0);
+  });
+
+  test("an empty mailbox clears a stale run request and loading is separate from empty", () => {
+    const runs = [run(1, { kind: "waiting" }, { ask: "stale" })];
+    expect(cityResults(runs, undefined, "waiting", 5)).toMatchObject({
+      loading: true,
+      cards: [],
+      runs: [],
+    });
+    expect(cityResults(runs, [], "all", 5)).toMatchObject({ loading: false, total: 0 });
+    expect(cityResults(runs, [question(1, "publish")], "all", 5).listed).toBe(1);
+  });
+
+  test("follow the original request through regrouping, never its replacement", () => {
+    const original = question(1, "same");
+    const other = question(2, "same");
+    expect(approvalCard([original, other], original.id)).toBe(other.id);
+    expect(approvalCard([other], original.id)).toBeUndefined();
+    expect(approvalCard([original], original.id)).toBe(original.id);
+  });
+
+  test("use the actual mailbox groups, with outside content separate and oldest first", () => {
+    const items = [
+      question(1, "same"),
+      question(2, "same"),
+      question(3, "same", true),
+      ...Array.from({ length: 5 }, (_, n) => question(n + 4, String(n))),
+    ];
+    const shown = cityResults([], items, "waiting", 5);
+    expect([shown.shown, shown.more, shown.total]).toEqual([5, 2, 7]);
+    const expanded = cityResults([], items, "waiting", 10);
+    expect(expanded.cards.map((card) => String(card.first.id))).toEqual([
+      "approval-8",
+      "approval-7",
+      "approval-6",
+      "approval-5",
+      "approval-4",
+      "approval-3",
+      "approval-2",
+    ]);
+    expect(expanded.cards.at(-1)?.items.map((each) => String(each.id))).toEqual([
+      "approval-2",
+      "approval-1",
+    ]);
   });
 });

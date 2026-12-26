@@ -6,7 +6,7 @@
 import { createEffect, createMemo, For, Show } from "solid-js";
 import { QUERIES } from "../../core/asking";
 import { approve } from "../../core/commands";
-import { fill, say } from "../../core/lang";
+import { fill, say, type Lang } from "../../core/lang";
 import { toFragment } from "../../core/route";
 import { storeValue } from "../../core/solid_store";
 import { ago } from "../../core/time";
@@ -99,6 +99,7 @@ function Approval(props: { readonly group: Group }) {
   return (
     <Decide
       kind="question"
+      approval={{ id: props.group.first.id, label: groupLabel(props.group, lang()) }}
       asker={fill(say(lang(), "wait_from"), { actor: props.group.first.actor })}
       at={ago(lang(), props.group.first.created, u.now())}
       choices={[
@@ -170,6 +171,17 @@ function Approval(props: { readonly group: Group }) {
   );
 }
 
+function groupLabel(group: Group, lang: Lang): string {
+  const parts = [
+    fill(say(lang, "wait_from"), { actor: group.first.actor }),
+    group.first.action_desc,
+  ];
+  if (group.items.length > 1)
+    parts.push(fill(say(lang, "wait_same"), { n: String(group.items.length) }));
+  if (group.first.tainted) parts.push(say(lang, "wait_tainted"));
+  return parts.join(" · ");
+}
+
 export default function Waiting(props: WaitingProps) {
   const u = ui();
   const queue = storeValue(u.conn.asking.ask(QUERIES.approvals));
@@ -184,7 +196,7 @@ export default function Waiting(props: WaitingProps) {
   return (
     <Show when={cards().length > 0}>
       <div class="my-pane flex flex-col gap-pane">
-        <For each={cards()} keyed={(group) => group.key}>
+        <For each={cards()} keyed={(group) => group.first.id}>
           {(group) => <Approval group={group()} />}
         </For>
       </div>

@@ -6,11 +6,12 @@
 import type { RunBelief } from "../../core/belief";
 import type { Lang } from "../../core/lang";
 import { fill, say } from "../../core/lang";
-import { outcomeOf } from "../../core/results";
+import { FIRST, outcomeOf, resultPage, resultsOf, type ResultTab } from "../../core/results";
 import type { Band, Outcome } from "../../core/results";
 import { toFragment } from "../../core/route";
 import { ago, clock } from "../../core/time";
-import type { RunId } from "../../wire";
+import type { ApprovalItem, RunId } from "../../wire";
+import { grouped } from "../talk/waiting";
 
 import { withoutSources } from "../talk/source_context";
 
@@ -112,4 +113,35 @@ function tailOf(run: RunBelief, outcome: Outcome | null, lang: Lang): Tail {
     case null:
       return { kind: "none" };
   }
+}
+
+export function cityResults(
+  runs: readonly RunBelief[],
+  pending: readonly ApprovalItem[] | undefined,
+  tab: ResultTab,
+  limit: number,
+) {
+  const groups = resultsOf(
+    runs.filter((run) => run.doing.kind !== "waiting"),
+    limit,
+  );
+  const cards = grouped(pending ?? []);
+  const onPage = tab === "all" || tab === "waiting";
+  const page = resultPage(groups, tab);
+  const current = onPage ? cards.slice(0, limit) : [];
+  const runCount = groups.reduce((sum, group) => sum + group.total, 0);
+  return {
+    counts: groups.map((group) => ({
+      outcome: group.outcome,
+      total: group.outcome === "waiting" ? cards.length : group.total,
+    })),
+    listed: runCount + cards.length,
+    rest: runs.length - runCount,
+    loading: onPage && pending === undefined,
+    runs: page.runs,
+    cards: current,
+    total: page.total + (onPage ? cards.length : 0),
+    shown: page.runs.length + current.length,
+    more: page.more + (onPage ? Math.min(FIRST, cards.length - current.length) : 0),
+  };
 }

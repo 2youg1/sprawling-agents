@@ -9,12 +9,22 @@ import { keymap, marks } from "../../core/keys";
 import { pressedOf } from "../../core/press";
 import { storeValue } from "../../core/solid_store";
 import Button from "./button.solid";
-import { answering, GLYPH, KEY, ordered, type Choice, type DecideKind } from "./decide_model";
+import {
+  answering,
+  decisionEntry,
+  GLYPH,
+  KEY,
+  ordered,
+  type ApprovalEntry,
+  type Choice,
+  type DecideKind,
+} from "./decide_model";
 import Glyph from "./glyph.solid";
 import { KbdMarks } from "./kbd.look";
 
 export interface DecideViewProps {
   readonly kind: DecideKind;
+  readonly approval?: ApprovalEntry;
   readonly asker: string;
   readonly at: string;
   readonly choices: readonly Choice[];
@@ -31,8 +41,7 @@ export default function Decide(props: DecideViewProps) {
       class="asks flex min-w-0 flex-col gap-snug rounded-card py-base pr-pane focus-visible:wash"
       role="group"
       tabindex={-1}
-      aria-labelledby={id}
-      data-entry=""
+      {...decisionEntry(id, props.approval)}
       data-decide={props.kind}
       onKeyDown={(event) => {
         if (event.isComposing) return;
