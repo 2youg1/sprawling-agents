@@ -38,7 +38,7 @@ import {
 } from "./composer";
 import { ComposerCommands, ComposerControls, ComposerFooter } from "./composer_controls";
 import { ComposerFrame, type ComposerFrameProps } from "./composer_frame";
-import { criteriaAt, dispatchGoal } from "./criteria";
+import { criteriaAt, dispatchGoal, takesCriteria } from "./criteria";
 import Criteria from "./criteria_view";
 import { draftAt } from "./draft";
 import { DropZone } from "./drop_zone";
@@ -270,6 +270,8 @@ export default function Composer(props: ComposerProps) {
       pick(chosen);
       return;
     }
+    const guard = takesCriteria(props.conversation, policy().mode) ? criteria().guard() : undefined;
+    if (guard?.() === false) return;
     markStart("send_shown");
     if (props.conversation !== undefined) {
       const origin = props.draft;
@@ -277,6 +279,7 @@ export default function Composer(props: ComposerProps) {
       void submitSpeech(u.conn, props.conversation, words, {
         goal: dispatchGoal(props.conversation.room, lang(), get(criteria().text)),
         criteriaVersion: criteria().version,
+        guard,
         taskVersion: keptDraft.version,
         effort: effort(),
         policy: policy(),
@@ -463,7 +466,14 @@ export default function Composer(props: ComposerProps) {
           return <TypedLine text={text()} box={fieldNode()} lit={focused() || text() !== ""} />;
         },
         get criteria() {
-          return <Criteria task={text()} target={props.conversation} draft={criteria()} />;
+          return (
+            <Criteria
+              task={text()}
+              target={props.conversation}
+              draft={criteria()}
+              focus={() => field.element?.focus()}
+            />
+          );
         },
         get under() {
           return (

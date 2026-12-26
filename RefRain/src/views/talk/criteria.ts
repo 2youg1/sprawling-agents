@@ -42,10 +42,18 @@ export function retryCondition(
   room: Address | null,
   mode: Mode,
   goal: string | null,
+  by?: string | null,
 ): string | null {
   if (room === null || room === MAYOR || mode !== "work") return null;
   const words = goal?.trim() ?? "";
-  return plannerGoal(words) ? words : null;
+  return words !== "" && (by !== "person" || plannerGoal(words)) ? words : null;
+}
+
+export function retryAssignment(
+  prior: PriorAssignment | undefined,
+  mode: Mode,
+): PriorAssignment | undefined {
+  return prior === undefined || mode === "work" ? prior : { ...prior, keepGoal: false };
 }
 
 export function retryGoal(room: Address, lang: Lang, prior?: PriorAssignment): string {
@@ -64,13 +72,51 @@ export function criteriaAt(door: PreferenceDoor, place: string | undefined) {
   const initial = draft?.read();
   let version = initial?.version ?? "";
   const text = writable(initial?.text ?? "");
+  const needsReview = writable(false);
+  let privateEdit = false;
+  let decision = 0;
+  let approved: { version: string; text: string } | undefined;
   const unkept = draft?.unkept ?? readable(false);
   const cleanupFailed = writable(
     draft !== undefined && initial?.text === "" && get(unkept) && !draft.empty(),
   );
 
+  function review(): boolean {
+    const words = get(text);
+    if (draft === undefined || words.trim() === "") return true;
+    const current = draft.read();
+    if (privateEdit && draft.stored() !== undefined) privateEdit = false;
+    const ready =
+      (version === current.version && words === current.text) ||
+      (approved?.version === current.version && approved.text === current.text) ||
+      privateEdit;
+    if (!ready) {
+      if (!get(needsReview)) decision++;
+      approved = undefined;
+    }
+    needsReview.set(!ready);
+    return ready;
+  }
+
+  function guard(): () => boolean {
+    const started = version;
+    const choice = decision;
+    return () => choice === decision && (started !== version || review());
+  }
+
+  function decide(keep: boolean): void {
+    if (!get(needsReview)) return;
+    decision++;
+    approved = keep ? draft?.read() : undefined;
+    if (!keep) text.set("");
+    needsReview.set(false);
+  }
+
   function write(words: string): void {
+    approved = undefined;
+    needsReview.set(false);
     version = draft?.write(words) ?? "";
+    privateEdit = draft?.stored() === undefined;
     text.set(words);
     if (!get(unkept)) cleanupFailed.set(false);
   }
@@ -87,11 +133,20 @@ export function criteriaAt(door: PreferenceDoor, place: string | undefined) {
     )
       return;
     if (!draft.clear(delivered, sent.goal)) cleanupFailed.set(true);
-    if (version === delivered && get(text).trim() === sent.goal) text.set("");
+    else if (!get(unkept)) cleanupFailed.set(false);
+    if (version === delivered && get(text).trim() === sent.goal) {
+      approved = undefined;
+      needsReview.set(false);
+      text.set("");
+    }
   }
 
   return {
     text,
+    needsReview,
+    review,
+    guard,
+    decide,
     write,
     accept,
     unkept,

@@ -365,10 +365,10 @@ describe("the exact condition version that left the composer", () => {
   test("a project retry can explicitly preserve either language's old default", () => {
     for (const lang of ["en", "zh"] as const) {
       const goal = say(lang, "talk_goal");
-      expect(retryCondition(room, "work", goal)).toBe(goal);
+      expect(retryCondition(room, "work", goal, "person")).toBe(goal);
       expect(retryCondition(room, "chat", goal)).toBeNull();
       expect(retryCondition(MAYOR, "work", goal)).toBeNull();
-      expect(retryCondition(room, "work", condition)).toBeNull();
+      expect(retryCondition(room, "work", condition, "person")).toBeNull();
       const prior = { addr: room, goal, keepGoal: true };
       expect(retryGoal(room, "en", prior)).toBe(goal);
       expect(retryGoal(Address.make("other/room"), "zh", prior)).toBe("");

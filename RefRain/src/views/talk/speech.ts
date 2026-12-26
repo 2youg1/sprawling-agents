@@ -15,6 +15,7 @@ import { Command, IdemKey } from "../../wire";
 import type { Address, AxError, RunId, Seq } from "../../wire";
 import {
   forgetStoredOperation,
+  pendingOperations,
   readStoredOperation,
   saveStoredOperation,
 } from "./attachment_storage";
@@ -34,11 +35,22 @@ interface Flight {
 
 type SpeechDoor = Pick<Connection, "state" | "receipts" | "command">;
 
+interface Refusal {
+  readonly error: AxError;
+  readonly words: string;
+  readonly goal: string;
+}
+
 export type SpeechState =
   | { readonly kind: "idle" }
   | { readonly kind: "preparing" }
-  | { readonly kind: "pending" | "unknown"; readonly flight: Flight }
-  | { readonly kind: "refused"; readonly error: AxError };
+  | {
+      readonly kind: "pending" | "unknown";
+      readonly flight: Flight;
+      readonly tabOnly?: boolean;
+      readonly failures?: readonly Refusal[] | undefined;
+    }
+  | { readonly kind: "refused"; readonly failures: readonly Refusal[] };
 
 const empty: SpeechState = { kind: "idle" };
 const RECEIPT_MS = 10_000;
@@ -56,21 +68,47 @@ const readFlight = Schema.decodeUnknownOption(
   }),
 );
 
+export function savedFlight(draft: string, stored: unknown): Flight | undefined {
+  for (const candidate of pendingOperations(stored)) {
+    const flight = Option.getOrNull(readFlight(candidate));
+    if (flight === null || keyOf(flight.command) !== flight.key) continue;
+    if ("dispatch" in flight.command) {
+      const { addr, resume } = flight.command.dispatch;
+      if (
+        resume == null
+          ? draft !== addr && !draft.startsWith(`${addr}:`)
+          : draft !== draftPlace(addr, resume)
+      )
+        continue;
+    }
+    return flight;
+  }
+  return undefined;
+}
+
+function recover(draft: string, stored: unknown): void {
+  const state = get(byDraft).get(draft);
+  if (state !== undefined && state.kind !== "refused") return;
+  const flight = savedFlight(draft, stored);
+  if (flight !== undefined) set(draft, { kind: "unknown", flight, failures: state?.failures });
+}
+
 export function loadSpeech(key: string): Promise<void> {
   const underway = loading.get(key);
   if (underway !== undefined) return underway;
-  const reading = readStoredOperation(key).then((stored) => {
-    const flight = Option.getOrNull(readFlight(stored));
-    if (
-      flight !== null &&
-      keyOf(flight.command) === flight.key &&
-      get(byDraft).get(key) === undefined
-    ) {
-      set(key, { kind: "unknown", flight });
-    }
-  });
+  const reading = Promise.all([readStoredOperation(key), loadAttachments(key)]).then(([stored]) =>
+    recover(key, stored),
+  );
   loading.set(key, reading);
   return reading;
+}
+
+function retire(draft: string, key: IdemKey): void {
+  const clearing = forgetStoredOperation(draft, key, (older) => recover(draft, older));
+  loading.set(
+    draft,
+    clearing.then(() => undefined),
+  );
 }
 
 function set(key: string, value: SpeechState): void {
@@ -103,7 +141,7 @@ export function watchSpeech(
   const receipts = storeValue(conn.receipts);
   const connection = storeValue(conn.state);
   createEffect(draft, (place) => {
-    if (place !== undefined) void Promise.all([loadAttachments(place), loadSpeech(place)]);
+    if (place !== undefined) void loadSpeech(place);
   });
   function reconcile(place: string): void {
     const prior = get(byDraft).get(place);
@@ -158,10 +196,12 @@ export interface SpeechTarget {
 interface DispatchChoice extends Pick<Dispatch, "effort" | "policy" | "goal"> {
   readonly criteriaVersion?: string | undefined;
   readonly taskVersion?: string | undefined;
+  readonly guard?: (() => boolean) | undefined;
   readonly onDispatch?: ((task: string) => void) | undefined;
 }
 
-export type SpeechResult = "sent" | "offline" | "image-unavailable" | "image-failed" | "busy";
+export type SpeechResult =
+  "sent" | "offline" | "image-unavailable" | "image-failed" | "busy" | "changed";
 
 function keyOf(command: Command): IdemKey | null {
   return "dispatch" in command
@@ -195,7 +235,7 @@ export async function submitSpeech(
   choice: DispatchChoice,
 ): Promise<SpeechResult> {
   const draft = draftPlace(target.room, target.session);
-  await Promise.all([loadAttachments(draft), loadSpeech(draft)]);
+  await loadSpeech(draft);
   const state = get(byDraft).get(draft);
   if (state?.kind === "pending" || state?.kind === "unknown" || state?.kind === "preparing")
     return "busy";
@@ -211,15 +251,19 @@ export async function submitSpeech(
   const encoded = crops.length === 0 ? [] : await Promise.all(crops.map(encodeImage));
   const images = encoded.filter((image): image is string => image !== null);
   if (images.length !== encoded.length) {
-    set(draft, empty);
+    set(draft, state ?? empty);
     return "image-failed";
   }
   if (get(conn.state).kind !== "live") {
-    set(draft, empty);
+    set(draft, state ?? empty);
     return "offline";
   }
   const task = withSources(words, attachments);
-  const { onDispatch, criteriaVersion, taskVersion, ...options } = choice;
+  const { onDispatch, criteriaVersion, taskVersion, guard, ...options } = choice;
+  if (guard?.() === false) {
+    set(draft, state ?? empty);
+    return "changed";
+  }
   const command =
     target.run === undefined
       ? dispatch({
@@ -232,7 +276,7 @@ export async function submitSpeech(
       : steer(target.run, task, images);
   const key = keyOf(command);
   if (key === null) {
-    set(draft, empty);
+    set(draft, state ?? empty);
     return "offline";
   }
   const flight = {
@@ -244,19 +288,15 @@ export async function submitSpeech(
     attachments: attachments.map(({ id }) => id),
     beganAt: Date.now(),
   };
-  await saveStoredOperation(draft, flight);
-  if (get(conn.state).kind !== "live") {
-    void forgetStoredOperation(draft, key);
-    set(draft, empty);
-    return "offline";
-  }
-  if (!conn.command(command)) {
-    void forgetStoredOperation(draft, key);
-    set(draft, empty);
-    return "offline";
+  const stored = await saveStoredOperation(draft, flight);
+  const changed = guard?.() === false;
+  if (changed || get(conn.state).kind !== "live" || !conn.command(command)) {
+    set(draft, state ?? empty);
+    if (stored) retire(draft, key);
+    return changed ? "changed" : "offline";
   }
   if ("dispatch" in command) onDispatch?.(task);
-  set(draft, { kind: "pending", flight });
+  set(draft, { kind: "pending", flight, tabOnly: !stored });
   return "sent";
 }
 
@@ -266,20 +306,26 @@ export function reconcileSpeech(conn: SpeechDoor, draft: string): string | null 
   const receipt = get(conn.receipts).get(state.flight.key);
   if (receipt?.kind === "accepted") {
     removeAttachments(draft, state.flight.attachments);
-    set(draft, empty);
-    void forgetStoredOperation(draft, state.flight.key);
+    set(
+      draft,
+      state.failures === undefined ? empty : { kind: "refused", failures: state.failures },
+    );
+    retire(draft, state.flight.key);
     return state.flight.words;
   }
   if (receipt?.kind === "refused") {
-    set(draft, { kind: "refused", error: receipt.error });
-    void forgetStoredOperation(draft, state.flight.key);
+    const { command, words } = state.flight;
+    const goal = "dispatch" in command ? command.dispatch.goal : "";
+    const failure = { error: receipt.error, words, goal };
+    set(draft, { kind: "refused", failures: [...(state.failures ?? []), failure] });
+    retire(draft, state.flight.key);
     return null;
   }
   if (
     state.kind === "pending" &&
     (get(conn.state).kind !== "live" || Date.now() - state.flight.beganAt >= RECEIPT_MS)
   ) {
-    set(draft, { kind: "unknown", flight: state.flight });
+    set(draft, { ...state, kind: "unknown" });
   }
   return null;
 }
@@ -288,6 +334,6 @@ export function recheckSpeech(conn: SpeechDoor, draft: string): void {
   const state = get(byDraft).get(draft);
   if (state?.kind !== "unknown" || get(conn.state).kind !== "live") return;
   if (conn.command(state.flight.command)) {
-    set(draft, { kind: "pending", flight: { ...state.flight, beganAt: Date.now() } });
+    set(draft, { ...state, kind: "pending", flight: { ...state.flight, beganAt: Date.now() } });
   }
 }

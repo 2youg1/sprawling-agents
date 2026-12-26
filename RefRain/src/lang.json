@@ -9143,6 +9143,18 @@
     "en": "received by the city",
     "zh": "城市已接收"
   },
+  "talk_check_tab_only": {
+    "en": "Keep this tab open. Only this tab can check the receipt for this message.",
+    "zh": "请保留此标签页。只有这里能核对这条消息的回执。"
+  },
+  "talk_check_message": {
+    "en": "Receipt unconfirmed. Checking again resends the original message below with the same request ID.",
+    "zh": "尚未确认回执。再次核对会用原请求编号重发下面这条消息。"
+  },
+  "talk_refused_original": {
+    "en": "View the rejected message",
+    "zh": "查看被拒绝的原消息"
+  },
   "talk_delivery_unknown": {
     "en": "Receipt unconfirmed. Your draft is still here.",
     "zh": "尚未确认回执。草稿仍保留在此处。"
@@ -9260,8 +9272,20 @@
     "zh": "浏览器未能清除已保存的完成条件。刷新后它可能重新出现，下次派活前请核对。"
   },
   "talk_criteria_legacy": {
-    "en": "“{goal}” was once the default. Should this retry include it?",
-    "zh": "上次的条件与旧版默认文案相同。本次要保留「{goal}」吗？"
+    "en": "The previous assignment used “{goal}”. Include it this time?",
+    "zh": "上次的完成条件是「{goal}」。这次重发要保留吗？"
+  },
+  "talk_criteria_changed": {
+    "en": "The saved condition changed or is unavailable. Use “{goal}” for this assignment? Choose before sending.",
+    "zh": "保存的条件已变动或无法读取。本次派活要使用「{goal}」吗？请先选择，再发送。"
+  },
+  "talk_criteria_omit": {
+    "en": "Leave it out",
+    "zh": "本次不带条件"
+  },
+  "talk_criteria_keep": {
+    "en": "Use this condition",
+    "zh": "本次使用这条条件"
   },
   "talk_retry_without_criteria": {
     "en": "retry without condition",

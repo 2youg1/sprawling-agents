@@ -63,7 +63,11 @@ export function assignmentDraft(rows: Rows, prefix: string, at: string, field: D
 
   function clear(version: string, accepted: string): boolean {
     const key = slot(version);
-    const saved = rows.getItem(key);
+    const local = rows.getItem(key);
+    const retry = local === "" && get(rows.unkept).has(key);
+    const saved = retry ? rows.storedItem(key) : local;
+    if (saved === undefined) return false;
+    if (retry && saved === null) rows.forgetPending(key);
     if (saved === null && rows.storedItem(key) === undefined) {
       rows.stage(key, "");
       return false;

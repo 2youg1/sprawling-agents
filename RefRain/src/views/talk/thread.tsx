@@ -340,7 +340,12 @@ export default function Thread(props: ThreadProps) {
           what={failureWord()}
           error={failure() ?? undefined}
           settings={wayOut()}
-          retryCondition={retryCondition(props.run.addr, policy().mode, goal())}
+          retryCondition={retryCondition(
+            props.run.addr,
+            policy().mode,
+            goal(),
+            answer()?.opening?.dispatched_by,
+          )}
           onRetry={
             !emptyRun() ||
             answer()?.opening == null ||

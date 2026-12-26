@@ -113,8 +113,19 @@ test("an ended run leaves its draft ready to send as a follow-up", async () => {
   } as const;
   receipts.set(new Map([[sent.steer.idem, { kind: "refused", error }]]));
   expect(reconcileSpeech(door, key)).toBeNull();
-  expect(get(speechAt(key))).toEqual({ kind: "refused", error });
+  expect(get(speechAt(key))).toEqual({
+    kind: "refused",
+    failures: [{ error, words: "Elaborate", goal: "" }],
+  });
   expect(get(attachmentsAt(key))).toHaveLength(1);
+  const refused = get(speechAt(key));
+  expect(
+    await submitSpeech(door, { room, session: null, run: undefined }, "Another request", {
+      ...choice,
+      guard: () => false,
+    }),
+  ).toBe("changed");
+  expect(get(speechAt(key))).toBe(refused);
   expect(
     await submitSpeech(door, { room, session: null, run: undefined }, "Elaborate", choice),
   ).toBe("sent");
@@ -167,4 +178,31 @@ test("a work dispatch and its recheck keep the explicit condition and the same r
     expect(reconcileSpeech(door, key)).toBe(task);
   }
   expect(commands).toHaveLength(4);
+});
+
+test("conditions are checked after preparation and immediately before the wire send", async () => {
+  const room = Address.make("test/changed");
+  const commandLog: Command[] = [];
+  const door = {
+    state: writable<LinkState>({ kind: "live", city: null }),
+    receipts: writable<ReadonlyMap<IdemKey, CommandReceipt>>(new Map()),
+    command: (command: Command) => {
+      commandLog.push(command);
+      return true;
+    },
+  };
+  const target = { room, session: null, run: undefined };
+  let checked = 0;
+  const work = {
+    ...choice,
+    goal: "list broken links",
+    policy: { ...choice.policy, mode: "work" },
+    guard: () => ++checked === 1,
+  } as const;
+  expect(await submitSpeech(door, target, "check", work)).toBe("changed");
+  expect(commandLog).toEqual([]);
+  expect(get(speechAt(room)).kind).toBe("idle");
+  expect(await submitSpeech(door, target, "check", { ...work, guard: () => true })).toBe("sent");
+  expect(commandLog).toHaveLength(1);
+  expect(commandLog[0]).toMatchObject({ dispatch: { goal: work.goal } });
 });

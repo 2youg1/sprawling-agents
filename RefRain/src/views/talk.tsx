@@ -12,7 +12,7 @@ import { forkAsked } from "../core/forking";
 import { fill, say } from "../core/lang";
 import { landingOf, sentFrom, type Landing, type Sent } from "../core/landing";
 import { drawsCalls } from "../core/results";
-import { retryGoal, type PriorAssignment } from "./talk/criteria";
+import { retryAssignment, retryGoal, type PriorAssignment } from "./talk/criteria";
 import { MAYOR } from "../core/route";
 import { storeValue } from "../core/solid_store";
 import { lineIn } from "../core/stretches";
@@ -246,11 +246,12 @@ export default function Talk(props: TalkProps) {
       }
       return sent;
     }
+    const assignment = retryAssignment(prior, policy().mode);
     const sent = u.send(
       dispatch({
         addr: props.address,
         task: words,
-        goal: retryGoal(props.address, lang(), prior),
+        goal: retryGoal(props.address, lang(), assignment),
         effort: effort(),
         policy: policy(),
       }),
@@ -258,7 +259,7 @@ export default function Talk(props: TalkProps) {
     if (sent) {
       noteDispatch(words);
       setDelivery(leftTheBox(words, hear()));
-      awaitAnswer(words, prior);
+      awaitAnswer(words, assignment);
     }
     return sent;
   }
