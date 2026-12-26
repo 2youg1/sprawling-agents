@@ -3,13 +3,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { Address, RunId } from "../wire";
-import type { RunBelief } from "./belief";
+import type { Address, Command, IdemKey, RunId, Seq } from "../wire";
+import type { CommandReceipt } from "./socket";
 
 export interface Sent {
   readonly from: Address;
-  readonly task: string;
-  readonly known: ReadonlySet<RunId>;
+  readonly key: IdemKey;
 }
 
 export type Landing =
@@ -17,27 +16,19 @@ export type Landing =
   | { readonly kind: "here" }
   | { readonly kind: "elsewhere"; readonly run: RunId; readonly addr: Address };
 
-export function sentFrom(
-  from: Address,
-  task: string,
-  runs: Readonly<Record<RunId, RunBelief>>,
-): Sent {
-  return { from, task, known: new Set(Object.values(runs).map((run) => run.run)) };
+export function sentFrom(command: Command): Sent | null {
+  return "dispatch" in command ? { from: command.dispatch.addr, key: command.dispatch.idem } : null;
 }
 
-export function landingOf(sent: Sent, runs: Readonly<Record<RunId, RunBelief>>): Landing {
-  const under = `${sent.from}/`;
-  const opened = Object.values(runs)
-    .filter(
-      (run) =>
-        !sent.known.has(run.run) &&
-        run.task === sent.task &&
-        run.addr !== null &&
-        (run.addr === sent.from || run.addr.startsWith(under)),
-    )
-    .sort((a, b) => (a.started ?? 0) - (b.started ?? 0) || a.lastSeq - b.lastSeq)
-    .at(0);
-  const addr = opened?.addr ?? null;
-  if (opened === undefined || addr === null) return { kind: "pending" };
-  return addr === sent.from ? { kind: "here" } : { kind: "elsewhere", run: opened.run, addr };
+export function landingOf(
+  sent: Sent,
+  receipts: ReadonlyMap<IdemKey, CommandReceipt>,
+  began: Seq | null,
+): Landing {
+  const receipt = receipts.get(sent.key);
+  if (receipt?.kind !== "accepted" || receipt.opening === undefined) return { kind: "pending" };
+  const { addr, run, seq } = receipt.opening;
+  if (began !== null && seq < began) return { kind: "pending" };
+  if (addr === sent.from) return { kind: "here" };
+  return addr.startsWith(`${sent.from}/`) ? { kind: "elsewhere", run, addr } : { kind: "pending" };
 }

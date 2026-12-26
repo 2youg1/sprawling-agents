@@ -6,9 +6,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { get } from "./store";
 
+import { landingOf } from "./landing";
 import { plainDial } from "./line";
 import { openConnection } from "./socket";
-import { IdemKey, WIRE_HASH, WIRE_V } from "../wire";
+import { Address, CITY_RUN, IdemKey, RunId, Seq, WIRE_HASH, WIRE_V } from "../wire";
 import type { AxError } from "../wire";
 
 class FakeSocket {
@@ -86,6 +87,135 @@ afterEach(() => {
 });
 
 describe("the browser half", () => {
+  test.each(["live", "backfill"])(
+    "a %s opening identifies the dispatch even after an acknowledgement",
+    (route) => {
+      install();
+      const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
+      const socket = FakeSocket.opened[0];
+      const hear = (frame: object): void => socket?.onmessage?.({ data: JSON.stringify(frame) });
+      socket?.onopen?.();
+      hear({
+        welcome: {
+          wire_v: WIRE_V,
+          schema: WIRE_HASH,
+          resume_from: 10,
+          city: null,
+          epoch: "a".repeat(64),
+        },
+      });
+      const key = IdemKey.make(`idem1-${"1".repeat(32)}`);
+      const another = IdemKey.make(`idem1-${"2".repeat(32)}`);
+      const run = RunId.make("00000000-0000-4000-8000-000000000001");
+      const addr = Address.make("shop/ours");
+      const record = {
+        seq: 11,
+        prev: "0".repeat(64),
+        t: 1,
+        v: 1,
+        who: "city",
+        run,
+        addr,
+        kind: "run_started",
+        data: { idem: key, task: "changed", goal: "" },
+      };
+      hear({ accepted: key });
+      expect(get(conn.receipts).get(key)).toEqual({ kind: "accepted" });
+      if (route === "live") hear({ event: record });
+      else {
+        hear({ lagged: { from: 11, to: 11 } });
+        hear({
+          answered: {
+            ask_id: 1,
+            as_of: 11,
+            outcome: { answer: { history_range: { from: 11, to: 11, records: [record] } } },
+          },
+        });
+      }
+      hear({ accepted: key });
+      hear({ event: { ...record, seq: 12, addr: "shop/other" } });
+      expect(get(conn.receipts).get(key)).toEqual({
+        kind: "accepted",
+        opening: { run, addr, seq: Seq.make(11) },
+      });
+      hear({ event: { ...record, seq: 13, kind: "steer_received", data: { idem: another } } });
+      expect(get(conn.receipts).get(another)).toEqual({ kind: "accepted" });
+      hear({ event: { ...record, seq: 14, data: { idem: "wrong" } } });
+      const unreadable = IdemKey.make(`idem1-${"4".repeat(32)}`);
+      hear({
+        event: {
+          ...record,
+          seq: 15,
+          run: "00000000-0000-4000-8000-000000000003",
+          data: { idem: unreadable, task: 42 },
+        },
+      });
+      expect(get(conn.receipts).size).toBe(2);
+    },
+  );
+
+  test.each(["valid", "previous", "unreadable", "city"])(
+    "checks backfilled openings after a live closing record (%s)",
+    (source) => {
+      install();
+      const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
+      const socket = FakeSocket.opened[0];
+      const hear = (frame: object): void => socket?.onmessage?.({ data: JSON.stringify(frame) });
+      socket?.onopen?.();
+      hear({ welcome: { wire_v: WIRE_V, schema: WIRE_HASH, resume_from: 9, city: null } });
+      const key = IdemKey.make(`idem1-${"3".repeat(32)}`);
+      const run = RunId.make("00000000-0000-4000-8000-000000000003");
+      const addr = Address.make("shop/quick");
+      const opening = {
+        seq: 11,
+        prev: "0".repeat(64),
+        t: 1,
+        v: 1,
+        who: "city",
+        run: source === "city" ? CITY_RUN : run,
+        addr,
+        kind: "run_started",
+        data: { idem: key, task: source === "unreadable" ? 42 : "done" },
+      };
+      const from = Address.make("shop");
+      const landing = () =>
+        landingOf({ from, key }, get(conn.receipts), get(conn.belief).sessions[from] ?? null);
+      const begin = (seq: number) =>
+        hear({
+          event: {
+            ...opening,
+            seq,
+            run: CITY_RUN,
+            addr: from,
+            kind: "session_opened",
+            data: { carried: false },
+          },
+        });
+      begin(10);
+      hear({ lagged: { from: 11, to: 11 } });
+      hear({
+        event: { ...opening, seq: 12, run, kind: "run_frozen", data: { completion: "done" } },
+      });
+      if (source === "previous") begin(13);
+      hear({
+        answered: {
+          ask_id: 1,
+          as_of: 12,
+          outcome: { answer: { history_range: { from: 11, to: 11, records: [opening] } } },
+        },
+      });
+      expect(get(conn.belief).runs[run]?.doing).toEqual({ kind: "frozen", completion: "done" });
+      if (source === "unreadable" || source === "city") {
+        expect(get(conn.receipts).has(key)).toBe(false);
+      }
+      if (source === "valid") {
+        expect(landing()).toEqual({ kind: "elsewhere", run, addr });
+        begin(13);
+      }
+      expect(landing()).toEqual({ kind: "pending" });
+    },
+  );
+
   test("only the current history page can report a refusal", () => {
     install();
     const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
@@ -235,6 +365,9 @@ describe("the browser half", () => {
       epoch: "a".repeat(64),
     };
     first?.onmessage?.({ data: JSON.stringify({ welcome }) });
+    const request = IdemKey.make(`idem1-${"3".repeat(32)}`);
+    first?.onmessage?.({ data: JSON.stringify({ accepted: request }) });
+    expect(get(conn.receipts).has(request)).toBe(true);
     const record = {
       seq: 10,
       prev: "0".repeat(64),
@@ -255,6 +388,7 @@ describe("the browser half", () => {
     const renewed = { ...welcome, resume_from: 60, epoch: "b".repeat(64) };
     second?.onmessage?.({ data: JSON.stringify({ welcome: renewed }) });
 
+    expect(get(conn.receipts).has(request)).toBe(false);
     const asked: unknown[] | undefined = second?.sent
       .slice(1)
       .map((text): unknown => JSON.parse(text));
