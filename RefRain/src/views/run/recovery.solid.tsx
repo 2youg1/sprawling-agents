@@ -23,6 +23,7 @@ import {
 import Button from "../parts/button.solid";
 import Copy from "../parts/copy.solid";
 import Unanswered from "../parts/unanswered.solid";
+import { composerArrival } from "../shell/focus";
 import { emptyDraftStorage } from "../talk/attachment_storage";
 import { attachmentsAt, attachmentStorageAt } from "../talk/attachments";
 import { draftPlace } from "../talk/draft";
@@ -97,7 +98,9 @@ function Draft(props: { readonly report: Recovery; readonly room: Address | null
       setKept(true);
       return;
     }
-    u.go({ kind: "talk", address: room });
+    const destination = { kind: "talk", address: room } as const;
+    composerArrival.request(u.bar, destination);
+    u.go(destination);
   }
 
   return (
