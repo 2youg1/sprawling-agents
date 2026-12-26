@@ -30,5 +30,5 @@ export function silentTurn(turn: Turn, phase: Phase): boolean {
 }
 
 export function silentRun(turns: readonly Turn[], phase: Phase): boolean {
-  return phase === "frozen" && turns.every(wordless) && !turns.some(refused);
+  return phase === "frozen" && turns.every((turn) => silentTurn(turn, phase));
 }

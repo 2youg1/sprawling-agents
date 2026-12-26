@@ -29,6 +29,21 @@ function exec(outcome: Call["outcome"], output: Call["output"], answered: number
 }
 
 describe("the inspector's terminal", () => {
+  test("a frozen command has no live output, invented finish time or exit status", () => {
+    const waiting = exec("waiting", null, null);
+    for (const render of ["terminal", "generic"] as const) {
+      expect(printedOf({ ...waiting, render }, TAIL, true)).toMatchObject({
+        ending: { kind: "unknown" },
+        took: null,
+        finished: null,
+        live: false,
+        out: "",
+        err: "",
+        cut: 0,
+      });
+    }
+  });
+
   test("prints the live tail while the command runs", () => {
     expect(printedOf(exec("waiting", null, null), TAIL)).toEqual({
       line: "cargo nextest -p city",

@@ -124,6 +124,7 @@ const MARK: Record<Ending["kind"], GlyphName> = {
   code: "check",
   stopped: "cross",
   running: "pulse",
+  unknown: "ring",
   unread: "ring",
 };
 
@@ -135,6 +136,8 @@ function ended(lang: Lang, ending: Ending): string {
       return fill(say(lang, "mon_stopped"), { why: ending.why });
     case "running":
       return say(lang, "mon_running");
+    case "unknown":
+      return say(lang, "talk_call_unknown");
     case "unread":
       return say(lang, "mon_unread");
   }
@@ -250,6 +253,11 @@ export function Terminal(props: { readonly entries: readonly Entry[]; readonly t
                     <div class="flex min-h-control items-center gap-snug px-snug">
                       <span class="shrink-0 text-accent">{item().tool}</span>
                       <span class="min-w-0 truncate text-text-quiet">{item().subject}</span>
+                      <Show when={item().outcome === "unknown"}>
+                        <span class="ms-auto shrink-0 text-alert">
+                          {say(lang(), "talk_call_unknown")}
+                        </span>
+                      </Show>
                       <Show when={item().outcome === "failed"}>
                         <Glyph name="cross" size="sm" class="ms-auto shrink-0 text-alert" />
                       </Show>

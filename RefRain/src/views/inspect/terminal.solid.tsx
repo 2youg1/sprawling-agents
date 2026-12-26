@@ -21,6 +21,7 @@ import TextKey from "./text_key.look.solid";
 export interface InspectorTerminalProps {
   readonly call: Call;
   readonly tail: Tail;
+  readonly frozen?: boolean;
 }
 
 const WAITING = "…";
@@ -36,6 +37,8 @@ function ended(lang: Lang, ending: Ending): { readonly word: string; readonly in
       return { word: fill(say(lang, "mon_stopped"), { why: ending.why }), ink: "text-alert" };
     case "running":
       return { word: say(lang, "mon_running"), ink: "text-accent" };
+    case "unknown":
+      return { word: say(lang, "talk_call_unknown"), ink: "text-alert" };
     case "unread":
       return { word: say(lang, "mon_unread"), ink: "" };
   }
@@ -44,7 +47,7 @@ function ended(lang: Lang, ending: Ending): { readonly word: string; readonly in
 export default function InspectorTerminal(props: InspectorTerminalProps) {
   const u = ui();
   const lang = storeValue(u.lang);
-  const printed = createMemo(() => printedOf(props.call, props.tail));
+  const printed = createMemo(() => printedOf(props.call, props.tail, props.frozen));
   const drawn = createMemo(() => [
     ...(printed().out === "" ? [] : rows(printed().out).map((row) => ({ alert: false, row }))),
     ...(printed().err === "" ? [] : rows(printed().err).map((row) => ({ alert: true, row }))),

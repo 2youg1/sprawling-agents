@@ -7,6 +7,7 @@ import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { readAnswer } from "../../core/answered";
 import { QUERIES } from "../../core/asking";
 import type { RunBelief } from "../../core/belief";
+import type { Doing } from "../../core/doing";
 import { runText } from "../../core/belief/runs";
 import { keymap } from "../../core/keys";
 import { fill, say } from "../../core/lang";
@@ -81,11 +82,15 @@ export default function Thread(props: ThreadProps) {
       ? null
       : (answer.endpoints.chosen.find((each) => each.tag === "main")?.max_output_tokens ?? null);
   });
-  const frozen = createMemo(() => props.run.doing.kind === "frozen");
+  const current = createMemo<Doing>(() => {
+    const closing = answer()?.closing;
+    return closing == null ? props.run.doing : { kind: "frozen", completion: closing.completion };
+  });
+  const frozen = createMemo(() => current().kind === "frozen");
   const phase = createMemo<Phase>(() => (frozen() ? "frozen" : "live"));
   const word = createMemo(() => {
-    const doing = props.run.doing;
-    return answer()?.closing?.completion ?? (doing.kind === "frozen" ? doing.completion : null);
+    const doing = current();
+    return doing.kind === "frozen" ? doing.completion : null;
   });
   const interrupted = createMemo(
     () =>
@@ -131,7 +136,7 @@ export default function Thread(props: ThreadProps) {
   const lineSaysIt = createMemo(
     () =>
       whole() &&
-      (props.run.doing.kind === "calling" || props.run.doing.kind === "waiting") &&
+      (current().kind === "calling" || current().kind === "waiting") &&
       (turns()
         .at(-1)
         ?.calls.some((call) => call.outcome === "waiting") ??
@@ -209,7 +214,7 @@ export default function Thread(props: ThreadProps) {
   );
 
   const posture = createMemo((): string => {
-    const doing = props.run.doing;
+    const doing = current();
     switch (doing.kind) {
       case "thinking":
         return fill(say(lang(), "talk_thinking"), { who: who() });
@@ -293,7 +298,7 @@ export default function Thread(props: ThreadProps) {
               who={who()}
               model={stated()[at()] ?? null}
               live={phase()}
-              doing={at() === turns().length - 1 && !frozen() ? props.run.doing : undefined}
+              doing={frozen() || at() === turns().length - 1 ? current() : undefined}
               showEmpty={!emptyRun()}
               ceiling={ceiling()}
               whole={whole()}
@@ -333,7 +338,11 @@ export default function Thread(props: ThreadProps) {
           error={failure() ?? undefined}
           settings={wayOut()}
           onRetry={
-            !emptyRun() || props.onRetry === undefined
+            !emptyRun() ||
+            answer()?.opening == null ||
+            answer()?.closing == null ||
+            task().trim() === "" ||
+            props.onRetry === undefined
               ? undefined
               : () => {
                   props.onRetry?.(task());
@@ -356,7 +365,7 @@ export default function Thread(props: ThreadProps) {
             <i />
           </span>
           <span>{posture()}</span>
-          <Show when={props.run.doing.kind === "thinking"}>
+          <Show when={current().kind === "thinking"}>
             <SteerPin />
           </Show>
         </div>
@@ -372,7 +381,7 @@ export default function Thread(props: ThreadProps) {
               },
             ]}
             mark="none"
-            wire={{ role: "status", "data-wear": phaseOf(props.run.doing) }}
+            wire={{ role: "status", "data-wear": phaseOf(current()) }}
           />
         </div>
       </Show>

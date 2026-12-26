@@ -20,6 +20,19 @@ const turn = (number: number, calls: readonly object[]): Turn =>
   });
 
 describe("a run's turns read as a terminal record and a code column", () => {
+  test("unfinished commands stop running when the run closes and keep their result unknown", () => {
+    const calls = turn(3, [
+      { at: 31, tool: "exec", outcome: "waiting" },
+      { at: 32, tool: "exec", outcome: "answered", exit_code: 0 },
+      { at: 33, tool: "edit", outcome: "waiting" },
+    ]);
+    expect(traceOf([calls]).entries[0]).toMatchObject({ ending: { kind: "running" } });
+    const { entries } = traceOf([calls], true);
+    expect(entries[0]).toMatchObject({ ending: { kind: "unknown" }, took: null });
+    expect(entries[1]).toMatchObject({ ending: { kind: "code", code: 0 } });
+    expect(entries[2]).toMatchObject({ outcome: "unknown" });
+  });
+
   test("a no-newline marker is neither a line nor a step of either counter", () => {
     const diff =
       "@@ -1,1 +1,2 @@\n-end\n\\ No newline at end of file\n+end\n+tail\n\\ No newline at end of file\n";

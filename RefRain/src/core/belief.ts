@@ -209,6 +209,7 @@ export function createBelief(now: () => number): BeliefStore {
       );
       return;
     }
+    if (run.doing.kind === "frozen") return;
     if ("said" in delta.increment) appendRunText(run, "saying", delta.increment.said);
     else appendRunText(run, "thinking", delta.increment.thought);
   }
@@ -232,7 +233,7 @@ export function createBelief(now: () => number): BeliefStore {
     const run = error.action.startsWith("steer") ? held.runs[error.subject] : undefined;
     batch(() => {
       if (run !== undefined && run.doing.kind !== "frozen") {
-        folded(held, run.run, { ...run, doing: PHASES.run_frozen });
+        folded(held, run.run, { ...run, doing: PHASES.run_frozen, ask: null, outcome: undefined });
       }
       written({ ...current, refusal: error, notices });
     });

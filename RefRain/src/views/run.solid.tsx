@@ -72,7 +72,7 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
   const lastCheckpoint = createMemo(() => lastCheckpointIn(turns()));
   const live = createMemo(() => {
     const run = shown();
-    return run !== undefined && run.doing.kind !== "frozen";
+    return run !== undefined && run.doing.kind !== "frozen" && rounds()?.closing == null;
   });
   const room = createMemo(() => shown()?.addr ?? null);
   const changedTo = createMemo(() =>
@@ -103,6 +103,7 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
     return start === null || end === null || turns().length === 0 ? undefined : { start, end };
   });
   const tail = createMemo<Share | null>(() => {
+    if (!live()) return null;
     switch (shown()?.doing.kind) {
       case "calling":
       case "awaiting_reply":
@@ -170,7 +171,15 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
           <Switch>
             <Match when={lens.id === "time"}>
               <Show when={range()} fallback={<EmptyState missing="run_no_turns" />}>
-                {(at) => <River turns={turns()} from={at().start} to={at().end} tail={tail()} />}
+                {(at) => (
+                  <River
+                    turns={turns()}
+                    from={at().start}
+                    to={at().end}
+                    tail={tail()}
+                    frozen={!live()}
+                  />
+                )}
               </Show>
             </Match>
             <Match when={lens.id === "turns"}>

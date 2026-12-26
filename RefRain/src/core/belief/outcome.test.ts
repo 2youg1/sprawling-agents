@@ -108,6 +108,110 @@ describe("the result that survives a reconnect", () => {
     expect(outcomes()).toEqual(["failed"]);
   });
 
+  test("an approval filed after a run closes does not reopen it on stream or snapshot", () => {
+    const request = event(ONE, 3, "approval_requested", { action_desc: "write" });
+    const city = {
+      active: 0,
+      buildings: [],
+      frozen: 1,
+      halted: [],
+      pursuits: [],
+      runs: [
+        {
+          run: ONE,
+          who: "hall/mayor",
+          frozen: true,
+          started: TimeMs.make(1),
+          last_seq: request.seq,
+          last_kind: request.kind,
+          completion: "done",
+          ask: "write",
+          outcome: { at: TimeMs.make(2), seq: Seq.make(2), failed: false },
+        },
+      ],
+    } as const;
+    const fromStream = createBelief(() => 0);
+    fromStream.apply(started(ONE, 1));
+    fromStream.apply(event(ONE, 2, "run_frozen", { completion: "done" }));
+    fromStream.apply(request);
+    const fromCity = createBelief(() => 0);
+    fromCity.adoptCity(request.seq, city);
+    const replayed = createBelief(() => 0);
+    replayed.adoptCity(request.seq, city);
+    replayed.apply(request);
+    for (const source of [fromStream, fromCity, replayed]) {
+      expect(get(source.belief).live).toEqual([]);
+      expect(get(source.belief).runs[ONE]).toMatchObject({
+        doing: { kind: "frozen", completion: "done" },
+        lastSeq: request.seq,
+        outcome: { at: 2, seq: 2 },
+        ask: null,
+      });
+      expect(source.apply(event(ONE, 4, "approval_requested", {}))).toBe(
+        "approval_requested.action_desc",
+      );
+      source.apply(event(ONE, 5, "signal_wait_started", { on: "lab/west", deadline_ms: 9000 }));
+      source.apply(event(ONE, 6, "pr_opened", { branch: "after" }));
+      expect(get(source.belief).live).toEqual([]);
+      expect(get(source.belief).runs[ONE]).toMatchObject({
+        doing: { kind: "frozen", completion: "done" },
+        pr: "after",
+        outcome: { at: 2, seq: 2 },
+        lastSeq: 6,
+      });
+    }
+  });
+
+  test("a late delta and an earlier summary cannot replace the recorded ending", () => {
+    const store = createBelief(() => 0);
+    store.apply(started(ONE, 1));
+    store.apply(event(ONE, 4, "run_frozen", { completion: "cancelled", cause: "process_died" }));
+    store.say({ run: ONE, increment: { said: "late answer" } });
+    store.say({ run: ONE, increment: { thought: "late thought" } });
+    expect(get(store.belief).runs[ONE]).toMatchObject({ saying: "", thinking: "" });
+    store.adoptCity(Seq.make(2), {
+      active: 0,
+      buildings: [],
+      frozen: 1,
+      halted: [],
+      pursuits: [],
+      runs: [
+        {
+          run: ONE,
+          who: "hall/mayor",
+          frozen: true,
+          last_seq: Seq.make(2),
+          last_kind: "run_frozen",
+          completion: "done",
+          outcome: { at: TimeMs.make(2), seq: Seq.make(2), failed: false },
+        },
+      ],
+    });
+    expect(get(store.belief).runs[ONE]).toMatchObject({
+      doing: { kind: "frozen", completion: "cancelled" },
+      outcome: { seq: 4, cause: "process_died" },
+      lastSeq: 4,
+    });
+  });
+
+  test("a local steer refusal must not turn a question into a recorded ending", () => {
+    const store = createBelief(() => 0);
+    store.apply(started(ONE, 1));
+    store.apply(event(ONE, 2, "approval_requested", { action_desc: "write" }));
+    store.refused({
+      action: "steer a run",
+      code: "E_INVALID_ARGS",
+      subject: ONE,
+      retry: "no",
+      recovery: "",
+      nearby: [],
+    });
+    expect(get(store.belief).runs[ONE]?.outcome).toBeUndefined();
+    expect(get(store.belief).runs[ONE]?.ask).toBeNull();
+    store.apply(event(ONE, 3, "run_frozen", { completion: "cancelled", cause: "process_died" }));
+    expect(get(store.belief).runs[ONE]?.outcome).toMatchObject({ seq: 3, cause: "process_died" });
+  });
+
   test("pending approval is dated from the question and leaves when it is resolved", () => {
     const store = createBelief(() => 0);
     store.apply(started(ONE, 1));

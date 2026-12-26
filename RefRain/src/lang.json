@@ -9071,6 +9071,10 @@
     "en": "what it did",
     "zh": "它做了什么"
   },
+  "talk_call_unknown": {
+    "en": "unconfirmed",
+    "zh": "结果未知"
+  },
   "talk_call_failed": {
     "en": "failed",
     "zh": "失败"

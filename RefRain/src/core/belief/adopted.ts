@@ -28,14 +28,19 @@ export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBe
     (held.lastSeq > summary.last_seq ||
       (held.lastSeq === summary.last_seq && held.sequenceFrom !== undefined))
   ) {
+    const closed =
+      summary.frozen &&
+      (held.doing.kind !== "frozen" ||
+        held.outcome === undefined ||
+        (summary.outcome?.seq ?? summary.last_seq) >= held.outcome.seq);
     const at = held.started ?? summary.started ?? null;
     const pr = held.pr ?? summary.pr ?? null;
     return {
       ...held,
       addr: held.addr ?? summary.addr ?? null,
       started: at,
-      doing: summary.frozen ? frozen(summary, held) : held.doing,
-      outcome: summary.frozen
+      doing: closed ? frozen(summary, held) : held.doing,
+      outcome: closed
         ? (summary.outcome ?? (held.doing.kind === "frozen" ? held.outcome : undefined))
         : held.outcome,
       ask: summary.frozen ? null : held.ask,
@@ -68,7 +73,7 @@ export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBe
     doing: summary.frozen ? frozen(summary, held) : going(summary, held),
     model: held?.model ?? null,
     pr: summary.pr ?? held?.pr ?? null,
-    ask: summary.ask ?? null,
+    ask: summary.frozen ? null : (summary.ask ?? null),
     local: false,
     saying: clearText ? "" : (held?.saying ?? ""),
     thinking: clearText ? "" : (held?.thinking ?? ""),

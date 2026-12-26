@@ -8,7 +8,7 @@ import { Option, Schema } from "effect";
 import type { Tail } from "../../core/live_output";
 import { Locator } from "../../wire";
 import type { Call, TimeMs } from "../../wire";
-import { lastedOf } from "../talk/timing";
+import { callStatus, lastedOf } from "../talk/timing";
 import { commandOf, type CeilingNote, type Ending } from "../monitor/trace";
 
 export interface Printed {
@@ -24,12 +24,13 @@ export interface Printed {
   readonly ceilings: readonly CeilingNote[];
 }
 
-export function printedOf(call: Call, tail: Tail): Printed {
+export function printedOf(call: Call, tail: Tail, frozen = false): Printed {
   const finished = call.answered ?? null;
   const took = lastedOf(call);
   const pinned = Option.getOrNull(Schema.decodeUnknownOption(Locator)(call.output?.pinned));
-  const live = call.outcome === "waiting";
-  const entry = call.render === "terminal" ? commandOf(call) : null;
+  const status = callStatus(call, frozen);
+  const live = status === "waiting";
+  const entry = call.render === "terminal" ? commandOf(call, frozen) : null;
   if (entry?.kind === "command") {
     return {
       line: entry.text,
@@ -50,7 +51,7 @@ export function printedOf(call: Call, tail: Tail): Printed {
     out: call.outcome === "failed" ? "" : answered,
     err: call.outcome === "failed" ? answered : "",
     cut: call.output?.cut ?? 0,
-    ending: null,
+    ending: status === "unknown" ? { kind: "unknown" } : null,
     took,
     finished,
     pinned,

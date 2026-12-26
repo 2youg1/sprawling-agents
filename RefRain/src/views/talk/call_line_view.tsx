@@ -22,7 +22,7 @@ import type { CallFigure, CallLineLook, CallVerdict } from "./call_line";
 import ForkButton from "./fork_button_view";
 import type { ForkEntry, ForkPlan } from "./forking";
 import SteerPin from "./steer_pin";
-import { NAMED_AFTER_MS, callTime, runningWords, ticker, tookWords } from "./timing";
+import { NAMED_AFTER_MS, callStatus, callTime, runningWords, ticker, tookWords } from "./timing";
 
 const MOVES = ["line.previous", "line.next", "line.open", "line.close"] as const;
 
@@ -114,9 +114,11 @@ export default function CallLine(props: {
 }) {
   const u = ui();
   const lang = storeValue(u.lang);
-  const tick = storeValue(() => (props.call.outcome === "waiting" ? ticker(u.now) : undefined));
+  const frozen = () => props.doing?.kind === "frozen";
+  const status = () => callStatus(props.call, frozen());
+  const tick = storeValue(() => (status() === "waiting" ? ticker(u.now) : undefined));
   const selected = storeValue(inspectorItems);
-  const time = createMemo(() => callTime(props.call, tick() ?? 0));
+  const time = createMemo(() => callTime(props.call, tick() ?? 0, frozen()));
   const opened = createMemo(() => {
     const item = rightItem(selected());
     return item?.kind === "call" && item.run === props.run && item.at === props.call.at;
@@ -178,8 +180,9 @@ export default function CallLine(props: {
     if (props.call.outcome === "failed") return null;
     const outcome = outcomeOf(props.call);
     if (outcome !== null) return { tone: "quiet", text: say(lang(), outcome) };
+    if (status() === "unknown") return { tone: "alert", text: say(lang(), "talk_call_unknown") };
     const span = time();
-    return props.call.outcome === "waiting" &&
+    return status() === "waiting" &&
       props.doing?.kind === "waiting" &&
       span.kind === "running" &&
       span.ms >= NAMED_AFTER_MS
@@ -197,13 +200,13 @@ export default function CallLine(props: {
     return {
       kind: kind.kind === "registered" ? say(lang(), kind.word) : kind.tool,
       subject: line.kind === "worded" ? fill(say(lang(), line.word), line.fills) : line.subject,
-      running: props.call.outcome === "waiting",
+      running: status() === "waiting",
       time: figure(),
       verdict: verdict(),
       failure,
       moves: MOVES,
       opened: opened(),
-      pinned: props.call.outcome === "waiting" && props.doing?.kind === "calling",
+      pinned: status() === "waiting" && props.doing?.kind === "calling",
       hint: failure === null ? when : `${failure} · ${when}`,
       wire: {
         type: "button",

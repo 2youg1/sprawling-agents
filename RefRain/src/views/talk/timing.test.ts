@@ -28,6 +28,14 @@ function call(
 }
 
 describe("a figure is a difference of two measured moments, or nothing", () => {
+  test("a frozen run has no clock for a call with no answer", () => {
+    expect(callTime(call("waiting", 10_000, null), 14_700, true)).toEqual({ kind: "unmeasured" });
+    expect(callTime(call("answered", 10_000, 11_200), 14_700, true)).toEqual({
+      kind: "landed",
+      took: { unit: "ms", n: 1_200 },
+    });
+  });
+
   test("a running call counts from its own moment, and only past a second", () => {
     expect(callTime(call("waiting", 10_000, null), 10_900)).toEqual({ kind: "starting" });
     expect(callTime(call("waiting", 10_000, null), 14_700)).toEqual({ kind: "running", ms: 4_700 });

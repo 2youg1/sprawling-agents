@@ -10,7 +10,7 @@ import { storeValue } from "../../core/solid_store";
 import { hhmmssms, isoInstant, lasted } from "../../core/time";
 import { ui } from "../../ui";
 import type { Turn } from "../../wire";
-import { tookOf, tookWords } from "../talk/timing";
+import { callStatus, tookOf, tookWords } from "../talk/timing";
 import { SHARES, callsOf, columnsOf, stretchesOf, windowOf, type Share } from "./lanes";
 
 const WORD: Record<Share, Key> = {
@@ -30,6 +30,7 @@ export default function River(props: {
   readonly from: number;
   readonly to: number;
   readonly tail: Share | null;
+  readonly frozen?: boolean;
 }) {
   const lang = storeValue(ui().lang);
   const [track, setTrack] = createSignal<HTMLElement>();
@@ -141,10 +142,17 @@ export default function River(props: {
               {(placed) => {
                 const took = tookOf(placed.call);
                 const answered = placed.call.answered ?? null;
+                const status = () => callStatus(placed.call, props.frozen ?? false);
                 return (
                   <li class="grid h-control-sm grid-cols-[14ch_minmax(0,1fr)_10ch] items-center gap-x-base whitespace-nowrap @min-[40rem]:grid-cols-[14ch_9ch_12ch_minmax(0,1fr)_10ch]">
                     {answered === null ? (
-                      <span class="figure text-text-faint">{say(lang(), "run_call_running")}</span>
+                      <span class="figure text-text-faint">
+                        {status() === "waiting"
+                          ? say(lang(), "run_call_running")
+                          : status() === "unknown"
+                            ? say(lang(), "talk_call_unknown")
+                            : null}
+                      </span>
                     ) : (
                       <time class="figure text-text-faint" datetime={isoInstant(answered)}>
                         {hhmmssms(answered)}

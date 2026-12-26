@@ -6,7 +6,7 @@
 import { Option, Schema } from "effect";
 
 import type { Call, Outcome, Seq, Turn } from "../../wire";
-import { lastedOf } from "../talk/timing";
+import { callStatus, lastedOf } from "../talk/timing";
 
 export type CeilingWhy = "platform" | "not_delegated" | "refused" | "unjoined";
 
@@ -24,6 +24,7 @@ export type Ending =
   | { readonly kind: "code"; readonly code: number }
   | { readonly kind: "stopped"; readonly why: string }
   | { readonly kind: "running" }
+  | { readonly kind: "unknown" }
   | { readonly kind: "unread" };
 
 export type Entry =
@@ -46,7 +47,7 @@ export type Entry =
       readonly subject: string;
       readonly asked: string;
       readonly answered: string;
-      readonly outcome: Outcome;
+      readonly outcome: Outcome | "unknown";
     };
 
 export type Sign = "kept" | "added" | "removed";
@@ -140,7 +141,7 @@ const read = <A>(schema: Schema.Decoder<A>, text: string | undefined): Option.Op
     ? Option.none()
     : Schema.decodeUnknownOption(Schema.fromJsonString(schema))(text);
 
-export function traceOf(turns: readonly Turn[]): Trace {
+export function traceOf(turns: readonly Turn[], frozen = false): Trace {
   const calls = turns.flatMap((turn) => turn.calls);
   const files = new Map<string, Touched>();
   const entries: Entry[] = [];
@@ -163,14 +164,14 @@ export function traceOf(turns: readonly Turn[]): Trace {
       });
       latest = { kind: "file", path };
     } else {
-      entries.push(call.tool === "exec" ? commandOf(call) : callOf(call));
+      entries.push(call.tool === "exec" ? commandOf(call, frozen) : callOf(call, frozen));
       latest = { kind: "entry", at: call.at };
     }
   }
   return { entries, files: [...files.values()].sort((a, b) => b.at - a.at), latest };
 }
 
-export function commandOf(call: Call): Entry {
+export function commandOf(call: Call, frozen = false): Entry {
   const asked = call.arguments?.head ?? "";
   const text = Option.match(read(Asked, asked), { onNone: () => asked, onSome: askedText });
   const ran = read(Ran, call.output?.head);
@@ -181,7 +182,7 @@ export function commandOf(call: Call): Entry {
     text,
     stdout: Option.match(ran, { onNone: () => raw, onSome: (r) => r.stdout ?? "" }),
     stderr: Option.match(ran, { onNone: () => "", onSome: (r) => r.stderr ?? "" }),
-    ending: endingOf(call, ran),
+    ending: endingOf(call, ran, frozen),
     cut: call.output?.cut ?? 0,
     took: lastedOf(call),
     ceilings: Option.match(ran, { onNone: () => [], onSome: ceilingsOf }),
@@ -207,15 +208,17 @@ function ceilingOf(read: typeof MemoryCeiling.Type): Ceiling {
     : { state: read.state, limit: read.limit_bytes };
 }
 
-function endingOf(call: Call, ran: Option.Option<typeof Ran.Type>): Ending {
-  if (call.outcome === "waiting") return { kind: "running" };
+function endingOf(call: Call, ran: Option.Option<typeof Ran.Type>, frozen: boolean): Ending {
+  const status = callStatus(call, frozen);
+  if (status === "unknown") return { kind: "unknown" };
+  if (status === "waiting") return { kind: "running" };
   if (call.exit_code !== undefined && call.exit_code !== null)
     return { kind: "code", code: call.exit_code };
   const why = Option.isSome(ran) ? ran.value.outcome : undefined;
   return why === undefined ? { kind: "unread" } : { kind: "stopped", why };
 }
 
-function callOf(call: Call): Entry {
+function callOf(call: Call, frozen: boolean): Entry {
   return {
     kind: "call",
     at: call.at,
@@ -223,7 +226,7 @@ function callOf(call: Call): Entry {
     subject: call.subject ?? "",
     asked: call.arguments?.head ?? "",
     answered: call.output?.head ?? "",
-    outcome: call.outcome,
+    outcome: callStatus(call, frozen),
   };
 }
 

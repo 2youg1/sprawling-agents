@@ -33,7 +33,7 @@ export default function RunMonitor(props: Props) {
     untrack(() => props.following ?? "following"),
   );
   const [terminal, setTerminal] = createSignal<Pane>(untrack(() => props.terminal ?? "open"));
-  const trace = createMemo(() => traceOf(props.turns));
+  const trace = createMemo(() => traceOf(props.turns, !props.live));
   const refs: { code?: HTMLElement; record?: HTMLElement } = {};
   function land(target: Target): void {
     if (target.kind === "file") {
