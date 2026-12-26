@@ -103,6 +103,7 @@ fn first_required(record: &EventRecord) -> Option<Mark> {
 #[derive(Default)]
 struct Pair {
     room: Option<Address>,
+    prior_of_predecessor: Option<RunId>,
     successor: Option<RunId>,
     ambiguous: bool,
     before: Calls,
@@ -123,6 +124,7 @@ impl Pair {
             if predecessor_of(record) == Some(predecessor) {
                 if !self.before.frozen()
                     || self.successor.is_some()
+                    || self.prior_of_predecessor == Some(record.run())
                     || record.run() == RunId::CITY
                     || self.room.is_none()
                     || record.addr() != self.room.as_ref()
@@ -148,10 +150,11 @@ impl Pair {
     fn observe_before(&mut self, record: &EventRecord) {
         let kind = record.kind();
         if kind == EventKind::RunStarted {
+            self.prior_of_predecessor = predecessor_of(record);
             self.ambiguous |= self.room.is_some()
                 || self.before.frozen()
                 || record.addr().is_none()
-                || predecessor_of(record) == Some(record.run());
+                || self.prior_of_predecessor == Some(record.run());
             self.room = record.addr().cloned();
         }
         if self.room.is_none() || self.successor.is_some() {

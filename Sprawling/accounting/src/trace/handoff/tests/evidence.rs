@@ -90,6 +90,29 @@ fn a_parent_split_cannot_clear_the_child_claim_recorded_before_settlement() {
 }
 
 #[test]
+fn a_successor_cannot_also_be_the_direct_predecessor() {
+    let pair = |parent: RunId| {
+        written(vec![
+            line(
+                prior(),
+                EventKind::RunStarted,
+                json!({"predecessor": parent}),
+            ),
+            frozen(prior()),
+            open(next()),
+            frozen(next()),
+        ])
+    };
+    let other = pair(RunId::from_bytes([3; 16]));
+    assert_eq!(
+        handoff(other.path(), prior()).unwrap().successor,
+        Some(next())
+    );
+    let cycle = pair(next());
+    assert!(handoff(cycle.path(), prior()).is_err());
+}
+
+#[test]
 fn a_self_referential_opening_does_not_establish_a_pair() {
     let mut lines = vec![open(prior()), frozen(prior())];
     assert!(handoff(written(lines.clone()).path(), prior()).is_err());
