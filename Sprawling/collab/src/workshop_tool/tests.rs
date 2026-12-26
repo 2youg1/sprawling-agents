@@ -77,3 +77,43 @@ fn an_unknown_verb_is_refused_rather_than_rounded_to_the_harmless_one() {
         .unwrap_err();
     assert_eq!(err.code(), &AxCode::InvalidArgs);
 }
+
+#[test]
+fn workshop_dependencies_and_handoffs_keep_the_exact_room_address() {
+    let (tool, desk, delegates) = tool();
+    let first = "lab/helper east";
+    let literal = "lab/helper%20east";
+    let other = "lab/helper_east";
+    let last = "lab/校对　东";
+    let sent = tool
+        .invoke(&lay_out(serde_json::json!([
+            node(first, &[]),
+            node(literal, &[]),
+            node(other, &[]),
+            node(last, &[first]),
+        ])))
+        .unwrap();
+    let items = sent.result.as_map();
+    assert_eq!(items.get("waiting"), Some(&serde_json::json!([last])));
+    let mut handed = delegates.lock().unwrap().take();
+    handed.sort_by(|a, b| a.room.cmp(&b.room));
+    assert_eq!(
+        handed
+            .iter()
+            .map(|work| work.room.as_str())
+            .collect::<Vec<_>>(),
+        [first, literal, other]
+    );
+    let mut graph = desk.lock().unwrap().take_underway().unwrap();
+    let mut done = BTreeSet::from([
+        NodeId::parse(literal).unwrap(),
+        NodeId::parse(other).unwrap(),
+    ]);
+    assert!(graph.hand_next(&done).unwrap().is_empty());
+    let back = contract_of(&node(first, &[]), "lab/lead").unwrap();
+    done.insert(back.id().clone());
+    let ready = graph.hand_next(&done).unwrap();
+    assert_eq!(ready.len(), 1);
+    assert_eq!(ready[0].room.as_str(), last);
+    assert!(graph.hand_next(&done).unwrap().is_empty());
+}

@@ -145,6 +145,8 @@ impl CommandDesk {
 /-! D53 `delegate` 在调用时问的，是准入里由城的文件判定的那一半（`accounting::worker::dispatching::agreeing` 的 `seat_from_files` 与 `start_check`；collab D18）
 
 `agree_to_work` 先问停摆（记账线程的状态），再经 `seat_from_files` 判房间的文件：地址归哪栋楼（保留子树被拒）、楼规读不读得出、房间点名的 harness 认不认得、confidential 楼与点名模型的派活是否拒绝 harness；然后才选模型、造适配器。`start_check(city_root)` 把同一个 `seat_from_files` 包成 `collab::StartCheck`，以派来的活的样子问（`Asked::handed_down`：不点名 session，也不点名模型，与 `hand_over_at_call` 造的 `Assignment` 一致），交给 `open_desks` 造的 `DelegateDesk`。它只读城根下的文件，所以在 lane 的线程上、工具回答之前就判完，不必等记账线程。停摆、已接入的模型与之后的准备在交接时才判，拒绝按 D54 回到父房间。理由：规则只有一处，派活的门与人的门问的是同一个函数；只读文件的那一半不需要记账线程的状态。被否决的做法：像 `GoalBooking` 那样在调用时把整份准入送到记账线程去判：lane 每次 `delegate` 都要在记账线程的队列上排一次，且交接时照样可能被拒（车道池、会话形状、存储），D54 那条路省不掉。重开参数：交接与调用之间的窗口里，已接入的模型或停摆的变化成为常见的拒绝来源。
+
+子房间启动后交回结果和启动前退回拒因，都以委派时已经校验的 `Address` 标明来源。地址里的空格不改变汇合时节点的身份。
 -/
 
 /-! D54 交接时开不起来的子 run，写诊断，并以 `Handback::unstarted` 回到父房间（`accounting::worker::waking::handing` 的 `hand_over_at_call`、`accounting::worker::dispatching::handback` 的 `deliver_unstarted`；collab D19）

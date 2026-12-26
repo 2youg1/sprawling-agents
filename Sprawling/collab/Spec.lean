@@ -109,7 +109,7 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 **`collab::workshop_tool`**（形状 4 适配器）。`WorkshopDesk::new(who, joined, handed)`、`lay_out`、`take_underway`、`question`、`judge`、`accept`；`WorkshopTool` 的动词是穷尽枚举 `Op`：`lay_out`、`question`、`judge`。
 
 - workshop 是派生的扇出，不是第二条派生通路：每个节点都过 `DelegateDesk::ask`，一层深与准入两道门是同一段代码，工具的 `Effect` 也是 `Spawn`。
-- 节点 id 就是它的房间地址，与 `Handback::node()` 同一取法。
+- 节点 id 就是它的房间地址。房间、依赖、已派集合和 `Handback::node()` 都用 `NodeId::for_room` 取经内核校验的完整地址。原样保留内部空白，带空格的房间、含字面 `%20` 的房间和用下划线的房间各自独立。
 - `lay_out` 只派 `Underway::hand_next(done)`，`done` 是这个房间的 join 已收下 Artifact 的节点。回答里 `schedule` 是整张图的序，`handed` 是这次派出的那一组，其余在 `waiting`。
 - 下一组就绪集在 handback 到达时派出：摆出的 `Underway` 在调用时由装配层收走（`take_underway`，只交出一次），按房间与 join 并排保存（`Collaborating.workshops`）；一个节点的 handback 汇入父房间的 join 之后，装配层对同一个 `Underway` 调 `hand_next`，新就绪的节点按上一个兄弟节点的派法（同一个父 run、同一个 run policy）派出；全部汇合后这张图删去。父 run 被取消或失败时，它摆出的图关掉，没派的节点就此不派（D14）。再摆同一张图仍然允许，桌子带着这个房间的已派集开张，在飞的节点不会再派一次，新的 `Underway` 取代旧的。图只在内存里：进程重启后由这个房间后来的某个 run 再摆一次，join 已收下的节点被跳过。
 - 一个 run 一张图：第二次 `lay_out` 即拒，一个 session 里两张图是「这次在造什么」的两个答案。不认的动词被拒绝，不舍入到无害的那个。两张桌子取锁失败时的拒词只有 `poisoned(which)` 一个家。
@@ -139,6 +139,7 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 - 城市做验证者，不是子自己：`Claim::verified` 拒生产者自验，而 `Completion::Done(Evidence)` 是城市观察到的事实。
 - 一个拒不是一个错误：`of` 把 `verified` 的 `Err` 收成 `Stopped`，`because` 携拒词原文，因为在这条路上它是一个结果。不新增 EventKind：回程落在 `signal_enqueued` 里。
 - `from_signal`：不是 handback 的信号答 `None`，是 handback 而读不出的答 `E_WIRE_MISMATCH`，因为两者若都答 `None`，「子停了」与「这一行本 build 读不懂」在父那里就是同一种沉默；记下的验证者是生产者本人的那一行答 `Claim::verified` 自己的拒绝（`E_EVIDENCE_MISSING`），读回与写出过同一扇门。载荷的键住内部标签枚举 `HandbackBody`，写读两端同经它。
+- 回信的 `room` 字段兼容旧的无空白节点名。带空白的值须通过 `Address` 校验，完成和未开工两种回信都能原样读回。分支等通用节点仍用 `NodeId::parse` 和原来的反序列化规则，禁止空白。
 - 它不叫 `Verified`：本 crate 已有 `pr::Verified`，一个概念一个名字；两个同名项一出现，rustc 的诊断就不再剪短路径，读者从报错里也分不清是哪一个。
 
 **`collab::signal_desk`、`collab::signal_tool`**（形状 4 适配器）。desk 是 run 那一侧，tool 是模型看到的那一面、只路由到 desk。`SignalEffect::{Enqueued, Consumed, WaitStarted, WaitEnded}`，后两臂是同步等待的开始与唯一的结束（D9）；`Post::new(write)` 是调用时写下一行信件账并据此行事的权威（城里是 relay 到记账线程）；`RoomMail { inbox, slot, post }` 三者一起借出；`SignalDesk::new(run, room, who, reach, at, mail)`（`at` 是本 run 的时刻，工具面没有时钟）、`pending`、`take_steer`、`answered`、`take_inbox`、`take_unread`，以及 `collab::reply_wait` 给它加的 `wait_out`、`wait_left`；`SignalTool` 两个 action：`send`（带可选的 `wait`）、`pull`。

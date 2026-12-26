@@ -59,7 +59,7 @@ recovery: {}
             .map_err(storage::StorageError::into_ax)?;
         let by = child.as_str();
         let claim = collab::Claim::new(
-            collab::NodeId::parse(by)?,
+            collab::NodeId::for_room(child),
             Locator::cas(digest),
             digest,
             by.to_owned(),
@@ -105,7 +105,7 @@ recovery: {}
             )
             .map_err(storage::StorageError::into_ax)?;
         let claim = collab::Claim::new(
-            collab::NodeId::parse(child.addr.as_str())?,
+            collab::NodeId::for_room(&child.addr),
             Locator::cas(digest),
             digest,
             child.who.clone(),

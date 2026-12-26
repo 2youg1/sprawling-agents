@@ -63,7 +63,7 @@ impl WorkshopDesk {
         );
         let mut handed = Vec::new();
         for work in underway.hand_next(&done)? {
-            handed.push(NodeId::parse(work.room.as_str())?);
+            handed.push(NodeId::for_room(&work.room));
             delegates.ask(work)?;
         }
         let schedule = underway.schedule();
@@ -229,11 +229,11 @@ fn contract_of(node: &Value, owner: &str) -> Result<NodeContract, AxError> {
                      node in this same call",
                 )
             })?;
-            depends_on.insert(NodeId::parse(raw)?);
+            depends_on.insert(NodeId::for_room(&Address::parse(raw)?));
         }
     }
     NodeContract::new(
-        NodeId::parse(room.as_str())?,
+        NodeId::for_room(&room),
         text(map, "goal")?,
         depends_on,
         Vec::new(),
