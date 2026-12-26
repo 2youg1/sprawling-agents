@@ -36,7 +36,8 @@ impl LedgerAsk {
     pub(super) fn rounds_answer(&self, run: RunId) -> Result<wire::RoundsAnswer, kernel::AxError> {
         let page = self.run_history(run, None, wire::HISTORY_MAX)?;
         let records = page.records;
-        let mut turns = turns(records.iter());
+        let begins_run = page.earlier.is_none();
+        let mut turns = fold_turns(records.iter(), begins_run);
         if records
             .iter()
             .any(|record| record.kind() == EventKind::ApprovalRequested)
@@ -48,7 +49,7 @@ impl LedgerAsk {
         paired::end_reply_waits(&mut turns, &records);
         paired::land_sends(&mut turns, &records);
         Ok(wire::RoundsAnswer {
-            opened_at: if page.earlier.is_none() {
+            opened_at: if begins_run {
                 opened_at(&records)
             } else {
                 None
@@ -143,11 +144,23 @@ fn old_carrier_failure(records: &[EventRecord]) -> Option<kernel::AxError> {
 }
 
 #[must_use]
+pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire::Turn> {
+    let mut rows = records.into_iter().peekable();
+    let begins_run = rows
+        .peek()
+        .is_some_and(|row| row.kind() == EventKind::RunStarted);
+    fold_turns(rows, begins_run)
+}
+
+#[must_use]
 #[expect(
     clippy::wildcard_enum_match_arm,
     reason = "the kinds that open, close and fill a turn are named; every other kind is a note"
 )]
-pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire::Turn> {
+fn fold_turns<'a>(
+    records: impl IntoIterator<Item = &'a EventRecord>,
+    begins_run: bool,
+) -> Vec<wire::Turn> {
     let mut folded: Vec<wire::Turn> = Vec::new();
     let mut early_checkpoints = Vec::new();
 
@@ -276,7 +289,8 @@ pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire
                 };
                 if let Some(turn) = folded.last_mut() {
                     turn.notes.push(note);
-                } else if matches!(note, wire::Note::Checkpointed { .. })
+                } else if begins_run
+                    && matches!(note, wire::Note::Checkpointed { .. })
                     && !record.data().as_map().contains_key("job")
                 {
                     early_checkpoints.push(note);

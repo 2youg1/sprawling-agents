@@ -165,6 +165,10 @@ fn only_recorded_commits_precede_the_first_real_turn() {
     let (views, run, _) = recorded(
         dir.path(),
         [
+            (
+                EventKind::RunStarted,
+                serde_json::json!({"task":"check the draft"}),
+            ),
             checkpoint("ab"),
             (
                 EventKind::CheckpointCommitted,
@@ -179,9 +183,11 @@ fn only_recorded_commits_precede_the_first_real_turn() {
             (EventKind::ModelCalled, serde_json::json!({})),
         ],
     );
-    let records = views.ledger_ask().records_of(run);
+    let whole = views.ledger_ask().records_of(run);
+    let records = &whole[1..];
     assert!(turns(&records[..4]).is_empty());
-    let folded = turns(&records);
+    assert!(turns(records)[0].notes.is_empty());
+    let folded = turns(&whole);
     assert_eq!(folded.len(), 2);
     assert_eq!(folded[0].number, 1);
     assert_eq!(folded[0].opened, records[4].seq());
@@ -268,5 +274,34 @@ fn a_pinned_job_does_not_count_as_a_commit_and_ambiguous_checkpoints_hide_the_ba
                 kernel::GitOid::parse(&"ab".repeat(20))
             }
         );
+    }
+}
+
+#[test]
+fn an_orphaned_checkpoint_in_a_tail_page_stays_out_of_the_next_turn() {
+    for truncated in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut rows = Vec::new();
+        if truncated {
+            rows.push((EventKind::ModelCalled, serde_json::json!({})));
+        }
+        rows.push(checkpoint("ab"));
+        rows.push((EventKind::ModelCalled, serde_json::json!({})));
+        rows.push(checkpoint("cd"));
+        for _ in 3..wire::HISTORY_MAX {
+            rows.push((EventKind::ModelReturned, serde_json::json!({})));
+        }
+        let (mut views, run, _) = recorded(dir.path(), rows);
+        let wire::Answer::Rounds(rounds) = views.answer(&wire::Query::Rounds { run }) else {
+            panic!("the last turn remains readable");
+        };
+        assert_eq!(rounds.turns.len(), 1);
+        let turn = &rounds.turns[0];
+        assert_eq!(turn.notes.len(), if truncated { 1 } else { 2 });
+        assert!(matches!(
+            turn.notes.last(),
+            Some(wire::Note::Checkpointed { at, oid }) if *at > turn.opened && *oid == kernel::GitOid::parse(&"cd".repeat(20)).unwrap()
+        ));
+        assert_eq!(rounds.opened_at.is_none(), truncated);
     }
 }
