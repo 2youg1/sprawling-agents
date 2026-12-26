@@ -127,10 +127,11 @@ impl Views {
                     run: *run,
                 };
             }
-            wire::Query::Evidence { run } => {
+            wire::Query::Evidence { run, before } => {
                 return Prepared::Evidence {
                     ledger: self.ledger_ask(),
                     run: *run,
+                    before: *before,
                 };
             }
             wire::Query::RunCosts { runs } => wire::Answer::RunCosts(self.run_costs_answer(runs)),

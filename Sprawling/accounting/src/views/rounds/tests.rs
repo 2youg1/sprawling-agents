@@ -216,7 +216,7 @@ fn an_unreadable_ledger_does_not_confirm_empty_rounds_history_or_evidence() {
     std::fs::rename(&path, dir.path().join("held")).unwrap();
     for query in [
         wire::Query::Rounds { run },
-        wire::Query::Evidence { run },
+        wire::Query::Evidence { run, before: None },
         wire::Query::RunHistory {
             run,
             before: None,
@@ -238,7 +238,7 @@ fn a_real_empty_run_is_distinct_from_an_unreadable_ledger() {
         matches!(views.answer(&wire::Query::Rounds { run }), wire::Answer::Rounds(rounds) if rounds.turns.is_empty() && rounds.opened_at.is_none())
     );
     assert!(
-        matches!(views.answer(&wire::Query::Evidence { run }), wire::Answer::Evidence(answer) if answer.items.is_empty())
+        matches!(views.answer(&wire::Query::Evidence { run, before: None }), wire::Answer::Evidence(answer) if answer.items.is_empty())
     );
     assert!(
         matches!(views.answer(&wire::Query::RunHistory {run, before: None, limit: 1}), wire::Answer::History(page) if page.records.is_empty() && page.earlier.is_none())
@@ -424,4 +424,58 @@ fn an_unreadable_approval_page_blocks_only_runs_that_need_it_and_can_be_retried(
     ));
     std::fs::write(&file, intact).unwrap();
     assert_eq!(views.answer(&read), paired);
+}
+
+#[test]
+fn evidence_pages_can_cross_an_empty_tail() -> Result<(), Box<dyn std::error::Error>> {
+    use kernel::{B3Hash, Ledger, Locator};
+    use serde_json::json;
+
+    let dir = tempfile::tempdir()?;
+    let report = crate::worker::fixture::init_city(dir.path())?;
+    let run = RunId::from_bytes([84; 16]);
+    let image = Locator::cas(B3Hash::digest(b"kept screenshot"));
+    let mut ledger = storage::JsonlLedger::open(&report.ledger_dir, TimeMs::new(1))?.0;
+    let mut add = |id, value| {
+        ledger.append(EventDraft {
+            run: id,
+            t: TimeMs::new(10),
+            who: "city".to_owned(),
+            addr: None,
+            kind: EventKind::ToolResult,
+            data: value,
+            ig: false,
+        })
+    };
+    let screenshot = Payload::of(&json!({"result": {"image":image}}))?;
+    let empty = Payload::of(&json!({"result": {}}))?;
+    let found = add(run, screenshot.clone())?.seq();
+    add(RunId::from_bytes([85; 16]), screenshot)?;
+    let first = add(run, empty.clone())?.seq();
+    for _ in 1..wire::HISTORY_MAX {
+        add(run, empty.clone())?;
+    }
+    drop(ledger);
+    let mut views = crate::views::Views::rebuild(&report.ledger_dir)?;
+    let page = serde_json::from_value(json!({"evidence":{"run":run}}))?;
+    let answer = serde_json::to_value(views.answer(&page))?;
+    let latest = answer.get("evidence").ok_or("evidence answer")?;
+    assert_eq!(latest.get("items"), Some(&json!([])));
+    assert_eq!(latest.get("earlier"), Some(&json!(first)));
+    let older = serde_json::from_value(json!({"evidence":{"run":run,"before":first}}))?;
+    let wire::Answer::Evidence(answer) = views.answer(&older) else {
+        return Err("earlier evidence answer".into());
+    };
+    assert_eq!(
+        serde_json::to_value(&answer)?.get("before"),
+        Some(&json!(first))
+    );
+    assert_eq!(answer.items.len(), 1);
+    let item = answer.items.first().ok_or("old screenshot")?;
+    assert_eq!((item.at, &item.locator), (found, &image));
+    assert_eq!(
+        serde_json::to_value(answer)?.get("earlier"),
+        Some(&json!(null))
+    );
+    Ok(())
 }

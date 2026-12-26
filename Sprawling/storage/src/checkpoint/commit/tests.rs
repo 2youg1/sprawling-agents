@@ -63,3 +63,28 @@ fn a14_the_checkpoint_precedes_the_deletion_it_restores() {
         "the restoration names a commit that already exists"
     );
 }
+
+#[test]
+fn repeated_checkpoints_name_the_tree_that_was_actually_written() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut checkpoint = Checkpoint::open(tmp.path()).unwrap();
+    let mut write_and_read = |body, t| {
+        write(tmp.path(), "work/page", body);
+        let pre = checkpoint
+            .wave_pre(&["work".to_owned()], TimeMs::new(t), &resident())
+            .unwrap();
+        let oid = git2::Oid::from_str(&oid_of(&pre)).unwrap();
+        let tree = checkpoint.repo.find_commit(oid).unwrap().tree_id();
+        assert_eq!(
+            pre.as_map().get("tree"),
+            Some(&serde_json::json!(tree.to_string()))
+        );
+        (oid, tree)
+    };
+    let a = write_and_read("one", 1_000);
+    let b = write_and_read("one", 2_000);
+    let c = write_and_read("two", 3_000);
+    assert_ne!(a.0, b.0);
+    assert_eq!(a.1, b.1);
+    assert_ne!(b.1, c.1);
+}

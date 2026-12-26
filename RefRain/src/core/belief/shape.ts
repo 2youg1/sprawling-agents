@@ -6,7 +6,16 @@
 import { Option, Schema } from "effect";
 
 import { Address } from "../../wire";
-import type { AxError, HaltScope, LogLine, OutcomeStamp, RunId, Seq, TimeMs } from "../../wire";
+import type {
+  AxError,
+  HaltScope,
+  LogLine,
+  OutcomeStamp,
+  RunId,
+  RunProof,
+  Seq,
+  TimeMs,
+} from "../../wire";
 import type { Doing } from "../doing";
 import type { Probed } from "../probed";
 import type { PolicyChange } from "../reading";
@@ -17,6 +26,7 @@ export interface RunBelief {
   readonly addr: Address | null;
   readonly started: TimeMs | null;
   readonly outcome?: OutcomeStamp | undefined;
+  readonly proof?: RunProof | undefined;
 
   readonly task: string | null;
   readonly goal: string | null;

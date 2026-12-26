@@ -13,6 +13,7 @@ import { ago, clock } from "../../core/time";
 import type { ApprovalItem, RunId } from "../../wire";
 import { grouped } from "../talk/waiting";
 
+import { recordedPair, verificationOf, type Verification } from "../verification";
 import { withoutSources } from "../talk/source_context";
 
 export type Tail =
@@ -28,6 +29,8 @@ export interface ResultRowLook {
   readonly status: string | null;
   readonly addr: string;
   readonly title: string;
+  readonly verification: Verification | null;
+  readonly range: ReturnType<typeof recordedPair>;
   readonly tail: Tail;
   readonly wire: { readonly href: string };
 }
@@ -74,6 +77,8 @@ function rowOf(run: RunBelief, lang: Lang, now: number): ResultRowLook {
     status: outcome === null ? null : say(lang, `results_${outcome}`),
     addr: run.addr ?? "",
     title: withoutSources(run.task ?? "").trim() || run.run,
+    verification: outcome === "done" ? verificationOf(run, lang) : null,
+    range: recordedPair(run),
     tail: tailOf(run, outcome, lang),
     wire: { href: destination(run, outcome) },
   };

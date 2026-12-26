@@ -14,14 +14,16 @@ impl LedgerAsk {
     pub(super) fn evidence_answer(
         &self,
         run: RunId,
+        before: Option<kernel::Seq>,
     ) -> Result<wire::EvidenceAnswer, kernel::AxError> {
-        let items = self
-            .run_history(run, None, wire::HISTORY_MAX)?
-            .records
-            .iter()
-            .filter_map(evidence_in)
-            .collect();
-        Ok(wire::EvidenceAnswer { run, items })
+        let page = self.run_history(run, before, wire::HISTORY_MAX)?;
+        let items = page.records.iter().filter_map(evidence_in).collect();
+        Ok(wire::EvidenceAnswer {
+            run,
+            before,
+            items,
+            earlier: page.earlier,
+        })
     }
 }
 

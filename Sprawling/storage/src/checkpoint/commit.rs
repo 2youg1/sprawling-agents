@@ -30,6 +30,7 @@ pub(super) fn checkpoint_ref(of: &Provenance, oid: git2::Oid) -> String {
 }
 
 pub(super) struct CommitDetails<'a> {
+    pub(super) tree: git2::Oid,
     pub(super) of: &'a Provenance,
     pub(super) scopes: &'a [String],
     pub(super) files: Vec<String>,
@@ -49,13 +50,15 @@ pub(super) fn commit_record(
     oid: git2::Oid,
     details: CommitDetails<'_>,
 ) -> Result<Commit, StorageError> {
-    let spelled = oid.to_string();
-    let oid = GitOid::parse(&spelled).ok_or_else(|| StorageError::Checkpoint {
-        op: "record a checkpoint commit",
-        detail: format!("git named this commit {spelled}, which is not 40 hex digits"),
-    })?;
+    let name = |id: git2::Oid| {
+        GitOid::parse(&id.to_string()).ok_or_else(|| StorageError::Checkpoint {
+            op: "record a checkpoint commit",
+            detail: format!("git named this object {id}, which is not 40 hex digits"),
+        })
+    };
     Ok(Commit {
-        oid,
+        oid: name(oid)?,
+        tree: Some(name(details.tree)?),
         by: details.of.attribution(),
         scope: details.scopes.to_vec(),
         files: details.files,
@@ -127,7 +130,7 @@ impl Checkpoint {
     ) -> Result<Payload, StorageError> {
         let files = self.stage_scopes(scopes)?;
         let withheld = self.scan_staged(scopes)?;
-        let oid = self.commit(&CommitPlan {
+        let (oid, tree) = self.commit(&CommitPlan {
             t,
             of,
             subject: &subject_of(scopes),
@@ -144,6 +147,7 @@ impl Checkpoint {
         committed(
             oid,
             CommitDetails {
+                tree,
                 of,
                 scopes,
                 files,

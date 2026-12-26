@@ -49,6 +49,13 @@ function advance(held: RunBelief, record: EventRecord): [RunBelief, string | nul
   const moved: RunBelief = {
     ...held,
     lastSeq: record.seq,
+    proof:
+      record.seq > held.lastSeq &&
+      (record.kind === "checkpoint_committed" ||
+        record.kind === "run_frozen" ||
+        record.kind === "run_started")
+        ? undefined
+        : held.proof,
     sequenceFrom: "record",
     ask: null,
     doing: held.doing.kind === "waiting" ? { kind: "unknown" } : held.doing,

@@ -377,3 +377,110 @@ fn an_evicted_runs_bill_and_result_cannot_see_an_unpublished_tail() {
         (kernel::UsdMicros::new(1_000), first)
     );
 }
+
+#[test]
+fn the_same_result_proof_survives_a_snapshot_replay_and_eviction() {
+    use kernel::{EventDraft, EventRecord, Ledger, Payload, TimeMs};
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let report = crate::worker::fixture::init_city(dir.path()).unwrap();
+    let room = Address::parse("lab/room1").unwrap();
+    let run = RunId::from_bytes([49; 16]);
+    let mut ledger = storage::JsonlLedger::open(&report.ledger_dir, TimeMs::new(1))
+        .unwrap()
+        .0;
+    let mut live = Views::new(dir.path());
+    let mut add = |views: &mut Views, id, kind, data: serde_json::Value| {
+        let draft = EventDraft {
+            run: id,
+            t: TimeMs::new(99),
+            who: "city".to_owned(),
+            addr: Some(room.clone()),
+            kind,
+            data: Payload::new(data.as_object().unwrap().clone()).unwrap(),
+            ig: false,
+        };
+        let seq = ledger.append(draft.clone()).unwrap().seq();
+        let record = EventRecord::from_draft(draft, seq, kernel::B3Hash::digest(b"prev"));
+        views.apply(&record).unwrap();
+        seq
+    };
+    let oid = "1".repeat(40);
+    let first = add(
+        &mut live,
+        run,
+        EventKind::CheckpointCommitted,
+        json!({"oid":oid}),
+    );
+    add(
+        &mut live,
+        run,
+        EventKind::RunStarted,
+        json!({"task":"check links"}),
+    );
+    let called = add(
+        &mut live,
+        run,
+        EventKind::ToolCalled,
+        json!({"name":"exec","id":"test-id","args":{"check":oid,"command":"private cmd"}}),
+    );
+    let mut resumed = Views::decode(dir.path(), &live.encode().unwrap()).unwrap();
+    let answered = add(
+        &mut resumed,
+        run,
+        EventKind::ToolResult,
+        json!({"name":"exec","tool_use_id":"test-id","result":{"check":oid,"exit_code":7,"stdout":"private output"}}),
+    );
+    add(
+        &mut resumed,
+        run,
+        EventKind::RunFrozen,
+        json!({"completion":"done","evidence":[{"seq":answered,"kind":"tool_result"}]}),
+    );
+    let last = add(
+        &mut resumed,
+        run,
+        EventKind::CheckpointCommitted,
+        json!({"oid":oid,"files":[]}),
+    );
+    let wire::Answer::City(city) = resumed.answer(&wire::Query::CityView) else {
+        panic!("missing city");
+    };
+    let held = city.runs.iter().find(|row| row.run == run).unwrap();
+    let proof = serde_json::to_value(held).unwrap();
+    assert_eq!(
+        proof["proof"],
+        json!({
+            "range":{"base":oid,"first":first,"head":oid,"last":last},
+            "check":{"called":called,"answered":answered,"target":oid,"exit_code":7,"changed_after":false},
+            "evidence":[{"seq":answered,"kind":"tool_result"}],
+            "incomplete":false
+        })
+    );
+    assert!(!proof.to_string().contains("private"));
+    for at in 1..=storage::RECENT_FROZEN {
+        let other = RunId::from_bytes(u128::try_from(at).unwrap().to_be_bytes());
+        add(
+            &mut resumed,
+            other,
+            EventKind::RunStarted,
+            json!({"task":"later"}),
+        );
+        add(
+            &mut resumed,
+            other,
+            EventKind::RunFrozen,
+            json!({"completion":"cancelled"}),
+        );
+    }
+    drop(ledger);
+    let mut replayed = Views::rebuild(&report.ledger_dir).unwrap();
+    let wire::Answer::City(after) = replayed.answer(&wire::Query::CityView) else {
+        panic!("missing city");
+    };
+    assert!(after.runs.iter().all(|row| row.run != run));
+    let wire::Answer::Run(Some(recalled)) = replayed.answer(&wire::Query::RunView { run }) else {
+        panic!("missing old run");
+    };
+    assert_eq!(*recalled, *held);
+}

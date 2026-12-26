@@ -207,6 +207,7 @@ pub enum Prepared {
     Evidence {
         ledger: LedgerAsk,
         run: RunId,
+        before: Option<kernel::Seq>,
     },
 
     Recalled {
@@ -306,7 +307,11 @@ impl Prepared {
                 Ok(rounds) => wire::Answer::Rounds(Box::new(rounds)),
                 Err(_) => unavailable(format!("Rounds({run})")),
             },
-            Self::Evidence { ledger, run } => match ledger.evidence_answer(run) {
+            Self::Evidence {
+                ledger,
+                run,
+                before,
+            } => match ledger.evidence_answer(run, before) {
                 Ok(evidence) => wire::Answer::Evidence(evidence),
                 Err(_) => unavailable(format!("Evidence({run})")),
             },

@@ -175,6 +175,7 @@ fn secrets_lists_committed_and_refused_findings_without_the_matched_text() {
     let committed =
         kernel::event::record::CheckpointCommitted::Committed(kernel::event::record::Commit {
             oid: kernel::GitOid::parse("0123456789abcdef0123456789abcdef01234567").unwrap(),
+            tree: None,
             by: kernel::event::record::CommitAttribution::default(),
             scope: vec!["lab".to_owned()],
             files: vec!["lab/SPEC.md".to_owned()],

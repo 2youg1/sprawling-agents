@@ -56,6 +56,7 @@ fn published(run: u64, room: &str, frozen: bool) -> wire::RunSummary {
         started: Some(TimeMs::new(run)),
         completion: None,
         outcome: None,
+        proof: None,
         pr: None,
         ask: None,
         task: None,

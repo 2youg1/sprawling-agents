@@ -115,7 +115,7 @@ fn rounds_do_not_close_before_their_freeze_is_published() {
 #[test]
 fn evidence_waits_for_the_publication_of_the_screenshot() {
     same_until_published(
-        |run, _| Query::Evidence { run },
+        |run, _| Query::Evidence { run, before: None },
         EventKind::ToolResult,
         json!({
             "name":"screenshot", "tool_use_id":"tc-1",

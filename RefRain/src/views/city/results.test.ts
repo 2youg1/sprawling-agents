@@ -107,6 +107,69 @@ describe("the results city's rows", () => {
   });
 });
 
+test("the same finished status can carry very different verification evidence", () => {
+  const check = {
+    called: Seq.make(4),
+    answered: Seq.make(5),
+    target: "work",
+    exit_code: 0,
+    changed_after: false,
+  };
+  const proof = { incomplete: false, check };
+  const one = (more: Partial<RunBelief>) =>
+    run(
+      1,
+      { kind: "frozen", completion: "done" },
+      {
+        outcome: { seq: Seq.make(7), at: TimeMs.make(1), failed: false },
+        lastSeq: Seq.make(7),
+        ...more,
+      },
+    );
+  const cases = [
+    one({ proof }),
+    one({ proof: { ...proof, check: { ...check, exit_code: 2 } } }),
+    one({ proof: { ...proof, check: { ...check, changed_after: true } } }),
+    one({ proof: { ...proof, check: { ...check, exit_code: null } } }),
+    one({ proof: { incomplete: false, evidence: [{ seq: Seq.make(6), kind: "model_returned" }] } }),
+    one({ proof: { incomplete: false } }),
+    one({}),
+  ];
+  const rows = resultsLookOf([{ recency: "earlier", runs: cases }], "zh", 0).bands[0]?.rows ?? [];
+  expect(rows.every((row) => row.outcome === "done")).toBe(true);
+  for (const [i, label] of [
+    "最近检查通过",
+    "最近检查失败",
+    "检查后需复核",
+    "检查结果未知",
+    "仅有回复",
+    "没有检查记录",
+    "暂无结果摘要",
+  ].entries()) {
+    expect(rows[i]).toHaveProperty("verification.label", label);
+  }
+});
+
+test("only replies and receipts before the original finish count as references", () => {
+  const runs = (["model_returned", "tool_called", "tool_result"] as const).map((kind, i) =>
+    run(
+      i + 1,
+      { kind: "frozen", completion: "done" },
+      {
+        outcome: { seq: Seq.make(7), at: TimeMs.make(1), failed: false },
+        lastSeq: Seq.make(10),
+        proof: {
+          incomplete: false,
+          evidence: [{ kind, seq: Seq.make(i === 1 ? 2 : 7 + i) }],
+        },
+      },
+    ),
+  );
+  const rows = resultsLookOf([{ recency: "earlier", runs }], "zh", 0).bands[0]?.rows ?? [];
+  expect(rows.map((row) => row.verification?.label)).toEqual(runs.map(() => "没有检查记录"));
+  expect(rows.map((row) => row.verification?.note)).toEqual(runs.map(() => "部分引用未能核对"));
+});
+
 function question(id: number, detail: string, tainted = false): ApprovalItem {
   return {
     id: ApprovalId.make(`approval-${String(id)}`),

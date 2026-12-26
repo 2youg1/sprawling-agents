@@ -3,7 +3,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { Answer, ChangesAnswer, HunksAnswer, Query } from "../wire";
+import type {
+  Answer,
+  ChangesAnswer,
+  EvidenceAnswer,
+  HunksAnswer,
+  Query,
+  RunId,
+  Seq,
+} from "../wire";
 
 export type Answered<T> =
   | { readonly kind: "asking" }
@@ -53,4 +61,18 @@ export function differentSubject(query: Query, answer: Answer): boolean {
     return !sameEndpoints(query.changes, answer.changes);
   if ("hunks" in query && "hunks" in answer) return !samePatch(query.hunks, answer.hunks);
   return false;
+}
+
+export function sameEvidencePage(run: RunId, before: Seq | null, page: EvidenceAnswer): boolean {
+  if (page.run !== run || (page.before ?? null) !== before) return false;
+  const start = page.earlier;
+  if (start != null && (start === 0 || (before !== null && start >= before))) return false;
+  let previous: Seq | null = null;
+  for (const { at } of page.items) {
+    if (start != null && at < start) return false;
+    if (before !== null && at >= before) return false;
+    if (previous !== null && at <= previous) return false;
+    previous = at;
+  }
+  return true;
 }

@@ -7313,15 +7313,27 @@
   },
   "run_lenses": {
     "en": "run views",
-    "zh": "run 视图"
+    "zh": "运行视图"
   },
   "run_no_changes": {
     "en": "no changes",
     "zh": "没有改动"
   },
   "run_no_evidence": {
-    "en": "no evidence",
-    "zh": "没有证据"
+    "en": "No screenshots or roadmap completion records in this run.",
+    "zh": "本次运行没有截图或计划完成记录。"
+  },
+  "run_no_evidence_here": {
+    "en": "No screenshots or roadmap completion records on this page.",
+    "zh": "这页记录中没有截图或计划完成记录。"
+  },
+  "run_evidence_before": {
+    "en": "Run records before #{at}",
+    "zh": "运行记录 · 第 {at} 条之前"
+  },
+  "run_evidence_count": {
+    "en": "Evidence on this page · {n}",
+    "zh": "本页证据 · {n} 条"
   },
   "run_no_prompt": {
     "en": "this run has no prompt on record",
@@ -10642,6 +10654,86 @@
   "results_produced_line": {
     "en": "changed {files} files · +{added} −{removed}",
     "zh": "改了 {files} 个文件 · +{added} −{removed}"
+  },
+  "proof_missing": {
+    "en": "No result summary yet",
+    "zh": "暂无结果摘要"
+  },
+  "proof_model": {
+    "en": "Model reply",
+    "zh": "模型回复"
+  },
+  "proof_agent": {
+    "en": "Agent reply",
+    "zh": "外部代理回复"
+  },
+  "proof_tool": {
+    "en": "Tool receipt",
+    "zh": "工具回执"
+  },
+  "proof_work": {
+    "en": "Working tree",
+    "zh": "工作区"
+  },
+  "proof_candidate": {
+    "en": "Declared commit",
+    "zh": "声明检查的提交"
+  },
+  "proof_bad_scope": {
+    "en": "Unconfirmed scope",
+    "zh": "范围未确认"
+  },
+  "proof_reply": {
+    "en": "Reply only",
+    "zh": "仅有回复"
+  },
+  "proof_partial": {
+    "en": "Some references could not be confirmed",
+    "zh": "部分引用未能核对"
+  },
+  "proof_none": {
+    "en": "No recorded check",
+    "zh": "没有检查记录"
+  },
+  "proof_unknown": {
+    "en": "Check result unknown",
+    "zh": "检查结果未知"
+  },
+  "proof_failed": {
+    "en": "Latest check failed",
+    "zh": "最近检查失败"
+  },
+  "proof_passed": {
+    "en": "Latest check passed",
+    "zh": "最近检查通过"
+  },
+  "proof_recheck": {
+    "en": "Recheck after changes",
+    "zh": "检查后需复核"
+  },
+  "proof_title": {
+    "en": "Completion evidence",
+    "zh": "完成依据"
+  },
+  "proof_detail": {
+    "en": "An exit code describes the declared command. Review the scope and the completion criteria separately.",
+    "zh": "退出码只说明声明为检查的命令如何结束。请另行核对检查范围和完成条件。"
+  },
+  "proof_code": {
+    "en": "Exit code {code}",
+    "zh": "退出码 {code}"
+  },
+  "proof_check": {
+    "en": "Inspect the check",
+    "zh": "核对检查记录"
+  },
+  "proof_commits": {
+    "en": "Recorded versions",
+    "zh": "已记录的版本"
+  },
+  "proof_between": {
+    "en": "Review later changes before relying on this check.",
+    "zh": "请先核对检查之后的改动。"
   },
   "results_row_produced": {
     "en": "{files} files · +{added} −{removed}",

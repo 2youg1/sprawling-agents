@@ -17,7 +17,7 @@
 ```rust
 // Query 第 18、19、20 条（声明序，QUERY_NAMES 同序追加）
 Rounds   { run: RunId },      // → Answer::Rounds(Box<RoundsAnswer>)
-Evidence { run: RunId },      // → Answer::Evidence(EvidenceAnswer)
+Evidence { run: RunId, before: Option<Seq> },      // → Answer::Evidence(EvidenceAnswer)
 CostOf   { node: NodeId },    // → Answer::CostOf(CostOfAnswer)
 
 pub struct RoundsAnswer {
@@ -40,7 +40,7 @@ pub enum Note { Refused { error: AxError, at: Seq }, Checkpointed { oid: GitOid,
                 Waiting { at: Seq }, Arrived { from: String, said: String, at: Seq },
                 Discarded { count: usize, at: Seq }, Unreadable { cause: String, at: Seq } }
 
-pub struct EvidenceAnswer { pub run: RunId, pub items: Vec<EvidenceItem> }
+pub struct EvidenceAnswer { pub run: RunId, pub before: Option<Seq>, pub items: Vec<EvidenceItem>, pub earlier: Option<Seq> }
 pub struct EvidenceItem { pub at: Seq, pub kind: EvidenceKind,
                           pub locator: Locator, pub picture: Option<Picture> }
 pub enum EvidenceKind { Screenshot, Finished }
@@ -57,6 +57,7 @@ pub struct CostOfAnswer { pub node: NodeId, pub spent: UsdMicros,
 - **`wire::reading` 是第三块**：把一条账本载荷读成上面这些值的那些纯函数（`said_in`／`used_in`／`output_in`／`note_of`）。它住在线这一层而不是服务端，因为**两端都要读**：服务端答 `Rounds` 要它，客户端把推来的 `model_returned` 折进自己的快照也要它。一份权威，两个调用者。**`Call.subject` 不由这里算**：写方在写 `tool_called` 时把它定下（`Sprawling/kernel/Spec.lean` §8-4：`ToolCalled::subject_of`），折叠读记录里的 `subject` 键；两个读方各按自己的 map 序推一次，同一次调用已经出现过两个名字。
 - **读不出的载荷是一条 `Note::Unreadable { cause, at }`，不是没有 note**：`note_of` 认下的种类（被拒、检查点）若载荷读不回它该有的形状，答里留一行，`cause` 说哪一种事件、读到哪一步失败，`at` 指向账本里那条记录。被否：返回 `None`——那样一次被拒在人眼里就是「什么都没发生」，而失败本身被这一层抹掉了。检查点通过 `CheckpointCommitted::for_comparison` 解码，含 `job` 和 `oid` 两种形状的行留下 `Unreadable`。`CheckpointCommitted` 的 `JobPinned` 是一个真答案（派发钉住的是作业不是提交），仍然没有 note。
 - **`Changes` 早已在线上**（§8-20），`storage::changes` 一直是它唯一的权威；查过之后不动它——把一件已经做完的事再做一遍就是造第二个权威。
+- **`Evidence` 的边界与 `RunHistory` 一致。** 答复带回请求的 `run` 和 `before`，无论是否有证据项。省略 `before` 或给空值时取最近一页。给出序号时只取同一 run 中严格早于它的记录。每页最多 `HISTORY_MAX` 条记录，按序号递增。过滤成证据项前先取这一页的 `earlier`，有更早记录时原样交给下次的 `before`。无证据的一页也能向前走，空游标才表示已到开头。游标不承诺下一页有证据。
 - **`Evidence` 只认写下来的东西**：截图是 `tool_result` 载荷里的 `image` 定位符（`bin::browser_tool::storing::stored` 写的那三项：定位符、两条边、media type），完成证据是 `roadmap_finished` 载荷里的 `evidence` 定位符。**答里恒不携字节**：一张图是一个 `cas:` 定位符，取它是资产端点的事，把 base64 塞进查询答会让「看一眼这次跑干了什么」付上整批像素的代价——与 §8-20 拒绝整批补丁同一条理由。
 - **`CostOf` 的分母不在这里**：答只报这个节点上归到的绝对金额与逐跑明细，不报占比。占比需要一个这一端没有的分母（整城总额是 `CostView` 的），而没有分母的百分比正是 `UnplannedProgress` 拒绝拼出来的那种东西。节点到跑的映射由 `roadmap_claimed` 折出（载荷里的 `node` 与记录的 `addr`），钱由 `storage::attribution` 的 `by_run` 给——**不新增任何计价处**。
 - **一个本城没认领过的节点答 `CostOf { spent: 0, runs: [] }` 而不是 `Unavailable`**：与 `Changes` 那一条相反，因为这里「没人认领过它」是一个真答案而不是「我读不了」；节点地址本身经 `NodeId` 的手写 `Deserialize` 把过关，读不了的形状根本上不了线。

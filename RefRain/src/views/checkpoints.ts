@@ -4,7 +4,7 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { sameEndpoints } from "../core/answered";
-import type { Answer, GitOid, RoundsAnswer, Seq, Turn } from "../wire";
+import type { Answer, GitOid, RecordedRange, RoundsAnswer, Seq, Turn } from "../wire";
 
 export interface PinnedRange {
   readonly base: GitOid;
@@ -56,7 +56,21 @@ export function pinnedRange(rounds: RoundsAnswer | null | undefined): PinnedRang
 export function runRange(
   rounds: RoundsAnswer | null | undefined,
   live: boolean,
+  recorded?: RecordedRange | null,
 ): PinnedRange | { readonly base: GitOid; readonly head: null } | null {
+  if (!live && recorded !== undefined) {
+    if (recorded === null || recorded.first >= recorded.last) return null;
+    const { base, head } = recorded;
+    if (rounds?.opened_at != null && rounds.opened_at !== base) return null;
+    const marks = endpoints(rounds?.turns ?? []);
+    if (marks === null) return null;
+    const { first, last } = marks;
+    if (first !== undefined && first.at < recorded.first) return null;
+    if (last !== undefined && last.at > recorded.last) return null;
+    if (first?.at === recorded.first && first.oid !== base) return null;
+    if (last?.at === recorded.last && last.oid !== head) return null;
+    return { base, head };
+  }
   const base = rounds?.opened_at;
   if (rounds == null || base == null) return null;
   const marks = endpoints(rounds.turns);

@@ -16,10 +16,12 @@ import type {
   Answer,
   ApprovalItem,
   AxError,
+  CityAnswer,
   CommitAnswer,
   EventRecord,
   LogLine,
   Query,
+  Seq,
 } from "../../wire";
 import { commitStateOf, pickCommit } from "../world/chosen";
 
@@ -29,6 +31,7 @@ interface StandProps {
   readonly waiting: readonly ApprovalItem[];
   readonly answers?: ((query: Query) => Answer | undefined) | undefined;
   readonly refusing?: AxError | null | undefined;
+  readonly snapshot?: { readonly asOf: Seq; readonly city: CityAnswer };
   readonly records?: readonly EventRecord[] | undefined;
   readonly logs?: readonly LogLine[] | undefined;
   readonly commit?: CommitAnswer | undefined;
@@ -63,6 +66,8 @@ export default function Stand(props: StandProps) {
   );
   kept.batch(() => {
     for (const record of untrack(() => props.records) ?? []) kept.apply(record);
+    const snapshot = untrack(() => props.snapshot);
+    if (snapshot !== undefined) kept.adoptCity(snapshot.asOf, snapshot.city);
     for (const line of untrack(() => props.logs) ?? []) kept.logged(line);
   });
   function answer(query: Query): Answer | undefined {

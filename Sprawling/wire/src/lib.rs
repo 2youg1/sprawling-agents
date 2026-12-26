@@ -76,7 +76,7 @@ pub use answer::{KnownFace, KnownHost, KnownHostsAnswer};
 pub use answer::{McpHealthAnswer, McpServerHealth, McpState, McpToolLine, McpUsageAnswer};
 pub use answer::{ModelFiguresAnswer, WindowLine};
 pub use answer::{OfferedCard, OpenProposalsAnswer, ProposalCard, ProposalsAnswer};
-pub use answer::{OutcomeStamp, RunSummary, Waiting};
+pub use answer::{OutcomeStamp, RecordedCheck, RecordedRange, RunProof, RunSummary, Waiting};
 pub use answer::{PrefixSlot, PrefixSource, SkillLine, SkillShelf, SkillsAnswer};
 pub use answer::{PromptKind, PromptLayer, ShippedDefault};
 pub use answer::{ReleaseAnswer, ReleaseLine, UpdateHint};

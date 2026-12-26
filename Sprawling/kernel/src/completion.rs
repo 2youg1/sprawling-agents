@@ -20,6 +20,11 @@ pub(crate) const CITABLE: [EventKind; 3] = [
 pub struct Evidence(Vec<EventRef>);
 
 impl Evidence {
+    #[must_use]
+    pub fn can_cite(kind: EventKind) -> bool {
+        CITABLE.contains(&kind)
+    }
+
     pub fn new(refs: Vec<EventRef>) -> Result<Evidence, AxError> {
         if refs.is_empty() {
             return Err(AxError::failure(
@@ -29,7 +34,7 @@ impl Evidence {
             )
             .with_recovery(format!("cite at least one {} event", citable_words()?)));
         }
-        if let Some(bad) = refs.iter().find(|r| !CITABLE.contains(&r.kind())) {
+        if let Some(bad) = refs.iter().find(|r| !Self::can_cite(r.kind())) {
             return Err(AxError::failure(
                 AxCode::EvidenceMissing,
                 "construct evidence",
