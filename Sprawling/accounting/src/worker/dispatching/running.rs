@@ -221,8 +221,8 @@ impl RunWorker {
             },
         )?;
 
-        let settled = if driven.is_ok() {
-            self.settle_requests(&site, &at, &desks.pr, &checks)
+        let settled = if let Ok(frozen) = &driven {
+            self.settle_requests(&site, frozen, &desks.pr, &checks)
                 .and_then(|()| self.finish_work(&site, &at))
         } else {
             Ok(())

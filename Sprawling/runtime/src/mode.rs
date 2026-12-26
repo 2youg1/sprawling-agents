@@ -16,18 +16,18 @@ pub fn dev_entry() -> CatalogEntry {
         disclosure: "when the work is to change this city's own code, SPECs or tools, open this \
                      entry before you touch anything"
             .to_owned(),
-        expansion: "This city is built from small components, each with its SPEC beside it at \
-                    `crates/<crate>/<crate>-SPEC.md`. Read that SPEC, then the code, then the \
-                    tests next to the code - in that order, and before you change any of them. \
-                    Where the implementation would differ from the SPEC, the SPEC changes first \
-                    and says why.\n\nThe User chooses what a change must prove before it is \
-                    merged:\n- tested: the asset's own tests ran and passed. Use pr list and set exec.check to the commit you tested.\n- contract_kept: \
-                    the asset's observable contract did not move.\n- double_validated: the change \
-                    holds on held-in and on held-out evidence.\nAnd where it lands: \
-                    ordinary work takes the building's own road, while an experiment works in a \
-                    tree of its own and nothing in it is merged.\n\nYour next step: say which \
-                    evidence this work needs and why, and wait for the User to dispatch it \
-                    with that requirement. Choosing a requirement does not provide the evidence."
+        expansion: "Start at the component's `Spec.lean` and follow its imports into `spec/`. \
+                    Read the specification, then the code, then the tests next to the code. \
+                    If the behavior needs to change, update the specification first and explain why.\n\n\
+                    The User chooses what a change must prove before it is merged.\n\
+                    - tested means the asset's own tests ran and passed. For review, use pr list, \
+                    make sure you are testing that commit and set exec.check to its full ID. \
+                    This declaration leaves the working directory unchanged.\n\
+                    - contract_kept means the asset's observable contract remains unchanged.\n\
+                    - double_validated means the change holds on both held-in and held-out evidence.\n\n\
+                    Ordinary work follows the building's rules. Experiments run in a separate tree \
+                    and never merge.\n\nExplain which evidence this work needs and why. Wait for the \
+                    User to dispatch it with that requirement. You still need to collect the evidence."
             .to_owned(),
 
         hash: None,
@@ -322,6 +322,15 @@ mod tests {
             admit,
             ..RunPolicy::of(Mode::Work)
         }
+    }
+
+    #[test]
+    fn a_reviewer_can_locate_the_spec_and_select_the_tree_to_test() {
+        let guide = dev_entry().expansion;
+        assert!(guide.contains("Spec.lean"));
+        assert!(guide.contains("pr list"));
+        assert!(guide.contains("exec.check"));
+        assert!(guide.contains("working directory"));
     }
 
     #[test]

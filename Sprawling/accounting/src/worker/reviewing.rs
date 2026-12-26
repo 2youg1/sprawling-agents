@@ -114,11 +114,13 @@ impl RunWorker {
     pub(super) fn settle_requests(
         &mut self,
         site: &Site,
-        at: &Assignment,
+        frozen: &runtime::Run<runtime::run::Frozen>,
         pr: &std::sync::Arc<std::sync::Mutex<collab::PrDesk>>,
         checks: &super::driving::ReviewChecks,
     ) -> Result<(), AxError> {
-        let (addr, who, run_id) = (&at.addr, site.who.as_str(), site.run_id);
+        let plan = frozen.plan();
+        let policy = plan.run_policy.reader().now();
+        let (addr, who, run_id) = (&plan.addr, site.who.as_str(), site.run_id);
         let write_root = site.write_root.as_path();
         let scopes = site.checkpoint_scope()?;
 
@@ -154,7 +156,7 @@ impl RunWorker {
                         if let runtime::Admission::Refused {
                             because,
                             alternative,
-                        } = runtime::admits(&at.policy, &produced)
+                        } = runtime::admits(&policy, &produced)
                         {
                             self.record_for(
                                 run_id,

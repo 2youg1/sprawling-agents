@@ -287,3 +287,77 @@ fn test_evidence_belongs_to_the_declared_reviewed_commit() {
         );
     }
 }
+
+#[test]
+fn the_policy_taken_during_review_controls_admission() {
+    use kernel::AdmissionRequirement::{Standing, Tested};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    for (initial, changed, expected) in [
+        (Standing, Tested, EventKind::PrRejected),
+        (Tested, Standing, EventKind::PrMerged),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (report, branch, _) = offered(&dir);
+        let (base_url, _provider) = fake_openai(
+            &["m-local"],
+            vec![
+                tool_completion(
+                    "checking",
+                    "tu_review",
+                    "pr",
+                    serde_json::json!({ "action": "check", "branch": branch, "passed": true }),
+                ),
+                completion("checked", None),
+            ],
+        );
+        let mut checker = worker_with_provider(dir.path(), &base_url, "m-local").unwrap();
+        let policy = kernel::RunPolicy {
+            admit: initial,
+            ..kernel::RunPolicy::of(kernel::Mode::Work)
+        };
+        let posted = AtomicBool::new(false);
+        checker.serve(only_interrupts(std::sync::Arc::new(move |_| {
+            if posted.swap(true, Ordering::SeqCst) {
+                Interrupt::None
+            } else {
+                Interrupt::Policy {
+                    policy: kernel::RunPolicy {
+                        admit: changed,
+                        ..policy
+                    },
+                }
+            }
+        })));
+        checker
+            .handle(wire::Command::Dispatch {
+                addr: Address::parse("lab/room2").unwrap(),
+                task: "check the notes".to_owned(),
+                goal: "one check, then stop".to_owned(),
+                policy,
+                idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"policy"),
+                session: None,
+                resume: None,
+                images: Vec::new(),
+                effort: None,
+                model: None,
+            })
+            .unwrap();
+        let events = runtime::replay::verify_ledger_dir(&report.ledger_dir).unwrap();
+        let decisions = events
+            .raw_lines()
+            .iter()
+            .map(|line| EventRecord::parse_line(line).unwrap().kind())
+            .filter(|kind| matches!(kind, EventKind::PrMerged | EventKind::PrRejected))
+            .collect::<Vec<_>>();
+        assert_eq!(decisions, [expected], "{initial:?} changed to {changed:?}");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("lab/room1/notes.md")).unwrap(),
+            if expected == EventKind::PrMerged {
+                "after\n"
+            } else {
+                "before\n"
+            }
+        );
+    }
+}
