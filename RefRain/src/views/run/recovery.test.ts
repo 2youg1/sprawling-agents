@@ -4,8 +4,17 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { describe, expect, test } from "bun:test";
-import { B3Hash, GitOid, RunId, Seq, TimeMs, type EventKind, type EventRecord } from "../../wire";
-import { handoffText, recoveryOf } from "./recovery";
+import {
+  Address,
+  B3Hash,
+  GitOid,
+  RunId,
+  Seq,
+  TimeMs,
+  type EventKind,
+  type EventRecord,
+} from "../../wire";
+import { canPrepareRecovery, handoffText, recoveryOf } from "./recovery";
 
 const run = RunId.make("11111111-1111-4111-8111-111111111111");
 
@@ -125,6 +134,19 @@ describe("inspection before taking over an interrupted run", () => {
       expect(page?.inspect[0]?.outcome).toBe("unknown");
     }
   });
+  test("a malformed result cannot confirm a tool or expose an unexpected name", () => {
+    for (const result of [false, [], 0, ""]) {
+      const malformed = line(5, "tool_result", { tool_use_id: "w", name: "write", result });
+      const page = recoveryOf(run, { records: [start, write, malformed, end] });
+      expect(page?.recent).toBeNull();
+      expect(page?.inspect[0]?.outcome).toBe("unknown");
+    }
+    const name = "secret/details.md";
+    const call = line(4, "tool_called", { id: "w", name });
+    const page = recoveryOf(run, { records: [start, call, reply(5, "w", name), end] });
+    expect(page?.inspect[0]?.outcome).toBe("unknown");
+    if (page !== null) expect(handoffText("en", page)).not.toContain(name);
+  });
   test("a recorded refusal is distinct from a successful reply or an unknown outcome", () => {
     const failed = line(7, "tool_result", { name: "write", tool_use_id: "w", error });
     const page = recoveryOf(run, {
@@ -157,4 +179,45 @@ describe("inspection before taking over an interrupted run", () => {
     expect(page?.partial).toBe(true);
     expect(page?.checkpoint).toBeNull();
   });
+});
+
+describe("a handoff stays in the current session of the original room", () => {
+  const room = Address.make("lab/main");
+  const other = Address.make("lab/other");
+  const opening = { ...start, addr: room, seq: Seq.make(8) };
+  function permits(session: Seq | null, data = start.data, address = room) {
+    const report = recoveryOf(run, { records: [{ ...opening, data }, end] });
+    return report !== null && canPrepareRecovery(report, address, session);
+  }
+
+  test("ordinary openings have no session marker, including after a new session", () => {
+    expect(permits(null)).toBe(true);
+    expect(permits(Seq.make(3))).toBe(true);
+    expect(permits(Seq.make(8))).toBe(false);
+    expect(permits(Seq.make(31))).toBe(false);
+    expect(permits(Seq.make(3), start.data, other)).toBe(false);
+  });
+
+  test("a resumed historical assignment cannot land in a newer conversation", () => {
+    const past = { ...start.data, session_began: 2 };
+    expect(permits(null, past)).toBe(false);
+    expect(permits(Seq.make(3), past)).toBe(false);
+    expect(permits(Seq.make(3), { ...start.data, session_began: "2" })).toBe(false);
+  });
+
+  test("neither a clipped opening nor a missing task can authorize placement", () => {
+    const report = recoveryOf(run, { records: [opening, end], earlier: Seq.make(6) });
+    expect(report !== null && canPrepareRecovery(report, room, null)).toBe(false);
+    expect(permits(Seq.make(3), { ...start.data, task: "   " })).toBe(false);
+  });
+});
+
+test("a context without a request is never offered as handoff text", () => {
+  const hidden =
+    "\n\n<refrain-document-context>\nconfidential selection\n</refrain-document-context>\n";
+  const opening = line(1, "run_started", { task: "  " + hidden, goal: hidden });
+  const report = recoveryOf(run, { records: [opening, end] });
+  expect(report?.task).toBe("");
+  expect(report?.goal).toBe("");
+  if (report !== null) expect(handoffText("en", report)).not.toContain("confidential");
 });

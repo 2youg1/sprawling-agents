@@ -27,11 +27,19 @@ import { emptyDraftStorage } from "../talk/attachment_storage";
 import { attachmentsAt, attachmentStorageAt } from "../talk/attachments";
 import { draftPlace } from "../talk/draft";
 import { speechAt } from "../talk/speech";
-import { handoffText, inspectText, receiptText, recoveryOf, type Recovery } from "./recovery";
+import {
+  canPrepareRecovery,
+  handoffText,
+  inspectText,
+  receiptText,
+  recoveryOf,
+  type Recovery,
+} from "./recovery";
 
 interface RecoveryProps {
   readonly run: RunId;
   readonly state: RunBelief | undefined;
+  readonly awaitingSummary: boolean;
   readonly rounds: RoundsAnswer | undefined;
   readonly range: { readonly base: GitOid | null; readonly head: GitOid | null } | null;
   readonly onChanges: () => void;
@@ -51,10 +59,10 @@ function Draft(props: { readonly report: Recovery; readonly room: Address | null
   const busy = () => belief().live.some((entry) => entry.addr === props.room);
   const sameSession = () => {
     const room = props.room;
-    return (
-      room !== null &&
-      room === props.report.room &&
-      (belief().sessions[room] ?? null) === props.report.session
+    return canPrepareRecovery(
+      props.report,
+      room,
+      room === null ? null : (belief().sessions[room] ?? null),
     );
   };
   async function prepare(): Promise<void> {
@@ -106,7 +114,7 @@ function Draft(props: { readonly report: Recovery; readonly room: Address | null
       </p>
       <div class="flex flex-wrap items-center gap-snug">
         <Copy text={words} note={say(lang(), "recovery_copy")} />
-        <Show when={sameSession() && !props.report.partial && props.report.task !== ""}>
+        <Show when={sameSession()}>
           <Show when={!busy()} fallback={<span>{say(lang(), "recovery_busy")}</span>}>
             <Button
               tone="secondary"
@@ -262,7 +270,8 @@ export default function RunRecovery(props: RecoveryProps) {
     const closing = props.rounds?.closing;
     return (
       (state !== undefined && state.run === props.run && outcomeOf(state) === "interrupted") ||
-      (props.rounds?.run === props.run &&
+      (!props.awaitingSummary &&
+        props.rounds?.run === props.run &&
         closing?.completion === "cancelled" &&
         closing.cause === "process_died")
     );

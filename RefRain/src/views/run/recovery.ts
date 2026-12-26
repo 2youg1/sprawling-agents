@@ -8,6 +8,7 @@ import { say, type Lang } from "../../core/lang";
 import {
   AxError,
   GitOid,
+  Payload,
   type Address,
   type EventRecord,
   type HistoryAnswer,
@@ -30,6 +31,7 @@ interface Inspect {
 export interface Recovery {
   readonly run: RunId;
   readonly freeze: Seq;
+  readonly opening: Seq | null;
   readonly room: Address | null;
   readonly session: Seq | null;
   readonly recent: Receipt | null;
@@ -44,9 +46,10 @@ export interface Recovery {
 const oid = Schema.is(GitOid);
 const sequence = Schema.is(Seq);
 const failure = Schema.is(AxError);
+const answered = Schema.is(Payload);
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+export function requestText(value: unknown): string {
+  return typeof value === "string" ? withoutSources(value.trimEnd()).trim() : "";
 }
 
 function idOf(record: EventRecord): string | null {
@@ -56,7 +59,7 @@ function idOf(record: EventRecord): string | null {
 
 function nameOf(record: EventRecord): string {
   const name = record.data.name;
-  return typeof name === "string" && /^[\w./:-]{1,120}$/u.test(name) ? name : "";
+  return typeof name === "string" && /^[a-z0-9_]{1,120}$/u.test(name) ? name : "";
 }
 
 function interruption(run: RunId, page: HistoryAnswer, expected?: Seq) {
@@ -132,7 +135,7 @@ export function recoveryOf(run: RunId, page: HistoryAnswer, expected?: Seq): Rec
       continue;
     }
     const { error, result } = reply.data;
-    if (error !== undefined || result == null) {
+    if (error !== undefined || !answered(result)) {
       const failed =
         result == null &&
         failure(error) &&
@@ -148,16 +151,33 @@ export function recoveryOf(run: RunId, page: HistoryAnswer, expected?: Seq): Rec
   return {
     run,
     freeze: end.seq,
+    opening: start?.seq ?? null,
     room: session == null || sequence(session) ? (start?.addr ?? null) : null,
     session: sequence(session) ? session : null,
     recent,
     inspect,
     partial: page.earlier != null || start === undefined,
-    task: withoutSources(text(start?.data.task)).trim(),
-    goal: withoutSources(text(start?.data.goal)).trim(),
+    task: requestText(start?.data.task),
+    goal: requestText(start?.data.goal),
     checkpoint,
     base: !uncertain && commits > 1 && start !== undefined && page.earlier == null ? base : null,
   };
+}
+
+export function canPrepareRecovery(
+  report: Recovery,
+  room: Address | null,
+  current: Seq | null,
+): boolean {
+  return (
+    !report.partial &&
+    report.task !== "" &&
+    room !== null &&
+    room === report.room &&
+    report.opening !== null &&
+    (current === null || current < report.opening) &&
+    (report.session === null || current === report.session)
+  );
 }
 
 export function receiptText(lang: Lang, row: Receipt | null): string {

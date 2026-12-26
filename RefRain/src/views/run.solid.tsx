@@ -31,7 +31,7 @@ import Prompt from "./run/prompt.solid";
 import River from "./run/river.solid";
 import { useRounds } from "./shared/rounds";
 import RunRecovery from "./run/recovery.solid";
-import { withoutSources } from "./talk/source_context";
+import { requestText } from "./run/recovery";
 import Composer from "./talk/composer_view";
 import Thread from "./talk/thread";
 
@@ -147,9 +147,9 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
       <div class="flex min-w-0 items-start justify-between gap-wide narrow:flex-wrap">
         <div class="flex min-w-0 flex-col gap-tight">
           <h1 tabindex={-1} class="truncate text-title font-title">
-            {withoutSources(rounds()?.opening?.task ?? shown()?.task ?? "") || props.run}
+            {requestText(rounds()?.opening?.task ?? shown()?.task) || props.run}
           </h1>
-          <Show when={withoutSources(rounds()?.opening?.goal ?? "")}>
+          <Show when={requestText(rounds()?.opening?.goal)}>
             {(goal) => (
               <p class="text-note text-text-quiet">
                 <span class="text-text-faint">{say(lang(), "run_goal")}</span> {goal()}
@@ -174,6 +174,7 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
       <RunRecovery
         run={props.run}
         state={shown()}
+        awaitingSummary={summaryStore() === undefined}
         rounds={rounds()}
         range={changes()}
         onChanges={() => {
