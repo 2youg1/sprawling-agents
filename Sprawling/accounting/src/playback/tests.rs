@@ -145,6 +145,7 @@ mod checking;
 mod evidence;
 mod lazy;
 mod model;
+mod reviews;
 mod span;
 mod tracing;
 

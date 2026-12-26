@@ -68,3 +68,24 @@ fn a_script_end_tag_in_a_line_cannot_close_an_html_block() {
         (false, json!(String::from_utf8(written[1].clone()).unwrap()))
     );
 }
+
+#[test]
+fn a_branch_only_bundle_can_still_be_read_but_cannot_be_recomputed() {
+    let (dir, _) = city();
+    let exported = export(dir.path(), &person()).unwrap();
+    let text = std::str::from_utf8(exported.bytes()).unwrap();
+    let version = super::super::PROJECTION_RULES;
+    let earlier = text.replacen(&format!(r#""rules":{version}"#), r#""rules":4"#, 1);
+    let checked = check(
+        earlier.as_bytes(),
+        &Asked {
+            city: Some(City {
+                root: dir.path(),
+                reader: person().reader,
+            }),
+            ..Asked::default()
+        },
+    );
+    assert_eq!(checked.structure, Verdict::Passed);
+    assert!(matches!(checked.source, Verdict::Unable {why} if why.contains("projection rules 4")));
+}

@@ -89,7 +89,7 @@ struct Link {
 pub(super) struct Links {
     links: BTreeMap<Key, Link>,
 
-    open_requests: BTreeMap<String, String>,
+    open_requests: BTreeMap<(Address, String), (collab::OpenRequest, String)>,
 
     attempts: Attempts,
 }
@@ -99,7 +99,7 @@ impl Links {
         clippy::wildcard_enum_match_arm,
         reason = "ten kinds open or close a pair; every other kind is at most a member of its run"
     )]
-    pub(super) fn touches(&self, record: &EventRecord) -> Result<Vec<Touch>, AxError> {
+    pub(super) fn touches(&mut self, record: &EventRecord) -> Result<Vec<Touch>, AxError> {
         let data = record.data();
         let paired = match record.kind() {
             EventKind::ApprovalRequested => Some((
@@ -116,24 +116,50 @@ impl Links {
                 ),
                 Role::Closes,
             )),
-            EventKind::PrOpened => Some((
-                Key::Moment(
-                    Family::Pr,
-                    request_key(
-                        &collab::OpenRequest::from_payload(data)?.branch,
-                        record.seq(),
-                    ),
-                ),
-                Role::Opens,
-            )),
-            EventKind::PrMerged => Some((
-                self.closing_request(&data.read::<collab::MergedRequest>()?.branch),
-                Role::Closes,
-            )),
-            EventKind::PrRejected => Some((
-                self.closing_request(&data.read::<collab::RejectedRequest>()?.request.branch),
-                Role::Closes,
-            )),
+            EventKind::PrOpened | EventKind::PrMerged | EventKind::PrRejected
+                if !data.as_map().contains_key("project") =>
+            {
+                #[derive(serde::Deserialize)]
+                struct Unscoped {
+                    branch: String,
+                }
+                let Unscoped { branch } = data.read()?;
+                Some(if record.kind() == EventKind::PrOpened {
+                    (
+                        Key::Moment(Family::Pr, request_key(&branch, record.seq())),
+                        Role::Opens,
+                    )
+                } else {
+                    (missing_request(&branch, record.seq()), Role::Closes)
+                })
+            }
+            EventKind::PrOpened => {
+                let offer = collab::OpenRequest::from_payload(data)?;
+                let key = request_key(&offer.branch, record.seq());
+                self.open_requests.insert(
+                    (offer.project.clone(), offer.branch.clone()),
+                    (offer, key.clone()),
+                );
+                Some((Key::Moment(Family::Pr, key), Role::Opens))
+            }
+            EventKind::PrMerged => {
+                let merged = data.read::<collab::MergedRequest>()?;
+                let key =
+                    self.closing_request(&merged.project, &merged.branch, record.seq(), |offer| {
+                        merged.closes(offer)
+                    });
+                Some((key, Role::Closes))
+            }
+            EventKind::PrRejected => {
+                let rejected = data.read::<collab::RejectedRequest>()?.request;
+                let key = self.closing_request(
+                    &rejected.project,
+                    &rejected.branch,
+                    record.seq(),
+                    |offer| offer == &rejected,
+                );
+                Some((key, Role::Closes))
+            }
             EventKind::SignalEnqueued => Some((
                 Key::Message(data.read::<SignalEnqueued>()?.id.as_str().to_owned()),
                 Role::Opens,
@@ -194,12 +220,6 @@ impl Links {
             seen,
         };
         for touch in touches {
-            if let (Key::Moment(Family::Pr, key), Role::Opens) = (&touch.key, touch.role) {
-                let branch = key
-                    .rsplit_once('@')
-                    .map_or(key.as_str(), |(branch, _)| branch);
-                self.open_requests.insert(branch.to_owned(), key.clone());
-            }
             let family_is_run = matches!(touch.key, Key::Moment(Family::Run, _));
             let is_message = matches!(touch.key, Key::Message(_));
             let named = match &touch.key {
@@ -288,14 +308,27 @@ impl Links {
         }
     }
 
-    fn closing_request(&self, branch: &str) -> Key {
-        let key = self
-            .open_requests
-            .get(branch)
-            .cloned()
-            .unwrap_or_else(|| format!("{branch}@missing"));
-        Key::Moment(Family::Pr, key)
+    fn closing_request(
+        &mut self,
+        project: &Address,
+        branch: &str,
+        seq: Seq,
+        accepts: impl FnOnce(&collab::OpenRequest) -> bool,
+    ) -> Key {
+        let identity = (project.clone(), branch.to_owned());
+        if let std::collections::btree_map::Entry::Occupied(entry) =
+            self.open_requests.entry(identity)
+            && accepts(&entry.get().0)
+        {
+            Key::Moment(Family::Pr, entry.remove().1)
+        } else {
+            missing_request(branch, seq)
+        }
     }
+}
+
+fn missing_request(branch: &str, seq: Seq) -> Key {
+    Key::Moment(Family::Pr, format!("{branch}@missing-{}", seq.value()))
 }
 
 fn settle(

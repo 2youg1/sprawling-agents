@@ -6,6 +6,7 @@
 use kernel::AxError;
 use kernel::Locator;
 
+use super::super::reviewing::ReviewAdmission;
 use super::super::{
     Desks, Driven, Ending, Landed, Owing, QueueTenure, RunWorker, Settling, Site, Sweep, held,
 };
@@ -221,12 +222,17 @@ impl RunWorker {
             },
         )?;
 
-        let settled = if let Ok(frozen) = &driven {
-            self.settle_requests(&site, frozen, &desks.pr, &checks)
-                .and_then(|()| self.finish_work(&site, &at))
-        } else {
-            Ok(())
-        };
+        let frozen = driven.as_ref().ok();
+        let authority = frozen.and_then(|frozen| match frozen.completion() {
+            kernel::Completion::Done(_) | kernel::Completion::Limit => Some(ReviewAdmission {
+                policy: frozen.plan().run_policy.reader().now(),
+                checks: &checks,
+            }),
+            kernel::Completion::Cancelled => None,
+        });
+        let settled = self
+            .settle_requests(&site, &at.addr, authority, &desks.pr)
+            .and_then(|()| self.finish_work(&site, &at, frozen.map(runtime::Run::completion)));
         let released = if settled.is_ok() && driven.is_ok() {
             self.retire_checkout(site.lease.take())
         } else {

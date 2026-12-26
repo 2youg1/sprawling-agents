@@ -69,7 +69,7 @@ impl CityAsk { fn read(self) -> wire::Answer; }                     // 放下快
 
 ```rust
 // accounting::views::commits（形状 7 projection）
-pub(crate) struct CommitFacts { /* run、seq、at、actor、chosen: ModelChoice、previous、b3 —— 私有 */ }
+pub(crate) struct CommitFacts { /* run、seq、at、actor、project: Option<Address>、chosen: ModelChoice、previous、b3 —— 私有 */ }
 pub(crate) fn commit_facts(record: &EventRecord) -> Result<Option<(GitOid, CommitFacts)>, AxError>;
 impl CommitFacts { pub(super) fn answer(&self, oid: GitOid, lineage: Vec<RunId>, spent: UsdMicros) -> wire::CommitAnswer; }
 ```
@@ -353,7 +353,7 @@ fn knock(&mut self, signal: &collab::Signal, speaker: &Address, policy: kernel::
 ## 8-53 一座楼做过的提交，倒序分页（`accounting::views::commits`、`views::holding`；`Sprawling/wire/Spec.lean` §8-24）
 
 - **`Views.commit_seqs: BTreeMap<Seq, GitOid>`**，与按 oid 键的 `commits` 表由 `fold_commit` 同一处写入：一条记录若宣告了提交，两张表各得一行。按 oid 的表答 `Commit`，按 seq 的表答 `Commits`；两表从同一条流折出，重建即相等。
-- **`commits_answer(building, before, limit)`**：在 `commit_seqs` 上从 `before` 的独占上界（`None` 即尾）向前走，按 `actor` 地址前缀过滤（`actor == building` 或以 `<building>/` 起头；`None` 不过滤），取 `limit.clamp(1, HISTORY_MAX)` 条；再多走一步得 `more`。每条经 `CommitFacts::answer` 与 `lineage_of` 成 `CommitAnswer`，故列举与反查答同一形状；`spent` 经 `Views::billed_to`，有一行的花费读不出（它的跑已被逐出、账本读不回）时整页答 `Unavailable`。
+- **`commits_answer(building, before, limit)`**：在 `commit_seqs` 上从 `before` 的独占上界（`None` 即尾）向前走，按项目地址前缀过滤（`pr_merged` 取载荷的 `project`，旧合并无项目时与普通检查点一样取 `actor`。地址等于 `building` 或以 `<building>/` 起头才匹配。`None` 不过滤），取 `limit.clamp(1, HISTORY_MAX)` 条；再多走一步得 `more`。每条经 `CommitFacts::answer` 与 `lineage_of` 成 `CommitAnswer`，故列举与反查答同一形状；`spent` 经 `Views::billed_to`，有一行的花费读不出（它的跑已被逐出、账本读不回）时整页答 `Unavailable`。
 - **验收**（`views::commits::tests`）：三条不同 seq 的 `checkpoint_committed`（两条在 `lab/room1`、一条在 `hall/mayor`）折入后，按 `lab` 列举答两条且 seq 递减、`more == false`；`limit: 1` 答一条且 `more == true`；以那条的 seq 作 `before` 再问答下一条；按 `hall` 列举不含 `lab` 的提交；`None` 答三条。
 -/
 
@@ -361,7 +361,7 @@ fn knock(&mut self, signal: &collab::Signal, speaker: &Address, policy: kernel::
 ## 8-128 一次提交带出同一次 run 的上一个提交，与它的父提交（`accounting::views::commits`；`Sprawling/wire/Spec.lean` §8-54）
 
 - **`CommitFacts.previous: Option<wire::CommitAt>`**，`fold_commit` 写入：`Views.last_commit: BTreeMap<RunId, CommitAt>` 记每次 run 最近宣告的那个提交，一条记录宣告提交时，先把这张表里同一 run 的那一项取作 `previous`，再换成本提交。同一个 oid 被宣告第二次时不拿自己当 `previous`，沿用第一次折出的那个。折叠从快照起步也一样：`last_commit` 随视图进快照，`VIEWS_FOLD_RULES` 随编码变。
-- **`parents` 不进视图。** `Query::Commit` 与 `Query::Commits` 在锁内由视图答出其余各字段，交给 `Prepared::Commits(CommitsAsk)`；锁放开之后 `CommitsAsk::read` 经 `storage::parents_of` 一次开仓库读这一页每个 oid 的父提交，再开一次仓库读每个提交的 `message`（`give_messages` 暂住 `views::commits`，accounting D34 (b)）。读不到仓库时 `parents` 全为 `None`；仓库打不开、对象不在、消息不是 UTF-8 时 `message` 为 `None`；答复照样发出：这两格是这一行多出的事实，不是它成立的条件。§8-167 说的「没有一个字段是从 git 读的」指 trailer 能答的那几项；父提交 trailer 答不出，它的权威是提交对象本身。
+- **`parents` 不进视图。** `Query::Commit` 与 `Query::Commits` 在锁内由视图答出其余各字段，交给 `Prepared::Commits(CommitsAsk)`；锁内同时记下这一页合并的项目地址。锁放开之后 `CommitsAsk::read` 按实际归属分组，每个项目经 `storage::parents_of` 一次开仓库读本组每个 oid 的父提交，再开一次仓库读每个提交的 `message`（`give_messages` 暂住 `views::commits`，accounting D34 (b)）。读不到仓库时 `parents` 全为 `None`；仓库打不开、对象不在、消息不是 UTF-8 时 `message` 为 `None`；答复照样发出：这两格是这一行多出的事实，不是它成立的条件。§8-167 说的「没有一个字段是从 git 读的」指 trailer 能答的那几项；父提交 trailer 答不出，它的权威是提交对象本身。
 - **验收**（`views::commits::tests`）：同一 run 的两条检查点之间夹着另一 run 的一条，第二条的 `previous` 指向第一条（oid 与 seq），另一 run 的那条与第一条的 `previous` 为 `None`；一个真仓库里的两个提交经 `CommitsAsk::read` 答出后一个的父提交是前一个，前一个是根提交（`Some(vec![])`），不在仓库里的 oid 答 `None`。
 -/
 

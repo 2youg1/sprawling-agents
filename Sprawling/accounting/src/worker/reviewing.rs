@@ -10,6 +10,11 @@ use crate::effect;
 
 use super::{Assignment, RunWorker, Site, held};
 
+pub(super) struct ReviewAdmission<'a> {
+    pub(super) policy: kernel::RunPolicy,
+    pub(super) checks: &'a super::driving::ReviewChecks,
+}
+
 impl RunWorker {
     pub(super) fn reconcile_project(
         &self,
@@ -34,7 +39,12 @@ impl RunWorker {
         }).map_err(storage::StorageError::into_ax)
     }
 
-    pub(super) fn finish_work(&mut self, site: &Site, at: &Assignment) -> Result<(), AxError> {
+    pub(super) fn finish_work(
+        &mut self,
+        site: &Site,
+        at: &Assignment,
+        completion: Option<&kernel::Completion>,
+    ) -> Result<(), AxError> {
         let Some(lease) = &site.lease else {
             return Ok(());
         };
@@ -48,13 +58,34 @@ impl RunWorker {
         )
         .map_err(storage::StorageError::into_ax)?
         .with_entropy_allowlist(site.rules.checkpoint_entropy_allow().clone());
-        let changes = checkpoint.land_changes(&site.checkpoint_scope()?, now, &of, "run completed");
+        let (subject, private_only) = match completion {
+            Some(kernel::Completion::Done(_) | kernel::Completion::Limit) => {
+                ("run completed", false)
+            }
+            Some(kernel::Completion::Cancelled) => ("run cancelled", true),
+            None => ("run interrupted", true),
+        };
+        let changes = checkpoint.land_changes(&site.checkpoint_scope()?, now, &of, subject);
         checkpoint
             .close_writer()
             .map_err(storage::StorageError::into_ax)?;
         let Some(candidate) = self.scanned(changes, site.run_id, &site.who, &at.addr)? else {
             return Ok(());
         };
+        let record = |worker: &mut Self, saved| {
+            worker.record_for(
+                site.run_id,
+                effect::Line {
+                    who: site.who.clone(),
+                    addr: at.addr.clone(),
+                    kind: EventKind::CheckpointCommitted,
+                    data: Payload::of(&CheckpointCommitted::Committed(saved))?,
+                },
+            )
+        };
+        if private_only {
+            return record(self, candidate);
+        }
         if site.rules.review() || at.policy.landing == kernel::LandingPolicy::Experiment {
             let scopes = site.checkpoint_scope()?;
             return self.request_review(
@@ -96,15 +127,7 @@ impl RunWorker {
                     )
                     .with_recovery("verify the private project repository")
                 })?;
-                self.record_for(
-                    site.run_id,
-                    effect::Line {
-                        who: site.who.clone(),
-                        addr: at.addr.clone(),
-                        kind: EventKind::CheckpointCommitted,
-                        data: Payload::of(&CheckpointCommitted::Committed(integrated))?,
-                    },
-                )
+                record(self, integrated)
             },
         )
         .map_err(storage::StorageError::into_ax)?;
@@ -114,13 +137,11 @@ impl RunWorker {
     pub(super) fn settle_requests(
         &mut self,
         site: &Site,
-        frozen: &runtime::Run<runtime::run::Frozen>,
+        addr: &kernel::Address,
+        authority: Option<ReviewAdmission<'_>>,
         pr: &std::sync::Arc<std::sync::Mutex<collab::PrDesk>>,
-        checks: &super::driving::ReviewChecks,
     ) -> Result<(), AxError> {
-        let plan = frozen.plan();
-        let policy = plan.run_policy.reader().now();
-        let (addr, who, run_id) = (&plan.addr, site.who.as_str(), site.run_id);
+        let (who, run_id) = (site.who.as_str(), site.run_id);
         let write_root = site.write_root.as_path();
         let scopes = site.checkpoint_scope()?;
 
@@ -128,8 +149,8 @@ impl RunWorker {
         if !pr_effects.is_empty() {
             let of = site.provenance(self.city_hash()?, addr);
             for effect in pr_effects {
-                match effect {
-                    collab::PrEffect::Opened { branch } => self.offer(
+                match (effect, authority.as_ref()) {
+                    (collab::PrEffect::Opened { branch }, _) => self.offer(
                         &Offering {
                             project: site.building.addr(),
                             tree: write_root,
@@ -142,21 +163,25 @@ impl RunWorker {
                         },
                         branch,
                     )?,
-                    collab::PrEffect::Merged { ref request, .. }
-                    | collab::PrEffect::Rejected { ref request, .. }
-                        if !self.collaborating.requests.contains(request) =>
-                    {
+                    (collab::PrEffect::Merged { .. } | collab::PrEffect::Rejected { .. }, None) => {
                         continue;
                     }
-                    collab::PrEffect::Merged { mut request, by } => {
+                    (
+                        collab::PrEffect::Merged { ref request, .. }
+                        | collab::PrEffect::Rejected { ref request, .. },
+                        Some(_),
+                    ) if !self.collaborating.requests.contains(request) => {
+                        continue;
+                    }
+                    (collab::PrEffect::Merged { mut request, by }, Some(admission)) => {
                         let produced = runtime::Produced {
-                            tests_passed: checks.passed(&request.commit),
+                            tests_passed: admission.checks.passed(&request.commit),
                             ..runtime::Produced::default()
                         };
                         if let runtime::Admission::Refused {
                             because,
                             alternative,
-                        } = runtime::admits(&policy, &produced)
+                        } = runtime::admits(&admission.policy, &produced)
                         {
                             self.record_for(
                                 run_id,
@@ -243,7 +268,7 @@ impl RunWorker {
                             .map_err(storage::StorageError::into_ax)?;
                         self.collaborating.requests.retain(|held| held != &request);
                     }
-                    collab::PrEffect::Rejected { request, by, why } => {
+                    (collab::PrEffect::Rejected { request, by, why }, Some(_)) => {
                         self.record_for(
                             run_id,
                             effect::Line {

@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use kernel::event::record::{CheckpointCommitted, CommitAttribution};
@@ -18,6 +19,7 @@ pub(crate) struct CommitFacts {
     seq: Seq,
     at: kernel::TimeMs,
     actor: Address,
+    project: Option<Address>,
     chosen: storage::ModelChoice,
 
     previous: Option<wire::CommitAt>,
@@ -27,11 +29,10 @@ pub(crate) struct CommitFacts {
 
 impl CommitFacts {
     fn worked_under(&self, building: &Address) -> bool {
-        let actor = self.actor.as_str();
-        actor == building.as_str()
-            || actor
-                .strip_prefix(building.as_str())
-                .is_some_and(|rest| rest.starts_with('/'))
+        self.project
+            .as_ref()
+            .unwrap_or(&self.actor)
+            .is_within(building)
     }
 
     pub(super) fn answer(
@@ -148,8 +149,20 @@ impl super::holding::Views {
     }
 
     fn parents_ask(&self, settled: Settled) -> CommitsAsk {
+        let commits = match &settled {
+            Settled::One(commit) => std::slice::from_ref(commit.as_ref()),
+            Settled::Page(page) => page.commits.as_slice(),
+        };
+        let projects = commits
+            .iter()
+            .filter_map(|commit| {
+                let project = self.commits.get(&commit.oid)?.project.as_ref()?;
+                Some((commit.oid, project.clone()))
+            })
+            .collect();
         CommitsAsk {
             city_root: self.city_root.clone(),
+            projects,
             settled,
         }
     }
@@ -174,14 +187,20 @@ impl super::holding::Views {
 )]
 pub(crate) fn commit_facts(record: &EventRecord) -> Result<Option<(GitOid, CommitFacts)>, AxError> {
     let data = record.data();
-    let (oid, by) = match record.kind() {
+    let (oid, by, project) = match record.kind() {
         EventKind::CheckpointCommitted => match data.read::<CheckpointCommitted>()? {
             CheckpointCommitted::JobPinned { .. } => return Ok(None),
-            CheckpointCommitted::Committed(commit) => (commit.oid, commit.by),
+            CheckpointCommitted::Committed(commit) => (commit.oid, commit.by, None),
         },
 
         EventKind::PrMerged => {
-            let by = data.read::<CommitAttribution>()?;
+            #[derive(serde::Deserialize)]
+            struct Merged {
+                project: Option<Address>,
+                #[serde(flatten)]
+                by: CommitAttribution,
+            }
+            let Merged { project, by } = data.read()?;
             let Some(oid) = data
                 .as_map()
                 .get("commit")
@@ -190,7 +209,7 @@ pub(crate) fn commit_facts(record: &EventRecord) -> Result<Option<(GitOid, Commi
             else {
                 return Ok(None);
             };
-            (oid, by)
+            (oid, by, project)
         }
         _ => return Ok(None),
     };
@@ -204,6 +223,7 @@ pub(crate) fn commit_facts(record: &EventRecord) -> Result<Option<(GitOid, Commi
             seq: record.seq(),
             at: record.t(),
             actor,
+            project,
             chosen: storage::ModelChoice {
                 id: by.model,
                 effort: by.effort,
@@ -220,6 +240,7 @@ pub(crate) fn commit_facts(record: &EventRecord) -> Result<Option<(GitOid, Commi
 
 pub struct CommitsAsk {
     city_root: PathBuf,
+    projects: BTreeMap<GitOid, Address>,
     settled: Settled,
 }
 
@@ -230,25 +251,34 @@ enum Settled {
 
 impl CommitsAsk {
     pub(super) fn read(self) -> wire::Answer {
-        let CommitsAsk { city_root, settled } = self;
+        let CommitsAsk {
+            city_root,
+            projects,
+            settled,
+        } = self;
         match settled {
             Settled::One(mut commit) => {
-                give_git_facts(&city_root, std::slice::from_mut(&mut *commit));
+                give_git_facts(&city_root, &projects, std::slice::from_mut(&mut *commit));
                 wire::Answer::Commit(commit)
             }
             Settled::Page(mut page) => {
-                give_git_facts(&city_root, &mut page.commits);
+                give_git_facts(&city_root, &projects, &mut page.commits);
                 wire::Answer::Commits(page)
             }
         }
     }
 }
 
-fn give_git_facts(city_root: &std::path::Path, commits: &mut [wire::CommitAnswer]) {
+fn give_git_facts(
+    city_root: &std::path::Path,
+    projects: &BTreeMap<GitOid, Address>,
+    commits: &mut [wire::CommitAnswer],
+) {
     let mut groups =
         std::collections::BTreeMap::<std::path::PathBuf, Vec<&mut wire::CommitAnswer>>::new();
     for commit in commits {
-        if let Ok(project) = storage::ProjectRepository::at(city_root, &commit.actor) {
+        let owner = projects.get(&commit.oid).unwrap_or(&commit.actor);
+        if let Ok(project) = storage::ProjectRepository::at(city_root, owner) {
             groups
                 .entry(project.root().to_path_buf())
                 .or_default()

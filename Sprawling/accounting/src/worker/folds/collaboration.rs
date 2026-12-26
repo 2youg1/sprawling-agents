@@ -95,12 +95,7 @@ impl CollaborationFold {
 
             EventKind::PrMerged => {
                 let merged = record.data().read::<collab::MergedRequest>()?;
-                self.requests.retain(|held| {
-                    held.project != merged.project
-                        || held.branch != merged.branch
-                        || (!merged.reviewed_commit.is_empty()
-                            && held.commit != merged.reviewed_commit)
-                });
+                self.requests.retain(|held| !merged.closes(held));
             }
             EventKind::PrRejected => {
                 let rejected = record.data().read::<collab::RejectedRequest>()?;

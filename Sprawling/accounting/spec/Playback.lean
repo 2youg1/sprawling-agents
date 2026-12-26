@@ -21,7 +21,7 @@
 ```rust
 // accounting::playback
 pub const SCHEMA: &str = "sprawling.playback/3";
-pub const PROJECTION_RULES: u32 = 4;
+pub const PROJECTION_RULES: u32 = 5;
 pub const BUNDLE_MAX_BYTES: usize = 32 * 1024 * 1024;
 pub enum Cutoff { Latest, At(Seq) }
 pub struct Request { pub selection: Selection, pub reader: Reader, pub cutoff: Cutoff }
@@ -80,7 +80,7 @@ pub enum Reader { Person(Confidential), Resident(Address) }
 | `costs` | 范围内可见行上折的 `storage::Attribution`：`billed_usd_micros`、`by_run`、`unpriced_calls`、`unpriced_tokens`；只涵盖所选可见范围 |
 | `withheld` | 见上 |
 
-一端的状态分五种，互不混同：`{"at":seq}`（在范围内）、`{"outside":seq}`（cutoff 以内、范围外，行在 `context`）、`"withheld"`、`"pending"`（关闭端到 cutoff 还没有出现）、`"missing"`（打开端不在本账到 cutoff 的历史里）。关键时刻、消息与调用只在至少一个成员在范围内可见时出现。闭合只看真实的关闭事件（`run_frozen`、`approval_resolved`、`pr_merged`/`pr_rejected`、`signal_consumed`），窗口的右端不是关闭（`Project.lean` 的 `closedAt` 不读选择）。PR 按 `branch` 与打开它的那一行识别，所以同一分支重开是另一个关键时刻。
+一端的状态分五种，互不混同：`{"at":seq}`（在范围内）、`{"outside":seq}`（cutoff 以内、范围外，行在 `context`）、`"withheld"`、`"pending"`（关闭端到 cutoff 还没有出现）、`"missing"`（打开端不在本账到 cutoff 的历史里）。关键时刻、消息与调用只在至少一个成员在范围内可见时出现。闭合只看真实的关闭事件（`run_frozen`、`approval_resolved`、`pr_merged`/`pr_rejected`、`signal_consumed`），窗口的右端不是关闭（`Project.lean` 的 `closedAt` 不读选择）。PR 按项目和分支找当前提议，核对被审提交。重开是另一个关键时刻。
 
 **规范字节与安全嵌入。** `playback::encode` 是唯一的序列化：serde 按结构体字段次序写紧凑 JSON，再把字符串里的 `<`、`>`、`&`、U+2028、U+2029 写成 `\u` 转义，所以同一份字节原样放进 HTML 的 `<script type="application/json">` 也不会提前结束那个块。转义在 serde 写出的路上做：serde 的输出经一个转义写者（`playback::encode` 的 `Escaping`）直接写进 bundle 的那一份缓冲，写者跨越 serde 两次写入的边界认出 U+2028、U+2029 的三个字节，所以字节与先写整份紧凑 JSON 再转义的结果逐字节相同；缓冲写到 `BUNDLE_MAX_BYTES` 时写者拒绝再写，serde 停下，一份超限的文档不会先被整份写出来再被拒。所有 u64（seq、时刻、金额、计数）写成十进制字符串，JS 的 `Number` 不经手它们；`rules` 是小整数。摘要是这份字节的 BLAKE3（`B3Hash::digest`）。读回时先比尺寸上限，再按 `deny_unknown_fields` 解析，再重新编码并与原字节逐字节比较：重复键、多余空白、字段次序、未知字段、非规范的十进制都在这一步被拒。
 
@@ -111,7 +111,7 @@ pub enum Reader { Person(Confidential), Resident(Address) }
 
 (d) `check --city` 用同一个投影重算并逐字节比较，读者取入口给的。理由：只比 `source` 与末行链哈希时，保留 `source` 而改摘要、删事件都比不出来；信 bundle 自述的读者，就能用一份伪造的 `{"person":"included"}` 扩大权限。被否决的做法：比末行链哈希；按 bundle 的 `reader` 重算。
 
-(e) PR 的关键时刻键是 `<branch>@<pr_opened 的 seq>`，关闭行关掉同一分支最近打开的那一个。理由：请求在账本上的身份就是分支（`collab::OpenRequest`），同一分支会重开；只用分支作键会把两次请求并成一个。被否决的做法：只用分支。
+(e) PR 的关键时刻键仍为 `<branch>@<pr_opened 的 seq>`。投影规则 5 按项目、分支记住最新的待审请求。合并按 `MergedRequest::closes` 核验被审提交，旧合并没有 `reviewed_commit` 时仍须项目和分支均匹配。拒绝要与原请求相同。匹配后移走这一项，不再接纳重复的关闭。旧记录缺少项目时，打开行单列，关闭行按 `<branch>@missing-<关闭行的 seq>` 单列，过期和重复的关闭也这样处理。只有真正匹配的关闭行继承提议涉及的楼，不从其他项目的同名提议继承保密性。
 
 (f) `checkpoints` 里哪些行点名一个提交、点名哪个 oid，问 `accounting::views::commits::commit_facts`（它对本 crate 可见）；`JobPinned` 不点名提交，按 `CheckpointCommitted` 自己的类型读出，与 `Committed`、`pr_merged` 分开写。理由：识别提交的权威只能有一个，`views` 的提交页与 playback 的表必须对同一行给出同一个答案；`pr_merged` 的 oid 写在手写键里，抄一份读法，两处就会在那个键改名时分开。被否决的做法：在 playback 里再写一份识别提交的匹配。
 

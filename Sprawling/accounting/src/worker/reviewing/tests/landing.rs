@@ -9,22 +9,32 @@ use crate::worker::*;
 
 fn branch_opened(ledger_dir: &Path) -> String {
     let verified = runtime::replay::verify_ledger_dir(ledger_dir).unwrap();
-    let mut found = None;
-    for line in verified.raw_lines() {
-        let record = EventRecord::parse_line(line).unwrap();
-        if record.kind() == EventKind::PrOpened {
-            found = record
-                .data()
-                .as_map()
-                .get("branch")
-                .and_then(|v| v.as_str())
-                .map(str::to_owned);
-        }
-    }
-    found.expect("opening a request leaves a record naming the branch")
+    verified
+        .raw_lines()
+        .iter()
+        .rev()
+        .map(|line| EventRecord::parse_line(line).unwrap())
+        .find(|record| record.kind() == EventKind::PrOpened)
+        .expect("opening a request leaves a record naming the branch")
+        .data()
+        .read::<collab::OpenRequest>()
+        .unwrap()
+        .branch
 }
 
-fn offered(dir: &tempfile::TempDir) -> (InitReport, String, String) {
+pub(super) fn offered(dir: &tempfile::TempDir) -> (InitReport, String, String) {
+    offered_then(dir, OfferEnding::Answered)
+}
+
+pub(super) enum OfferEnding {
+    Answered,
+    Malformed,
+}
+
+pub(super) fn offered_then(
+    dir: &tempfile::TempDir,
+    ending: OfferEnding,
+) -> (InitReport, String, String) {
     let report = crate::worker::fixture::init_city(dir.path()).unwrap();
     let building = dir.path().join("lab");
     std::fs::create_dir_all(building.join("room1")).unwrap();
@@ -35,7 +45,7 @@ fn offered(dir: &tempfile::TempDir) -> (InitReport, String, String) {
     std::fs::create_dir_all(note.parent().unwrap()).unwrap();
     std::fs::write(&note, b"before\n").unwrap();
 
-    let (base_url, _provider) = fake_openai(
+    let (base_url, provider) = fake_openai(
         &["m-local"],
         vec![
             tool_completion(
@@ -60,24 +70,39 @@ fn offered(dir: &tempfile::TempDir) -> (InitReport, String, String) {
                 "pr",
                 serde_json::json!({ "action": "open" }),
             ),
-            completion("offered", None),
+            match ending {
+                OfferEnding::Answered => completion("offered", None),
+                OfferEnding::Malformed => "{}".to_owned(),
+            },
         ],
     );
     let mut worker = worker_with_provider(dir.path(), &base_url, "m-local").unwrap();
-    worker
-        .handle(wire::Command::Dispatch {
-            addr: Address::parse("lab/room1").unwrap(),
-            task: "fix the notes".to_owned(),
-            goal: "one edit, then offer it".to_owned(),
-            policy: kernel::RunPolicy::of(kernel::Mode::Work),
-            idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"one"),
-            session: None,
-            resume: None,
-            images: Vec::new(),
-            effort: None,
-            model: None,
-        })
-        .unwrap();
+    let result = worker.handle(wire::Command::Dispatch {
+        addr: Address::parse("lab/room1").unwrap(),
+        task: "fix the notes".to_owned(),
+        goal: "one edit, then offer it".to_owned(),
+        policy: kernel::RunPolicy::of(kernel::Mode::Work),
+        idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"one"),
+        session: None,
+        resume: None,
+        images: Vec::new(),
+        effort: None,
+        model: None,
+    });
+    match ending {
+        OfferEnding::Answered => {
+            result.unwrap();
+        }
+        OfferEnding::Malformed => {
+            assert!(
+                provider
+                    .bodies()
+                    .iter()
+                    .any(|body| body.contains("waiting_for"))
+            );
+            assert_eq!(result.unwrap_err().code(), &kernel::AxCode::WireMismatch);
+        }
+    }
 
     assert_eq!(
         std::fs::read_to_string(&note).unwrap(),

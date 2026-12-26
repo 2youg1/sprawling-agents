@@ -79,3 +79,41 @@ Sprawling-Actor: lab/room1
         .collect();
     assert_eq!(messages, vec![(5, None), (3, Some(said.to_owned()))]);
 }
+
+#[test]
+fn only_a_merge_can_override_the_actors_project() {
+    let owner = Address::parse("lab").unwrap();
+    let remote = Address::parse("garden").unwrap();
+    let run = RunId::from_bytes([1; 16]);
+    for (kind, data, expected) in [
+        (
+            EventKind::CheckpointCommitted,
+            serde_json::json!({"oid":oid_at(1),"project":"garden"}),
+            &owner,
+        ),
+        (
+            EventKind::PrMerged,
+            serde_json::json!({"commit":oid_at(2)}),
+            &owner,
+        ),
+        (
+            EventKind::PrMerged,
+            serde_json::json!({"commit":oid_at(3),"project":"garden"}),
+            &remote,
+        ),
+    ] {
+        let event = record_by(
+            kind,
+            data.as_object().unwrap().clone(),
+            (4, "lab/room1"),
+            run,
+        );
+        let (oid, facts) = commit_facts(&event).unwrap().unwrap();
+        assert_eq!(facts.worked_under(&owner), expected == &owner);
+        assert_eq!(facts.worked_under(&remote), expected == &remote);
+        assert!(!facts.worked_under(&Address::parse("la").unwrap()));
+        let answer = facts.answer(oid, vec![run], UsdMicros::new(0));
+        assert_eq!(answer.actor.as_str(), "lab/room1");
+        assert_eq!(answer.session.unwrap().as_str(), "room1");
+    }
+}

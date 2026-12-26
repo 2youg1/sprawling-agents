@@ -40,6 +40,14 @@ fn fixture(city_root: &Path) -> Views {
             EventKind::CheckpointCommitted,
             serde_json::json!({"oid": "cd".repeat(20)}),
         ),
+        (
+            EventKind::PrMerged,
+            serde_json::json!({
+                "project":"garden", "node":"tree-a", "branch":"tree-a",
+                "implementer":"garden/writer", "verified_by":"lab/room1",
+                "reviewed_commit":"ab".repeat(20), "commit":"ef".repeat(20)
+            }),
+        ),
         (EventKind::RulesChanged, rules_changed()),
     ];
     for (seq, (run, kind, data)) in (1..).zip(
