@@ -53,7 +53,7 @@ fn answers_from(said: &str, count: usize) -> Vec<String> {
     let labels: Vec<_> = said
         .lines()
         .filter_map(numbered)
-        .filter(|label| !label.compact || (1..=count).contains(&label.number))
+        .filter(|label| (1..=count).contains(&label.number))
         .collect();
     if labels.is_empty() || matches!(labels.as_slice(), [only] if only.compact) {
         let mut answers: Vec<_> = said
@@ -81,20 +81,18 @@ fn answers_from(said: &str, count: usize) -> Vec<String> {
 
 fn text_of(returned: &kernel::ModelReturn) -> Option<String> {
     let blocks = kernel::model::content_from_message(&returned.message).ok()?;
-    Some(
-        blocks
-            .into_iter()
-            .filter_map(|block| match block {
-                kernel::ContentBlock::Text { text } => Some(text),
-                kernel::ContentBlock::Thinking { .. }
-                | kernel::ContentBlock::RedactedThinking { .. }
-                | kernel::ContentBlock::ToolUse { .. }
-                | kernel::ContentBlock::Image(_)
-                | kernel::ContentBlock::ToolResult { .. } => None,
-            })
-            .collect::<Vec<String>>()
-            .join("\n"),
-    )
+    let texts: Vec<_> = blocks
+        .into_iter()
+        .filter_map(|block| match block {
+            kernel::ContentBlock::Text { text } => Some(text),
+            kernel::ContentBlock::Thinking { .. }
+            | kernel::ContentBlock::RedactedThinking { .. }
+            | kernel::ContentBlock::ToolUse { .. }
+            | kernel::ContentBlock::Image(_)
+            | kernel::ContentBlock::ToolResult { .. } => None,
+        })
+        .collect();
+    (!texts.is_empty()).then(|| texts.join("\n"))
 }
 
 fn reading(

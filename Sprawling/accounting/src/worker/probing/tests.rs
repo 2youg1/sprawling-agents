@@ -68,6 +68,51 @@ fn decimals_and_a_lone_numbered_filename_do_not_renumber_a_sheet() {
 }
 
 #[test]
+fn only_in_range_numbers_can_select_numbered_answers() {
+    assert_eq!(
+        answers_from("2026. review\nchecked\nnext\nnotes.md", 4),
+        ["2026. review", "checked", "next", "notes.md"]
+    );
+    assert_eq!(
+        answers_from("0. preamble\n3. continue\n5. extra", 4),
+        ["", "", "continue", ""]
+    );
+}
+
+#[test]
+fn a_compact_duplicate_cannot_turn_into_a_match() -> Result<(), AxError> {
+    let probe = probe::handoff_probe()?;
+    let before = reading(
+        &probe,
+        Some(&response("1. task\n2. done\n3. next\n4. file")?),
+    )?;
+    let after = reading(
+        &probe,
+        Some(&response("1. task\n1.other\n2. done\n3.next\n4.file")?),
+    )?;
+    let comparison = probe::compare(&before, &after)?;
+    assert_eq!(comparison.kept, 3);
+    assert_eq!(comparison.missing, [0]);
+    assert!(comparison.lost.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_response_without_text_is_unavailable_even_if_the_call_succeeded() -> Result<(), AxError> {
+    let probe = probe::handoff_probe()?;
+    let message = kernel::model::message_payload(&[kernel::ContentBlock::Thinking {
+        thinking: "not an answer".to_owned(),
+        signature: String::new(),
+    }])?;
+    let mut returned = kernel::ModelReturn::bare(message, Vec::new());
+    returned.stop = Some(kernel::StopReason::MaxTokens);
+    let read = reading(&probe, Some(&returned))?;
+    assert_eq!(read, probe.unavailable());
+    assert!(reading(&probe, Some(&response(" ")?))?.available());
+    Ok(())
+}
+
+#[test]
 fn missing_and_different_positions_are_disjoint_on_the_ledger() -> Result<(), AxError> {
     let probe = probe::handoff_probe()?;
     let before = probe.answered(answers_from("1. task\n2. checked guide\n4. file", 4))?;
