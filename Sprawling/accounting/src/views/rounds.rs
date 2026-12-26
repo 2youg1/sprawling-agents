@@ -28,40 +28,31 @@ use super::prepared::LedgerAsk;
 
 impl LedgerAsk {
     pub(super) fn records_of(&self, run: RunId) -> Vec<EventRecord> {
-        let Ok((index, dir)) = self.indexed() else {
-            return Vec::new();
-        };
-        let want = usize::try_from(wire::HISTORY_MAX).unwrap_or(1);
-        let mut newest: Vec<kernel::Seq> = index.run_seqs_before(run, None).take(want).collect();
-        newest.reverse();
-        let mut records = Vec::with_capacity(newest.len());
-        let mut reader = index.reader(&dir);
-        for seq in newest {
-            let Ok(line) = reader.line_at(seq) else {
-                break;
-            };
-            let Ok(record) = EventRecord::parse_line(&line) else {
-                break;
-            };
-            records.push(record);
-        }
-        records
+        self.run_history(run, None, wire::HISTORY_MAX)
+            .map(|page| page.records)
+            .unwrap_or_default()
     }
 
     pub(super) fn rounds_answer(&self, run: RunId) -> Result<wire::RoundsAnswer, kernel::AxError> {
-        let records = self.records_of(run);
+        let page = self.run_history(run, None, wire::HISTORY_MAX)?;
+        let records = page.records;
         let mut turns = turns(records.iter());
         if records
             .iter()
             .any(|record| record.kind() == EventKind::ApprovalRequested)
         {
-            paired::answer_waits(&mut turns, &records, &self.records_of(RunId::CITY));
+            let city = self.run_history(RunId::CITY, None, wire::HISTORY_MAX)?;
+            paired::answer_waits(&mut turns, &records, &city.records);
         }
         self.pair_arrivals(&mut turns, &records);
         paired::end_reply_waits(&mut turns, &records);
         paired::land_sends(&mut turns, &records);
         Ok(wire::RoundsAnswer {
-            opened_at: opened_at(&turns),
+            opened_at: if page.earlier.is_none() {
+                opened_at(&records)
+            } else {
+                None
+            },
             closing: closing(&records)?,
             worktree: worktree(&records),
             opening: opening::opening(&records, &self.city_root),
@@ -72,20 +63,22 @@ impl LedgerAsk {
 }
 
 #[must_use]
-fn opened_at(turns: &[wire::Turn]) -> Option<kernel::GitOid> {
-    turns
+fn opened_at(records: &[EventRecord]) -> Option<kernel::GitOid> {
+    use kernel::event::record::CheckpointCommitted;
+    let mut first = None;
+    for record in records
         .iter()
-        .flat_map(|turn| turn.notes.iter())
-        .find_map(|note| match note {
-            wire::Note::Checkpointed { oid, .. } => Some(*oid),
-
-            wire::Note::Refused { .. }
-            | wire::Note::Waiting { .. }
-            | wire::Note::Arrived { .. }
-            | wire::Note::AwaitingReply { .. }
-            | wire::Note::Discarded { .. }
-            | wire::Note::Unreadable { .. } => None,
-        })
+        .filter(|record| record.kind() == EventKind::CheckpointCommitted)
+    {
+        let fields = record.data().as_map();
+        if fields.contains_key("oid") && fields.contains_key("job") {
+            return None;
+        }
+        if let CheckpointCommitted::Committed(commit) = record.data().read().ok()? {
+            first.get_or_insert(commit.oid);
+        }
+    }
+    first
 }
 
 #[must_use]

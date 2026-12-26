@@ -156,14 +156,8 @@ impl LedgerAsk {
         run: kernel::RunId,
         before: Option<kernel::Seq>,
         limit: u32,
-    ) -> wire::HistoryAnswer {
-        let empty = wire::HistoryAnswer {
-            records: Vec::new(),
-            earlier: None,
-        };
-        let Ok((index, dir)) = self.indexed() else {
-            return empty;
-        };
+    ) -> Result<wire::HistoryAnswer, AxError> {
+        let (index, dir) = self.indexed().map_err(storage::StorageError::into_ax)?;
         let want = usize::try_from(limit.clamp(1, wire::HISTORY_MAX)).unwrap_or(1);
 
         let mut newest: Vec<kernel::Seq> = index
@@ -178,15 +172,21 @@ impl LedgerAsk {
         let mut records = Vec::with_capacity(newest.len());
         let mut reader = index.reader(&dir);
         for seq in newest {
-            let Ok(line) = reader.line_at(seq) else {
-                break;
-            };
-            let Ok(record) = EventRecord::parse_line(&line) else {
-                break;
-            };
+            let line = reader
+                .line_at(seq)
+                .map_err(storage::StorageError::into_ax)?;
+            let record = EventRecord::parse_line(&line)?;
+            if record.run() != run || record.seq() != seq {
+                return Err(AxError::failure(
+                    AxCode::InvalidArgs,
+                    "read run history",
+                    run.to_string(),
+                )
+                .with_recovery("reload the ledger index before reading this run again"));
+            }
             records.push(record);
         }
-        wire::HistoryAnswer { records, earlier }
+        Ok(wire::HistoryAnswer { records, earlier })
     }
 
     pub(in crate::views) fn recalled(

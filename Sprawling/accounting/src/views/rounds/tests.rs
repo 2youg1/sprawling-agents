@@ -16,13 +16,7 @@ use wire::{EventDraft, EventKind, Outcome, Payload, RunId, TimeMs};
 
 #[test]
 fn asking_for_rounds_answers_the_fold_the_view_layer_ran() {
-    use kernel::Ledger;
     let dir = tempfile::tempdir().unwrap();
-    let report = crate::worker::fixture::init_city(dir.path()).unwrap();
-    let run = RunId::from_bytes([7u8; 16]);
-    let mut ledger = storage::JsonlLedger::open(&report.ledger_dir, TimeMs::new(9))
-        .unwrap()
-        .0;
     let drafts = [
         (EventKind::ModelCalled, serde_json::json!({})),
         (
@@ -36,22 +30,7 @@ fn asking_for_rounds_answers_the_fold_the_view_layer_ran() {
             serde_json::json!({ "tool_use_id": "a", "name": "read", "result": "412 lines" }),
         ),
     ];
-    for (kind, data) in drafts {
-        ledger
-            .append(EventDraft {
-                run,
-                t: TimeMs::new(9),
-                who: "lab/parser".to_owned(),
-                addr: None,
-                kind,
-                data: Payload::new(data.as_object().unwrap().clone()).unwrap(),
-                ig: false,
-            })
-            .unwrap();
-    }
-    drop(ledger);
-
-    let mut views = crate::views::Views::rebuild(&report.ledger_dir).unwrap();
+    let (mut views, run, _) = recorded(dir.path(), drafts);
     let wire::Answer::Rounds(answer) = views.answer(&wire::Query::Rounds { run }) else {
         panic!("Rounds answers with rounds");
     };
@@ -68,4 +47,173 @@ fn asking_for_rounds_answers_the_fold_the_view_layer_ran() {
         answer.turns[0].calls[0].subject.as_deref(),
         Some("src/lex.rs")
     );
+}
+
+fn recorded(
+    dir: &std::path::Path,
+    rows: impl IntoIterator<Item = (EventKind, serde_json::Value)>,
+) -> (crate::views::Views, RunId, std::path::PathBuf) {
+    use kernel::Ledger;
+    let report = crate::worker::fixture::init_city(dir).unwrap();
+    let run = RunId::from_bytes([8; 16]);
+    let mut ledger = storage::JsonlLedger::open(&report.ledger_dir, TimeMs::new(9))
+        .unwrap()
+        .0;
+    for (kind, data) in rows {
+        ledger
+            .append(EventDraft {
+                run,
+                t: TimeMs::new(9),
+                who: "lab/parser".to_owned(),
+                addr: None,
+                kind,
+                data: Payload::new(data.as_object().unwrap().clone()).unwrap(),
+                ig: false,
+            })
+            .unwrap();
+    }
+    drop(ledger);
+    (
+        crate::views::Views::rebuild(&report.ledger_dir).unwrap(),
+        run,
+        report.ledger_dir,
+    )
+}
+
+fn checkpoint(byte: &str) -> (EventKind, serde_json::Value) {
+    (
+        EventKind::CheckpointCommitted,
+        serde_json::json!({"oid": byte.repeat(20)}),
+    )
+}
+
+#[test]
+fn a_page_of_late_rounds_never_substitutes_its_first_visible_checkpoint_for_the_opening() {
+    for extra in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut rows = Vec::new();
+        if extra {
+            rows.push(checkpoint("ab"));
+        }
+        rows.push((EventKind::ModelCalled, serde_json::json!({})));
+        rows.push(checkpoint("cd"));
+        for _ in 4..wire::HISTORY_MAX {
+            rows.push((EventKind::ModelReturned, serde_json::json!({})));
+        }
+        rows.push(checkpoint("de"));
+        rows.push((
+            EventKind::RunFrozen,
+            serde_json::json!({"completion":"done"}),
+        ));
+        let (mut views, run, _) = recorded(dir.path(), rows);
+        let wire::Answer::Rounds(rounds) = views.answer(&wire::Query::Rounds { run }) else {
+            panic!("the recent rounds are still readable");
+        };
+        assert!(rounds.closing.is_some());
+        assert_eq!(rounds.turns[0].notes.len(), 2);
+        let expected = if extra {
+            None
+        } else {
+            kernel::GitOid::parse(&"cd".repeat(20))
+        };
+        assert_eq!(
+            rounds.opened_at, expected,
+            "older events outside the page: {extra}"
+        );
+    }
+}
+
+#[test]
+fn a_checkpoint_before_the_first_model_call_still_opens_the_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut views, run, _) = recorded(
+        dir.path(),
+        [
+            checkpoint("ab"),
+            (EventKind::ModelCalled, serde_json::json!({})),
+            checkpoint("cd"),
+        ],
+    );
+    let wire::Answer::Rounds(rounds) = views.answer(&wire::Query::Rounds { run }) else {
+        panic!("rounds");
+    };
+    assert_eq!(rounds.opened_at, kernel::GitOid::parse(&"ab".repeat(20)));
+}
+
+#[test]
+fn an_unreadable_ledger_does_not_confirm_empty_rounds_history_or_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut views, run, path) = recorded(
+        dir.path(),
+        [
+            (EventKind::ModelCalled, serde_json::json!({})),
+            checkpoint("ab"),
+        ],
+    );
+    assert!(matches!(
+        views.answer(&wire::Query::Rounds { run }),
+        wire::Answer::Rounds(_)
+    ));
+    std::fs::rename(&path, dir.path().join("held")).unwrap();
+    for query in [
+        wire::Query::Rounds { run },
+        wire::Query::Evidence { run },
+        wire::Query::RunHistory {
+            run,
+            before: None,
+            limit: 5,
+        },
+    ] {
+        assert!(
+            matches!(views.answer(&query), wire::Answer::Unavailable { .. }),
+            "{query:?}"
+        );
+    }
+}
+
+#[test]
+fn a_real_empty_run_is_distinct_from_an_unreadable_ledger() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut views, run, _) = recorded(dir.path(), []);
+    assert!(
+        matches!(views.answer(&wire::Query::Rounds { run }), wire::Answer::Rounds(rounds) if rounds.turns.is_empty() && rounds.opened_at.is_none())
+    );
+    assert!(
+        matches!(views.answer(&wire::Query::Evidence { run }), wire::Answer::Evidence(answer) if answer.items.is_empty())
+    );
+    assert!(
+        matches!(views.answer(&wire::Query::RunHistory {run, before: None, limit: 1}), wire::Answer::History(page) if page.records.is_empty() && page.earlier.is_none())
+    );
+}
+
+#[test]
+fn a_pinned_job_does_not_count_as_a_commit_and_ambiguous_checkpoints_hide_the_base() {
+    let job = format!("cas:b3-{}", "2".repeat(64));
+    for mixed in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut payload = serde_json::json!({"job": job});
+        if mixed {
+            payload["oid"] = serde_json::json!("de".repeat(20));
+        }
+        let (mut views, run, _) = recorded(
+            dir.path(),
+            [
+                (EventKind::ModelCalled, serde_json::json!({})),
+                checkpoint("ab"),
+                (EventKind::CheckpointCommitted, payload),
+                checkpoint("cd"),
+            ],
+        );
+        let wire::Answer::Rounds(rounds) = views.answer(&wire::Query::Rounds { run }) else {
+            panic!("rounds");
+        };
+        assert_eq!(
+            rounds.opened_at,
+            if mixed {
+                None
+            } else {
+                kernel::GitOid::parse(&"ab".repeat(20))
+            }
+        );
+    }
 }
