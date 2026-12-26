@@ -64,7 +64,12 @@ const NOTES: readonly Note[] = [
       at: Seq.make(9),
       by: "resident",
       from: "shop/docs",
-      handback: { stopped: { because: "the plan was refused" } },
+      handback: {
+        stopped: {
+          because:
+            "The plan was refused.\nshop/release-guides-for-the-upcoming-documentation-migration waits for shop/docs (owner: shop/main).",
+        },
+      },
       t: AT,
     },
   },

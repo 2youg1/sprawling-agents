@@ -96,7 +96,7 @@ function Handback(props: Author & { readonly handback: HandbackNote }) {
     return handbackLook(lang(), named(child, link), props.handback, clock(lang(), props.t));
   });
   return (
-    <div class="my-snug">
+    <div class="my-snug whitespace-pre-wrap wrap-anywhere">
       <NoteRow {...look()} />
     </div>
   );

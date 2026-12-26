@@ -133,11 +133,13 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 - 代理不出楼：房间必须 `is_within` 父的楼，否则 `E_CROSS_BUILDING_DENIED`，并告知跨楼的正路是 `signal`。回程归 `handback`。
 - 开得起来才答应：`StartCheck::new(judge)` 是装配层交给桌子的判定，`DelegateDesk::new(depth, building, check)` 收下它，`beside` 带着同一个判定。`ask` 依次问派生门、楼界、`StartCheck`，三者任一拒绝，拒绝原样成为工具结果，桌子不留请求（D18）。图的节点经同一个 `ask`，所以 `lay_out` 摆出的节点同样在调用时被判。
 
-**`collab::handback`**（形状 1 判定）。`Handback::Finished(Artifact)` 与 `Stopped { claim, because }`；`of`、`unstarted`（开不起来的子房间：`Stopped`，`because` 是拒绝的码、主体与恢复语，D19）、`by`、`node`（即子房间的地址）、`signal`、`from_signal`（`signal` 的唯一逆）。
+**`collab::handback`**（形状 1 判定）。`Handback::Finished(Artifact)` 与 `Stopped { claim, because }`；`of`、`from_completion`、`unstarted`（开不起来的子房间：`Stopped`，`because` 是拒绝的码、主体与恢复语，D19）、`by`、`node`（即子房间的地址）、`signal`、`from_signal`（`signal` 的唯一逆）。
 
 - 父拿得到子的结果，经房间的 Inbox：回程走一件 `thread` 类的 `Signal`，父房间有 run 在读，信在它下一个安全点进它借来的队列，由 `pull` 读到；没有，信留在房间队列里，装配层在这个房间的图删去之后才为它敲门（`Sprawling/accounting/src/worker/settling/landing/discharging.rs` 的 `discharge`）：还有节点在外时每个节点各自回程，图汇合时叫醒一次，父 run 读到的是全部结果，而不是每回一个节点就开一跑。父房间没有图（单个 `delegate`）时，每次回程都敲门。`status.signals_pending` 自动报数。
 - 城市做验证者，不是子自己：`Claim::verified` 拒生产者自验，而 `Completion::Done(Evidence)` 是城市观察到的事实。
 - 一个拒不是一个错误：`of` 把 `verified` 的 `Err` 收成 `Stopped`，`because` 携拒词原文，因为在这条路上它是一个结果。不新增 EventKind：回程落在 `signal_enqueued` 里。
+- `Handback::from_completion` 按子 run 的结局交回。`Done` 沿用 `of` 的验证；完成信只确认运行结束，不代替项目检查。`Limit` 保留限制、空回答和执行器拒绝这几种可能，`Cancelled` 说明运行被取消，二者均以 `Stopped` 交回。回信正文明确交回的房间，信的发送者照旧保留实际执行者。
+- `Handback::in_workshop` 交回停下的节点时保留停因，在后面逐行列出直接等它的未派节点的房间和合同上的负责人。按节点号核对依赖，房间取实际派发所用的 `write_domain`。只看当前父房间的图和汇合集。图须已派出该节点，汇合尚未收下它。已派、已汇合的下游以及间接依赖都不列。停因同时到达父房间的信和人的回合读面，两边不各猜一份。信的正文另给出可按楼规读取的内容块位置。开不起来的子房间也循此路。图的状态、敲门和派活时机沿用 `spec/Workshop.lean` 的 `vectorStopped`。
 - `from_signal`：不是 handback 的信号答 `None`，是 handback 而读不出的答 `E_WIRE_MISMATCH`，因为两者若都答 `None`，「子停了」与「这一行本 build 读不懂」在父那里就是同一种沉默；记下的验证者是生产者本人的那一行答 `Claim::verified` 自己的拒绝（`E_EVIDENCE_MISSING`），读回与写出过同一扇门。载荷的键住内部标签枚举 `HandbackBody`，写读两端同经它。
 - 它不叫 `Verified`：本 crate 已有 `pr::Verified`，一个概念一个名字；两个同名项一出现，rustc 的诊断就不再剪短路径，读者从报错里也分不清是哪一个。
 
