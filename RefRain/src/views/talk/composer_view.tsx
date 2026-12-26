@@ -157,10 +157,7 @@ export default function Composer(props: ComposerProps) {
       if (props.draft !== draft) return;
       criteria().accept(command);
       moveTo(draft);
-      if (text().trim() === accepted) {
-        keptDraft.accept(text());
-        show("");
-      }
+      if (keptDraft.accept(accepted)) show("");
     },
   );
   createEffect(belief, (now) => {

@@ -104,6 +104,22 @@ describe("the completion condition of one assignment", () => {
     );
   });
 
+  test("a receipt on return checks the restored session before the visible box updates", () => {
+    const door = loadPreferences(memory(), "en");
+    const prior = draftPlace(room, Seq.make(12));
+    door.setDraft(room, "current room task");
+    door.setDraft(prior, "  " + original + "  ");
+    const restored = draftAt(door, prior);
+    expect(restored.accept(original)).toBe(true);
+    expect(restored.read).toBe("");
+    expect(door.draft(prior)).toBe("");
+    expect(door.draft(room)).toBe("current room task");
+    restored.replace("a separate follow-up");
+    expect(restored.accept(original)).toBe(false);
+    expect(restored.read).toBe("a separate follow-up");
+    expect(door.draft(prior)).toBe("a separate follow-up");
+  });
+
   test("a pending edit survives an acknowledgment before the debounce timer fires", () => {
     const door = loadPreferences(memory(), "en");
     const task = draftAt(door, room);

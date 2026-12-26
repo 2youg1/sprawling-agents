@@ -30,12 +30,13 @@ export interface Draft {
   keep(words: string): void;
 
   replace(words: string): void;
-  accept(words: string): void;
+  accept(accepted: string): boolean;
   flush(): void;
 }
 
 export function draftAt(door: PreferenceDoor, at: string | undefined): Draft {
-  let pending: string | null = null;
+  let current = at === undefined ? "" : door.draft(at);
+  let pending = false;
   let flushing: ReturnType<typeof setTimeout> | undefined = undefined;
 
   function flush(): void {
@@ -43,27 +44,32 @@ export function draftAt(door: PreferenceDoor, at: string | undefined): Draft {
       clearTimeout(flushing);
       flushing = undefined;
     }
-    if (pending === null || at === undefined) return;
-    door.setDraft(at, pending);
-    pending = null;
+    if (pending && at !== undefined) door.setDraft(at, current);
+    pending = false;
   }
 
   return {
-    read: at === undefined ? "" : door.draft(at),
+    get read() {
+      return current;
+    },
     keep(words) {
-      pending = words;
+      current = words;
+      pending = true;
       if (flushing !== undefined) clearTimeout(flushing);
       flushing = setTimeout(flush, DRAFT_MS);
     },
     replace(words) {
-      pending = words;
+      current = words;
+      pending = true;
       flush();
     },
-    accept(words) {
-      if (pending !== null && pending !== words) return;
-      pending = null;
+    accept(accepted) {
+      if (current.trim() !== accepted) return false;
+      pending = false;
       flush();
-      clearAcceptedDraft(door, at, words);
+      clearAcceptedDraft(door, at, current);
+      current = "";
+      return true;
     },
     flush,
   };
