@@ -81,14 +81,18 @@ impl StatusTool {
     pub fn definition() -> Result<ToolDef, AxError> {
         let mut params = Map::new();
         params.insert("type".to_owned(), Value::String("object".to_owned()));
-        params.insert("properties".to_owned(), Value::Object(Map::new()));
+        params.insert("properties".to_owned(), serde_json::json!({
+            "measure_worktree": {
+                "type": "boolean",
+                "description": "Set false to skip walking the worktree. By default its size is measured on each call."
+            }
+        }));
         Ok(ToolDef {
             name: ToolName::parse(Self::NAME)?,
-            description: "Report your current situation in fourteen lines: who you are, where you \
-                          are, your mode and run policy, context used against the window, your trust, your write \
-                          domain and its locks, the worktree and its size, the signals waiting, your \
-                          children, the clock, whether the provider is serving, your neighbours, your backlog, \
-                          and your catalog counts and bytes. None of it is stated anywhere else."
+            description: "Report fourteen lines. At setup: identity, address, mode and policy, \
+                          context limit, trust, write domain, locks, worktree path, pending signals, \
+                          provider mode, neighbours and catalog. Current readings: context used, \
+                          children, last clock reading and backlog. Worktree size is optional."
                 .to_owned(),
             input_schema: Payload::new(params)?,
         })
@@ -173,8 +177,9 @@ impl StatusSnapshot {
         let backlog = render_standing(standing);
         let now = now.map_or_else(|| "not stamped".to_owned(), iso);
         let disk = match disk {
-            Ok(bytes) => format!("{} bytes", bytes.get()),
-            Err(err) => format!("size unreadable: {err}"),
+            None => "size not requested".to_owned(),
+            Some(Ok(bytes)) => format!("{} bytes", bytes.get()),
+            Some(Err(err)) => format!("size unreadable: {err}"),
         };
         let mut lines = vec![
             format!("who: {}", self.who),
@@ -215,7 +220,7 @@ struct Live<'a> {
     now: Option<TimeMs>,
     children: &'a [ChildStatus],
     standing: &'a [Standing],
-    disk: std::io::Result<ByteLen>,
+    disk: Option<std::io::Result<ByteLen>>,
     catalog: Option<&'a PromptTools>,
 }
 
@@ -277,6 +282,20 @@ impl Tool for StatusTool {
                 self.meta.name.as_str()
             )));
         }
+        let measure = match call.args.as_map().get("measure_worktree") {
+            None => true,
+            Some(Value::Bool(value)) => *value,
+            Some(_) => {
+                return Err(AxError::failure(
+                    AxCode::InvalidArgs,
+                    "read status",
+                    "status.measure_worktree",
+                )
+                .with_recovery(
+                    "use false to skip the directory walk, or omit the field for a full reading",
+                ));
+            }
+        };
         let catalog = (self.catalog)();
         let mut result = Map::new();
         result.insert(
@@ -286,7 +305,7 @@ impl Tool for StatusTool {
                 now: self.clock.latest(),
                 children: &(self.children)(),
                 standing: &self.standing(),
-                disk: tree_bytes(&self.snapshot.worktree),
+                disk: measure.then(|| tree_bytes(&self.snapshot.worktree)),
                 catalog: catalog.as_ref(),
             })),
         );
