@@ -9227,6 +9227,30 @@
     "en": "the Mayor",
     "zh": "市长室"
   },
+  "talk_criteria": {
+    "en": "What counts as done? (optional)",
+    "zh": "怎样算完成（可选）"
+  },
+  "talk_criteria_summary": {
+    "en": "Done when · {goal}",
+    "zh": "完成条件 · {goal}"
+  },
+  "talk_criteria_reuse": {
+    "en": "Use the last condition",
+    "zh": "复用上次的条件"
+  },
+  "talk_criteria_empty": {
+    "en": "Leave this blank to work directly in the conversation. No new JOB.md will be written.",
+    "zh": "留空就直接对话，本次不会写入新的 JOB.md。"
+  },
+  "talk_criteria_brief": {
+    "en": "The task below and this condition will go in JOB.md for this assignment.",
+    "zh": "本次派活会把下面的任务和这条完成条件写入 JOB.md。"
+  },
+  "talk_criteria_unkept": {
+    "en": "This browser could not save the condition. Copy it before leaving.",
+    "zh": "浏览器没有保存完成条件，离开前请先复制。"
+  },
   "talk_goal": {
     "en": "read the city, answer, and plan where planning is needed",
     "zh": "读完这座城市，回答，需要计划的地方写计划"

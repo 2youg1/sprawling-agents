@@ -112,3 +112,36 @@ test("an ended run leaves its draft ready to send as a follow-up", async () => {
     "excerpt",
   );
 });
+
+test("a work dispatch and its recheck keep the explicit condition and the same request", async () => {
+  const room = Address.make("test/criteria");
+  const key = draftPlace(room, null);
+  const state = writable<LinkState>({ kind: "live", city: null });
+  const receipts = writable<ReadonlyMap<IdemKey, CommandReceipt>>(new Map());
+  const commands: Command[] = [];
+  const door = {
+    state,
+    receipts,
+    command: (command: Command) => {
+      commands.push(command);
+      return true;
+    },
+  };
+  const target = { room, session: null, run: undefined };
+  const task = "check both guides";
+  for (const goal of ["", "list broken links"]) {
+    const work = { ...choice, goal, policy: { ...choice.policy, mode: "work" } } as const;
+    expect(await submitSpeech(door, target, task, work)).toBe("sent");
+    const sent = commands.at(-1);
+    expect(sent).toMatchObject({ dispatch: { addr: room, task, goal } });
+    if (sent === undefined || !("dispatch" in sent)) return;
+    state.set({ kind: "backoff", attempt: 0 });
+    expect(reconcileSpeech(door, key)).toBeNull();
+    state.set({ kind: "live", city: null });
+    recheckSpeech(door, key);
+    expect(commands.at(-1)).toEqual(sent);
+    receipts.set(new Map([[sent.dispatch.idem, { kind: "accepted" }]]));
+    expect(reconcileSpeech(door, key)).toBe(task);
+  }
+  expect(commands).toHaveLength(4);
+});

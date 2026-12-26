@@ -12,6 +12,7 @@ import { forkAsked } from "../core/forking";
 import { fill, say } from "../core/lang";
 import { landingOf, sentFrom, type Landing, type Sent } from "../core/landing";
 import { drawsCalls } from "../core/results";
+import { dispatchGoal } from "./talk/criteria";
 import { MAYOR } from "../core/route";
 import { storeValue } from "../core/solid_store";
 import { lineIn } from "../core/stretches";
@@ -247,7 +248,7 @@ export default function Talk(props: TalkProps) {
       dispatch({
         addr: props.address,
         task: words,
-        goal: say(lang(), "talk_goal"),
+        goal: dispatchGoal(props.address, lang()),
         effort: effort(),
         policy: policy(),
       }),

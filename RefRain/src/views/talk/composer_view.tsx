@@ -15,7 +15,7 @@ import { current } from "../../core/route";
 import { find, parse } from "../../core/slash";
 import type { Slash } from "../../core/slash_hands";
 import { storeValue } from "../../core/solid_store";
-import { readable } from "../../core/store";
+import { get, readable } from "../../core/store";
 import { markEndAtFrame, markStart } from "../../core/timing";
 import { ui } from "../../ui";
 import type { Address, RunId } from "../../wire";
@@ -38,6 +38,8 @@ import {
 } from "./composer";
 import { ComposerCommands, ComposerControls, ComposerFooter } from "./composer_controls";
 import { ComposerFrame, type ComposerFrameProps } from "./composer_frame";
+import { criteriaAt, dispatchGoal } from "./criteria";
+import Criteria from "./criteria_view";
 import { draftAt } from "./draft";
 import { DropZone } from "./drop_zone";
 import { insertAt } from "./dropping";
@@ -77,6 +79,7 @@ export default function Composer(props: ComposerProps) {
   const effort = storeValue(u.effort);
   const belief = storeValue(u.conn.belief);
   const policy = storeValue(u.policy);
+  const criteria = createMemo(() => criteriaAt(u.prefs, props.draft));
   const attached = storeValue(() => attachmentsAt(props.draft));
   const attachmentStorage = storeValue(() => attachmentStorageAt(props.draft));
   const speech = storeValue(() => speechAt(props.draft));
@@ -146,7 +149,9 @@ export default function Composer(props: ComposerProps) {
     u.conn,
     () => (props.conversation === undefined ? undefined : props.draft),
     speech,
-    (draft, accepted) => {
+    (draft, accepted, command) => {
+      if (props.draft !== draft) return;
+      criteria().accept(command);
       moveTo(draft);
       if (text().trim() === accepted) write("");
     },
@@ -242,7 +247,7 @@ export default function Composer(props: ComposerProps) {
         setEffort: u.chooseEffort,
         policy: policy(),
         setPolicy: u.choosePolicy,
-        goal: say(lang(), "talk_goal"),
+        goal: dispatchGoal(here(), lang()),
         write,
         ...sessionHands(u, here(), view?.kind === "talk" ? view.session : undefined),
       }),
@@ -265,7 +270,7 @@ export default function Composer(props: ComposerProps) {
     if (props.conversation !== undefined) {
       const origin = props.draft;
       void submitSpeech(u.conn, props.conversation, words, {
-        goal: say(lang(), "talk_goal"),
+        goal: dispatchGoal(props.conversation.room, lang(), get(criteria().text)),
         effort: effort(),
         policy: policy(),
         onDispatch: props.onDispatch,
@@ -449,6 +454,9 @@ export default function Composer(props: ComposerProps) {
         },
         get line() {
           return <TypedLine text={text()} box={fieldNode()} lit={focused() || text() !== ""} />;
+        },
+        get criteria() {
+          return <Criteria task={text()} target={props.conversation} draft={criteria()} />;
         },
         get under() {
           return (

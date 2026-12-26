@@ -84,7 +84,7 @@ export function watchSpeech(
   conn: SpeechDoor,
   draft: () => string | undefined,
   state: () => SpeechState,
-  received: (draft: string, words: string) => void,
+  received: (draft: string, words: string, command: Command) => void,
 ): void {
   const receipts = storeValue(conn.receipts);
   const connection = storeValue(conn.state);
@@ -92,8 +92,10 @@ export function watchSpeech(
     if (place !== undefined) void Promise.all([loadAttachments(place), loadSpeech(place)]);
   });
   function reconcile(place: string): void {
+    const prior = get(byDraft).get(place);
     const words = reconcileSpeech(conn, place);
-    if (words !== null) received(place, words);
+    if (words !== null && prior !== undefined && "flight" in prior)
+      received(place, words, prior.flight.command);
   }
   createEffect(
     () => {

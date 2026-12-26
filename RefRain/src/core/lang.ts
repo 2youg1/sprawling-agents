@@ -33,9 +33,7 @@ export function endonym(lang: Lang): string {
 }
 
 export function fill(pattern: string, slots: Readonly<Record<string, string>>): string {
-  let out = pattern;
-  for (const [name, value] of Object.entries(slots)) {
-    out = out.replaceAll(`{${name}}`, value);
-  }
-  return out;
+  return pattern.replace(/\{([^{}]+)\}/gu, (slot: string, name: string) =>
+    Object.hasOwn(slots, name) ? (slots[name] ?? slot) : slot,
+  );
 }

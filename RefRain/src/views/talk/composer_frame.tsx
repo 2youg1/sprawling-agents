@@ -9,7 +9,7 @@ import type { ComposerLook } from "./composer";
 import { AttachmentDrawer } from "./attachment_drawer";
 import { SpeechFeedback } from "./speech_feedback";
 
-type SlotName = "menu" | "band" | "door" | "keys" | "line" | "under";
+type SlotName = "menu" | "band" | "door" | "keys" | "line" | "criteria" | "under";
 
 export interface ComposerFrameProps {
   readonly look: ComposerLook;
@@ -83,6 +83,7 @@ export function ComposerFrame(props: ComposerFrameProps) {
         </div>
         {props.slots.line}
       </div>
+      {props.slots.criteria}
       <Show when={props.look.speech}>{(speech) => <SpeechFeedback {...speech()} />}</Show>
       {props.slots.under}
     </form>
