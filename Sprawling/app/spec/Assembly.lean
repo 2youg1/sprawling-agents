@@ -78,14 +78,15 @@ pub(crate) struct Probe { /* id、questions —— 私有 */ }
 impl Probe {
     pub(crate) fn new(id: ProbeId, questions: Vec<String>) -> Result<Probe, AxError>;
     pub(crate) fn answered(&self, answers: Vec<String>) -> Result<Answers, AxError>;  // 数目对不上即拒
+    pub(crate) fn unavailable(&self) -> Answers;   // 没有可读的模型返回，每题留空
 }
-pub(crate) struct Comparison { pub(crate) kept: u32, pub(crate) lost: Vec<u32> }
+pub(crate) struct Comparison { pub(crate) kept: u32, pub(crate) lost: Vec<u32>, pub(crate) missing: Vec<u32> }
 pub(crate) fn compare(before: &Answers, after: &Answers) -> Result<Comparison, AxError>;
-pub(crate) fn handoff_probe() -> Result<Probe, AxError>;   // 名 handoff、版本 1、固定四问
+pub(crate) fn handoff_probe() -> Result<Probe, AxError>;   // 名 handoff、版本 2、固定四问
 ```
 
-- **跨版本比较恒拒**：问题改过的探针是另一件仪器，混算测的是仪器不是被测物。`handoff_probe` 是数据不是判定：问题改了就是版本 2。
-- **报位置不报分数**：`lost` 是问题的序号，人自己去读那两个答案——一个摘要在这里正好会掩盖它要报告的那类损失。
+- **跨版本比较恒拒**：问题改过的探针是另一件仪器，混算测的是仪器不是被测物。`handoff_probe` 是数据不是判定：问题或读法变了就换版本。历史版本 1 的答案与计数原样读取，不与版本 2 混算。
+- **报位置不报分数**：版本 2 逐题去掉首尾空白，两侧有答案且字面相同时计入 `kept`，两侧有答案但不同的零起题号进 `lost`，任何一侧为空的题号进 `missing`。四题全空时可比较 0/4 题，不给一致率。人仍能读到原答案。
 - **探针不去采集**：问问题的是 `probing` 驱动的一个 Run；`probe` 只持问题与比较，恒不在它所测量的那条回路里。
 -/
 

@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use kernel::event::record::EvalRun;
+use kernel::event::record::{EvalCoverage, EvalRun};
 use kernel::{AxError, EventKind, Ledger, Model, RunId};
 
 use crate::effect;
@@ -15,7 +15,7 @@ pub(super) mod probe;
 const PROBE_TOKENS: Option<kernel::Ceiling> = kernel::Ceiling::new(256);
 
 const PROBE_FRAME: &str = "Answer each numbered question on its own line, in order, in as few \
-     words as the question allows. Write nothing else.";
+     words as the question allows. Start each answer with its number and a period. Write nothing else.";
 
 fn questions_block(probe: &probe::Probe) -> String {
     let mut text = String::from(PROBE_FRAME);
@@ -26,38 +26,65 @@ fn questions_block(probe: &probe::Probe) -> String {
     text
 }
 
-fn answers_from(said: &str, count: usize) -> Vec<String> {
-    let mut answers: Vec<String> = said
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .take(count)
-        .map(|line| {
-            line.split_once(". ")
-                .filter(|(number, _)| number.chars().all(|glyph| glyph.is_ascii_digit()))
-                .map_or(line, |(_, rest)| rest)
-                .to_owned()
-        })
-        .collect();
-    answers.resize(count, String::new());
-    answers
+fn numbered(line: &str) -> Option<(usize, &str)> {
+    let (prefix, rest) = line.trim().split_once(['.', ')'])?;
+    if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    Some((prefix.parse().ok()?, rest.trim()))
 }
 
-fn text_of(returned: &kernel::ModelReturn) -> String {
-    kernel::model::content_from_message(&returned.message)
-        .ok()
+fn answers_from(said: &str, count: usize) -> Vec<String> {
+    if !said.lines().any(|line| numbered(line).is_some()) {
+        let mut answers: Vec<_> = said
+            .lines()
+            .take(count)
+            .map(|line| line.trim().to_owned())
+            .collect();
+        answers.resize(count, String::new());
+        return answers;
+    }
+    let mut answers = vec![None; count];
+    for (number, answer) in said.lines().filter_map(numbered) {
+        if let Some(slot) = number
+            .checked_sub(1)
+            .and_then(|index| answers.get_mut(index))
+        {
+            *slot = Some(if slot.is_some() { "" } else { answer });
+        }
+    }
+    answers
         .into_iter()
-        .flatten()
-        .filter_map(|block| match block {
-            kernel::ContentBlock::Text { text } => Some(text),
-            kernel::ContentBlock::Thinking { .. }
-            | kernel::ContentBlock::RedactedThinking { .. }
-            | kernel::ContentBlock::ToolUse { .. }
-            | kernel::ContentBlock::Image(_)
-            | kernel::ContentBlock::ToolResult { .. } => None,
-        })
-        .collect::<Vec<String>>()
-        .join("\n")
+        .map(|answer| answer.unwrap_or_default().to_owned())
+        .collect()
+}
+
+fn text_of(returned: &kernel::ModelReturn) -> Option<String> {
+    let blocks = kernel::model::content_from_message(&returned.message).ok()?;
+    Some(
+        blocks
+            .into_iter()
+            .filter_map(|block| match block {
+                kernel::ContentBlock::Text { text } => Some(text),
+                kernel::ContentBlock::Thinking { .. }
+                | kernel::ContentBlock::RedactedThinking { .. }
+                | kernel::ContentBlock::ToolUse { .. }
+                | kernel::ContentBlock::Image(_)
+                | kernel::ContentBlock::ToolResult { .. } => None,
+            })
+            .collect::<Vec<String>>()
+            .join("\n"),
+    )
+}
+
+fn reading(
+    probe: &probe::Probe,
+    returned: Option<&kernel::ModelReturn>,
+) -> Result<probe::Answers, AxError> {
+    match returned.and_then(text_of) {
+        Some(said) => probe.answered(answers_from(&said, probe.questions().len())),
+        None => Ok(probe.unavailable()),
+    }
 }
 
 impl RunWorker {
@@ -68,7 +95,6 @@ impl RunWorker {
         who: &str,
     ) -> Result<probe::Answers, AxError> {
         let probe = probe::handoff_probe()?;
-        let count = probe.questions().len();
         let plan = frozen.plan();
         let mut messages: Vec<kernel::ChatMessage> = frozen
             .transcript()
@@ -104,17 +130,15 @@ impl RunWorker {
             };
             model.call(&request).ok()
         });
-        match answered {
-            Some(returned) => probe.answered(answers_from(&text_of(&returned), count)),
-            None => {
-                self.note(
-                    runtime::diagnostics::Level::Refuse,
-                    "crate::worker::probing::probe",
-                    &format!("{who} could not be asked before handing over"),
-                );
-                empty_reading()
-            }
+        let before = reading(&probe, answered.as_ref())?;
+        if !before.available() {
+            self.note(
+                runtime::diagnostics::Level::Refuse,
+                "crate::worker::probing::probe",
+                &format!("{who} could not be asked before handing over"),
+            );
         }
+        Ok(before)
     }
 }
 
@@ -128,7 +152,6 @@ impl Site {
         let Ok(probe) = probe::handoff_probe() else {
             return Ok(());
         };
-        let count = probe.questions().len();
         let answered = self.adapter.as_mut().and_then(|model| {
             let request = kernel::ModelRequest {
                 policy: plan.policy.clone(),
@@ -152,11 +175,7 @@ impl Site {
             };
             model.call(&request).ok()
         });
-        let answers = match answered {
-            Some(returned) => answers_from(&text_of(&returned), count),
-            None => vec![String::new(); count],
-        };
-        let after = probe.answered(answers)?;
+        let after = reading(&probe, answered.as_ref())?;
         let comparison = probe::compare(&handed.before, &after)?;
         lines.record_for(
             plan.run,
@@ -175,12 +194,6 @@ impl Site {
     }
 }
 
-fn empty_reading() -> Result<probe::Answers, AxError> {
-    let probe = probe::handoff_probe()?;
-    let count = probe.questions().len();
-    probe.answered(vec![String::new(); count])
-}
-
 fn eval_payload(
     probe: &probe::Probe,
     predecessor: RunId,
@@ -196,5 +209,13 @@ fn eval_payload(
         lost: comparison.lost.clone(),
         before: before.answers().to_vec(),
         after: after.answers().to_vec(),
+        coverage: Some(EvalCoverage {
+            before_available: before.available(),
+            after_available: after.available(),
+            missing: comparison.missing.clone(),
+        }),
     }
 }
+
+#[cfg(test)]
+mod tests;

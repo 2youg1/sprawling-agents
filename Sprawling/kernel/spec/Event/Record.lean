@@ -48,7 +48,10 @@ pub struct PromptTool { pub name: String, pub namespace: String, pub exposure: E
     // 一件工具：档位与来源（kernel::config），定义的字节（不论档位，Off 的也写一行），dormant::hint 截出的第一句
 pub struct EvalRun { pub probe: String, pub version: u32, pub predecessor: RunId,  // eval_run：交接探针的一次读数
                     pub kept: u32, pub lost: Vec<u32>,       // lost 是答案不同的题号
-                    pub before: Vec<String>, pub after: Vec<String> }   // 全部必填，空亦写出
+                    pub before: Vec<String>, pub after: Vec<String>,   // 以上必填，空亦写出
+                    pub coverage: Option<EvalCoverage> }                // v1 缺席，原样保留。v2 仅比较两侧都有非空答案的题
+pub struct EvalCoverage { pub before_available: bool, pub after_available: bool,  // 有可读返回，即使答卷留白
+                         pub missing: Vec<u32> }  // 两侧至少一侧缺答的零起题号，与 lost 互斥
 pub struct WentBack { pub name: String, pub point: GitOid }            // 回到过去：一棵新树起于 point
 pub struct FileRestored { pub name: String, pub path: String, pub point: GitOid } // path 取 git 树的写法
 pub struct CommitAttribution {          // flatten 进每一条指名提交的记录
