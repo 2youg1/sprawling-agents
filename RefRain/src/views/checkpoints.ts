@@ -6,12 +6,15 @@
 import type { GitOid, RoundsAnswer, Seq, Turn } from "../wire";
 
 export function lastCheckpointIn(turns: readonly Turn[]): GitOid | null {
-  for (let at = turns.length - 1; at >= 0; at -= 1) {
-    for (const note of turns[at]?.notes ?? []) {
-      if ("checkpointed" in note) return note.checkpointed.oid;
+  let last: { readonly at: Seq; readonly oid: GitOid } | undefined;
+  for (const turn of turns) {
+    for (const note of turn.notes) {
+      if ("checkpointed" in note && (last === undefined || note.checkpointed.at > last.at)) {
+        last = note.checkpointed;
+      }
     }
   }
-  return null;
+  return last?.oid ?? null;
 }
 
 export interface Bracket {
