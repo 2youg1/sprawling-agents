@@ -3,11 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+import type { RunBelief } from "../../core/belief";
 import { LANGS, say, type Lang } from "../../core/lang";
 import type { PreferenceDoor } from "../../core/prefs";
 import { MAYOR } from "../../core/route";
 import { get, readable, writable } from "../../core/store";
 import type { Address, Command, Mode } from "../../wire";
+import { clearAcceptedDraft, draftPlace } from "./draft";
 import type { SpeechTarget } from "./speech";
 
 export function dispatchGoal(room: Address | null, lang: Lang, criteria = ""): string {
@@ -28,6 +30,13 @@ export function lastCriteria(runs: readonly { readonly goal: string | null }[]):
   return null;
 }
 
+export type PriorAssignment = Pick<RunBelief, "addr" | "goal">;
+
+export function retryGoal(room: Address, lang: Lang, prior?: PriorAssignment): string {
+  const again = prior?.addr === room ? lastCriteria([prior]) : null;
+  return dispatchGoal(room, lang, again ?? "");
+}
+
 export function criteriaAt(door: PreferenceDoor, place: string | undefined) {
   const key = place === undefined ? undefined : `criteria:${place}`;
   const text = writable(key === undefined ? "" : door.draft(key));
@@ -41,10 +50,13 @@ export function criteriaAt(door: PreferenceDoor, place: string | undefined) {
     if (
       sent.policy.mode === "work" &&
       sent.addr !== MAYOR &&
-      (place === sent.addr || place?.startsWith(`${sent.addr}:`) === true) &&
+      (sent.resume == null
+        ? place === sent.addr || place?.startsWith(`${sent.addr}:`) === true
+        : place === draftPlace(sent.addr, sent.resume)) &&
       sent.goal === get(text).trim()
     ) {
-      write("");
+      clearAcceptedDraft(door, key, get(text));
+      text.set("");
     }
   }
   return {

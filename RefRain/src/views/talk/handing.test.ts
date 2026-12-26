@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { get } from "../../core/store";
 
 import { createBelief } from "../../core/belief";
-import type { AxError } from "../../wire";
+import { Address, type AxError } from "../../wire";
 import { IDLE, claims, hand, settle } from "./handing";
 
 const WORDS = "add a test for price";
@@ -22,6 +22,15 @@ const NO_MODEL: AxError = {
 };
 
 describe("the words a box handed to the city", () => {
+  test("a rejected retry keeps the original condition available to try again", () => {
+    const store = createBelief(() => 0);
+    const assignment = { addr: Address.make("lab/price"), goal: "the price test passes" };
+    const handing = hand(WORDS, get(store.belief), assignment);
+    store.refused(NO_MODEL);
+    expect(settle(handing, get(store.belief), "").box).toBe(WORDS);
+    expect(handing).toMatchObject({ assignment });
+  });
+
   test("a refused line goes back into the empty box", () => {
     const store = createBelief(() => 0);
     const handing = hand(WORDS, get(store.belief));

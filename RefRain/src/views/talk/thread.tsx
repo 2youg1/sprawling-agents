@@ -22,6 +22,7 @@ import { phaseOf } from "../runs/lineage";
 import { turnsAround } from "./around";
 import { heard, landed, lost } from "./arrivals";
 import { callWord } from "./calls";
+import type { PriorAssignment } from "./criteria";
 import Failed from "./failed_view";
 import { planFork, roundsThrough, type ForkEntry, type ForkPlan } from "./forking";
 import { firstHeadSaid } from "./frozen";
@@ -42,7 +43,7 @@ export interface ThreadProps {
   readonly run: RunBelief;
   readonly stream?: RunBelief | undefined;
   readonly onFork?: ((plan: ForkPlan) => void) | undefined;
-  readonly onRetry?: ((task: string) => void) | undefined;
+  readonly onRetry?: ((task: string, prior: PriorAssignment) => void) | undefined;
   readonly facts?: FrozenFacts | undefined;
   readonly around?: Seq | null | undefined;
 }
@@ -345,7 +346,10 @@ export default function Thread(props: ThreadProps) {
             props.onRetry === undefined
               ? undefined
               : () => {
-                  props.onRetry?.(task());
+                  props.onRetry?.(task(), {
+                    addr: props.run.addr,
+                    goal: answer()?.opening?.goal ?? props.run.goal,
+                  });
                 }
           }
         />

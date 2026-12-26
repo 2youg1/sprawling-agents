@@ -120,9 +120,13 @@ export default function Composer(props: ComposerProps) {
   }
 
   function write(words: string): void {
+    keptDraft.replace(words);
+    show(words);
+  }
+
+  function show(words: string): void {
     setText(words);
     setOpen(words.startsWith("/"));
-    keptDraft.replace(words);
     requestAnimationFrame(() => {
       field.grow();
     });
@@ -153,7 +157,10 @@ export default function Composer(props: ComposerProps) {
       if (props.draft !== draft) return;
       criteria().accept(command);
       moveTo(draft);
-      if (text().trim() === accepted) write("");
+      if (text().trim() === accepted) {
+        keptDraft.accept(text());
+        show("");
+      }
     },
   );
   createEffect(belief, (now) => {
@@ -269,6 +276,7 @@ export default function Composer(props: ComposerProps) {
     markStart("send_shown");
     if (props.conversation !== undefined) {
       const origin = props.draft;
+      keptDraft.flush();
       void submitSpeech(u.conn, props.conversation, words, {
         goal: dispatchGoal(props.conversation.room, lang(), get(criteria().text)),
         effort: effort(),
