@@ -62,14 +62,38 @@ export function recordsAt(now: number): readonly EventRecord[] {
   });
 }
 const OPENED: GitOid = GitOid.make("3f2a9c1e7b4d5a6f8e0c1b2d3a4f5e6d7c8b9a01");
+const FINAL = GitOid.make("9".repeat(40));
 export function finished(query: Query): Answer | undefined {
   if (typeof query !== "object") return undefined;
-  if ("rounds" in query) return { rounds: { run: query.rounds.run, turns: [], opened_at: OPENED } };
-  if (!("changes" in query)) return undefined;
+  if ("rounds" in query) {
+    const run = query.rounds.run;
+    const end = run.endsWith("6") ? OPENED : FINAL;
+    return {
+      rounds: {
+        run: query.rounds.run,
+        opened_at: OPENED,
+        turns: [
+          {
+            calls: [],
+            notes: [
+              { checkpointed: { at: Seq.make(2), oid: OPENED } },
+              ...(run.endsWith("5") ? [] : [{ checkpointed: { at: Seq.make(4), oid: end } }]),
+            ],
+            number: 1,
+            opened: Seq.make(1),
+            t: TimeMs.make(1),
+            timing: "measured",
+          },
+        ],
+      },
+    };
+  }
+  if (!("changes" in query) || query.changes.base !== OPENED) return undefined;
+  if (query.changes.head !== FINAL) return undefined;
   return {
     changes: {
       base: OPENED,
-      head: null,
+      head: FINAL,
       files: [
         {
           path: "Sprawling/kernel/src/ledger.rs",

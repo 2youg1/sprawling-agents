@@ -7223,10 +7223,6 @@
     "en": "no evidence",
     "zh": "没有证据"
   },
-  "run_no_checkpoint": {
-    "en": "no checkpoint",
-    "zh": "没有检查点"
-  },
   "run_no_prompt": {
     "en": "this run has no prompt on record",
     "zh": "这次 run 没有留下提示"
@@ -10555,9 +10551,25 @@
     "en": "stopped · {why}",
     "zh": "停下了 · {why}"
   },
-  "results_block_nothing": {
-    "en": "no commit",
-    "zh": "没有提交"
+  "results_opening_unknown": {
+    "en": "opening checkpoint unknown",
+    "zh": "起始检查点未知"
+  },
+  "results_unpinned": {
+    "en": "no recorded checkpoint pair",
+    "zh": "未固定起止版本"
+  },
+  "results_diff_unavailable": {
+    "en": "recorded diff unavailable",
+    "zh": "无法读取已记录的差异"
+  },
+  "results_unchanged": {
+    "en": "no changes between checkpoints",
+    "zh": "两个检查点间没有改动"
+  },
+  "results_row_file": {
+    "en": "1 file · +{added} −{removed}",
+    "zh": "1 个文件 · +{added} −{removed}"
   },
   "results_block_working": {
     "en": "working",

@@ -12,9 +12,10 @@ import { storeValue } from "../../core/solid_store";
 import { clock, hhmm } from "../../core/time";
 import { ui } from "../../ui";
 import type { Seq } from "../../wire";
-import { lastCheckpointIn } from "../checkpoints";
 import Glyph from "../parts/glyph.solid";
+import Unanswered from "../parts/unanswered.solid";
 import { OUTCOME_GLYPH, OUTCOME_INK } from "../shared/outcome";
+import { useRounds } from "../shared/rounds";
 import { earlierDrawn } from "./earlier";
 import { foldWire } from "./fold";
 import { motherName, originalOf, roundsThrough, type Boundary, type ForkPlan } from "./forking";
@@ -177,12 +178,10 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
   const u = ui();
   const lang = storeValue(u.lang);
   const outcome = createMemo(() => outcomeOf(props.run));
-  const asked = storeValue(() => u.conn.asking.ask({ rounds: { run: props.run.run } }));
+  const { rounds: received, blocked } = useRounds(() => props.run.run);
   const rounds = createMemo(() => {
-    const answer = asked();
-    return answer !== undefined && "rounds" in answer
-      ? roundsThrough(answer.rounds, props.through)
-      : null;
+    const value = received();
+    return value === undefined ? undefined : roundsThrough(value, props.through);
   });
   const quote = createMemo(
     () =>
@@ -191,9 +190,11 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
   const sources = createMemo(() =>
     sourcesOf(rounds()?.opening?.task ?? props.run.task ?? "", rounds()?.turns ?? []),
   );
-  const base = createMemo(() => rounds()?.opened_at ?? null);
-  const head = createMemo(() => lastCheckpointIn(rounds()?.turns ?? []));
-  const committed = createMemo(() => head() !== null && base() !== null && head() !== base());
+  const totals = () => (
+    <Show when={blocked()} fallback={<Produced rounds={rounds()} separator={THEN} />}>
+      {(failure) => <Unanswered {...failure()} />}
+    </Show>
+  );
   const statusInk = () => {
     const final = outcome();
     return final === null ? "text-accent" : OUTCOME_INK[final];
@@ -229,7 +230,7 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
             </div>
           )}
         </Show>
-        <p class="flex flex-wrap items-baseline gap-tight text-note text-text-quiet">
+        <div class="flex flex-wrap items-baseline gap-tight text-note text-text-quiet">
           <Switch
             fallback={
               <>
@@ -242,16 +243,7 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
                     { why: why() },
                   )}
                 </span>
-                <Show
-                  when={committed() ? base() : null}
-                  fallback={<span class={THEN}>{say(lang(), "results_block_nothing")}</span>}
-                >
-                  {(from) => (
-                    <span class={THEN}>
-                      <Produced base={from()} head={head()} />
-                    </span>
-                  )}
-                </Show>
+                {totals()}
               </>
             }
           >
@@ -271,13 +263,7 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
             </Match>
             <Match when={outcome() === "done"}>
               <span class="text-text">{say(lang(), "results_block_done")}</span>
-              <Show when={base()}>
-                {(from) => (
-                  <span class={THEN}>
-                    <Produced base={from()} head={committed() ? head() : null} />
-                  </span>
-                )}
-              </Show>
+              {totals()}
               <Show when={props.run.pr}>
                 {(pr) => (
                   <span class={THEN}>{fill(say(lang(), "results_row_pr"), { pr: pr() })}</span>
@@ -304,7 +290,7 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
               </span>
             </Match>
           </Switch>
-        </p>
+        </div>
       </div>
     </li>
   );

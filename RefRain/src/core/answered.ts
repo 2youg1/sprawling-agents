@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { Answer } from "../wire";
+import type { Answer, ChangesAnswer } from "../wire";
 
 export type Answered<T> =
   | { readonly kind: "asking" }
@@ -26,4 +26,10 @@ export function readAnswer<T>(
   return value === undefined
     ? { kind: "unavailable", query: Object.keys(answer)[0] ?? "", reason: null }
     : { kind: "held", value };
+}
+
+type Endpoints = Pick<ChangesAnswer, "base" | "head">;
+
+export function sameEndpoints(request: Endpoints, returned: Endpoints): boolean {
+  return request.base === returned.base && (request.head ?? null) === (returned.head ?? null);
 }

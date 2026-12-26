@@ -8,34 +8,46 @@ import { fill, say } from "../../core/lang";
 import { producedOf } from "../../core/results";
 import { storeValue } from "../../core/solid_store";
 import { ui } from "../../ui";
-import type { GitOid } from "../../wire";
+import type { RoundsAnswer } from "../../wire";
+import { checkpointGap, pinnedRange, recordedFiles } from "../checkpoints";
 
 export interface ProducedProps {
-  readonly base: GitOid;
-  readonly head: GitOid | null;
+  readonly rounds: RoundsAnswer | undefined;
+  readonly separator?: string;
 }
 
 export default function Produced(props: ProducedProps) {
   const u = ui();
   const lang = storeValue(u.lang);
-  const asked = storeValue(() =>
-    u.conn.asking.ask({ changes: { base: props.base, head: props.head } }),
-  );
-  const produced = createMemo(() => {
-    const held = asked();
-    if (held === undefined || !("changes" in held)) return null;
-    const tally = producedOf(held.changes.files);
-    return tally.files > 0 ? tally : null;
+  const range = createMemo(() => {
+    const rounds = props.rounds;
+    return rounds === undefined ? undefined : pinnedRange(rounds);
+  });
+  const asked = storeValue(() => {
+    const pair = range();
+    if (pair == null || pair.base === pair.head) return undefined;
+    return u.conn.asking.ask({ changes: { base: pair.base, head: pair.head } });
+  });
+  const report = createMemo(() => {
+    const pair = range();
+    if (pair === undefined) return null;
+    if (pair === null) return say(lang(), checkpointGap(props.rounds));
+    const files = recordedFiles(pair, asked());
+    if (files === undefined) return null;
+    if (files === null) return say(lang(), "results_diff_unavailable");
+    if (files.length === 0) return say(lang(), "results_unchanged");
+    const tally = producedOf(files);
+    return fill(say(lang(), tally.files === 1 ? "results_row_file" : "results_row_produced"), {
+      files: String(tally.files),
+      added: String(tally.added),
+      removed: String(tally.removed),
+    });
   });
   return (
-    <Show when={produced()}>
-      {(tally) => (
-        <span class="min-w-0 wrap-anywhere text-note text-text-quiet">
-          {fill(say(lang(), "results_row_produced"), {
-            files: String(tally().files),
-            added: String(tally().added),
-            removed: String(tally().removed),
-          })}
+    <Show when={report()}>
+      {(line) => (
+        <span class={["min-w-0 wrap-anywhere text-note text-text-quiet", props.separator]}>
+          {line()}
         </span>
       )}
     </Show>
