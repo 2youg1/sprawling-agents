@@ -5,7 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::AxCode;
+use crate::error::{AxCode, AxError};
+use crate::event::Payload;
 use crate::event::identity::RunId;
 use crate::locator::{GitOid, Locator};
 use crate::model::Effort;
@@ -72,6 +73,21 @@ pub enum CheckpointCommitted {
     },
 
     Committed(Commit),
+}
+
+impl CheckpointCommitted {
+    pub fn for_comparison(data: &Payload) -> Result<Self, AxError> {
+        let fields = data.as_map();
+        if fields.contains_key("job") && fields.contains_key("oid") {
+            return Err(AxError::failure(
+                AxCode::WireMismatch,
+                "read a checkpoint for comparison",
+                "the same event names both a job and a commit",
+            )
+            .with_recovery("compare checkpoints that identify a commit alone"));
+        }
+        data.read()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

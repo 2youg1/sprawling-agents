@@ -11,13 +11,17 @@ use super::kinds::Evidence;
 use super::prepared::LedgerAsk;
 
 impl LedgerAsk {
-    pub(super) fn evidence_answer(&self, run: RunId) -> wire::EvidenceAnswer {
+    pub(super) fn evidence_answer(
+        &self,
+        run: RunId,
+    ) -> Result<wire::EvidenceAnswer, kernel::AxError> {
         let items = self
-            .records_of(run)
+            .run_history(run, None, wire::HISTORY_MAX)?
+            .records
             .iter()
             .filter_map(evidence_in)
             .collect();
-        wire::EvidenceAnswer { run, items }
+        Ok(wire::EvidenceAnswer { run, items })
     }
 }
 

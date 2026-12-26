@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import { For, Match, Show, Switch } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For, Show } from "solid-js";
 import Glyph from "../parts/glyph.solid";
 import { OUTCOME_GLYPH, OUTCOME_INK } from "../shared/outcome";
 import Produced from "./produced.solid";
@@ -20,6 +21,36 @@ function Row(props: { readonly row: ResultRowLook }) {
     const last = tail();
     return last.kind === "asks" || last.kind === "stopped" ? last : null;
   };
+  const link = (totals?: JSX.Element) => (
+    <a
+      data-result={props.row.key}
+      href={props.row.wire.href}
+      class="flex min-w-0 flex-col gap-tight px-tight py-snug text-note transition-colors ease-leave hover:wash hover:ease-arrive"
+    >
+      <span class="line-clamp-2 wrap-anywhere text-body text-text">{props.row.title}</span>
+      <span class="flex flex-wrap items-center gap-x-base gap-y-tight wrap-anywhere text-text-quiet">
+        <Show when={outcome()}>
+          {(kind) => (
+            <span class={["inline-flex items-center gap-tight", OUTCOME_INK[kind()]]}>
+              <Glyph name={OUTCOME_GLYPH[kind()]} size="sm" />
+              {props.row.status}
+            </span>
+          )}
+        </Show>
+        <span class="font-mono">{props.row.at}</span>
+        <span class="min-w-0 font-mono">{props.row.addr}</span>
+        {totals}
+        <Show when={produced()?.pr}>{(pr) => <span class="min-w-0">{pr()}</span>}</Show>
+        <Show when={words()}>
+          {(detail) => (
+            <span class={["line-clamp-2 min-w-0", detail().kind === "asks" && "text-text"]}>
+              {detail().text}
+            </span>
+          )}
+        </Show>
+      </span>
+    </a>
+  );
   return (
     <li
       class={[
@@ -27,44 +58,9 @@ function Row(props: { readonly row: ResultRowLook }) {
         outcome() === "waiting" ? "border-l-alert" : "border-l-transparent",
       ]}
     >
-      <a
-        data-result={props.row.key}
-        href={props.row.wire.href}
-        class="flex min-w-0 flex-col gap-tight px-tight py-snug text-note transition-colors ease-leave hover:wash hover:ease-arrive"
-      >
-        <span class="line-clamp-2 wrap-anywhere text-body text-text">{props.row.title}</span>
-        <span class="flex flex-wrap items-center gap-x-base gap-y-tight wrap-anywhere text-text-quiet">
-          <Show when={outcome()}>
-            {(kind) => (
-              <span class={["inline-flex items-center gap-tight", OUTCOME_INK[kind()]]}>
-                <Glyph name={OUTCOME_GLYPH[kind()]} size="sm" />
-                {props.row.status}
-              </span>
-            )}
-          </Show>
-          <span class="font-mono">{props.row.at}</span>
-          <span class="min-w-0 font-mono">{props.row.addr}</span>
-          <Switch>
-            <Match when={produced()}>
-              {(made) => (
-                <>
-                  <Produced run={made().run} />
-                  <Show when={made().pr !== null}>
-                    <span class="min-w-0">{made().pr}</span>
-                  </Show>
-                </>
-              )}
-            </Match>
-            <Match when={words()}>
-              {(detail) => (
-                <span class={["line-clamp-2 min-w-0", detail().kind === "asks" && "text-text"]}>
-                  {detail().text}
-                </span>
-              )}
-            </Match>
-          </Switch>
-        </span>
-      </a>
+      <Show when={produced()} fallback={link()}>
+        {(made) => <Produced run={made().run} link={link} />}
+      </Show>
     </li>
   );
 }

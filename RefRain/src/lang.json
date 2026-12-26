@@ -7213,7 +7213,7 @@
   },
   "run_lenses": {
     "en": "run views",
-    "zh": "run 的四个视图"
+    "zh": "run 视图"
   },
   "run_no_changes": {
     "en": "no changes",
@@ -7222,10 +7222,6 @@
   "run_no_evidence": {
     "en": "no evidence",
     "zh": "没有证据"
-  },
-  "run_no_checkpoint": {
-    "en": "no checkpoint",
-    "zh": "没有检查点"
   },
   "run_no_prompt": {
     "en": "this run has no prompt on record",
@@ -7238,6 +7234,14 @@
   "run_output": {
     "en": "output",
     "zh": "输出"
+  },
+  "run_project_tree": {
+    "en": "Current project working tree compared with {base}. This can include changes from other runs.",
+    "zh": "项目当前工作树与 {base} 对比，可能包含其他 run 的改动。"
+  },
+  "run_patch_path_unknown": {
+    "en": "no file path was recorded for this call",
+    "zh": "这次调用没有记录文件路径"
   },
   "run_patch_needs_checkpoint": {
     "en": "after the next checkpoint",
@@ -10563,6 +10567,10 @@
     "en": "spent",
     "zh": "花费"
   },
+  "run_head_one_turn": {
+    "en": "1 turn",
+    "zh": "1 个回合"
+  },
   "run_head_turns": {
     "en": "{n} turns",
     "zh": "{n} 个回合"
@@ -10623,9 +10631,25 @@
     "en": "stopped · {why}",
     "zh": "停下了 · {why}"
   },
-  "results_block_nothing": {
-    "en": "no commit",
-    "zh": "没有提交"
+  "results_opening_unknown": {
+    "en": "opening checkpoint unknown",
+    "zh": "起始检查点未知"
+  },
+  "results_unpinned": {
+    "en": "no recorded checkpoint pair",
+    "zh": "未固定起止版本"
+  },
+  "results_diff_unavailable": {
+    "en": "recorded diff unavailable",
+    "zh": "无法读取已记录的差异"
+  },
+  "results_unchanged": {
+    "en": "no changes between checkpoints",
+    "zh": "两个检查点间没有改动"
+  },
+  "results_row_file": {
+    "en": "1 file · +{added} −{removed}",
+    "zh": "1 个文件 · +{added} −{removed}"
   },
   "results_block_working": {
     "en": "working",

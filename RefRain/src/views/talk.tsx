@@ -20,6 +20,7 @@ import { hhmmss } from "../core/time";
 import { ui } from "../ui";
 import type { Address, AxError } from "../wire";
 import Button from "./parts/button.solid";
+import { useRounds } from "./shared/rounds";
 import Showing from "./shared/showing.solid";
 import AddressLine from "./talk/address_line_view";
 import { noteOf } from "./talk/branch_note";
@@ -150,15 +151,12 @@ export default function Talk(props: TalkProps) {
         });
   });
   const current = createMemo(() => live() ?? shown().at(-1) ?? mother());
-  const rawAnswer = storeValue(() => {
-    const run = current()?.run;
-    return run === undefined ? null : u.conn.asking.ask({ rounds: { run } });
-  });
+  const { rounds } = useRounds(() => current()?.run);
   const answer = createMemo(() => {
-    const response = rawAnswer();
-    return response !== undefined && "rounds" in response
+    const response = rounds();
+    return response !== undefined
       ? roundsThrough(
-          response.rounds,
+          response,
           live() === undefined && shown().length === 0 ? (origin()?.at_seq ?? null) : null,
         )
       : undefined;

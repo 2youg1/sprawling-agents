@@ -4,6 +4,7 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { Match, Show, Switch, createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { readAnswer } from "../core/answered";
 import { adopted } from "../core/belief/adopted";
 import { cancel, steer } from "../core/commands";
 import { sendingInto } from "../core/doing";
@@ -14,18 +15,21 @@ import { STOP } from "../core/slash";
 import { storeValue } from "../core/solid_store";
 import { ui } from "../ui";
 import type { RunId } from "../wire";
+import { shortOid } from "./changes";
 import Changes from "./changes.solid";
-import { lastCheckpointIn } from "./checkpoints";
+import { checkpointGap, runRange } from "./checkpoints";
 import RunMonitor from "./monitor/run_monitor";
 import Button from "./parts/button.solid";
 import EmptyState from "./parts/empty.solid";
 import Tabs from "./parts/tabs.solid";
+import Unanswered from "./parts/unanswered.solid";
 import RunContext from "./run/context.solid";
 import Evidence from "./run/evidence.solid";
 import Head from "./run/head.solid";
 import type { Share } from "./run/lanes";
 import Prompt from "./run/prompt.solid";
 import River from "./run/river.solid";
+import { useRounds } from "./shared/rounds";
 import Composer from "./talk/composer_view";
 import Thread from "./talk/thread";
 
@@ -52,46 +56,49 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
     },
   );
   const lenses = createMemo(() => RUN_LENSES.map((id) => ({ id, label: say(lang(), WORDS[id]) })));
-  const roundsStore = storeValue(() => u.conn.asking.ask({ rounds: { run: props.run } }));
-  const summaryStore = storeValue(() => u.conn.asking.ask({ run_view: { run: props.run } }));
-  const rounds = createMemo(() => {
-    const value = roundsStore();
-    return value !== undefined && "rounds" in value ? value.rounds : undefined;
-  });
-  const summary = createMemo(() => {
-    const value = summaryStore();
-    return value !== undefined && "run" in value ? value.run : undefined;
-  });
+  const { rounds, blocked } = useRounds(() => props.run);
+  const overview = () => ({ run_view: { run: props.run } });
+  const summaryStore = storeValue(() => u.conn.asking.ask(overview()));
+  const summary = createMemo(() =>
+    readAnswer(summaryStore(), (value) =>
+      "run" in value && value.run?.run === props.run ? value.run : undefined,
+    ),
+  );
   const mine = createMemo(() => belief().runs[props.run]);
   const shown = createMemo(() => {
     const value = summary();
-    return value == null ? mine() : adopted(value, mine());
+    return value.kind === "held" ? adopted(value.value, mine()) : mine();
   });
   const turns = createMemo(() => rounds()?.turns ?? []);
-  const checkpoint = createMemo(() => rounds()?.opened_at ?? null);
-  const lastCheckpoint = createMemo(() => lastCheckpointIn(turns()));
   const live = createMemo(() => {
     const run = shown();
     return run !== undefined && run.doing.kind !== "frozen" && rounds()?.closing == null;
   });
   const room = createMemo(() => shown()?.addr ?? null);
-  const changedTo = createMemo(() =>
-    live()
-      ? lastCheckpoint() === checkpoint()
-        ? null
-        : lastCheckpoint()
-      : (lastCheckpoint() ?? checkpoint()),
-  );
-  const firstLens = createMemo<RunLens>(() =>
-    live()
-      ? "time"
-      : lastCheckpoint() !== null && lastCheckpoint() !== checkpoint()
-        ? "changes"
-        : "turns",
-  );
+  const changes = createMemo(() => runRange(rounds(), live()));
+  function needsRounds(lens: string) {
+    return lens === "time" || lens === "monitor" || lens === "context" || lens === "changes";
+  }
+  function problem(lens: string) {
+    if (needsRounds(lens) || (lens === "turns" && shown() === undefined)) {
+      const failure = blocked();
+      if (failure !== undefined) return failure;
+    }
+    if (shown() === undefined && (lens === "turns" || (lens === "changes" && changes() === null))) {
+      const state = summary();
+      if (state.kind === "unavailable") return { ...state, asked: overview() };
+    }
+    return undefined;
+  }
+  const firstLens = createMemo<RunLens>(() => {
+    if (live()) return "time";
+    const pair = changes();
+    return pair !== null && pair.head !== pair.base ? "changes" : "turns";
+  });
   const current = createMemo(() => chosen() ?? firstLens());
   const from = createMemo(() => rounds()?.opening?.at ?? turns()[0]?.t ?? shown()?.started ?? null);
   const to = createMemo(() => {
+    if (rounds() === undefined) return null;
     const closing = rounds()?.closing;
     if (closing != null) return closing.at;
     const last = turns().at(-1)?.t ?? from();
@@ -135,7 +142,7 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
 
   return (
     <div class="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-base px-wide py-wide">
-      <div class="flex min-w-0 items-start justify-between gap-wide">
+      <div class="flex min-w-0 items-start justify-between gap-wide narrow:flex-wrap">
         <div class="flex min-w-0 flex-col gap-tight">
           <h1 tabindex={-1} class="truncate text-title font-title">
             {rounds()?.opening?.task ?? shown()?.task ?? props.run}
@@ -154,7 +161,7 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
         </Show>
       </div>
       <Head
-        turns={turns()}
+        turns={rounds()?.turns}
         doing={shown()?.doing}
         closing={rounds()?.closing ?? null}
         dispatchedBy={rounds()?.opening?.dispatched_by ?? null}
@@ -169,6 +176,10 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
         onPick={pick}
         panel={(lens) => (
           <Switch>
+            <Match when={problem(lens.id)}>{(failure) => <Unanswered {...failure()} />}</Match>
+            <Match when={needsRounds(lens.id) && rounds() === undefined}>
+              <p class="text-text-faint">…</p>
+            </Match>
             <Match when={lens.id === "time"}>
               <Show when={range()} fallback={<EmptyState missing="run_no_turns" />}>
                 {(at) => (
@@ -219,8 +230,20 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
               <RunContext turns={turns()} />
             </Match>
             <Match when={lens.id === "changes"}>
-              <Show when={checkpoint()} fallback={<EmptyState missing="run_no_checkpoint" />}>
-                {(base) => <Changes base={base()} head={changedTo()} />}
+              <Show when={changes()} fallback={<EmptyState missing={checkpointGap(rounds())} />}>
+                {(pair) => (
+                  <Show
+                    when={pair().head !== pair().base}
+                    fallback={<p class="text-text-faint">{say(lang(), "run_no_changes")}</p>}
+                  >
+                    <Show when={pair().head === null}>
+                      <p class="pb-base text-note text-text-quiet">
+                        {fill(say(lang(), "run_project_tree"), { base: shortOid(pair().base) })}
+                      </p>
+                    </Show>
+                    <Changes base={pair().base} head={pair().head} />
+                  </Show>
+                )}
               </Show>
             </Match>
             <Match when={lens.id === "evidence"}>

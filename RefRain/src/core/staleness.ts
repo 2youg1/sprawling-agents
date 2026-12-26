@@ -5,9 +5,9 @@
 
 import type { EventKind } from "../wire";
 
-export type Reach = "every" | "none" | "same_run" | "newest_page";
+export type Reach = "every" | "none" | "same_run" | "newest_page" | "pending_approval";
 
-export function reaches(reach: Reach, key: string, run: string): boolean {
+export function reaches(reach: Reach, key: string, run: string, mayWait: boolean): boolean {
   switch (reach) {
     case "every":
       return true;
@@ -15,6 +15,8 @@ export function reaches(reach: Reach, key: string, run: string): boolean {
       return false;
     case "same_run":
       return key.includes(run);
+    case "pending_approval":
+      return mayWait;
     case "newest_page":
       return key.includes('"before":null');
   }
@@ -83,6 +85,7 @@ export function reachOf(name: string, kind: EventKind): Reach {
     case "history":
       return "every";
     case "rounds":
+      return kind === "approval_resolved" ? "pending_approval" : "same_run";
     case "evidence":
     case "run_view":
     case "run_history":

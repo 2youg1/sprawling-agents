@@ -71,6 +71,7 @@ pub struct SecretEgressBlocked { pub code: String, pub scope: Vec<String>,
     // 同一次扫描的全部 finding（拒绝的形状在前，同时遇到的熵命中在后）
 #[serde(untagged)]
 pub enum CheckpointCommitted { JobPinned { job: Locator }, Committed(Commit) }
+impl CheckpointCommitted { pub fn for_comparison(data: &Payload) -> Result<Self, AxError> }
 
 pub enum Scope { City, Building(Address), Workshop(Address) }   // city | building:<addr> | workshop:<addr>
 impl Scope { pub fn covers(&self, addr: &Address) -> bool; pub fn parse(raw: &str) -> Result<Scope, AxError>; }
@@ -315,6 +316,9 @@ pub enum RenewalOutcome { Read, Late, Unreported, Refused }
 一处记录在案的形状债：`checkpoint_committed` 同时承载「派工钉住的 job」与「检查点提交」
 两件不同的事，`CheckpointCommitted` 把这件事说出口而不是让读方从缺键推断；拆成两个 kind
 需要新 `EventKind` 与账本版本，故记录在此而不在此处做。
+`CheckpointCommitted::for_comparison` 专为比较端点读这一行。若 `job` 与 `oid` 两个已知键同时出现，
+即使其中一值无法解码，也答 `WireMismatch`。只有一种形状时沿用原来的读法，未知扩展字段仍可存在。
+通用 `Payload::read` 与旧账本的回放不变。
 -/
 
 /-! D128 `tool_result` 记下它交给窗口的图片引用，空表不写

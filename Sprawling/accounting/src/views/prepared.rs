@@ -261,12 +261,18 @@ impl Prepared {
                 run,
                 before,
                 limit,
-            } => wire::Answer::History(Box::new(ledger.run_history(run, before, limit))),
+            } => match ledger.run_history(run, before, limit) {
+                Ok(history) => wire::Answer::History(Box::new(history)),
+                Err(_) => unavailable(format!("RunHistory({run})")),
+            },
             Self::Rounds { ledger, run } => match ledger.rounds_answer(run) {
                 Ok(rounds) => wire::Answer::Rounds(Box::new(rounds)),
-                Err(_unreadable_freeze) => unavailable(format!("Rounds({run})")),
+                Err(_) => unavailable(format!("Rounds({run})")),
             },
-            Self::Evidence { ledger, run } => wire::Answer::Evidence(ledger.evidence_answer(run)),
+            Self::Evidence { ledger, run } => match ledger.evidence_answer(run) {
+                Ok(evidence) => wire::Answer::Evidence(evidence),
+                Err(_) => unavailable(format!("Evidence({run})")),
+            },
 
             Self::Recalled { ledger, run } => match ledger.recalled(run) {
                 Ok(summary) => wire::Answer::Run(Some(Box::new(summary))),

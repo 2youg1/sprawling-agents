@@ -12,9 +12,10 @@ import { storeValue } from "../../core/solid_store";
 import { clock, hhmm } from "../../core/time";
 import { ui } from "../../ui";
 import type { Seq } from "../../wire";
-import { lastCheckpointIn } from "../checkpoints";
 import Glyph from "../parts/glyph.solid";
+import Unanswered from "../parts/unanswered.solid";
 import { OUTCOME_GLYPH, OUTCOME_INK } from "../shared/outcome";
+import { useRounds } from "../shared/rounds";
 import { earlierDrawn } from "./earlier";
 import { foldWire } from "./fold";
 import { motherName, originalOf, roundsThrough, type Boundary, type ForkPlan } from "./forking";
@@ -67,11 +68,19 @@ export function Divider(
   const mother = createMemo(() =>
     props.boundary?.kind === "forked" ? belief().runs[props.boundary.mother] : undefined,
   );
-  const motherRounds = storeValue(() =>
+  const { rounds: motherRounds, blocked } = useRounds(() =>
     props.boundary?.kind === "forked" && props.boundary.turn === null
-      ? u.conn.asking.ask({ rounds: { run: props.boundary.mother } })
+      ? props.boundary.mother
       : undefined,
   );
+  const readingMother = createMemo(() => {
+    const boundary = props.boundary;
+    return (
+      boundary?.kind === "forked" &&
+      open() &&
+      props.earlier.some((run) => run.run === boundary.mother)
+    );
+  });
   const lines = storeValue(() => {
     const room = mother()?.addr;
     return room == null ? undefined : u.conn.asking.ask({ sessions: { room } });
@@ -100,14 +109,12 @@ export function Divider(
         ancestor,
         answer !== undefined && "sessions" in answer ? answer.sessions.sessions : [],
       );
-      const rounds = motherRounds();
       const turn =
         boundary.turn ??
-        (rounds !== undefined && "rounds" in rounds
-          ? ([...rounds.rounds.turns]
-              .reverse()
-              .find((item) => item.opened <= boundary.origin.at_seq)?.number ?? 0)
-          : 0);
+        motherRounds()
+          ?.turns.slice()
+          .reverse()
+          .find((item) => item.opened <= boundary.origin.at_seq)?.number;
       const when: RulePart[] =
         boundary.at === null ? [] : [{ kind: "text", text: clock(lang(), boundary.at) }];
       return {
@@ -115,7 +122,7 @@ export function Divider(
           {
             kind: "text",
             text: fill(say(lang(), "session_forked_divider"), {
-              turn: String(turn),
+              turn: turn === undefined ? "—" : String(turn),
               at: motherName(ancestor?.task ?? "") ?? say(lang(), "fork_mother"),
             }),
           },
@@ -164,6 +171,9 @@ export function Divider(
         {(note) => (
           <div class="my-snug">
             <Rule {...note()} />
+            <Show when={readingMother() ? undefined : blocked()}>
+              {(failure) => <Unanswered {...failure()} />}
+            </Show>
           </div>
         )}
       </Show>
@@ -177,12 +187,10 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
   const u = ui();
   const lang = storeValue(u.lang);
   const outcome = createMemo(() => outcomeOf(props.run));
-  const asked = storeValue(() => u.conn.asking.ask({ rounds: { run: props.run.run } }));
+  const { rounds: received, blocked } = useRounds(() => props.run.run);
   const rounds = createMemo(() => {
-    const answer = asked();
-    return answer !== undefined && "rounds" in answer
-      ? roundsThrough(answer.rounds, props.through)
-      : null;
+    const value = received();
+    return value === undefined ? undefined : roundsThrough(value, props.through);
   });
   const quote = createMemo(
     () =>
@@ -191,9 +199,11 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
   const sources = createMemo(() =>
     sourcesOf(rounds()?.opening?.task ?? props.run.task ?? "", rounds()?.turns ?? []),
   );
-  const base = createMemo(() => rounds()?.opened_at ?? null);
-  const head = createMemo(() => lastCheckpointIn(rounds()?.turns ?? []));
-  const committed = createMemo(() => head() !== null && base() !== null && head() !== base());
+  const totals = () => (
+    <Show when={blocked()} fallback={<Produced rounds={rounds()} separator={THEN} />}>
+      {(failure) => <Unanswered {...failure()} />}
+    </Show>
+  );
   const statusInk = () => {
     const final = outcome();
     return final === null ? "text-accent" : OUTCOME_INK[final];
@@ -229,7 +239,7 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
             </div>
           )}
         </Show>
-        <p class="flex flex-wrap items-baseline gap-tight text-note text-text-quiet">
+        <div class="flex flex-wrap items-baseline gap-tight text-note text-text-quiet">
           <Switch
             fallback={
               <>
@@ -242,16 +252,7 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
                     { why: why() },
                   )}
                 </span>
-                <Show
-                  when={committed() ? base() : null}
-                  fallback={<span class={THEN}>{say(lang(), "results_block_nothing")}</span>}
-                >
-                  {(from) => (
-                    <span class={THEN}>
-                      <Produced base={from()} head={head()} />
-                    </span>
-                  )}
-                </Show>
+                {totals()}
               </>
             }
           >
@@ -271,13 +272,7 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
             </Match>
             <Match when={outcome() === "done"}>
               <span class="text-text">{say(lang(), "results_block_done")}</span>
-              <Show when={base()}>
-                {(from) => (
-                  <span class={THEN}>
-                    <Produced base={from()} head={committed() ? head() : null} />
-                  </span>
-                )}
-              </Show>
+              {totals()}
               <Show when={props.run.pr}>
                 {(pr) => (
                   <span class={THEN}>{fill(say(lang(), "results_row_pr"), { pr: pr() })}</span>
@@ -304,7 +299,7 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
               </span>
             </Match>
           </Switch>
-        </p>
+        </div>
       </div>
     </li>
   );

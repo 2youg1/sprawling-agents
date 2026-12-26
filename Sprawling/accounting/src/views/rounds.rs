@@ -28,40 +28,32 @@ use super::prepared::LedgerAsk;
 
 impl LedgerAsk {
     pub(super) fn records_of(&self, run: RunId) -> Vec<EventRecord> {
-        let Ok((index, dir)) = self.indexed() else {
-            return Vec::new();
-        };
-        let want = usize::try_from(wire::HISTORY_MAX).unwrap_or(1);
-        let mut newest: Vec<kernel::Seq> = index.run_seqs_before(run, None).take(want).collect();
-        newest.reverse();
-        let mut records = Vec::with_capacity(newest.len());
-        let mut reader = index.reader(&dir);
-        for seq in newest {
-            let Ok(line) = reader.line_at(seq) else {
-                break;
-            };
-            let Ok(record) = EventRecord::parse_line(&line) else {
-                break;
-            };
-            records.push(record);
-        }
-        records
+        self.run_history(run, None, wire::HISTORY_MAX)
+            .map(|page| page.records)
+            .unwrap_or_default()
     }
 
     pub(super) fn rounds_answer(&self, run: RunId) -> Result<wire::RoundsAnswer, kernel::AxError> {
-        let records = self.records_of(run);
-        let mut turns = turns(records.iter());
+        let page = self.run_history(run, None, wire::HISTORY_MAX)?;
+        let records = page.records;
+        let begins_run = page.earlier.is_none();
+        let mut turns = fold_turns(records.iter(), begins_run);
         if records
             .iter()
             .any(|record| record.kind() == EventKind::ApprovalRequested)
         {
-            paired::answer_waits(&mut turns, &records, &self.records_of(RunId::CITY));
+            let city = self.run_history(RunId::CITY, None, wire::HISTORY_MAX)?;
+            paired::answer_waits(&mut turns, &records, &city.records);
         }
         self.pair_arrivals(&mut turns, &records);
         paired::end_reply_waits(&mut turns, &records);
         paired::land_sends(&mut turns, &records);
         Ok(wire::RoundsAnswer {
-            opened_at: opened_at(&turns),
+            opened_at: if begins_run {
+                opened_at(&records)
+            } else {
+                None
+            },
             closing: closing(&records)?,
             worktree: worktree(&records),
             opening: opening::opening(&records, &self.city_root),
@@ -72,20 +64,20 @@ impl LedgerAsk {
 }
 
 #[must_use]
-fn opened_at(turns: &[wire::Turn]) -> Option<kernel::GitOid> {
-    turns
+fn opened_at(records: &[EventRecord]) -> Option<kernel::GitOid> {
+    use kernel::event::record::CheckpointCommitted;
+    let mut first = None;
+    for record in records
         .iter()
-        .flat_map(|turn| turn.notes.iter())
-        .find_map(|note| match note {
-            wire::Note::Checkpointed { oid, .. } => Some(*oid),
-
-            wire::Note::Refused { .. }
-            | wire::Note::Waiting { .. }
-            | wire::Note::Arrived { .. }
-            | wire::Note::AwaitingReply { .. }
-            | wire::Note::Discarded { .. }
-            | wire::Note::Unreadable { .. } => None,
-        })
+        .filter(|record| record.kind() == EventKind::CheckpointCommitted)
+    {
+        if let CheckpointCommitted::Committed(commit) =
+            CheckpointCommitted::for_comparison(record.data()).ok()?
+        {
+            first.get_or_insert(commit.oid);
+        }
+    }
+    first
 }
 
 #[must_use]
@@ -150,12 +142,25 @@ fn old_carrier_failure(records: &[EventRecord]) -> Option<kernel::AxError> {
 }
 
 #[must_use]
+pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire::Turn> {
+    let mut rows = records.into_iter().peekable();
+    let begins_run = rows
+        .peek()
+        .is_some_and(|row| row.kind() == EventKind::RunStarted);
+    fold_turns(rows, begins_run)
+}
+
+#[must_use]
 #[expect(
     clippy::wildcard_enum_match_arm,
     reason = "the kinds that open, close and fill a turn are named; every other kind is a note"
 )]
-pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire::Turn> {
+fn fold_turns<'a>(
+    records: impl IntoIterator<Item = &'a EventRecord>,
+    begins_run: bool,
+) -> Vec<wire::Turn> {
     let mut folded: Vec<wire::Turn> = Vec::new();
+    let mut early_checkpoints = Vec::new();
 
     let mut awaiting: Vec<(String, usize, usize)> = Vec::new();
     let mut attempts = Attempts::default();
@@ -178,7 +183,7 @@ pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire
                     used: None,
                     stopped: None,
                     calls: Vec::new(),
-                    notes: Vec::new(),
+                    notes: std::mem::take(&mut early_checkpoints),
                 });
             }
             EventKind::ToolCalled => {
@@ -282,6 +287,8 @@ pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire
                 };
                 if let Some(turn) = folded.last_mut() {
                     turn.notes.push(note);
+                } else if begins_run && matches!(note, wire::Note::Checkpointed { .. }) {
+                    early_checkpoints.push(note);
                 }
             }
         }

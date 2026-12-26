@@ -15,11 +15,12 @@ import { MAYOR, buildingOf, roomOf, type ItemLink } from "../../core/route";
 import type { Navigation, NavigationLayer } from "../../core/shell_visit";
 import { stretchesOf } from "../../core/stretches";
 import { scopedUi, ui } from "../../ui";
-import type { Address, RoundsAnswer, Seq, SessionsAnswer } from "../../wire";
+import type { Address, Seq, SessionsAnswer } from "../../wire";
 import { createInspector, rightItem, sharedInspector } from "../inspect/open";
 import { followingIn } from "../inspect/reading";
 import Right from "../right";
 import { watchColumns, type Columns } from "../shared/frame";
+import { useRounds } from "../shared/rounds";
 import { leaveSheet, openSheet } from "../sheets";
 import Talk from "../talk";
 import Past from "../talk/past";
@@ -60,7 +61,6 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
   const bench = storeValue(u.prefs.workbench);
   const [columns, setColumns] = createSignal<Columns>("twelve");
   const [sessions, setSessions] = createSignal<SessionsAnswer>();
-  const [answer, setAnswer] = createSignal<RoundsAnswer>();
   const [visitedPanorama, setVisitedPanorama] = createSignal(false);
   const inspection = props.scope === undefined ? sharedInspector : createInspector();
   const items = storeValue(inspection.items);
@@ -130,6 +130,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
     if (past() !== undefined) return current()?.run ?? null;
     return picked?.room === props.address ? picked.run : (current()?.run ?? null);
   });
+  const { rounds: answer } = useRounds(() => current()?.run);
   const following = createMemo(() => {
     const snapshot = answer();
     return snapshot === undefined ? [] : followingIn(snapshot);
@@ -186,16 +187,6 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
         setSessions(
           response !== undefined && "sessions" in response ? response.sessions : undefined,
         );
-      });
-    },
-  );
-  createEffect(
-    () => current()?.run,
-    (run) => {
-      setAnswer(undefined);
-      if (run === undefined) return;
-      return u.conn.asking.ask({ rounds: { run } }).subscribe((response) => {
-        setAnswer(response !== undefined && "rounds" in response ? response.rounds : undefined);
       });
     },
   );

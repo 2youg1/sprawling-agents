@@ -48,6 +48,17 @@ describe("the run page's sheet", () => {
     });
   });
 
+  test("one measured turn uses the singular label", () => {
+    const spent = lookOf(KNOWN, "en").cells.find((cell) => cell.key === "spent");
+    expect(spent?.lines.at(-1)?.key).toBe("turns");
+    expect(spent?.lines.at(-1)).toMatchObject({ text: "1 turn" });
+  });
+
+  test("missing rounds cannot report zero turns, tokens or cost", () => {
+    const held = lookOf({ ...KNOWN, turns: undefined }, "en");
+    expect(held.cells.map((cell) => cell.key)).toEqual(["outcome", "took", "origin", "dispatched"]);
+  });
+
   test("a fact the page does not know is left off rather than drawn empty", () => {
     const look = lookOf({ ...KNOWN, turns: [], room: null, dispatchedBy: null, from: null }, "en");
     expect(look.cells.map((cell) => cell.key)).toEqual(["outcome", "tokens", "spent"]);

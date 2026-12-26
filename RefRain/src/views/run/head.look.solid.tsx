@@ -42,7 +42,7 @@ function Line(props: { readonly line: LineLook }) {
       </Match>
       <Match when={time()}>
         {(item) => (
-          <dd class="figure truncate text-note text-text-quiet">
+          <dd class="figure text-note text-text-quiet">
             <time datetime={item().at}>{item().text}</time>
           </dd>
         )}
@@ -75,7 +75,12 @@ export default function HeadLookView(look: HeadLook) {
     >
       <For each={look.cells} keyed={(cell) => cell.key}>
         {(cell) => (
-          <div class={["flex min-w-0 flex-col", cell().wide && "col-span-2"]}>
+          <div
+            class={[
+              "flex min-w-0 flex-col",
+              cell().wide && "col-span-2 @max-[30rem]:col-span-full",
+            ]}
+          >
             <dt class="text-note text-text-faint">{cell().name}</dt>
             <For each={cell().lines} keyed={(line) => line.key}>
               {(line) => <Line line={line()} />}

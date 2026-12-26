@@ -30,6 +30,9 @@ pub(crate) struct CommitFacts { /* …既有字段… */ b3: Option<B3Hash> }   
 - **开场的 effort 照录 `run_started` 的 `effort`。** `runtime::run::charter` 从计划的调用形状抄下这次请求冻结的 effort，所以第一行就带着它；还没有提交的 run 也有页面能读的 effort。
 - **开场的名字按 `run_started` 的 `naming` 版本从内容库读回**（`Sprawling/wire/Spec.lean` §8-79、D17）。内容库打不开、库里已经没有这个版本、字节读不成冻结的命名时，`names` 为 `None`：页面退回地址与角色名，绝不读今天的名字。
 - **缓存写照 `wire::used_in` 读**：读法在 wire，本模块不另读 `usage`。
+- **回合与单次运行的历史共用一页索引读取**。取最近的 `HISTORY_MAX` 行，仅读多一个序号来判断有没有更早的页。`RoundsAnswer.opened_at` 仅在本页覆盖开头且检查点都读得清时出现，取原始记录里第一次确认为提交的 `checkpoint_committed`，包括首次 `model_called` 之前的检查点。固定任务书的记录不作提交。起点与回合内的提交都通过 `CheckpointCommitted::for_comparison` 读取，同时有 `job` 与 `oid` 的记录不能充当任一端点。缺开头仍答最近的回合与收场。
+- **首轮之前的提交保留原序号**。已知本页覆盖运行开头，第一次 `model_called` 到来时把此前可辨的提交按账本顺序放在第一回合 `notes` 的开头。尾页中在首次可见调用之前的提交可能属于更早的回合，不放进下一轮。`turns` 直接折叠记录切片时，只有以 `run_started` 开头的切片有此保证。`Turn.opened`、`t` 和 `timing` 仍取第一次调用。没有调用时不造回合。固定任务书和其他提前到达的注记不随提交移入首轮。
+- **没有记录与读不了分开回答**。索引、读取或解码失败，或读到的行与索引所指的 run、序号不符时，`RunHistory`、`Rounds` 与 `Evidence` 答 `Unavailable`。这也包括回合配对审批所需的城市页。此页损坏时，未请求审批的其它回合、能读出的 run 自己的历史及独立的审批队列仍可查看。修复后重问即可读到原配对时刻。确实没有行才答空页。提案卡的可选提出行仍允许缺席。
 - 验收：`views::rounds::tests`、`views::commits::tests`、`views::snapshot::tests` 里点名这几个字段的用例；`views::rounds::carried_tests::a_turn_reports_when_its_reply_returned`；`views::rounds::opening_tests::the_opening_carries_the_effort_and_the_names_the_run_froze`、`a_naming_the_store_lost_answers_no_names`（D45）。
 -/
 

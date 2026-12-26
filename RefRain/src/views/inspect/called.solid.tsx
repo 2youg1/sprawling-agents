@@ -36,7 +36,7 @@ export default function InspectorCall(props: InspectorCallProps) {
       }
     >
       <Match when={reading() === "diff"}>
-        <Diff call={props.call} rounds={props.rounds} talk={props.talk} />
+        <Diff call={props.call} rounds={props.rounds} talk={props.talk} frozen={frozen()} />
       </Match>
       <Match when={read()}>{(held) => <File read={held()} />}</Match>
       <Match when={picture()}>{(held) => <Shot picture={held()} />}</Match>

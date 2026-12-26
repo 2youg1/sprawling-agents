@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import { TimeMs, type Call, type Turn } from "../../wire";
+import type { Call, Turn } from "../../wire";
 
 export type Share = "model" | "tool" | "person";
 export const SHARES: readonly Share[] = ["model", "tool", "person"];
@@ -35,51 +35,58 @@ export function stretchesOf(
 ): readonly Stretch[] {
   return turns.flatMap((turn, at) => {
     const to = Math.max(turn.t, turns[at + 1]?.t ?? end);
-    const whole = (share: Share): Stretch[] => [{ share, turn: turn.number, from: turn.t, to }];
-    if (at === turns.length - 1 && tail !== null) return whole(tail);
     const waits = turn.notes.flatMap((note) => ("waiting" in note ? [note.waiting] : []));
-    const first = waits[0];
-    if (first === undefined) return worked(turn, to);
-    const within = (moment: number): number => Math.min(to, Math.max(turn.t, moment));
-    const since = within(first.t);
-    return waited(
-      turn,
-      { since, until: Math.max(since, within(waits.at(-1)?.answered ?? to)) },
-      to,
-    );
+    if (waits.length === 0) {
+      if (at === turns.length - 1 && tail !== null && turn.calls.length === 0) {
+        return [{ share: tail, turn: turn.number, from: turn.t, to }];
+      }
+      return cut(turn.number, turn.t, to, turn.calls);
+    }
+    const pauses: Stretch[] = [];
+    for (const wait of waits.sort((a, b) => a.t - b.t)) {
+      const from = Math.max(turn.t, wait.t);
+      const until = Math.min(to, wait.answered ?? to);
+      if (from >= until) continue;
+      const previous = pauses.at(-1);
+      if (previous !== undefined && previous.to >= from) {
+        pauses[pauses.length - 1] = { ...previous, to: Math.max(previous.to, until) };
+      } else {
+        pauses.push({ share: "person", turn: turn.number, from, to: until });
+      }
+    }
+    return waited(turn, pauses, to);
   });
 }
 
-function waited(
-  turn: Turn,
-  wait: { readonly since: number; readonly until: number },
-  to: number,
-): Stretch[] {
-  const before = { ...turn, calls: turn.calls.filter((call) => call.called < wait.since) };
-  const after = {
-    ...turn,
-    t: TimeMs.make(wait.until),
-    calls: turn.calls.filter((call) => call.called >= wait.until),
-  };
-  const person: Stretch = { share: "person", turn: turn.number, from: wait.since, to: wait.until };
-  return [...worked(before, wait.since), person, ...worked(after, to)].filter(
-    (part) => part.to > part.from,
-  );
-}
-
-function worked(turn: Turn, to: number): Stretch[] {
-  if (turn.calls.length === 0) return [{ share: "model", turn: turn.number, from: turn.t, to }];
-  return cut(turn.number, turn.t, to, turn.calls);
+function waited(turn: Turn, pauses: readonly Stretch[], to: number): Stretch[] {
+  const calls = [...turn.calls].sort((a, b) => a.called - b.called);
+  const parts: Stretch[] = [];
+  let from: number = turn.t;
+  let cursor = 0;
+  function through(until: number) {
+    const first = cursor;
+    while ((calls[cursor]?.called ?? Infinity) < until) cursor += 1;
+    if (from < until) parts.push(...cut(turn.number, from, until, calls.slice(first, cursor)));
+  }
+  for (const pause of pauses) {
+    through(pause.from);
+    parts.push(pause);
+    from = pause.to;
+    while ((calls[cursor]?.called ?? Infinity) < from) cursor += 1;
+  }
+  through(to);
+  return parts;
 }
 
 function cut(number: number, from: number, to: number, calls: readonly Call[]): Stretch[] {
+  if (calls.length === 0) return [{ share: "model", turn: number, from, to }];
   let earliest = Number.POSITIVE_INFINITY;
   let latest = Number.NEGATIVE_INFINITY;
   for (const call of calls) {
     earliest = Math.min(earliest, call.called);
     latest = Math.max(latest, call.answered ?? to);
   }
-  const first = Math.max(from, earliest);
+  const first = Math.min(to, Math.max(from, earliest));
   const last = Math.min(to, latest);
   const parts: readonly Stretch[] = [
     { share: "model", turn: number, from, to: first },

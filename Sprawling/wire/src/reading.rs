@@ -118,14 +118,16 @@ pub fn note_of(kind: EventKind, record: &EventRecord) -> Option<Note> {
             answered: None,
         }),
 
-        EventKind::CheckpointCommitted => match record.data().read() {
-            Ok(CheckpointCommitted::Committed(commit)) => Some(Note::Checkpointed {
-                oid: commit.oid,
-                at,
-            }),
-            Ok(CheckpointCommitted::JobPinned { .. }) => None,
-            Err(err) => Some(unreadable(kind, &err, at)),
-        },
+        EventKind::CheckpointCommitted => {
+            match CheckpointCommitted::for_comparison(record.data()) {
+                Ok(CheckpointCommitted::Committed(commit)) => Some(Note::Checkpointed {
+                    oid: commit.oid,
+                    at,
+                }),
+                Ok(CheckpointCommitted::JobPinned { .. }) => None,
+                Err(err) => Some(unreadable(kind, &err, at)),
+            }
+        }
         EventKind::SteerReceived => Some(match record.data().read::<SteerReceived>() {
             Ok(steer) => Note::Arrived {
                 by: speaker_of(&steer.source),

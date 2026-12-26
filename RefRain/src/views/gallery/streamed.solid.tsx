@@ -87,7 +87,10 @@ function turnsOf(told: Told): readonly Turn[] {
   return [
     {
       calls: [],
-      notes: told.fenced ? [{ checkpointed: { at: Seq.make(9), oid: FENCED } }] : [],
+      notes: [
+        { checkpointed: { at: Seq.make(3), oid: OPENED } },
+        ...(told.fenced ? [{ checkpointed: { at: Seq.make(9), oid: FENCED } }] : []),
+      ],
       number: 1,
       opened: Seq.make(2),
       said: told.said,
