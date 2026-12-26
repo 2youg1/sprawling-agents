@@ -81,8 +81,8 @@ pub use chain_audit::ChainAudit;
 pub use chain_audit::ChainHalt;
 pub use chain_audit::ProofCount;
 pub use chain_audit::Proven;
-pub use chain_audit::audit_chain;
 pub use chain_audit::prove_chain;
+pub use chain_audit::{audit_chain, audit_observing};
 
 mod verified_prefix;
 

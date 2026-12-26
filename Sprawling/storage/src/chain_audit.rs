@@ -6,10 +6,10 @@
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
-use kernel::{AxError, B3Hash};
+use kernel::{AxError, B3Hash, EventRecord};
 
 use crate::error::StorageError;
-use crate::jsonl::{JsonlLedger, LineCheck, segment_names};
+use crate::jsonl::{CheckedLine, JsonlLedger, LineCheck, segment_names};
 use crate::real_fs::RealFs;
 use crate::verified_prefix::{ProofRecords, SegmentRecord, line_check_version};
 use wave::{Hashed, PROOF_WAVE, Read, read_wave};
@@ -145,14 +145,25 @@ impl JsonlLedger {
 }
 
 pub fn audit_chain(dir: &Path) -> Result<ChainAudit, StorageError> {
-    walk(dir, None).map(|proven| proven.audit)
+    audit_observing(dir, |_| {})
+}
+
+pub fn audit_observing(
+    dir: &Path,
+    observe: impl FnMut(&EventRecord),
+) -> Result<ChainAudit, StorageError> {
+    walk(dir, None, observe).map(|proven| proven.audit)
 }
 
 pub fn prove_chain(dir: &Path, records: &ProofRecords) -> Result<Proven, StorageError> {
-    walk(dir, Some(records))
+    walk(dir, Some(records), |_| {})
 }
 
-fn walk(dir: &Path, records: Option<&ProofRecords>) -> Result<Proven, StorageError> {
+fn walk(
+    dir: &Path,
+    records: Option<&ProofRecords>,
+    mut observe: impl FnMut(&EventRecord),
+) -> Result<Proven, StorageError> {
     let version = line_check_version();
     let mut walked = Walked {
         check: LineCheck::at_genesis(),
@@ -163,7 +174,7 @@ fn walk(dir: &Path, records: Option<&ProofRecords>) -> Result<Proven, StorageErr
     for wave in segment_names(&RealFs::new(), dir)?.chunks(PROOF_WAVE) {
         walked.counted.waves = walked.counted.waves.saturating_add(1);
         for (name, read) in wave.iter().zip(read_wave(dir, wave, records, version)?) {
-            let proved = match walked.segment(read, version) {
+            let proved = match walked.segment(read, version, &mut observe) {
                 Ok(proved) => proved,
                 Err(broken) => {
                     return Ok(Proven {
@@ -196,7 +207,12 @@ struct Walked {
 }
 
 impl Walked {
-    fn segment(&mut self, read: Read, version: u32) -> Result<SegmentRecord, AxError> {
+    fn segment(
+        &mut self,
+        read: Read,
+        version: u32,
+        observe: &mut impl FnMut(&EventRecord),
+    ) -> Result<SegmentRecord, AxError> {
         let Read { bytes, hashed } = read;
         self.counted.bytes_read = self.counted.bytes_read.saturating_add(len_of(&bytes));
         let entry = self.check;
@@ -217,9 +233,13 @@ impl Walked {
             self.lines = self.lines.saturating_add(1);
             in_segment = in_segment.saturating_add(1);
             self.counted.lines_checked = self.counted.lines_checked.saturating_add(1);
-            self.check
+            if let CheckedLine::Known(record) = self
+                .check
                 .advance(line)
-                .map_err(|fault| fault.into_ax(self.lines))?;
+                .map_err(|fault| fault.into_ax(self.lines))?
+            {
+                observe(&record);
+            }
         }
         Ok(SegmentRecord {
             version,

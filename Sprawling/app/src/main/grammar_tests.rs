@@ -53,3 +53,22 @@ fn a_verb_of_two_words_is_read_from_two_words() {
         )
     );
 }
+
+#[test]
+fn replay_can_measure_one_handoff_without_changing_plain_verification() {
+    let run = "0198f6a2-7c4a-7bbb-9d1e-000000000001";
+    let selected = parse(&words(&["replay", "--handoff", run, "ledger"]));
+    assert_eq!(
+        selected.map(|invocation| {
+            let Invocation::Run(Verb::Replay, read) = invocation else {
+                panic!("{invocation:?} is not replay");
+            };
+            (
+                read.positional(1).cloned(),
+                read.value("--handoff").map(str::to_owned),
+            )
+        }),
+        Ok((Some("ledger".to_owned()), Some(run.to_owned())))
+    );
+    assert!(parse(&words(&["replay", "ledger", "--handoff"])).is_err());
+}

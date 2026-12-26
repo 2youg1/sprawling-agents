@@ -115,7 +115,7 @@ fn run(verb: Verb, read: &Arguments, args: &[String]) -> ExitCode {
             sprawling::privacy::cli::reconcile(SystemClock, nth(1).map(String::as_str)),
             args,
         ),
-        Verb::Replay => replay(nth(1)),
+        Verb::Replay => replay(nth(1), read.value("--handoff")),
         Verb::Whose => super::whose::verb(read),
         Verb::Check => super::check::verb(nth(1)),
         Verb::View => super::view::verb(read),

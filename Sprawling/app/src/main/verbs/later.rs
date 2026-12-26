@@ -296,7 +296,11 @@ pub(super) const REPLAY: Row = Row {
     name: "replay",
     aliases: &[],
     positionals: &[("ledger-dir", Required)],
-    flags: &[],
+    flags: &[flag(
+        "--handoff",
+        Value("predecessor"),
+        "report a run's observed handoff as JSON after verification",
+    )],
     says: "verify a chain offline, read-only",
     effect: Effect::ReadsOnly,
     after_dashes: AfterDashes::Refused,

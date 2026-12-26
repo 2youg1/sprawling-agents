@@ -46,3 +46,14 @@ pub(crate) fn trace_through(index: &LedgerIndex, ledger_dir: &Path, commit: wire
 
 理由：区间的两端已经在 `CommitAnswer` 的 `seq` 与 `previous` 里，调用的读法已经在 `views::turns` 里；今天的读者是读盘的 CLI，下一轮的 playback 与验收工具都在本 crate 里或经本 crate 读。同楼别的 run 的写也可能落进这个提交，但把它们的调用与本 run 的并列，会把「候选」读成「原因」，所以只给条数与地址，要细看的人拿 `view --run` 去读。被否决的做法：①加 `Query::Trace`：线上多一个形状、`WIRE_V` 进一位、`wire.ts` 与 adversary 的门面都要跟着改，换来的只是把这几步搬到服务端，而 CLI 本来就读盘；②按 `Call.effect` 只留写调用：读调用决定了写什么，去掉它们就去掉了归因的一半证据，`effect` 留在每条调用上由读者判断；③区间以 git 的父提交或全城紧邻的上一个提交为界：两者都可能属于别的 run，会把别人的调用算成这个 run 的。重开参数：页面要显示一个提交的调用时（那时要一个线上查询，本模块搬到 `views` 后面作答）；或同一栋楼里几个 run 同写一棵树成为常态、条数不够区分时。
 -/
+
+/-! 同一间房交接后实际做过什么
+
+`accounting::trace::handoff(ledger, predecessor)`（`Sprawling/accounting/src/trace/handoff.rs` 与 `Sprawling/accounting/src/trace/handoff/calls.rs`）只读一次账本。由 `storage::audit_observing` 在验链中折叠。只有链完整才返回 `HandoffReport`。不读工作树、不访问模型，也不把探针回答当作工具行为。与版本 1、2 的 `eval_run` 分列。
+
+- 只看指定前任和同一地址上 `run_started.predecessor` 指向它的唯一继任者。前任必须已经冻结。前任没有开场、用城的占位 run、关系冲突或有两个继任者时拒绝。没有继任者时 `successor` 为空，三项均为 `unknown`。
+- `first_required_file` 比较交接单 `handoff_written.must_read` 的第一项与继任的完整文本读取。只认可同 run 内 `read` 调用与同名、同调用 id 的成功结果，`file_path` 和结果的 `path` 都须为相同的完整 Locator。普通路径不推测版本，不把偏移、截断、失败、只有调用或标记未变的答复当作全文。出现目标位置的确认读取就引用那一条；只读到其他已固定的材料时引用最早的可比较结果。
+- `first_roadmap_claim` 对照前任最后的未完成认领与继任第一次认领。比较节点号与去掉两端空白的事项。结项、拆分或被阻塞的项没有待接续的目标，放回待领的项仍可接续。此项不判断后来的工作质量。
+- `repeated_external_request` 比较两侧有成功结果的外部请求（`egress`、`connector`、`spend`、`attach_user_browser`）。键为工具名、效应和参数的本地摘要。相同请求引用前任和继任各自最早可确认的结果，优先取继任中最早重复的一项。没有重复时只比较两边均有确证的集合，列举各自第一条。脱敏请求不能确立同一性。确认的是相同请求再次得到答复，不能据此认定远端副作用发生两次、判断幂等性或批准重试。
+- `matched` 与 `different` 各附前后两条证据的 seq，`unknown` 不编造序号。缺读数、只拿到半个配对、还没结束就不能据此宣布没读或没重复。每个 run 最多跟踪 1024 个调用，超过上限时未证实的比较保留未知。只在内存里留摘要、关联信息和行号，不保留工具参数、文件正文或问题答案。检查 `Sprawling/accounting/src/trace/handoff/tests.rs`。
+-/

@@ -235,6 +235,22 @@ sprawling replay "<private-city-dir>/.sprawling/ledger"
 
 The restore destination on the command line is the new workspace. Restore prints the associated private city directory, which holds the Ledger. Restore verifies the Ledger against the bundle manifest before reporting success. Replay verifies the restored chain offline and read-only. The bundle carries the Ledger, content objects, city and project files, and supported Git history. Store it as privately as the original workspace. Credentials stay in the host credential store and need to be enrolled on the destination.
 
+## Checking a handoff
+
+To see what a successor actually did, give replay the run ID of the resident that handed over the work.
+
+```sh
+sprawling replay "<private-city-dir>/.sprawling/ledger" --handoff "<predecessor-run-id>"
+```
+
+Replay verifies the entire chain before printing one JSON report. It stays offline and leaves the city unchanged. A null `successor` means the Ledger has no opening for a successor. The three observations use `matched`, `different` or `unknown`. Follow the `before` and `after` sequence numbers to check the evidence.
+
+- `first_required_file` compares the first required locator with confirmed full text reads. A bare path cannot establish a particular version.
+- `first_roadmap_claim` compares the unfinished node and item with the successor’s first claim.
+- `repeated_external_request` looks for the same tool, external effect and arguments with successful replies on both sides. A match warrants checking the external service. It cannot establish that the service applied a change twice.
+
+The report tracks up to 1,024 calls per run. Missing or incomplete evidence can leave a result unknown. Check the original outcome before retrying any external action.
+
 ## Two habits worth having
 
 **Give a building a plan.** `Roadmap.md` is the only task table, and it is the denominator for every progress reading you will see. A building without one is not broken — the pages say there is no plan to measure against rather than inventing a percentage — but nothing can report how far along it is either.
