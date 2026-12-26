@@ -22,7 +22,7 @@
 | `exec` | `command` 或 `python` 恰给一个；`where`（可选，`sandbox`｜`host`） | `Bash`：`command`、`timeout`、`description`、`run_in_background` | 没有 `timeout` 与 `run_in_background`：前台窗口到了命令自己转进后台（§8-28）；没有 `description`；`python` 与 `where` 是本城的沙箱（§8-13-4，D118） |
 | `read` | `file_path`、`offset`（1 基行号）、`limit`（至多 512） | `Read`：`file_path`、`offset`（行号）、`limit`、`pages`、`allow_large` | `file_path` 也收 catalog 里一件 skill 的名字；没有 `pages` 与 `allow_large`：read 只交文本，一次至多 512 行（§8-29-1，D119） |
 | `search` | `pattern`（ripgrep 语法的正则）、`path`、`glob`、`output_mode`（`files_with_matches`｜`content`｜`count`，缺省 `files_with_matches`）、`-i`、`-A`、`-B`、`-C`、`context`（每侧至多 4 行） | `Grep`：同名的这些，另有 `type`、`multiline`、`-n`、`-o`、`head_limit`、`offset`；`Glob`：`pattern`、`path` | 按文件名找住在 search 里：不给 `pattern`、只给 `glob`，Claude Code 走 `Glob`，按修改时间排、至多 100 条，本城按名字排、至多 64 条（D117）；`multiline`、`type`、`offset` 拒，`-n`、`-o`、`head_limit` 不读（D121）；逐行匹配，不认 `.gitignore`，读界与保留区代替它（§8-30-2，§8-30-3，D120） |
-| `status` | 无 | 无同类 | 本城的处境查询（§8-14） |
+| `status` | 可选布尔 `measure_worktree` | 无同类 | 本城的处境查询（§8-14） |
 | `tool` | `op`、`namespace`、`query`、`name`、`args` | `ToolSearch`：`query`、`max_results` | `find` 收 `query`，与 `ToolSearch` 同名；`list`、`detail`、`run` 是本城的目录门（§8-60） |
 
 **参数之外**：工具名不改（`edit`、`exec`、`read`、`search`），因为名字是账本、页面与规则里的拼写，一个模型见到 `Edit` 而叫 `edit` 的代价是零，改名的代价是每一张提到它的表。调用里多出来的键照旧不读：Claude Code 习惯给 `Bash` 带一句 `description`，拒它只换来一个回合；不读会让答案误导的那几把例外，见 D121。
@@ -105,7 +105,9 @@ impl Tool for StatusTool { /* meta：name=status、effect=Read、temporal=Timest
 // ToolBench 住 runtime::bench（§8-3）：按 Effect 过门是回合层的次序，工具本身以 Box<dyn Tool> 递入。
 
 - **`children` 只携地址与代理类别**：子 Run 在父嚽结之后才开，故父自己那一跑里 **子既无 run id 也无上下文读数**——四个字段里三个只能填零，而零与未知是两件事。现形状只携得出口的两件：派到哪个房间、哪一类代理。
-- **`worktree` 的大小为何现读**：快照里只有树的路径，大小在每次调用时走一遍树算出：每个普通文件的长度相加，`.sprawling`（`kernel::RESERVED_PREFIX`）下城自己的状态不算，链接既不跟也不计，所以一条指回上层的链接走不成环。冻结在派发时的大小在本跑第一次写之后就错了，而派发时一律填零（测试城里 `status` 答 `0 bytes`）正是这个形状留下的缺陷。读不出来时这一行答 `size unreadable` 与原因，而不是一个看起来像真的零。目录名按字节比较，三个平台一样：Windows 与 macOS 的默认卷不分大小写，一个拼成 `.SPRAWLING` 的目录在那里与 `.sprawling` 是同一个，会被计入，这一偏差只多算、不少算。
+- **每个字段只占一行。** 路径、后台命令等字段内的回车与换行仅在渲染时分别写作 `\r`、`\n`。普通反斜线保留原样，命令和路径的原值不变。
+- **只问状态时可以省去遍历。** `measure_worktree` 省略或为 `true` 时保留完整读数。传 `false` 时不读目录，仍返回原顺序的十四行，路径旁标 `size not requested`，与零字节、读失败分开。其他值在取数前以 `E_INVALID_ARGS` 拒绝。工具说明区分装配时的快照、运行中的读数与调用时才量的大小。
+- **`worktree` 的大小为何现读**：快照里只有树的路径，启用测量时走一遍树算出：每个普通文件的长度相加，`.sprawling`（`kernel::RESERVED_PREFIX`）下城自己的状态不算，链接既不跟也不计，所以一条指回上层的链接走不成环。冻结在派发时的大小在本跑第一次写之后就错了，而派发时一律填零（测试城里 `status` 答 `0 bytes`）正是这个形状留下的缺陷。读不出来时这一行答 `size unreadable` 与原因，而不是一个看起来像真的零。目录名按字节比较，三个平台一样：Windows 与 macOS 的默认卷不分大小写，一个拼成 `.SPRAWLING` 的目录在那里与 `.sprawling` 是同一个，会被计入，这一偏差只多算、不少算。
 - **`ctx` 的用量为何现读**：快照在派发时冻结，那时还没有任何一次调用，冻结的用量只能是零，而且整跑都是零——一个照 City.md 去问 `status` 的模型会被告知窗口是空的。用量住 `ContextReading`：Run 每回合把 provider 报的 `input_tokens` 写进去，`status` 被调用时读出，所以报的是本跑最近一次已完成调用的计数。上限 `ctx_limit` 仍在快照里，因为它整跑不变。
 - **`neighbours` 追加在末尾而不插入到 `signals_pending` 旁边**：冻结序存在的理由是字段表增长时居民的习惯仍可迁移，而一次插入会把前十二行里的一半挪位。它只报**人数**不报名单：名单长度随人口增长，而 `status` 是一份定长文本（`render_children` 已为同一条理由被压成一行）；详情归 `neighbours` 工具，`Sprawling/city/Spec.lean` §8-15b。
 - **数的是人，不是地址**：一间没人站着的房间没有读者，把它计入会让 `neighbours: 3` 读起来像「有三个人可以说话」而实际上一个都没有。空房间仍然在工具的答案里，因为它对 delegate 与搬入是真信息。
