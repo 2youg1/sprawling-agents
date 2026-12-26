@@ -248,9 +248,13 @@ fn a_real_empty_run_is_distinct_from_an_unreadable_ledger() {
 #[test]
 fn a_pinned_job_does_not_count_as_a_commit_and_ambiguous_checkpoints_hide_the_base() {
     let job = format!("cas:b3-{}", "2".repeat(64));
-    for mixed in [false, true] {
+    for (name, mixed) in [
+        (job.as_str(), false),
+        (job.as_str(), true),
+        ("invalid", true),
+    ] {
         let dir = tempfile::tempdir().unwrap();
-        let mut payload = serde_json::json!({"job": job});
+        let mut payload = serde_json::json!({"job": name});
         if mixed {
             payload["oid"] = serde_json::json!("de".repeat(20));
         }
@@ -266,6 +270,20 @@ fn a_pinned_job_does_not_count_as_a_commit_and_ambiguous_checkpoints_hide_the_ba
         let wire::Answer::Rounds(rounds) = views.answer(&wire::Query::Rounds { run }) else {
             panic!("rounds");
         };
+        let [first, between @ .., last] = rounds.turns[0].notes.as_slice() else {
+            panic!("both commits should remain visible");
+        };
+        assert!(
+            matches!(first, wire::Note::Checkpointed { oid, .. } if oid.to_string() == "ab".repeat(20))
+        );
+        assert!(
+            matches!(last, wire::Note::Checkpointed { oid, .. } if oid.to_string() == "cd".repeat(20))
+        );
+        if mixed {
+            assert!(matches!(between, [wire::Note::Unreadable { .. }]));
+        } else {
+            assert!(between.is_empty());
+        }
         assert_eq!(
             rounds.opened_at,
             if mixed {
@@ -304,4 +322,106 @@ fn an_orphaned_checkpoint_in_a_tail_page_stays_out_of_the_next_turn() {
         ));
         assert_eq!(rounds.opened_at.is_none(), truncated);
     }
+}
+
+#[test]
+fn an_unreadable_approval_page_blocks_only_runs_that_need_it_and_can_be_retried() {
+    use kernel::Ledger;
+    let dir = tempfile::tempdir().unwrap();
+    let item = kernel::ApprovalItem {
+        id: kernel::ApprovalId::new("ask-1").unwrap(),
+        actor: "lab/parser".to_owned(),
+        action_desc: "publish".to_owned(),
+        artifact: kernel::Locator::parse(&format!("cas:b3-{}", "ab".repeat(32))).unwrap(),
+        cluster_key: kernel::ClusterKey {
+            class: kernel::ApprovalClass::Question,
+            detail: "release".to_owned(),
+        },
+        created: TimeMs::new(9),
+        tainted: false,
+    };
+    let (_, run, dir) = recorded(
+        dir.path(),
+        [
+            (EventKind::ModelCalled, serde_json::json!({})),
+            (
+                EventKind::ApprovalRequested,
+                serde_json::to_value(&item).unwrap(),
+            ),
+        ],
+    );
+    let mut ledger = storage::JsonlLedger::open(&dir, TimeMs::new(10)).unwrap().0;
+    let other = RunId::from_bytes([9; 16]);
+    let pending = kernel::ApprovalItem {
+        id: kernel::ApprovalId::new("ask-2").unwrap(),
+        ..item.clone()
+    };
+    for (run, kind, data) in [
+        (
+            RunId::from_bytes([10; 16]),
+            EventKind::ApprovalRequested,
+            Payload::of(&pending).unwrap(),
+        ),
+        (
+            other,
+            EventKind::ModelCalled,
+            Payload::new(serde_json::Map::new()).unwrap(),
+        ),
+        (
+            RunId::CITY,
+            EventKind::ApprovalResolved,
+            Payload::of(&kernel::event::record::ApprovalResolved {
+                id: item.id,
+                verdict: kernel::Ruling::Allow,
+                cluster: item.cluster_key,
+            })
+            .unwrap(),
+        ),
+    ] {
+        ledger
+            .append(EventDraft {
+                run,
+                kind,
+                data,
+                addr: None,
+                t: TimeMs::new(10),
+                who: "lab/parser".to_owned(),
+                ig: false,
+            })
+            .unwrap();
+    }
+    drop(ledger);
+    let mut views = crate::views::Views::rebuild(&dir).unwrap();
+    let read = wire::Query::Rounds { run };
+    let paired = views.answer(&read);
+    assert!(matches!(&paired, wire::Answer::Rounds(rounds) if matches!(
+        rounds.turns[0].notes.as_slice(),
+        [wire::Note::Waiting { answered: Some(at), .. }] if *at == TimeMs::new(10)
+    )));
+    let file = dir.join("ledger-00000000000000000000.jsonl");
+    let intact = std::fs::read(&file).unwrap();
+    let mut broken = intact.clone();
+    broken
+        .rsplit_mut(|byte| *byte == b'\n')
+        .find(|line| !line.is_empty())
+        .unwrap()[0] = b'!';
+    std::fs::write(&file, broken).unwrap();
+    assert!(matches!(
+        views.answer(&read),
+        wire::Answer::Unavailable { .. }
+    ));
+    assert!(matches!(
+        views.answer(&wire::Query::RunHistory { run, before: None, limit: 5 }),
+        wire::Answer::History(page) if page.records.len() == 2
+    ));
+    assert!(matches!(
+        views.answer(&wire::Query::Rounds { run: other }),
+        wire::Answer::Rounds(rounds) if rounds.turns.len() == 1
+    ));
+    assert!(matches!(
+        views.answer(&wire::Query::ApprovalQueue),
+        wire::Answer::Approvals(answer) if answer.items == [pending]
+    ));
+    std::fs::write(&file, intact).unwrap();
+    assert_eq!(views.answer(&read), paired);
 }

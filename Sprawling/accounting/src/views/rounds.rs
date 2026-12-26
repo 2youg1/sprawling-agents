@@ -71,11 +71,9 @@ fn opened_at(records: &[EventRecord]) -> Option<kernel::GitOid> {
         .iter()
         .filter(|record| record.kind() == EventKind::CheckpointCommitted)
     {
-        let fields = record.data().as_map();
-        if fields.contains_key("oid") && fields.contains_key("job") {
-            return None;
-        }
-        if let CheckpointCommitted::Committed(commit) = record.data().read().ok()? {
+        if let CheckpointCommitted::Committed(commit) =
+            CheckpointCommitted::for_comparison(record.data()).ok()?
+        {
             first.get_or_insert(commit.oid);
         }
     }
@@ -289,10 +287,7 @@ fn fold_turns<'a>(
                 };
                 if let Some(turn) = folded.last_mut() {
                     turn.notes.push(note);
-                } else if begins_run
-                    && matches!(note, wire::Note::Checkpointed { .. })
-                    && !record.data().as_map().contains_key("job")
-                {
+                } else if begins_run && matches!(note, wire::Note::Checkpointed { .. }) {
                     early_checkpoints.push(note);
                 }
             }
