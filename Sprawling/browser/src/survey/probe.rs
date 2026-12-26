@@ -55,7 +55,7 @@ pub fn body(theme: Option<&str>) -> String {
         r#"
 {forced}
   var out = [];
-  var seen = [];
+  var ancestors = [];
   var slate = document.createElement('canvas');
   slate.width = 1;
   slate.height = 1;
@@ -177,9 +177,11 @@ pub fn body(theme: Option<&str>) -> String {
     var box = boxOf(node);
     var depth = 0;
     for (var up = node.parentElement; up; up = up.parentElement) depth++;
-    var parent = -1;
-    for (var s = 0; s < seen.length; s++) {{ if (seen[s].contains(node)) parent = s; }}
-    seen.push(node);
+    while (ancestors.length && !ancestors[ancestors.length - 1].node.contains(node)) {{
+      ancestors.pop();
+    }}
+    var parent = ancestors.length ? ancestors[ancestors.length - 1].index : -1;
+    ancestors.push({{ node: node, index: out.length }});
     out.push([
       node.tagName,
       node.getAttribute('role') || '-',

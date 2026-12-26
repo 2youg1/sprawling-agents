@@ -89,3 +89,64 @@ fn a_section_below_the_fold_of_a_scrolling_column_is_not_an_escape() {
         rules(&found)
     );
 }
+
+#[test]
+fn survey_keeps_the_nearest_sampled_parent_without_visiting_every_sibling()
+-> Result<(), Box<dyn std::error::Error>> {
+    let Some(browser) = browser() else {
+        return Ok(());
+    };
+    let bundle = tempfile::tempdir()?;
+    let fixture = r#"<!doctype html>
+<style>:root { color-scheme: dark; --spacing-sample: 4px; --color-sample: CanvasText; --text-sample: 14px }</style>
+<main aria-label="root">
+  <div><button>first</button></div>
+  <section aria-label="branch"><div><button>nested</button></div></section>
+  <div><div><div><button hidden>skipped</button><button>last</button></div></div></div>
+</main>
+<footer>outside</footer>
+<script>
+for (let i = 0; i < 512; i++) document.body.insertAdjacentHTML('beforeend', '<a>sibling</a>');
+const limit = 2 * document.querySelectorAll('*').length;
+const contains = Node.prototype.contains;
+let probes = 0;
+Node.prototype.contains = function (node) {
+  if (++probes > limit) throw new Error('parent search exceeded two checks per element');
+  return contains.call(this, node);
+};
+</script>"#;
+    std::fs::write(bundle.path().join("index.html"), fixture)?;
+    let opening = Opening {
+        root: crate::root::this_checkout(),
+        browser: &browser,
+        bundle: bundle.path(),
+        route: "sample",
+    };
+    let pass = Pass {
+        width: 1280,
+        lighting: pass::Lighting::Dark,
+        colours: pass::Colours::AsAuthored,
+    };
+    let measured = engine::devtools::measure(&opening, None, &[&pass])?;
+    let (_, page) = measured.first().ok_or("no page measured")?;
+    let rows = &page.page.drawn;
+    assert_eq!(rows.len(), 518);
+    let first: Vec<_> = rows
+        .iter()
+        .take(7)
+        .map(|row| (row.name.as_str(), row.parent, row.depth))
+        .collect();
+    assert_eq!(
+        first,
+        [
+            ("root", -1, 2),
+            ("first", 0, 4),
+            ("branch", 0, 3),
+            ("nested", 2, 5),
+            ("last", 0, 6),
+            ("outside", -1, 2),
+            ("sibling", -1, 2),
+        ]
+    );
+    Ok(())
+}
