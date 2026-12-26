@@ -3,10 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+import { outcomeOf } from "../results";
 import type { RunBelief } from "./shape";
 
 function cancelled(run: RunBelief | undefined): boolean {
-  return run?.doing.kind === "frozen" && run.doing.completion === "cancelled";
+  return run?.doing.kind === "frozen" && outcomeOf(run) === null;
 }
 
 export function cancelledOf(runs: Readonly<Record<string, RunBelief>>): number {

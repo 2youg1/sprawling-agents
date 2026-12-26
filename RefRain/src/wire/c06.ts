@@ -9,14 +9,14 @@ import {
   Address,
   AdmissionRequirement,
   B3Hash,
+  IdemKey,
   Span,
   TimeMs,
-  Tokens,
-  UsdMicros,
 } from "./c00";
 
 import {
   Effort,
+  FreezeCause,
   GitOid,
   RunId,
   Seq,
@@ -24,21 +24,86 @@ import {
 
 import {
   Ceiling,
-  GenerationSettings,
   Window2,
 } from "./c02";
+
+import {
+  GenerationSettings,
+} from "./c03";
 
 import {
   AxError,
 } from "./c04";
 
 import {
+  PrivacyControl,
   PrivacyControlEntry,
   PrivacyHistory,
   PrivacyHost,
   PrivacyNotWrittenEntry,
-  PrivacyOutcome,
+  PrivacyValue,
 } from "./c05";
+
+export const PrivacyAction = Schema.Union([
+  Schema.Struct({
+    apply: Schema.Struct({
+      control: PrivacyControl,
+      expected: PrivacyValue,
+    }),
+  }),
+  Schema.Struct({
+    restore: Schema.Struct({
+      control: PrivacyControl,
+      expected: PrivacyValue,
+    }),
+  }),
+  Schema.Struct({
+    reconcile: Schema.Struct({
+      expected: PrivacyValue,
+    }),
+  }),
+]).annotate({ identifier: "PrivacyAction" });
+export type PrivacyAction = typeof PrivacyAction.Type;
+
+export const PrivacyFaultCode = Schema.Literals(["identity", "clock", "history", "unreadable", "unresolved", "changed", "target_absent", "nothing_owned", "conflict", "nothing_unresolved", "history_full", "expired", "access_denied", "elevation_declined", "not_applied", "readback_mismatch", "unknown", "receipt_lost"]).annotate({ identifier: "PrivacyFaultCode" });
+export type PrivacyFaultCode = typeof PrivacyFaultCode.Type;
+
+export const PrivacySettlement = Schema.Literals(["applied", "not_applied", "restored", "abandoned"]).annotate({ identifier: "PrivacySettlement" });
+export type PrivacySettlement = typeof PrivacySettlement.Type;
+
+export const PrivacyResult = Schema.Union([
+  Schema.Literals(["running", "already_written"]),
+  Schema.Struct({
+    applied: Schema.Struct({
+      operation: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    }),
+  }),
+  Schema.Struct({
+    restored: Schema.Struct({
+      operation: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    }),
+  }),
+  Schema.Struct({
+    reconciled: Schema.Struct({
+      operation: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      settlement: PrivacySettlement,
+    }),
+  }),
+  Schema.Struct({
+    refused: Schema.Struct({
+      code: PrivacyFaultCode,
+      error: AxError,
+    }),
+  }),
+]).annotate({ identifier: "PrivacyResult" });
+export type PrivacyResult = typeof PrivacyResult.Type;
+
+export const PrivacyOutcome = Schema.Struct({
+  action: PrivacyAction,
+  idem: IdemKey,
+  result: PrivacyResult,
+}).annotate({ identifier: "PrivacyOutcome" });
+export type PrivacyOutcome = typeof PrivacyOutcome.Type;
 
 export const PrivacyAnswer = Schema.Struct({
   controls: Schema.Array(PrivacyControlEntry),
@@ -185,6 +250,7 @@ export type ReleaseAnswer = typeof ReleaseAnswer.Type;
 
 export const Closing = Schema.Struct({
   at: TimeMs,
+  cause: Schema.optional(Schema.NullOr(FreezeCause)),
   completion: Schema.String,
   failure: Schema.optional(Schema.NullOr(AxError)),
 }).annotate({ identifier: "Closing" });
@@ -377,63 +443,4 @@ export const Note = Schema.Union([
   }),
 ]).annotate({ identifier: "Note" });
 export type Note = typeof Note.Type;
-
-export const Used = Schema.Struct({
-  cache_write: Schema.optional(Schema.NullOr(Tokens)),
-  cached: Schema.optional(Schema.NullOr(Tokens)),
-  first_us: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
-  input: Tokens,
-  output: Tokens,
-  took_us: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
-}).annotate({ identifier: "Used" });
-export type Used = typeof Used.Type;
-
-export const Turn = Schema.Struct({
-  calls: Schema.Array(Call),
-  first_at: Schema.optional(Schema.NullOr(TimeMs)),
-  model: Schema.optional(Schema.NullOr(Schema.String)),
-  notes: Schema.Array(Note),
-  number: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  opened: Seq,
-  returned: Schema.optional(Schema.NullOr(TimeMs)),
-  said: Schema.optional(Schema.NullOr(Schema.String)),
-  spent: Schema.optional(Schema.NullOr(UsdMicros)),
-  stopped: Schema.optional(Schema.NullOr(Schema.String)),
-  t: TimeMs,
-  thought: Schema.optional(Schema.NullOr(Schema.String)),
-  timing: Timing,
-  used: Schema.optional(Schema.NullOr(Used)),
-}).annotate({ identifier: "Turn" });
-export type Turn = typeof Turn.Type;
-
-export const RoundsAnswer = Schema.Struct({
-  closing: Schema.optional(Schema.NullOr(Closing)),
-  opened_at: Schema.optional(Schema.NullOr(GitOid)),
-  opening: Schema.optional(Schema.NullOr(Opening)),
-  run: RunId,
-  turns: Schema.Array(Turn),
-  worktree: Schema.optional(Schema.NullOr(Schema.String)),
-}).annotate({ identifier: "RoundsAnswer" });
-export type RoundsAnswer = typeof RoundsAnswer.Type;
-
-export const RunCostsAnswer = Schema.Struct({
-  asked: Schema.Array(RunId),
-  runs: Schema.Array(Schema.Tuple([RunId, UsdMicros])),
-}).annotate({ identifier: "RunCostsAnswer" });
-export type RunCostsAnswer = typeof RunCostsAnswer.Type;
-
-export const Origin = Schema.Struct({
-  at_seq: Seq,
-  run: RunId,
-}).annotate({ identifier: "Origin" });
-export type Origin = typeof Origin.Type;
-
-export const SessionRef = Schema.Struct({
-  began: Seq,
-  room: Address,
-}).annotate({ identifier: "SessionRef" });
-export type SessionRef = typeof SessionRef.Type;
-
-export const Carry = Schema.Literals(["nothing", "handoff"]).annotate({ identifier: "Carry" });
-export type Carry = typeof Carry.Type;
 

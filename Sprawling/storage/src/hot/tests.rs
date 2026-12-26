@@ -99,3 +99,69 @@ proptest::proptest! {
         }
     }
 }
+
+fn with_data(run: RunId, seq: u64, kind: EventKind, data: serde_json::Value) -> EventRecord {
+    let draft = EventDraft {
+        run,
+        t: TimeMs::new(7_000),
+        who: "resident".to_owned(),
+        addr: None,
+        kind,
+        data: Payload::new(data.as_object().unwrap().clone()).unwrap(),
+        ig: false,
+    };
+    EventRecord::from_draft(draft, Seq::new(seq), B3Hash::digest(b""))
+}
+
+#[test]
+fn the_request_time_clears_with_the_pending_question() {
+    let run = RunId::from_bytes([1; 16]);
+    let mut hot = HotView::new();
+    let ask = with_data(
+        run,
+        2,
+        EventKind::ApprovalRequested,
+        serde_json::json!({"action_desc":"read"}),
+    );
+    hot.apply(&ask).unwrap();
+    let state = serde_json::to_value(hot.get(&run)).unwrap();
+    assert_eq!(state["outcome"]["at"], 7000);
+    assert_eq!(state["outcome"]["seq"], 2);
+    hot.apply(&record(run, 3, EventKind::ToolCalled)).unwrap();
+    hot.apply(&ask).unwrap();
+    let state = serde_json::to_value(hot.get(&run)).unwrap();
+    assert!(state["outcome"].is_null());
+    assert!(state["ask"].is_null());
+}
+
+#[test]
+fn a_cancellation_only_reports_what_its_freeze_record_says() {
+    for (data, cause, failed) in [
+        (serde_json::json!({"completion":"cancelled"}), None, false),
+        (
+            serde_json::json!({"completion":"cancelled", "cause":"process_died"}),
+            Some("process_died"),
+            false,
+        ),
+        (
+            serde_json::json!({"completion":"cancelled", "failure": {"code":"E_TIMEOUT"}}),
+            None,
+            true,
+        ),
+    ] {
+        let run = RunId::from_bytes([1; 16]);
+        let mut hot = HotView::new();
+        let freeze = with_data(run, 7, EventKind::RunFrozen, data);
+        hot.apply(&freeze).unwrap();
+        hot.apply(&freeze).unwrap();
+        hot.apply(&record(run, 8, EventKind::PrOpened)).unwrap();
+        let state = serde_json::to_value(hot.get(&run)).unwrap();
+        assert_eq!(
+            state["outcome"],
+            serde_json::json!({
+                "at":7000,"seq":7,"cause":cause,"failed":failed
+            })
+        );
+        assert_eq!(hot.frozen_count(), 1);
+    }
+}

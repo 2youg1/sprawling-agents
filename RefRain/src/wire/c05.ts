@@ -10,7 +10,7 @@ import {
   B3Hash,
   Exposure,
   ExposureFrom,
-  IdemKey,
+  TimeMs,
 } from "./c00";
 
 import {
@@ -24,14 +24,62 @@ import {
 } from "./c02";
 
 import {
+  Window,
+} from "./c03";
+
+import {
   AxError,
-  Chroma,
-  ColourPalette,
-  Density,
-  Face,
+  CeilingLine,
+  FigureFrom,
   Laid,
   PrefixSlot,
 } from "./c04";
+
+export const InputKinds = Schema.Literals(["text", "text_image"]).annotate({ identifier: "InputKinds" });
+export type InputKinds = typeof InputKinds.Type;
+
+export const WindowLine = Schema.Struct({
+  from: FigureFrom,
+  tokens: Window,
+}).annotate({ identifier: "WindowLine" });
+export type WindowLine = typeof WindowLine.Type;
+
+export const FiguresLine = Schema.Struct({
+  ceiling: Schema.optional(Schema.NullOr(CeilingLine)),
+  id: Schema.String,
+  input: InputKinds,
+  window: Schema.optional(Schema.NullOr(WindowLine)),
+}).annotate({ identifier: "FiguresLine" });
+export type FiguresLine = typeof FiguresLine.Type;
+
+export const ModelFiguresAnswer = Schema.Struct({
+  models: Schema.Array(FiguresLine),
+}).annotate({ identifier: "ModelFiguresAnswer" });
+export type ModelFiguresAnswer = typeof ModelFiguresAnswer.Type;
+
+export const OfferedCard = Schema.Struct({
+  at: Schema.optional(Schema.NullOr(TimeMs)),
+  doc: Address,
+  id: B3Hash,
+}).annotate({ identifier: "OfferedCard" });
+export type OfferedCard = typeof OfferedCard.Type;
+
+export const OpenProposalsAnswer = Schema.Struct({
+  open: Schema.Array(OfferedCard),
+}).annotate({ identifier: "OpenProposalsAnswer" });
+export type OpenProposalsAnswer = typeof OpenProposalsAnswer.Type;
+
+export const Chroma = Schema.Literals(["full", "off"]).annotate({ identifier: "Chroma" });
+export type Chroma = typeof Chroma.Type;
+
+export const ColourPalette = Schema.Literals(["aurora_night", "mango_tango", "watermelon", "sea_glass", "lilac_haze", "coral_reef", "deep_ocean", "matcha_latte", "cotton_candy", "steel_sky", "electric_dream"]).annotate({ identifier: "ColourPalette" });
+export type ColourPalette = typeof ColourPalette.Type;
+
+export const Density = Schema.Literals(["comfortable", "compact"]).annotate({ identifier: "Density" });
+export type Density = typeof Density.Type;
+
+export const Face = Schema.Literals(["paper", "maple", "system", "custom"]).annotate({ identifier: "Face" });
+export type Face = typeof Face.Type;
 
 export const Glass = Schema.Literals(["on", "off"]).annotate({ identifier: "Glass" });
 export type Glass = typeof Glass.Type;
@@ -370,65 +418,4 @@ export const PrivacyNotWrittenEntry = Schema.Struct({
   reason: PrivacyNotWritten,
 }).annotate({ identifier: "PrivacyNotWrittenEntry" });
 export type PrivacyNotWrittenEntry = typeof PrivacyNotWrittenEntry.Type;
-
-export const PrivacyAction = Schema.Union([
-  Schema.Struct({
-    apply: Schema.Struct({
-      control: PrivacyControl,
-      expected: PrivacyValue,
-    }),
-  }),
-  Schema.Struct({
-    restore: Schema.Struct({
-      control: PrivacyControl,
-      expected: PrivacyValue,
-    }),
-  }),
-  Schema.Struct({
-    reconcile: Schema.Struct({
-      expected: PrivacyValue,
-    }),
-  }),
-]).annotate({ identifier: "PrivacyAction" });
-export type PrivacyAction = typeof PrivacyAction.Type;
-
-export const PrivacyFaultCode = Schema.Literals(["identity", "clock", "history", "unreadable", "unresolved", "changed", "target_absent", "nothing_owned", "conflict", "nothing_unresolved", "history_full", "expired", "access_denied", "elevation_declined", "not_applied", "readback_mismatch", "unknown", "receipt_lost"]).annotate({ identifier: "PrivacyFaultCode" });
-export type PrivacyFaultCode = typeof PrivacyFaultCode.Type;
-
-export const PrivacySettlement = Schema.Literals(["applied", "not_applied", "restored", "abandoned"]).annotate({ identifier: "PrivacySettlement" });
-export type PrivacySettlement = typeof PrivacySettlement.Type;
-
-export const PrivacyResult = Schema.Union([
-  Schema.Literals(["running", "already_written"]),
-  Schema.Struct({
-    applied: Schema.Struct({
-      operation: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-    }),
-  }),
-  Schema.Struct({
-    restored: Schema.Struct({
-      operation: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-    }),
-  }),
-  Schema.Struct({
-    reconciled: Schema.Struct({
-      operation: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-      settlement: PrivacySettlement,
-    }),
-  }),
-  Schema.Struct({
-    refused: Schema.Struct({
-      code: PrivacyFaultCode,
-      error: AxError,
-    }),
-  }),
-]).annotate({ identifier: "PrivacyResult" });
-export type PrivacyResult = typeof PrivacyResult.Type;
-
-export const PrivacyOutcome = Schema.Struct({
-  action: PrivacyAction,
-  idem: IdemKey,
-  result: PrivacyResult,
-}).annotate({ identifier: "PrivacyOutcome" });
-export type PrivacyOutcome = typeof PrivacyOutcome.Type;
 

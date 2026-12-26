@@ -68,6 +68,22 @@ describe("results-only mode", () => {
 });
 
 describe("the results city's recency bands", () => {
+  test("the first page uses the result line, even for a long run with a later note", () => {
+    const at = TimeMs.make(90_000);
+    const old = { ...runAt(2), outcome: { at, seq: Seq.make(20), failed: false } };
+    const recent = {
+      ...runAt(7),
+      lastSeq: Seq.make(30),
+      outcome: { at, seq: Seq.make(10), failed: false },
+    };
+    const done = resultPage(resultsOf([recent, old], 1), "done");
+    expect(done.runs.map((run) => run.run)).toEqual([old.run]);
+    expect(bandsOf([recent, old], at)[0]?.runs.map((run) => run.run)).toEqual([
+      old.run,
+      recent.run,
+    ]);
+  });
+
   test("cuts the rows at ten minutes and at an hour, newest first, and leaves an empty band out", () => {
     const now = 100 * 60_000;
     const aged = (index: number, minutes: number | null): RunBelief => ({

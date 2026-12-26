@@ -163,6 +163,9 @@ pub struct Closing {
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<AxError>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<kernel::event::record::FreezeCause>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

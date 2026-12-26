@@ -10,10 +10,13 @@ import {
   AuditVerdict,
   B3Hash,
   TimeMs,
+  Tokens,
+  UsdMicros,
 } from "./c00";
 
 import {
   Effort,
+  GitOid,
   RunId,
   Seq,
 } from "./c01";
@@ -25,10 +28,71 @@ import {
 } from "./c04";
 
 import {
-  Carry,
-  Origin,
-  SessionRef,
+  Call,
+  Closing,
+  Note,
+  Opening,
+  Timing,
 } from "./c06";
+
+export const Used = Schema.Struct({
+  cache_write: Schema.optional(Schema.NullOr(Tokens)),
+  cached: Schema.optional(Schema.NullOr(Tokens)),
+  first_us: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
+  input: Tokens,
+  output: Tokens,
+  took_us: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
+}).annotate({ identifier: "Used" });
+export type Used = typeof Used.Type;
+
+export const Turn = Schema.Struct({
+  calls: Schema.Array(Call),
+  first_at: Schema.optional(Schema.NullOr(TimeMs)),
+  model: Schema.optional(Schema.NullOr(Schema.String)),
+  notes: Schema.Array(Note),
+  number: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  opened: Seq,
+  returned: Schema.optional(Schema.NullOr(TimeMs)),
+  said: Schema.optional(Schema.NullOr(Schema.String)),
+  spent: Schema.optional(Schema.NullOr(UsdMicros)),
+  stopped: Schema.optional(Schema.NullOr(Schema.String)),
+  t: TimeMs,
+  thought: Schema.optional(Schema.NullOr(Schema.String)),
+  timing: Timing,
+  used: Schema.optional(Schema.NullOr(Used)),
+}).annotate({ identifier: "Turn" });
+export type Turn = typeof Turn.Type;
+
+export const RoundsAnswer = Schema.Struct({
+  closing: Schema.optional(Schema.NullOr(Closing)),
+  opened_at: Schema.optional(Schema.NullOr(GitOid)),
+  opening: Schema.optional(Schema.NullOr(Opening)),
+  run: RunId,
+  turns: Schema.Array(Turn),
+  worktree: Schema.optional(Schema.NullOr(Schema.String)),
+}).annotate({ identifier: "RoundsAnswer" });
+export type RoundsAnswer = typeof RoundsAnswer.Type;
+
+export const RunCostsAnswer = Schema.Struct({
+  asked: Schema.Array(RunId),
+  runs: Schema.Array(Schema.Tuple([RunId, UsdMicros])),
+}).annotate({ identifier: "RunCostsAnswer" });
+export type RunCostsAnswer = typeof RunCostsAnswer.Type;
+
+export const Origin = Schema.Struct({
+  at_seq: Seq,
+  run: RunId,
+}).annotate({ identifier: "Origin" });
+export type Origin = typeof Origin.Type;
+
+export const SessionRef = Schema.Struct({
+  began: Seq,
+  room: Address,
+}).annotate({ identifier: "SessionRef" });
+export type SessionRef = typeof SessionRef.Type;
+
+export const Carry = Schema.Literals(["nothing", "handoff"]).annotate({ identifier: "Carry" });
+export type Carry = typeof Carry.Type;
 
 export const SessionStart = Schema.Union([
   Schema.Struct({

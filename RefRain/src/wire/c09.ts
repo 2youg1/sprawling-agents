@@ -39,13 +39,13 @@ import {
   CorePlacement,
   CorePriority,
   Lang,
-  PrivacyAction,
   SessionTags,
   ThemeOverride,
   Tier,
 } from "./c05";
 
 import {
+  PrivacyAction,
   RunPolicy,
 } from "./c06";
 

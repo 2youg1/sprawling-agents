@@ -57,7 +57,12 @@ export default function CityResults() {
       }),
     },
     ...groups()
-      .filter((group) => group.outcome !== "ended" || group.total > 0 || tab() === "ended")
+      .filter(
+        (group) =>
+          (group.outcome !== "ended" && group.outcome !== "interrupted") ||
+          group.total > 0 ||
+          tab() === group.outcome,
+      )
       .map((group) => ({
         value: group.outcome,
         label: fill(say(lang(), "results_tab"), {
@@ -114,7 +119,7 @@ export default function CityResults() {
           list = node;
         }}
       >
-        <Look {...resultsLookOf(bands(), lang())} />
+        <Look {...resultsLookOf(bands(), lang(), u.now())} />
       </div>
       <Show when={page().more > 0}>
         <div class="mt-snug">

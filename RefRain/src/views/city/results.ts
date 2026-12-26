@@ -9,7 +9,7 @@ import { fill, say } from "../../core/lang";
 import { outcomeOf } from "../../core/results";
 import type { Band, Outcome } from "../../core/results";
 import { toFragment } from "../../core/route";
-import { hhmm } from "../../core/time";
+import { ago, clock } from "../../core/time";
 import type { RunId } from "../../wire";
 
 import { withoutSources } from "../talk/source_context";
@@ -41,30 +41,51 @@ export interface ResultsLook {
   readonly none: string | null;
 }
 
-export function resultsLookOf(bands: readonly Band[], lang: Lang): ResultsLook {
+export function resultsLookOf(bands: readonly Band[], lang: Lang, now: number): ResultsLook {
   return {
     bands: bands.map((band) => ({
       key: band.recency,
       heading: say(lang, `results_${band.recency}`),
       count: band.runs.length,
-      rows: band.runs.map((run) => rowOf(run, lang)),
+      rows: band.runs.map((run) => rowOf(run, lang, now)),
     })),
     none: bands.length === 0 ? say(lang, "results_none") : null,
   };
 }
 
-function rowOf(run: RunBelief, lang: Lang): ResultRowLook {
+function when(run: RunBelief, lang: Lang, now: number): string {
+  if (run.outcome === undefined) {
+    return run.started === null
+      ? ""
+      : fill(say(lang, "results_started"), { time: clock(lang, run.started) });
+  }
+  return run.doing.kind === "waiting"
+    ? fill(say(lang, "results_requested"), { age: ago(lang, run.outcome.at, now) })
+    : clock(lang, run.outcome.at);
+}
+
+function rowOf(run: RunBelief, lang: Lang, now: number): ResultRowLook {
   const outcome = outcomeOf(run);
   return {
     key: run.run,
-    at: run.started === null ? "" : hhmm(run.started),
+    at: when(run, lang, now),
     outcome,
     status: outcome === null ? null : say(lang, `results_${outcome}`),
     addr: run.addr ?? "",
     title: withoutSources(run.task ?? "").trim() || run.run,
     tail: tailOf(run, outcome, lang),
-    wire: { href: toFragment({ kind: "run", run: run.run }) },
+    wire: { href: destination(run, outcome) },
   };
+}
+
+function destination(run: RunBelief, outcome: Outcome | null): string {
+  if (outcome === "waiting" && run.addr !== null) {
+    return toFragment({ kind: "talk", address: run.addr });
+  }
+  if (outcome === "interrupted" || outcome === "failed") {
+    return toFragment({ kind: "run", run: run.run, lens: "turns" });
+  }
+  return toFragment({ kind: "run", run: run.run });
 }
 
 function tailOf(run: RunBelief, outcome: Outcome | null, lang: Lang): Tail {
@@ -79,7 +100,11 @@ function tailOf(run: RunBelief, outcome: Outcome | null, lang: Lang): Tail {
       return run.ask === null
         ? { kind: "none" }
         : { kind: "asks", text: fill(say(lang, "results_row_ask"), { ask: run.ask }) };
+    case "interrupted":
+      return { kind: "stopped", text: say(lang, "results_inspect") };
     case "failed":
+      if (run.outcome?.failed === true)
+        return { kind: "stopped", text: say(lang, "results_failure_detail") };
       return run.doing.kind === "frozen" && run.doing.completion !== null
         ? { kind: "stopped", text: run.doing.completion }
         : { kind: "none" };

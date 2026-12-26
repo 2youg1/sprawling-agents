@@ -8,6 +8,7 @@ import type { GlyphName } from "../parts/glyph";
 
 export const OUTCOME_GLYPH: Record<Outcome, GlyphName> = {
   waiting: "hand",
+  interrupted: "stop",
   failed: "cross",
   done: "check",
   ended: "ring",
@@ -15,6 +16,7 @@ export const OUTCOME_GLYPH: Record<Outcome, GlyphName> = {
 
 export const OUTCOME_INK: Record<Outcome, string> = {
   waiting: "text-alert",
+  interrupted: "text-alert",
   failed: "text-alert",
   done: "text-text-quiet",
   ended: "text-text-faint",

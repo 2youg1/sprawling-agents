@@ -33,10 +33,18 @@ import {
   Ceiling,
   ChosenSummary,
   DialectKind,
-  GenerationSettings,
   HeaderPair,
-  ParameterSupport,
 } from "./c02";
+
+export const GenerationSettings = Schema.Struct({
+  temperature: Schema.optional(Schema.NullOr(Schema.String)),
+  top_k: Schema.optional(Schema.NullOr(Schema.String)),
+  top_p: Schema.optional(Schema.NullOr(Schema.String)),
+}).annotate({ identifier: "GenerationSettings" });
+export type GenerationSettings = typeof GenerationSettings.Type;
+
+export const ParameterSupport = Schema.Literals(["unknown", "supported", "unsupported"]).annotate({ identifier: "ParameterSupport" });
+export type ParameterSupport = typeof ParameterSupport.Type;
 
 export const GenerationSupport = Schema.Struct({
   temperature: Schema.optional(Schema.NullOr(ParameterSupport)),
@@ -390,50 +398,4 @@ export type KnownHostsAnswer = typeof KnownHostsAnswer.Type;
 
 export const Construct = Schema.Literals(["html", "math", "front_matter", "nesting", "extension"]).annotate({ identifier: "Construct" });
 export type Construct = typeof Construct.Type;
-
-export type Inline = "soft_break" | "line_break" | { readonly text: string } | { readonly code: string } | { readonly emphasis: readonly Inline[] } | { readonly strong: readonly Inline[] } | { readonly strikethrough: readonly Inline[] } | { readonly link: { readonly content: readonly Inline[]; readonly target: string; readonly title: string } } | { readonly image: { readonly alt: string; readonly target: string; readonly title: string } } | { readonly footnote_reference: { readonly name: string } } | { readonly unsupported: { readonly construct: typeof Construct.Type; readonly source: string } }
-export type InlineEncoded = "soft_break" | "line_break" | { readonly text: string } | { readonly code: string } | { readonly emphasis: readonly InlineEncoded[] } | { readonly strong: readonly InlineEncoded[] } | { readonly strikethrough: readonly InlineEncoded[] } | { readonly link: { readonly content: readonly InlineEncoded[]; readonly target: string; readonly title: string } } | { readonly image: { readonly alt: string; readonly target: string; readonly title: string } } | { readonly footnote_reference: { readonly name: string } } | { readonly unsupported: { readonly construct: typeof Construct.Encoded; readonly source: string } }
-export const Inline: Schema.Codec<Inline, InlineEncoded> = Schema.Union([
-  Schema.Literals(["soft_break", "line_break"]),
-  Schema.Struct({
-    text: Schema.String,
-  }),
-  Schema.Struct({
-    code: Schema.String,
-  }),
-  Schema.Struct({
-    emphasis: Schema.Array(Schema.suspend((): Schema.Codec<Inline, InlineEncoded> => Inline)),
-  }),
-  Schema.Struct({
-    strong: Schema.Array(Schema.suspend((): Schema.Codec<Inline, InlineEncoded> => Inline)),
-  }),
-  Schema.Struct({
-    strikethrough: Schema.Array(Schema.suspend((): Schema.Codec<Inline, InlineEncoded> => Inline)),
-  }),
-  Schema.Struct({
-    link: Schema.Struct({
-      content: Schema.Array(Schema.suspend((): Schema.Codec<Inline, InlineEncoded> => Inline)),
-      target: Schema.String,
-      title: Schema.String,
-    }),
-  }),
-  Schema.Struct({
-    image: Schema.Struct({
-      alt: Schema.String,
-      target: Schema.String,
-      title: Schema.String,
-    }),
-  }),
-  Schema.Struct({
-    footnote_reference: Schema.Struct({
-      name: Schema.String,
-    }),
-  }),
-  Schema.Struct({
-    unsupported: Schema.Struct({
-      construct: Construct,
-      source: Schema.String,
-    }),
-  }),
-]).annotate({ identifier: "Inline" });
 

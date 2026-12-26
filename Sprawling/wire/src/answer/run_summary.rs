@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use kernel::event::record::FreezeCause;
 use kernel::{Address, EventKind, RunId, Seq, TimeMs};
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,9 @@ pub struct RunSummary {
 
     pub completion: Option<String>,
 
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<OutcomeStamp>,
+
     pub pr: Option<String>,
 
     pub ask: Option<String>,
@@ -33,6 +37,16 @@ pub struct RunSummary {
 
     #[serde(default)]
     pub waiting: Option<Waiting>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OutcomeStamp {
+    pub at: TimeMs,
+    pub seq: Seq,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<FreezeCause>,
+    pub failed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

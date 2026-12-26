@@ -51,3 +51,8 @@ pub(crate) struct CommitFacts { /* …既有字段… */ b3: Option<B3Hash> }   
 |---|---|
 | §8-50 | `accounting::views::rounds`、`accounting::views::rounds::tests`、`accounting::views::rounds::reading_tests` |
 -/
+
+/-! ### 收场的来源
+
+`closing` 保留 `run_frozen` 的 `cause`。若它写明进程意外退出，早先的拒绝不能当成最后的失败。只有没有明确原因与失败的旧取消仍读 carrier。热摘要从同一行给出 `outcome` 的时刻、序号、原因与是否明示失败，逐行摘要不读完整回合。
+-/

@@ -84,7 +84,7 @@ export function failedLook(
   const settings =
     hands.settings === "offered" ||
     (hands.settings === "decided" && error !== undefined && settledBySettings(error));
-  const again = hands.onRetry;
+  const again = error === undefined || error.retry === "yes" ? hands.onRetry : undefined;
   return {
     role: "alert",
     head: what,

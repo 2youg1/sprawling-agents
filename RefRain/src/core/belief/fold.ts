@@ -39,7 +39,14 @@ export function unseen(run: RunId, at: Seq): RunBelief {
 }
 
 export function fold(held: RunBelief, record: EventRecord): [RunBelief, string | null] {
-  const moved: RunBelief = { ...held, lastSeq: record.seq, sequenceFrom: "record", ask: null };
+  const moved: RunBelief = {
+    ...held,
+    lastSeq: record.seq,
+    sequenceFrom: "record",
+    ask: null,
+    doing: held.doing.kind === "waiting" ? { kind: "unknown" } : held.doing,
+    outcome: held.doing.kind === "frozen" ? held.outcome : undefined,
+  };
   switch (record.kind) {
     case "run_started": {
       const [opening, bad] = openingOf(record);
@@ -89,7 +96,15 @@ export function fold(held: RunBelief, record: EventRecord): [RunBelief, string |
       return [{ ...moved, doing: PHASES.tool_result }, null];
     case "approval_requested": {
       const [ask, bad] = askOf(record);
-      return [{ ...moved, doing: PHASES.approval_requested, ask }, bad];
+      return [
+        {
+          ...moved,
+          doing: PHASES.approval_requested,
+          ask,
+          outcome: { at: record.t, seq: record.seq, failed: false },
+        },
+        bad,
+      ];
     }
     case "signal_wait_started": {
       const [wait, bad] = waitOf(record);
@@ -111,6 +126,15 @@ export function fold(held: RunBelief, record: EventRecord): [RunBelief, string |
           saying: "",
           thinking: "",
           doing: { kind: "frozen", completion },
+          outcome: {
+            at: record.t,
+            seq: record.seq,
+            cause: record.data.cause === "process_died" ? record.data.cause : null,
+            failed:
+              record.data.failure !== null &&
+              typeof record.data.failure === "object" &&
+              !Array.isArray(record.data.failure),
+          },
         },
         bad,
       ];

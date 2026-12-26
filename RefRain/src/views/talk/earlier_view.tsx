@@ -6,7 +6,7 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import type { RunBelief } from "../../core/belief";
 import { fill, say } from "../../core/lang";
-import { outcomeOf } from "../../core/results";
+import { outcomeOf, resultTime } from "../../core/results";
 import { toFragment } from "../../core/route";
 import { storeValue } from "../../core/solid_store";
 import { clock, hhmm } from "../../core/time";
@@ -202,13 +202,18 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
     const final = outcome();
     return final === null ? "pulse" : OUTCOME_GLYPH[final];
   };
+  const at = () => resultTime(props.run);
   const why = () => (props.run.doing.kind === "frozen" ? (props.run.doing.completion ?? "") : "");
   return (
     <li class="mb-wide flex flex-col gap-tight">
       <div class="flex items-baseline gap-base">
-        <span class="w-figure shrink-0 font-mono text-note text-text-faint">
-          {props.run.started === null ? "" : hhmm(props.run.started)}
-        </span>
+        <Show when={at() !== null}>
+          <span class="shrink-0 font-mono text-note text-text-faint">
+            {props.run.outcome === undefined
+              ? fill(say(lang(), "results_started"), { time: hhmm(at() ?? 0) })
+              : hhmm(at() ?? 0)}
+          </span>
+        </Show>
         <span class={["shrink-0 self-center", statusInk()]}>
           <Glyph name={statusGlyph()} size="sm" />
         </span>
@@ -250,6 +255,20 @@ function Result(props: { readonly run: RunBelief; readonly through: Seq | null }
               </>
             }
           >
+            <Match when={outcome() === "interrupted"}>
+              <span class="text-alert">{say(lang(), "results_interrupted")}</span>
+              <AsideLink
+                text={say(lang(), "results_inspect")}
+                href={toFragment({ kind: "run", run: props.run.run, lens: "turns" })}
+              />
+            </Match>
+            <Match when={outcome() === "failed" && props.run.outcome?.failed === true}>
+              <span class="text-alert">{say(lang(), "results_failed")}</span>
+              <AsideLink
+                text={say(lang(), "results_failure_detail")}
+                href={toFragment({ kind: "run", run: props.run.run, lens: "turns" })}
+              />
+            </Match>
             <Match when={outcome() === "done"}>
               <span class="text-text">{say(lang(), "results_block_done")}</span>
               <Show when={base()}>

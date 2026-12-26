@@ -87,13 +87,24 @@ export default function Thread(props: ThreadProps) {
     const doing = props.run.doing;
     return answer()?.closing?.completion ?? (doing.kind === "frozen" ? doing.completion : null);
   });
+  const interrupted = createMemo(
+    () =>
+      props.through == null &&
+      (answer()?.closing?.cause ?? props.run.outcome?.cause) === "process_died",
+  );
   const completion = createMemo((): string => {
+    if (interrupted()) return say(lang(), "results_interrupted");
     const named = word();
     switch (named) {
       case "done":
         return say(lang(), "outcome_done");
       case "cancelled":
-        return say(lang(), "outcome_cancelled");
+        return say(
+          lang(),
+          answer()?.closing?.failure != null || props.run.outcome?.failed === true
+            ? "results_failed"
+            : "outcome_cancelled",
+        );
       case "limit":
         return say(lang(), "outcome_limit");
       case null:
@@ -103,7 +114,12 @@ export default function Thread(props: ThreadProps) {
     }
   });
   const streaming = createMemo(() => props.through == null && !frozen() && spoken().length > 0);
-  const closedAt = createMemo(() => answer()?.closing?.at ?? null);
+  const closedAt = createMemo(
+    () =>
+      answer()?.closing?.at ??
+      (props.through == null && frozen() ? props.run.outcome?.at : null) ??
+      null,
+  );
   const emptyRun = createMemo(() => read().kind === "held" && silentRun(turns(), phase()));
   const failure = createMemo(() => answer()?.closing?.failure ?? null);
   const stopped = createMemo(() => word() === "cancelled");
@@ -237,6 +253,7 @@ export default function Thread(props: ThreadProps) {
     return heading.kind === "unavailable" ? heading : null;
   });
   const failureWord = createMemo(() => {
+    if (failure() !== null) return say(lang(), "results_failed");
     if (stopped()) return say(lang(), "talk_failed_cancelled");
     const limit = ceiling();
     return limit === null
@@ -305,13 +322,18 @@ export default function Thread(props: ThreadProps) {
         <Saying text={spoken()} who={who()} />
         <SteerPin />
       </Show>
-      <Show when={emptyRun()}>
+      <Show when={interrupted()}>
+        <p class="my-snug wrap-anywhere text-note text-alert">
+          {say(lang(), "results_interruption_detail")}
+        </p>
+      </Show>
+      <Show when={(emptyRun() || failure() !== null) && !interrupted()}>
         <Failed
           what={failureWord()}
           error={failure() ?? undefined}
           settings={wayOut()}
           onRetry={
-            props.onRetry === undefined
+            !emptyRun() || props.onRetry === undefined
               ? undefined
               : () => {
                   props.onRetry?.(task());

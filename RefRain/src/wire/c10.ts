@@ -19,7 +19,6 @@ import {
   Effort,
   GitOid,
   HaltScope,
-  Restoration,
   RunId,
   Seq,
   SessionName,
@@ -29,6 +28,7 @@ import {
   Ceiling,
   DialectKind,
   ModelTag,
+  Restoration,
 } from "./c02";
 
 import {
@@ -43,15 +43,15 @@ import {
 
 import {
   InputKinds,
-} from "./c04";
+} from "./c05";
 
 import {
-  Carry,
-  Origin,
   RunPolicy,
 } from "./c06";
 
 import {
+  Carry,
+  Origin,
   TemplateName,
   ToolkitSlug,
 } from "./c07";

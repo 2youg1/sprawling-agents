@@ -84,7 +84,13 @@ function text(key: string, rank: Rank, face: Face, words: string): LineLook {
 }
 
 function outcome(props: HeadProps, lang: Lang): CellLook {
-  const completion = props.closing?.completion ?? "";
+  const closing = props.closing;
+  const completion =
+    closing?.cause === "process_died"
+      ? say(lang, "results_interrupted")
+      : closing?.failure != null
+        ? say(lang, "results_failed")
+        : (closing?.completion ?? "");
   return {
     key: "outcome",
     name: say(lang, "run_head_outcome"),

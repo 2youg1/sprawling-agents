@@ -19,7 +19,7 @@ function going(summary: RunSummary, held: RunBelief | undefined): Doing {
   if (wait !== null) return { kind: "awaiting_reply", wait };
   if (moves(summary.last_kind)) return PHASES[summary.last_kind];
   const known = held?.doing ?? { kind: "unknown" };
-  return known.kind === "awaiting_reply" ? { kind: "unknown" } : known;
+  return known.kind === "awaiting_reply" || known.kind === "waiting" ? { kind: "unknown" } : known;
 }
 
 export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBelief {
@@ -34,6 +34,13 @@ export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBe
       ...held,
       addr: held.addr ?? summary.addr ?? null,
       started: at,
+      doing: summary.frozen ? frozen(summary, held) : held.doing,
+      outcome: summary.frozen
+        ? (summary.outcome ?? (held.doing.kind === "frozen" ? held.outcome : undefined))
+        : held.outcome,
+      ask: summary.frozen ? null : held.ask,
+      saying: summary.frozen ? "" : held.saying,
+      thinking: summary.frozen ? "" : held.thinking,
       task: held.task ?? summary.task ?? null,
       goal: held.goal ?? summary.goal ?? null,
       sessionBegan: held.sessionBegan ?? summary.session_began ?? undefined,
@@ -50,6 +57,9 @@ export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBe
     run: summary.run,
     addr: summary.addr ?? held?.addr ?? null,
     started: summary.started ?? held?.started ?? null,
+    outcome:
+      summary.outcome ??
+      (summary.frozen && held?.doing.kind === "frozen" ? held.outcome : undefined),
     task: summary.task ?? held?.task ?? null,
     goal: summary.goal ?? held?.goal ?? null,
     sessionBegan: summary.session_began ?? held?.sessionBegan ?? undefined,

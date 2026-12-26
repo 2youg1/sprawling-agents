@@ -4,13 +4,13 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import type { RunBelief } from "./belief/shape";
-import type { FileChange } from "../wire";
+import type { FileChange, TimeMs } from "../wire";
 
 export type Showing = "whole" | "results";
 export const SHOWINGS: readonly Showing[] = ["whole", "results"];
 
-export type Outcome = "waiting" | "failed" | "done" | "ended";
-export const OUTCOMES: readonly Outcome[] = ["waiting", "failed", "done", "ended"];
+export type Outcome = "waiting" | "interrupted" | "failed" | "done" | "ended";
+export const OUTCOMES: readonly Outcome[] = ["waiting", "interrupted", "failed", "done", "ended"];
 
 export const FIRST = 5;
 
@@ -34,7 +34,8 @@ export function outcomeOf(run: RunBelief): Outcome | null {
         case "done":
           return "done";
         case "cancelled":
-          return null;
+          if (run.outcome?.cause === "process_died") return "interrupted";
+          return run.outcome?.failed === true ? "failed" : null;
         case null:
           return "ended";
         default:
@@ -49,7 +50,13 @@ export function outcomeOf(run: RunBelief): Outcome | null {
 }
 
 export function resultsOf(runs: Iterable<RunBelief>, first: number): readonly Group[] {
-  const held: Record<Outcome, RunBelief[]> = { waiting: [], failed: [], done: [], ended: [] };
+  const held: Record<Outcome, RunBelief[]> = {
+    waiting: [],
+    interrupted: [],
+    failed: [],
+    done: [],
+    ended: [],
+  };
   for (const run of runs) {
     const outcome = outcomeOf(run);
     if (outcome !== null) held[outcome].push(run);
@@ -81,8 +88,16 @@ export function resultPage(groups: readonly Group[], tab: ResultTab): ResultPage
   };
 }
 
+export function resultTime(run: RunBelief): TimeMs | null {
+  return run.outcome?.at ?? run.started;
+}
+
 function newestFirst(a: RunBelief, b: RunBelief): number {
-  return (b.started ?? -1) - (a.started ?? -1);
+  return (
+    (resultTime(b) ?? -1) - (resultTime(a) ?? -1) ||
+    (b.outcome?.seq ?? b.lastSeq) - (a.outcome?.seq ?? a.lastSeq) ||
+    a.run.localeCompare(b.run)
+  );
 }
 
 export interface Produced {
@@ -115,16 +130,16 @@ const HOUR_MS = 60 * 60_000;
 
 export function bandsOf(runs: readonly RunBelief[], now: number): readonly Band[] {
   const held: Record<Recency, RunBelief[]> = { minutes: [], hour: [], earlier: [] };
-  for (const run of [...runs].sort(newestFirst)) held[recencyOf(run.started, now)].push(run);
+  for (const run of [...runs].sort(newestFirst)) held[recencyOf(resultTime(run), now)].push(run);
   return RECENCIES.filter((recency) => held[recency].length > 0).map((recency) => ({
     recency,
     runs: held[recency],
   }));
 }
 
-function recencyOf(started: number | null, now: number): Recency {
-  if (started === null) return "earlier";
-  const age = now - started;
+function recencyOf(at: number | null, now: number): Recency {
+  if (at === null) return "earlier";
+  const age = now - at;
   if (age < MINUTES_MS) return "minutes";
   return age < HOUR_MS ? "hour" : "earlier";
 }

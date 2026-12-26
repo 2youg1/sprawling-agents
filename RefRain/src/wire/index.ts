@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-export const WIRE_V = 84 as const;
-export const WIRE_HASH = "f6a0c1409e61ee35d4aa72155b4d447cfb2b8255fdae671274af0017296657bf" as const;
+export const WIRE_V = 85 as const;
+export const WIRE_HASH = "b84ee5e317f47d79b92f059df9c775ffa68d592552ec31e929ce6bb104bb82b6" as const;
 export const CITY_RUN = "00000000-0000-0000-0000-000000000000" as const;
 export const BODY_PX = { min: 12 } as const;
 export const LINE_HEIGHT = { min: 1200 } as const;

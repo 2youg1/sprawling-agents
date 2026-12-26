@@ -33,6 +33,21 @@ const KNOWN: HeadProps = {
 };
 
 describe("the run page's sheet", () => {
+  test("an interrupted run is not labelled as a deliberate stop", () => {
+    const closing = {
+      at: TimeMs.make(7000),
+      completion: "cancelled",
+      cause: "process_died",
+    } as const;
+    expect(lookOf({ ...KNOWN, closing }, "en").cells[0]?.lines).toContainEqual({
+      kind: "text",
+      key: "completion",
+      rank: "more",
+      face: "words",
+      text: "interrupted",
+    });
+  });
+
   test("a fact the page does not know is left off rather than drawn empty", () => {
     const look = lookOf({ ...KNOWN, turns: [], room: null, dispatchedBy: null, from: null }, "en");
     expect(look.cells.map((cell) => cell.key)).toEqual(["outcome", "tokens", "spent"]);
