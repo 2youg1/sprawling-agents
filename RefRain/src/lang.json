@@ -10384,16 +10384,16 @@
     "zh": "已结束"
   },
   "results_more": {
-    "en": "{n} more",
-    "zh": "还有 {n} 条"
+    "en": "show {n} more",
+    "zh": "再看 {n} 条"
   },
   "results_none": {
     "en": "nothing here",
     "zh": "暂无"
   },
-  "results_produced": {
-    "en": "what it produced",
-    "zh": "产出"
+  "results_shown": {
+    "en": "showing {shown} of {total}",
+    "zh": "已显示 {shown} / {total} 条"
   },
   "results_produced_line": {
     "en": "changed {files} files · +{added} −{removed}",
@@ -10416,8 +10416,8 @@
     "zh": "列哪些结果"
   },
   "results_city": {
-    "en": "{runs} runs · {rest} still working or set aside, not listed",
-    "zh": "{runs} 个 run · 其余 {rest} 个在干活或已放下，不列出"
+    "en": "{runs} runs loaded · {rest} still working or set aside, not listed",
+    "zh": "已载入 {runs} 个 run · 其中 {rest} 个在干活或已放下，不列出"
   },
   "results_minutes": {
     "en": "last ten minutes",

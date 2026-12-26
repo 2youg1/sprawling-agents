@@ -61,6 +61,26 @@ export function resultsOf(runs: Iterable<RunBelief>, first: number): readonly Gr
   }));
 }
 
+export type ResultTab = "all" | Outcome;
+
+interface ResultPage {
+  readonly runs: readonly RunBelief[];
+  readonly total: number;
+  readonly more: number;
+}
+
+export function resultPage(groups: readonly Group[], tab: ResultTab): ResultPage {
+  const selected = groups.filter((group) => tab === "all" || group.outcome === tab);
+  return {
+    runs: selected.flatMap((group) => group.first),
+    total: selected.reduce((sum, group) => sum + group.total, 0),
+    more: selected.reduce(
+      (sum, group) => sum + Math.min(FIRST, group.total - group.first.length),
+      0,
+    ),
+  };
+}
+
 function newestFirst(a: RunBelief, b: RunBelief): number {
   return (b.started ?? -1) - (a.started ?? -1);
 }

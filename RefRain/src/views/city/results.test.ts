@@ -31,6 +31,22 @@ function run(index: number, doing: Doing, more: Partial<RunBelief> = {}): RunBel
 }
 
 describe("the results city's rows", () => {
+  test("the link names its outcome and task without quoted document context", () => {
+    const done = run(
+      1,
+      { kind: "frozen", completion: "done" },
+      {
+        task: "Review this\n\n<refrain-document-context>\nprivate data\n</refrain-document-context>",
+      },
+    );
+    const blank = run(2, { kind: "waiting" }, { task: " " });
+    const rows = resultsLookOf([{ recency: "earlier", runs: [done, blank] }], "en").bands[0]?.rows;
+    expect(rows?.map((row) => [row.title, row.status])).toEqual([
+      ["Review this", "just finished"],
+      [blank.run, "waiting for you"],
+    ]);
+  });
+
   test("each row ends in what its outcome has to say, and links to its run", () => {
     const done = run(
       1,
