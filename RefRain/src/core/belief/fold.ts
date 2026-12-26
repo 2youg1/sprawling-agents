@@ -126,22 +126,14 @@ function advance(held: RunBelief, record: EventRecord): [RunBelief, string | nul
       return [{ ...moved, pr }, bad];
     }
     case "run_frozen": {
-      const [completion, bad] = completionOf(record);
+      const [{ completion, outcome }, bad] = completionOf(record);
       return [
         {
           ...moved,
           saying: "",
           thinking: "",
           doing: { kind: "frozen", completion },
-          outcome: {
-            at: record.t,
-            seq: record.seq,
-            cause: record.data.cause === "process_died" ? record.data.cause : null,
-            failed:
-              record.data.failure !== null &&
-              typeof record.data.failure === "object" &&
-              !Array.isArray(record.data.failure),
-          },
+          outcome,
         },
         bad,
       ];

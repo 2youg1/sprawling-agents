@@ -10444,8 +10444,8 @@
     "zh": "列哪些结果"
   },
   "results_city": {
-    "en": "{runs} runs loaded · {rest} still working or set aside, not listed",
-    "zh": "已载入 {runs} 个 run · 其中 {rest} 个在干活或已放下，不列出"
+    "en": "{runs} runs loaded · {rest} still working or set aside. Reconnecting loads only a limited number of completed runs.",
+    "zh": "已载入 {runs} 个 run，其中 {rest} 个在干活或已放下。重连时只载入有限条已结束的 run。"
   },
   "results_minutes": {
     "en": "last ten minutes",

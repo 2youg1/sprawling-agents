@@ -17,8 +17,8 @@ import ControlTip from "../parts/control_tip";
 import { KbdMarks } from "../parts/kbd.look";
 import { chordMarks } from "../parts/kbd_marks";
 import { noticeTitle } from "../parts/notice_title";
-import { failureOf, kindOf, lineOf, outcomeOf } from "./call_kind";
-import type { CallFigure, CallLineLook, CallVerdict } from "./call_line";
+import { failureOf, kindOf, lineOf } from "./call_kind";
+import { callVerdict, type CallFigure, type CallLineLook, type CallVerdict } from "./call_line";
 import ForkButton from "./fork_button_view";
 import type { ForkEntry, ForkPlan } from "./forking";
 import SteerPin from "./steer_pin";
@@ -178,9 +178,8 @@ export default function CallLine(props: {
   });
   const verdict = createMemo((): CallVerdict | null => {
     if (props.call.outcome === "failed") return null;
-    const outcome = outcomeOf(props.call);
-    if (outcome !== null) return { tone: "quiet", text: say(lang(), outcome) };
-    if (status() === "unknown") return { tone: "alert", text: say(lang(), "talk_call_unknown") };
+    const recorded = callVerdict(props.call, frozen(), lang());
+    if (recorded !== null) return recorded;
     const span = time();
     return status() === "waiting" &&
       props.doing?.kind === "waiting" &&

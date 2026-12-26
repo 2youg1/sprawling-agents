@@ -91,6 +91,37 @@ describe("the result that survives a reconnect", () => {
     expect(result(store)).toEqual(result(fresh));
   });
 
+  test("a malformed ending reports its first unread field while advancing the frozen run", () => {
+    const store = createBelief(() => 0);
+    store.apply(started(ONE, 1));
+    let at = 1;
+    for (const [fields, bad] of [
+      [{}, null],
+      [{ cause: null, failure: null }, null],
+      [{ cause: 123 }, "run_frozen.cause"],
+      [{ cause: "unknown", failure: [] }, "run_frozen.cause"],
+      [{ failure: [] }, "run_frozen.failure"],
+      [{ failure: "not an error" }, "run_frozen.failure"],
+      [{ failure: { code: "E_TIMEOUT" } }, "run_frozen.failure"],
+      [{ completion: 0, cause: false }, "run_frozen.completion"],
+      [{ cause: "process_died", failure: [] }, "run_frozen.failure"],
+    ] as const) {
+      at += 1;
+      const record = event(ONE, at, "run_frozen", { completion: "cancelled", ...fields });
+      expect(store.apply(record)).toBe(bad);
+      expect(get(store.belief).runs[ONE]).toMatchObject({
+        lastSeq: at,
+        doing: { kind: "frozen" },
+        outcome: { at, seq: at },
+      });
+      expect(store.apply(record)).toBeNull();
+    }
+    expect(get(store.belief).runs[ONE]?.outcome).toMatchObject({
+      cause: "process_died",
+      failed: false,
+    });
+  });
+
   test("a cancellation with no cause stays quiet and an explicit failure is visible", () => {
     const store = createBelief(() => 0);
     store.apply(started(ONE, 1));
@@ -102,9 +133,17 @@ describe("the result that survives a reconnect", () => {
     expect(outcomes()).toEqual([]);
     const two = RunId.make("22222222-2222-4222-8222-222222222222");
     store.apply(started(two, 3));
-    store.apply(
-      event(two, 4, "run_frozen", { completion: "cancelled", failure: { code: "E_TIMEOUT" } }),
-    );
+    const failure = {
+      action: "finish",
+      code: "E_TIMEOUT",
+      subject: "the run",
+      retry: "unknown",
+      recovery: "read its record",
+      nearby: [],
+    };
+    expect(
+      store.apply(event(two, 4, "run_frozen", { completion: "cancelled", failure })),
+    ).toBeNull();
     expect(outcomes()).toEqual(["failed"]);
   });
 

@@ -148,7 +148,7 @@ import RefRain.spec.Views.Writing
 
 | `doing.ts` | 2 值 | `Doing = unknown \| thinking \| calling { tool: string \| null, subject } \| waiting \| awaiting_reply { wait: Waiting } \| frozen { completion }`、`Sending = dispatch \| steer \| queued`、`sendingInto(doing)`、`afterWait(doing, end) -> Doing`（一次回信等待的结束把姿态送到哪里，D88）；`MOVING`／`moves(kind)`／`PHASES` 是「哪些 kind 单凭 kind 就陈述姿态、各自陈述什么」的独家表，流与答案两条路都读它；`signal_wait_started`／`signal_wait_ended` 要读载荷才说得出等谁，所以不在表里，流的一路由 `belief/fold.ts` 折，答案的一路读 `RunSummary.waiting` |
 | `landing.ts` | 1 判定 | `sentFrom(from, task, runs) -> Sent`（发出那一刻记下房间、任务原文与已知的 run）、`landingOf(sent, runs) -> Landing`，`Landing` 穷尽（`pending`／`here`／`elsewhere { run, addr }`）：`run_started` 之后第一个「发出时不认识、`task` 与原文相同、`addr` 是发出的房间或它下面任一层的房间」的 run 就是这次派的活；落在原房间时线程已经画出它，落在别处时 `talk/landed` 在原地留一行可点的去处（见 D6） |
-| `reading.ts` | 4 适配器 | `taskOf(record)`、`toolCall(record)`、`modelOf(record)`、`completionOf(record)`、`askOf(record)`、`branchOf(record)`、`haltOf(record)`，各答 `[值, 读不出的字段名 \| null]`；`sessionStart(record) -> SessionStart \| null`（不是会话开头、或没说房间的记录答 `null`）；`policyChange(record) -> PolicyChange \| null`（`run_policy_changed` 的房间、seq、时刻与按生成的 `RunPolicy` 读出的策略，读不出答 `null`）；`offeredOn(record) -> [Address \| null, string \| null]`（`proposal_offered` 的 `doc`，按生成的 `Address` 文法读）；`kernel::event::record` 的字段名与 serde 属性（`Option` 与 `#[serde(default)]` 各是什么意思）在客户端只有这一处拼写 |
+| `reading.ts` | 4 适配器 | `taskOf(record)`、`toolCall(record)`、`modelOf(record)`、`completionOf(record)`（读结束方式、原因和失败，答 `{ completion, outcome }`，缺省原因与失败兼容旧账，错形记下首个字段）、`askOf(record)`、`branchOf(record)`、`haltOf(record)`，各答 `[值, 读不出的字段名 \| null]`；`sessionStart(record) -> SessionStart \| null`（不是会话开头、或没说房间的记录答 `null`）；`policyChange(record) -> PolicyChange \| null`（`run_policy_changed` 的房间、seq、时刻与按生成的 `RunPolicy` 读出的策略，读不出答 `null`）；`offeredOn(record) -> [Address \| null, string \| null]`（`proposal_offered` 的 `doc`，按生成的 `Address` 文法读）；`kernel::event::record` 的字段名与 serde 属性（`Option` 与 `#[serde(default)]` 各是什么意思）在客户端只有这一处拼写 |
 | `scope.ts` | 4 适配器 | `scopeOf(spelled) -> HaltScope \| null`（Ledger 拼法→frame 拼法，唯一相遇点）、`scopeKey`、`buildingIsShut`、`cityIsShut`、`CITY`；`CITY` 是两套拼法共同的那一个词，五个视图改读它，不再手写 `"city"` |
 | `run_id.ts` | 4 适配器 | `readRunId(raw) -> Option<RunId>`：`Schema.decodeOption` 于生成的 `RunId`，地址栏与转写文件名的唯一文法 |
 | `commands.ts` | 2 值 | 每个命令帧一个构造函数，自铸 `IdemKey`；`selectModel(endpoint, model, tag, stated)` 的 `Stated { contextTokens, maxOutputTokens, input }` 是人对一个模型在名字之外说的三件事：两个上限与它收什么输入（`InputKinds`，`text`／`text_image`，即 `SelectModel.input`，`gateway::accepted_input` 的第一档）；`input` 为 `null` 是没说，由城往下一档问 |
@@ -679,10 +679,10 @@ export function readRunId(raw: string): Option.Option<RunId>;  // 地址栏与�
 - **决策**：`outcomeOf` 把 `completion = done` 记为刚完成。取消且有 `process_died` 记为意外中断，带明示失败的取消列为失败，其余取消不列；缺原因时不猜测。未名结局仍列为「已结束」，其余冻结列为失败。在跑的 run 只列明示的审批请求，等其他居民不列。
 - **理由**：启动恢复写 `RunFrozen::lost()`，进程中断也会留下取消。实时的 `run_frozen` 和 `approval_requested` 与重连的 `RunSummary.outcome` 保留同一份结果时刻、序号、原因与失败标记。后到的记录不改变冻结时刻，下一行清除审批等待。中断引向原 run 核对现场，等人审批引向原房间。流只收到较晚的记录时，重连可补齐不可逆的冻结。错误带 `retry = no` 或 `unknown` 时不给直接再发的按钮。
 - **冻结后才落账的审批**：运行层先写 `run_frozen`，落地时才可能为这次跑补记 `approval_requested`。在流、快照与同序号补拉三条路上，后到的记录可推进位置、补上 PR，不能把已冻结的 run 重新算入活跃、改成等待或覆盖冻结时刻。较旧的冻结快照不盖过更新的冻结记录，晚到的流式增量不再写入文字。是否有待答卡片由 `ApprovalQueue` 回答。补充指令被拒而暂记结束时也不沿用上一条问题的时刻。
-- **未收到结果的调用**：整次 run 冻结后，仍没有结果的调用在对话、时间河、监视器和终端都停表，记为结果未知。不推测退出码、答复时刻或副作用，不再借用实时输出。已记录的答复与用时保留。
+- **未收到结果的调用**：整次 run 冻结后，仍没有结果的调用在对话、时间河、监视器和终端都停表，记为结果未知。信号有投递记录也不能代替调用本身的答复。不推测退出码、答复时刻或副作用，不再借用实时输出。已记录的答复与用时保留。
 - **无回复的重试**：只有看到了开场、收场和非空任务，且所有回合都没有说话、调用或拒绝记录，才可把原话当作空消息提供再次发送。没有文字但做过调用的 run 不能据此重发。明示中断及不可重试的错误仍不给直接再发的按钮。
 - **重开参数（已结束）**：服务端的热视图总能看到每个 run 的 `run_frozen` 时，「已结束」永远为空，可以删去这一类。
-- **展开与计数**：各类默认只列最新五条，筛选键写这座城当前已载入的各类总数，宽度不足 36rem 时用同一组选项的原生下拉框。另报所选范围内已显示几条、共几条。每次展开各类至多再列五条，焦点到按时间排好的第一条新链接。换筛选时回到每类五条。任务单占一行，房间、时间、文字结局与产出可换行，链接名保留文件数。
+- **展开与计数**：各类默认只列最新五条，筛选键写这座城当前已载入的各类总数，宽度不足 36rem 时用同一组选项的原生下拉框。另报所选范围内已显示几条、共几条，并写明重连时较早的结果可能没有载入。每次展开各类至多再列五条，焦点到按时间排好的第一条新链接。换筛选时回到每类五条。任务单占一行，房间、时间、文字结局与产出可换行，链接名保留文件数。
 - **一行末尾写什么**：刚完成写产出与 `RunBelief.pr`（PR 以分支为名，城里的 PR 没有编号）；等你写 `RunBelief.ask`（`approval_requested` 的 `action_desc`，下一条记录即清空，与 `RunSummary.ask` 同一规则）；失败写 completion。
 - **被击败的备选**：把取消也记为失败——会把人自己的动作当成要他处理的事，挤掉真正失败的前 N 条。
 - **重开参数**：加入别的冻结原因时逐项决定需要人采取什么动作，缺原因的取消仍保持安静。
@@ -893,7 +893,7 @@ Session 的密度是 `zen`（专注）和 `panorama`（检阅）。`blend`（混
 
 /-! D90 发信一行画信落在哪里；信件卡写种类、链接发信的那一段
 
-- **决策**：`views/talk/call_kind.ts` 的 `outcomeOf` 对 `render` 为 `signal` 的调用先读 `Call.landing`（wire D42）：`delivered` 写「已投进正在跑的 run」，`queued` 写「进了队列」，`knocked` 写「敲门开了新 run」，同步 `send` 还在等回信时也写，因为那时信已经投下；调用失败时不写落点；`landing` 缺席（落点行之前的账本、落点在窗口外）时仍写工具自己答的「已发出」或「等回信」（D85）。`talk/letter_note` 的头一行在 `Note::Arrived.kind` 在场时写种类（`talk/inbox.ts` 的 `kindSaid`，与信箱一行同一个读法），缺席时写「来信」；`Note::Arrived.session` 在场时多一个「发信的会话」链接到 `#/run/<session>`，发信居民的名字仍链接到房间。`talk/handback_note` 的子房间名链接到 `Arrived.session`，缺席时链接到子房间。三个平台上是同一段 TypeScript 与同一份 lang.json，没有平台分支。
+- **决策**：`views/talk/call_kind.ts` 的 `outcomeOf` 对 `render` 为 `signal` 的调用先读 `Call.landing`（wire D42）：`delivered` 写「已投进正在跑的 run」，`queued` 写「进了队列」，`knocked` 写「敲门开了新 run」，同步 `send` 还在等回信时也写，因为那时信已经投下；run 冻结后仍未答复时，`talk/call_line.ts` 的 `callVerdict` 优先写结果未知；调用失败时不写落点；`landing` 缺席（落点行之前的账本、落点在窗口外）时仍写工具自己答的「已发出」或「等回信」（D85）。`talk/letter_note` 的头一行在 `Note::Arrived.kind` 在场时写种类（`talk/inbox.ts` 的 `kindSaid`，与信箱一行同一个读法），缺席时写「来信」；`Note::Arrived.session` 在场时多一个「发信的会话」链接到 `#/run/<session>`，发信居民的名字仍链接到房间。`talk/handback_note` 的子房间名链接到 `Arrived.session`，缺席时链接到子房间。三个平台上是同一段 TypeScript 与同一份 lang.json，没有平台分支。
 - **理由**：D85 与 D86 的重开参数都已成立：投递结果有了自己的账本行（kernel D38），种类与发信 run 也随到达上了线（wire D43）。落点是投递那一刻城的判定，工具答复时还不知道；页面读那一行，而不是从 `run_started` 反推。
 - **被击败的备选**：一，落点与工具的答复并排写两样——同一件事（信去了哪里）两个说法，`delivered: true` 读起来像 `delivered` 那一臂；二，信件卡的名字改链接到会话——人点名字通常是要去那个居民的房间，会话是另一个去处，所以各占一个链接。
 - **重开参数**：一封信可以同时落进几个房间（wire D42 的重开参数）时，结果一栏改成按房间的一列。

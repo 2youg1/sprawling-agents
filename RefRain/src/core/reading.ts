@@ -6,8 +6,8 @@
 import { Option, Schema } from "effect";
 
 import { scopeOf } from "./scope";
-import { RunPolicy, Waiting } from "../wire";
-import type { EventRecord, HaltScope, ReplyEnd, Seq, TimeMs } from "../wire";
+import { AxError, FreezeCause, RunPolicy, Waiting } from "../wire";
+import type { EventRecord, HaltScope, OutcomeStamp, ReplyEnd, Seq, TimeMs } from "../wire";
 
 interface Field<T> {
   readonly value: T;
@@ -85,9 +85,28 @@ export function modelOf(record: EventRecord): [string | null, string | null] {
   return [held.value, first(held)];
 }
 
-export function completionOf(record: EventRecord): [string | null, string | null] {
-  const held = required(record, "completion");
-  return [held.value, first(held)];
+interface Ending {
+  readonly completion: string | null;
+  readonly outcome: OutcomeStamp;
+}
+
+const isCause = Schema.is(FreezeCause);
+const isFailure = Schema.is(AxError);
+
+export function completionOf(record: EventRecord): [Ending, string | null] {
+  const completion = required(record, "completion");
+  const { cause, failure } = record.data;
+  const outcome = {
+    at: record.t,
+    seq: record.seq,
+    cause: isCause(cause) ? cause : null,
+    failed: failure !== null && typeof failure === "object" && !Array.isArray(failure),
+  };
+  const bad =
+    completion.at ??
+    (cause != null && outcome.cause === null ? where(record, "cause") : null) ??
+    (failure != null && !isFailure(failure) ? where(record, "failure") : null);
+  return [{ completion: completion.value, outcome }, bad];
 }
 
 export function askOf(record: EventRecord): [string | null, string | null] {
