@@ -88,12 +88,18 @@ recovery: {}
         parent: &Address,
         child: &Dispatched,
     ) -> Result<Arrival, kernel::AxError> {
-        let account = format!(
-            "room: {}\nby: {}\nending: {}\n",
+        let mut account = format!(
+            "room: {}\nby: {}\nending: {}\nrun: {}\n",
             child.addr.as_str(),
             child.who,
-            child.completion.name()
+            child.completion.name(),
+            child.run
         );
+        let mut closing = serde_json::Map::new();
+        child.completion.extend_payload(&mut closing)?;
+        if let Some(citations) = closing.get("evidence") {
+            account.push_str(&format!("evidence: {citations}\n"));
+        }
         let digest = self
             .cas
             .put_for(
