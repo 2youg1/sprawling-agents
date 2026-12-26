@@ -3,17 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-// Keyboard-only acceptance of the client's main flows, on the same
-// throwaway city and stand-in provider as RefRain/scripts/walk.ts.
-//
-//   just build-web
-//   cargo build --package sprawling --bin sprawling --package citysim --bin provider --locked
-//   cd RefRain && bun scripts/HotKeyE2E.ts
-//
-// No product action below calls `focus()` or `click()`: pairing, forms,
-// disclosures, comboboxes, navigation and commands all arrive through
-// DevTools key events. JavaScript only reads the resulting DOM, navigates
-// to visual fixtures, freezes animation frames and takes screenshots.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ORIGIN, phrase, prepareCity } from "./walk";
@@ -86,7 +75,7 @@ function said(node: Active): string {
   return [node.aria, node.placeholder, node.labels, node.text].join(" ").toLocaleLowerCase();
 }
 async function key(tools: DevTools, name: string, code: string, virtual: number): Promise<void> {
-  await tools.raw(name, code, virtual);
+  await tools.key(name, code, virtual);
 }
 async function tabUntil(
   tools: DevTools,
@@ -229,6 +218,11 @@ async function firstHours(): Promise<void> {
   await waitFor(tools, `document.querySelector("textarea") !== null`, "the conversation composer");
   await focusComposer(tools);
   await tools.type(TASK);
+  await waitFor(
+    tools,
+    `document.activeElement?.value === ${JSON.stringify(TASK)}`,
+    "the focused composer has the whole task",
+  );
   await key(tools, "Enter", "Enter", 13);
   await waitText(tools, "I created");
   record("dispatch", "the first task is sent and its reply is drawn");
@@ -258,9 +252,7 @@ async function firstHours(): Promise<void> {
   await shot(tools, "03-session-reopened.png");
   await prepared.close();
 }
-async function settledFlows(): Promise<DevTools> {
-  const prepared = await prepareCity(undefined, true, pairByKeyboard);
-  const { tools } = prepared;
+async function openReview(tools: DevTools): Promise<void> {
   await hotkey(tools, "/", "Slash", 191);
   await waitFor(tools, `document.querySelector("dialog[open]") !== null`, "the command palette");
   await tabUntil(tools, (node) => node.tag === "INPUT");
@@ -277,7 +269,17 @@ async function settledFlows(): Promise<DevTools> {
   );
   await key(tools, "Enter", "Enter", 13);
   await waitHash(tools, "atlas/review");
+  await waitFor(
+    tools,
+    `document.querySelector("[data-refrain-session-content] textarea") !== null`,
+    "the conversation composer is mounted",
+  );
   await waitText(tools, "Review the building");
+}
+async function settledFlows(): Promise<DevTools> {
+  const prepared = await prepareCity(undefined, true, pairByKeyboard);
+  const { tools } = prepared;
+  await openReview(tools);
   record("palette navigation", "Accel-/ and /cd open the requested room");
   await hotkey(tools, "/", "Slash", 191);
   await tabUntil(tools, (node) => node.tag === "INPUT");
@@ -286,15 +288,23 @@ async function settledFlows(): Promise<DevTools> {
   await waitHash(tools, "#/run/");
   await waitText(tools, phrase("run_changes"));
   record("run page", "the keyboard opens the current run's changes lens");
-  await tabUntil(tools, "settings");
+  await tabUntil(tools, phrase("nav_settings"));
   await evaluate(tools, "window.settingsOpener = document.activeElement; undefined");
   await key(tools, "Enter", "Enter", 13);
   await waitFor(tools, `document.querySelector("dialog[open]") !== null`, "the settings dialog");
   await key(tools, "End", "End", 35);
   await key(tools, "Home", "Home", 36);
-  await downUntil(tools, "access");
+  await downUntil(tools, phrase("settings_branch_access"));
   await key(tools, " ", "Space", 32);
-  await key(tools, "a", "KeyA", 65);
+  const providers = phrase("setup_group_accounts");
+  await waitText(tools, providers);
+  const initial = providers.slice(0, 1).toUpperCase();
+  await key(tools, initial.toLowerCase(), "Key" + initial, initial.charCodeAt(0));
+  await waitFor(
+    tools,
+    `document.activeElement?.textContent?.includes(${JSON.stringify(providers)})`,
+    "the provider entry has focus",
+  );
   await key(tools, " ", "Space", 32);
   await waitFor(
     tools,
@@ -308,25 +318,29 @@ async function settledFlows(): Promise<DevTools> {
     "settings closes and restores opener focus",
   );
   record("settings keyboard", "tree keys work, settings stays folded, Escape returns focus");
-  await hotkey(tools, "\\", "Backslash", 220);
+  await openReview(tools);
+  const activity = JSON.stringify(`aside[aria-label="${phrase("shell_active_run")}"]`);
+  const panorama = 'document.querySelector(".refrain-world-session:not([hidden])")';
+  const density = {
+    key: "\\",
+    code: "Backslash",
+    windowsVirtualKeyCode: 220,
+    modifiers: MODIFIER.ctrl,
+  };
+  await waitFor(tools, `${panorama} === null`, "the conversation starts in zen");
+  await tools.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...density });
+  await waitFor(tools, `document.querySelector(${activity}) !== null`, "the held activity peek");
+  await tools.send("Input.dispatchKeyEvent", { type: "keyUp", ...density });
   await waitFor(
     tools,
-    `[...document.querySelectorAll("button")].some((node) => node.getAttribute("aria-label")?.includes("blend"))`,
-    "blend tier",
+    `document.querySelector(${activity}) === null && ${panorama} === null`,
+    "release hides activity and preserves zen",
   );
   await hotkey(tools, "\\", "Backslash", 220);
-  await waitFor(
-    tools,
-    `[...document.querySelectorAll("button")].some((node) => node.getAttribute("aria-label")?.includes("panorama"))`,
-    "panorama tier",
-  );
+  await waitFor(tools, `${panorama} !== null`, "panorama shows the session tree");
   await hotkey(tools, "\\", "Backslash", 220);
-  await waitFor(
-    tools,
-    `[...document.querySelectorAll("button")].some((node) => node.getAttribute("aria-label")?.includes("zen"))`,
-    "zen tier",
-  );
-  record("tier cycling", "Accel-\\ visits blend, panorama and returns to zen");
+  await waitFor(tools, `${panorama} === null`, "zen hides the session tree");
+  record("density keyboard", "hold for activity, tap for panorama and tap again for zen");
   await tabUntil(tools, "mailbox");
   await key(tools, " ", "Space", 32);
   await waitFor(
@@ -398,10 +412,6 @@ async function visuals(tools: DevTools): Promise<void> {
       if (!target) return ["fixture missing"];
       const collisions = [];
       const rows = [...target.querySelectorAll("tbody tr")];
-      // The case leaves the text-only switch on, so the table draws the
-      // rows the city answers for and keeps a probed video row hidden.
-      // FIGURED is that set for this fixture; expecting every probed id
-      // would assert a row the case never draws.
       const expected = ${JSON.stringify(FIGURED.map((row) => row.id))};
       if (rows.length !== expected.length || expected.some((id) => !rows.some((row) => row.textContent?.includes(id)))) return ["expected fixture rows missing"];
       let measured = 0;

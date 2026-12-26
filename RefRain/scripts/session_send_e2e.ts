@@ -56,13 +56,18 @@ async function point(tools: DevTools, selector: string): Promise<{ x: number; y:
   const found = await waitFor(selector, () =>
     dom(
       tools,
-      `(() => {
+      `(async () => {
       const element = ${query(selector)};
       if (!element?.getClientRects().length) return null;
       element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      const before = element.getBoundingClientRect();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (element !== ${query(selector)} || !element.getClientRects().length) return null;
       const rect = element.getBoundingClientRect();
       const x = rect.x + rect.width / 2;
       const y = rect.y + rect.height / 2;
+      if (Math.abs(before.x + before.width / 2 - x) > 0.5 ||
+          Math.abs(before.y + before.height / 2 - y) > 0.5) return null;
       return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
     })()`,
     ),
@@ -290,6 +295,13 @@ async function exercise(prepared: PreparedCity): Promise<void> {
   );
   assert.equal(await dom(tools, "location.hash"), CURRENT);
   await showsReply(tools, forked.run, BRANCH_REPLY);
+  assert.deepEqual(
+    records(ledger)
+      .filter((each) => each.addr === ROOM && each.kind === "run_started" && each.seq > newer.seq)
+      .map((each) => each.run),
+    [resumed.run, forked.run],
+    "Each click must start exactly one run",
+  );
   console.log(
     `Branch #${branch.seq} sent its first run from the selected message in session #${original}`,
   );

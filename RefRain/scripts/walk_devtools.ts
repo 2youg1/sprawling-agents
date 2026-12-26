@@ -220,6 +220,7 @@ export class DevTools {
   async key(key: string, code: string, virtual: number): Promise<void> {
     await this.send("Input.dispatchKeyEvent", {
       type: "keyDown",
+      ...(key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}),
       key,
       code,
       windowsVirtualKeyCode: virtual,
