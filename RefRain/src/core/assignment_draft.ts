@@ -11,6 +11,7 @@ export type DraftField = "task" | "criteria";
 
 export function assignmentDraft(rows: Rows, prefix: string, at: string, field: DraftField) {
   const index = `${prefix}${field}-version:${at}`;
+  const displaced = `${prefix}${field}-displaced:${at}`;
   const legacy = field === "task" ? prefix + at : `${prefix}criteria:${at}`;
   const group = `${prefix}${field}:${at}`;
   const slot = (version: string) => (version === "" ? legacy : `${group}:${version}`);
@@ -47,6 +48,9 @@ export function assignmentDraft(rows: Rows, prefix: string, at: string, field: D
     if (get(rows.unkept).has(key)) rows.stage(index, version);
     else rows.setItem(index, version);
     const local = get(rows.unkept).has(index);
+    if (local && !rows.tabOnly)
+      rows.stage(displaced, previous === undefined ? "?" : (previous ?? ""));
+    else rows.forgetPending(displaced);
     const stale = new Set([pending, local ? undefined : previous]);
     for (const old of stale) {
       if (old === undefined || (local && old === previous)) continue;
@@ -72,7 +76,19 @@ export function assignmentDraft(rows: Rows, prefix: string, at: string, field: D
         else rows.setItem(key, "");
       }
     }
-    if (selected() === version) rows.forgetPending(index);
+    if (selected() === version) {
+      if (get(rows.unkept).has(index) && get(rows.unkept).has(displaced)) {
+        const prior = rows.getItem(displaced);
+        const current = rows.storedItem(index);
+        if (
+          (current === undefined || prior === "?" || prior === (current ?? "")) &&
+          stored() !== ""
+        )
+          return false;
+      }
+      rows.forgetPending(displaced);
+      rows.forgetPending(index);
+    }
     return !get(rows.unkept).has(key);
   }
 

@@ -121,3 +121,34 @@ test("losing browser access during receipt cleanup keeps the warning on return",
   task.replace("new work");
   expect(get(door.draftUnkept(room))).toBe(false);
 });
+
+for (const field of ["criteria", "task"] as const) {
+  test(`an accepted ${field} keeps the old durable draft hidden after a refused index update`, () => {
+    const rows = memory();
+    let blocked = false;
+    const door = loadPreferences(
+      keptRows(() => ({
+        ...rows,
+        setItem(key, value) {
+          if (blocked && key.includes("-version:")) assert.fail("no index update");
+          rows.setItem(key, value);
+        },
+      })),
+      "en",
+    );
+    const held = door.assignmentDraft(room, field);
+    held.write("older words");
+    blocked = true;
+    const version = held.write("sent words");
+    expect(held.clear(version, "sent words")).toBe(false);
+    const again = door.assignmentDraft(room, field);
+    expect(again.read().text).toBe("");
+    expect(again.stored()).toBe("older words");
+    expect(get(again.unkept)).toBe(true);
+    if (field === "criteria") expect(get(criteriaAt(door, room).cleanupFailed)).toBe(true);
+    blocked = false;
+    again.write("next task");
+    expect(again.stored()).toBe("next task");
+    expect(get(again.unkept)).toBe(false);
+  });
+}
