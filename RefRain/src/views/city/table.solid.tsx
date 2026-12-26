@@ -16,7 +16,7 @@ export interface CityTableProps {
   readonly runs: readonly BoardRun[];
   readonly now: number;
   readonly picked: Address | null;
-  readonly onPick: (at: Address) => void;
+  readonly onPick: (at: Address | null) => void;
 }
 
 export default function CityTable(props: CityTableProps) {

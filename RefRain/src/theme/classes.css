@@ -2626,6 +2626,9 @@
     }
   }
   @container table (width >= 820px) {
+    .\@lg\/table\:col-start-3 {
+      grid-column-start: 3;
+    }
     .\@lg\/table\:block {
       display: block;
     }

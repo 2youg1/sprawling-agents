@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { Address, Tokens, UsdMicros } from "../../wire";
 import type { BuildingProgress } from "../../wire";
 import type { BoardRun } from "../runs/lineage";
-import { tableOf } from "./table";
+import { lookOf, tableOf } from "./table";
 
 const IDLE = {
   unplanned: { budget: { tokens: Tokens.make(0), usd: UsdMicros.make(0) }, steps: 0 },
@@ -80,4 +80,38 @@ describe("building table", () => {
       },
     ]);
   });
+});
+
+test("the same building button opens and closes its details without losing its full path", () => {
+  const addr = Address.make("review-the-english-and-chinese-guides-together");
+  const answers: (string | null)[] = [];
+  for (const lang of ["zh", "en"] as const) {
+    for (const picked of [null, addr]) {
+      const view = lookOf(
+        {
+          city: {
+            active: 0,
+            frozen: 0,
+            buildings: [building(addr)],
+            runs: [],
+            pursuits: [],
+            halted: [],
+          },
+          now: 0,
+          runs: [],
+          lang,
+          picked,
+          cityFolder: "/local/guides/",
+        },
+        (next) => {
+          answers.push(next);
+        },
+      );
+      const row = view.rows[0];
+      expect(row?.wire["aria-pressed"]).toBe(picked !== null);
+      expect(row?.wire["aria-label"]).toContain("/local/guides/" + addr);
+      row?.wire.onclick();
+    }
+  }
+  expect(answers).toEqual([addr, null, addr, null]);
 });

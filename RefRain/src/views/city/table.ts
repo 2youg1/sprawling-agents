@@ -103,7 +103,7 @@ export interface TableSeat {
   readonly cityFolder: string;
 }
 
-export function lookOf(seat: TableSeat, onPick: (addr: Address) => void): TableLook {
+export function lookOf(seat: TableSeat, onPick: (addr: Address | null) => void): TableLook {
   const { lang, now } = seat;
   const unadopted = waiting(seat.city.buildings);
   const trimmed = seat.cityFolder.replace(/[\\/]+$/u, "");
@@ -156,7 +156,7 @@ export function lookOf(seat: TableSeat, onPick: (addr: Address) => void): TableL
             done: String(row.done),
           }),
           onclick: () => {
-            onPick(row.addr);
+            onPick(row.addr === seat.picked ? null : row.addr);
           },
         },
       };
