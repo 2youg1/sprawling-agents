@@ -31,7 +31,8 @@ export default function Produced(props: ProducedProps) {
   const report = createMemo(() => {
     const pair = range();
     if (pair === undefined) return null;
-    if (pair === null) return say(lang(), checkpointGap("rounds" in props ? props.rounds : undefined));
+    if (pair === null)
+      return say(lang(), checkpointGap("rounds" in props ? props.rounds : undefined));
     const files = recordedFiles(pair, asked());
     if (files === undefined) return null;
     if (files === null) return say(lang(), "results_diff_unavailable");
