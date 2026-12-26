@@ -64,6 +64,7 @@ impl Views {
 
     pub(super) fn ledger_ask(&self) -> LedgerAsk {
         LedgerAsk {
+            as_of: self.next_unfolded(),
             city_root: self.city_root.clone(),
             index: std::sync::Arc::clone(&self.index),
         }

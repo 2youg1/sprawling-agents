@@ -216,6 +216,7 @@ pub enum Prepared {
 }
 
 pub struct LedgerAsk {
+    pub(super) as_of: Seq,
     pub(super) city_root: PathBuf,
     pub(super) index: Arc<Mutex<storage::LedgerIndex>>,
 }

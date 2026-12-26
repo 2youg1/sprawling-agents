@@ -187,7 +187,7 @@ impl LedgerAsk {
         let mut reader = index.reader(&dir);
         let mut next = Seq::FIRST.value();
         Ok(Usage::fold(std::iter::from_fn(|| {
-            if next > tail.value() {
+            if next >= self.as_of.value() || next > tail.value() {
                 return None;
             }
             let Ok(line) = reader.line_at(Seq::new(next)) else {

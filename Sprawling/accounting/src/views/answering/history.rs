@@ -63,6 +63,10 @@ impl Views {
 }
 
 impl LedgerAsk {
+    fn before(&self, requested: Option<kernel::Seq>) -> kernel::Seq {
+        requested.map_or(self.as_of, |at| at.min(self.as_of))
+    }
+
     pub(in crate::views) fn history(
         &self,
         before: Option<kernel::Seq>,
@@ -78,19 +82,15 @@ impl LedgerAsk {
         let Some(tail) = index.tail_seq() else {
             return empty;
         };
-        let end = match before {
-            None => tail,
-
-            Some(seq) => match seq.value().checked_sub(1) {
-                None => return empty,
-                Some(value) => kernel::Seq::new(value),
-            },
+        let Some(last) = self.before(before).value().checked_sub(1) else {
+            return empty;
         };
+        let end = last.min(tail.value());
         let want = u64::from(limit.clamp(1, wire::HISTORY_MAX));
-        let start = end.value().saturating_sub(want.saturating_sub(1));
+        let start = end.saturating_sub(want.saturating_sub(1));
         let mut records = Vec::new();
         let mut reader = index.reader(&dir);
-        for value in start..=end.value() {
+        for value in start..=end {
             let Ok(line) = reader.line_at(kernel::Seq::new(value)) else {
                 break;
             };
@@ -117,17 +117,15 @@ impl LedgerAsk {
             records: Vec::new(),
             next: None,
         };
-        if to < from {
+        if to < from || from >= self.as_of {
             return empty;
         }
         let Ok((index, dir)) = self.indexed() else {
             return empty;
         };
         let want = u64::from(limit.clamp(1, wire::HISTORY_MAX));
-        let last = from
-            .value()
-            .saturating_add(want.saturating_sub(1))
-            .min(to.value());
+        let end = to.value().min(self.as_of.value().saturating_sub(1));
+        let last = from.value().saturating_add(want.saturating_sub(1)).min(end);
         let mut records = Vec::new();
         let mut reader = index.reader(&dir);
 
@@ -147,7 +145,7 @@ impl LedgerAsk {
             from,
             to,
             records,
-            next: (walked && last < to.value()).then(|| kernel::Seq::new(last.saturating_add(1))),
+            next: (walked && last < end).then(|| kernel::Seq::new(last.saturating_add(1))),
         }
     }
 
@@ -161,7 +159,7 @@ impl LedgerAsk {
         let want = usize::try_from(limit.clamp(1, wire::HISTORY_MAX)).unwrap_or(1);
 
         let mut newest: Vec<kernel::Seq> = index
-            .run_seqs_before(run, before)
+            .run_seqs_before(run, Some(self.before(before)))
             .take(want.saturating_add(1))
             .collect();
         let has_older = newest.len() > want;
@@ -222,7 +220,8 @@ impl LedgerAsk {
         mut apply: impl FnMut(&EventRecord) -> Result<(), storage::StorageError>,
     ) -> Result<(), AxError> {
         let (index, dir) = self.indexed().map_err(storage::StorageError::into_ax)?;
-        let mut oldest_first: Vec<kernel::Seq> = index.run_seqs_before(run, None).collect();
+        let mut oldest_first: Vec<kernel::Seq> =
+            index.run_seqs_before(run, Some(self.as_of)).collect();
         oldest_first.reverse();
         let mut reader = index.reader(&dir);
         for seq in oldest_first {
