@@ -93,6 +93,7 @@ export function appController() {
   const [mailboxAsked, setMailboxAsked] = createSignal(0);
   let opener: HTMLElement | null = null;
   let arrived = false;
+  let launched = false;
   let routeChange = 0;
   const waiting = createMemo(() => approvals()?.length ?? 0);
   const working = createMemo(() => belief().live.length > 0);
@@ -123,6 +124,7 @@ export function appController() {
       markStart("session_switch");
       markEndAtFrame("session_switch");
     }
+    const previousFocus = document.activeElement;
     setView(next);
     if (next.kind === "talk") {
       visit.setTalk(next);
@@ -133,6 +135,8 @@ export function appController() {
     if (arrived && next.kind !== "setup") {
       requestAnimationFrame(() => {
         if (view() !== next) return;
+        const active = document.activeElement;
+        if (next.kind === "welcome" && active !== previousFocus && active?.closest("#main")) return;
         if (back?.()) return;
         if (navigation() !== "closed") {
           focusNavigation();
@@ -190,6 +194,7 @@ export function appController() {
   }
 
   function enterFromGuide(next: Subject): void {
+    launched = true;
     const target = destinationOf(next, visit.talk());
     chooseSubject(next);
     setNavigation(target.navigation);
@@ -216,7 +221,7 @@ export function appController() {
     markStart("layer_drawn", at);
     setNavigation("list");
     if (beneath().kind !== "talk") u.go(visit.talk());
-    else requestAnimationFrame(focusNavigation);
+    else requestAnimationFrame(() => focusNavigation());
     markEndAtFrame("layer_drawn");
   }
 
@@ -383,7 +388,6 @@ export function appController() {
     }
   }
 
-  let launched = false;
   createEffect(
     () => launch(),
     (entry) => {

@@ -44,6 +44,7 @@ export function FileLibrary(props: FileLibraryProps) {
   let location: HTMLParagraphElement | undefined;
   const positions = new Map<string, { readonly offset: number; readonly count: number }>();
   let request = 0;
+  let registration = 0;
   let observation: AbortController | undefined;
   let revision: string | null = null;
 
@@ -188,17 +189,21 @@ export function FileLibrary(props: FileLibraryProps) {
     event.preventDefault();
     const root = folder().trim();
     if (adding() || root === "") return;
+    const ticket = ++registration;
+    const current = () => ticket === registration && props.manage && folder().trim() === root;
     setAdding(true);
     setFailure(null);
     void props.api.register(root).then(
       (space) => {
-        setFolder("");
         setAdding(false);
         props.onRegister(space);
+        if (!current()) return;
+        setFolder("");
+        props.onWorkspace(space.id);
       },
       (error: unknown) => {
         setAdding(false);
-        setFailure(error);
+        if (current()) setFailure(error);
       },
     );
   }
@@ -228,6 +233,12 @@ export function FileLibrary(props: FileLibraryProps) {
     });
   }
 
+  createEffect(
+    () => props.manage,
+    (manage) => {
+      if (!manage) ++registration;
+    },
+  );
   let listed: string | null | undefined;
   createEffect(
     () => [props.workspace, props.visible] as const,
@@ -235,7 +246,7 @@ export function FileLibrary(props: FileLibraryProps) {
       if (listed !== space) {
         listed = space;
         positions.clear();
-        enter(space, "");
+        enter(visible ? space : null, "");
       } else if (visible) refresh();
       else stopWatching();
     },
@@ -257,6 +268,7 @@ export function FileLibrary(props: FileLibraryProps) {
     window.addEventListener("focus", refresh);
     return () => {
       ++request;
+      ++registration;
       viewport.disconnect();
       stopWatching();
       window.removeEventListener("focus", refresh);

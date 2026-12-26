@@ -37,6 +37,7 @@ import {
   supersededReading,
   type OpenedFile,
 } from "./file_cache";
+import { mergeWorkspaces, restoreWorkspace } from "./workspace_listing";
 import type { LibraryTarget } from "./file_library";
 import { focusEdgeKey, NAVIGATION_KEY } from "./chrome";
 import { focusComposer } from "./focus";
@@ -246,8 +247,8 @@ export function workspaceDocuments(target: DocumentTarget) {
     void api.workspaces().then(
       (records) => {
         if (!visible) return;
-        setSpaces(records);
-        const wanted = target.shell.visit.workspace() ?? records[0]?.id ?? null;
+        setSpaces((held) => mergeWorkspaces(held, records));
+        const wanted = restoreWorkspace(records, target.shell.visit.workspace());
         if (workspace() === null && wanted !== null) activate(wanted);
       },
       (error: unknown) => {
@@ -259,8 +260,7 @@ export function workspaceDocuments(target: DocumentTarget) {
   }
 
   function register(space: WorkspaceInfo): void {
-    setSpaces((held) => [space, ...held.filter((each) => each.id !== space.id)]);
-    activate(space.id);
+    if (visible) setSpaces((held) => mergeWorkspaces([space], held));
   }
 
   async function save(

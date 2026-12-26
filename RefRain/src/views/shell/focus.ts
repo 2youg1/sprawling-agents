@@ -27,6 +27,15 @@ export function focusRoute(): void {
   else target.focus();
 }
 
-export function focusNavigation(): void {
-  document.querySelector<HTMLElement>("#workspace-navigation [data-navigation-heading]")?.focus();
+export function focusNavigation(
+  heading = document.querySelector<HTMLElement>("#workspace-navigation [data-navigation-heading]"),
+): void {
+  const active = document.activeElement;
+  if (
+    active !== null &&
+    heading?.closest("section")?.contains(active) &&
+    active.closest("[hidden], [inert]") === null
+  )
+    return;
+  heading?.focus({ preventScroll: true });
 }

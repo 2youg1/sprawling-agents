@@ -34,6 +34,7 @@ import { workspaceDocuments } from "./documents";
 import { Divider } from "./divider";
 import { FileCanvas } from "./file_canvas";
 import { FileLibrary } from "./file_library";
+import { focusNavigation } from "./focus";
 import type { ShellLayout } from "./layout";
 import { LayoutTools, NavigatorFooter, toolActivity } from "./navigation_actions";
 import { GaugeStrip, PlacePane, SessionPane } from "./panorama";
@@ -220,7 +221,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
         if (navigation === "list" && was !== "list" && was !== "closed" && navOpener?.isConnected) {
           navOpener.focus({ preventScroll: true });
           navOpener = undefined;
-        } else navHeading?.focus({ preventScroll: true });
+        } else if (navHeading !== undefined) focusNavigation(navHeading);
       });
     },
   );
@@ -309,7 +310,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
             file={docs.opened()?.record.id ?? null}
             path={docs.opened()?.record.path}
             visible={files() && navigatorOpen() && props.shell.navigation === "list"}
-            manage={props.shell.navigation === "library"}
+            manage={files() && navigatorOpen() && props.shell.navigation === "library"}
             bindBack={(back) => {
               backFolder = back;
             }}
@@ -317,10 +318,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
               docs.activate(id);
               inNavigation("list");
             }}
-            onRegister={(space) => {
-              docs.register(space);
-              inNavigation("list");
-            }}
+            onRegister={docs.register}
             onOpen={docs.chooseFile}
           />
         </div>
