@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import { createUniqueId, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import Glyph from "../parts/glyph.solid";
 import { PHASE_FILL } from "../runs/phase";
 import type { TableLook } from "./table";
@@ -12,7 +12,6 @@ import "./table.solid.css";
 const COUNT = "refrain-building-count inline-flex items-center gap-tight font-mono figure";
 
 export default function TableLookView(look: TableLook) {
-  const uid = createUniqueId();
   return (
     <section class="@container/table flex w-full min-w-0 flex-col" aria-label={look.label}>
       <div
@@ -46,7 +45,7 @@ export default function TableLookView(look: TableLook) {
                   type={row().wire.type}
                   aria-pressed={row().wire["aria-pressed"] ? "true" : "false"}
                   aria-label={row().wire["aria-label"]}
-                  aria-describedby={`${uid}-latest-${row().key}`}
+                  aria-describedby={row().wire["aria-describedby"]}
                   onClick={() => row().wire.onclick()}
                   class={[
                     "flex w-full min-w-0 flex-wrap items-center gap-x-base gap-y-tight py-snug pr-snug text-left text-note",
@@ -62,13 +61,8 @@ export default function TableLookView(look: TableLook) {
                       {row().guide}
                     </span>
                     <span class="flex min-w-0 flex-col wrap-anywhere">
-                      <span class="min-w-0 font-mono font-label text-text">
-                        {row().name}
-                      </span>
-                      <span
-                        class="min-w-0 font-mono text-note text-text-quiet"
-                        title={row().path}
-                      >
+                      <span class="min-w-0 font-mono font-label text-text">{row().name}</span>
+                      <span class="min-w-0 font-mono text-note text-text-quiet" title={row().path}>
                         {row().path}
                       </span>
                     </span>
@@ -77,7 +71,9 @@ export default function TableLookView(look: TableLook) {
                         <Glyph name="hand" size="sm" />
                         {String(row().waiting)}
                       </span>
-                      <span class={[COUNT, row().working === 0 ? "text-text-quiet" : "text-accent"]}>
+                      <span
+                        class={[COUNT, row().working === 0 ? "text-text-quiet" : "text-accent"]}
+                      >
                         <Glyph name="pulse" size="sm" />
                         {String(row().working)}
                       </span>
@@ -86,7 +82,7 @@ export default function TableLookView(look: TableLook) {
                         {String(row().done)}
                       </span>
                       <span
-                        id={`${uid}-latest-${row().key}`}
+                        id={row().wire["aria-describedby"]}
                         class="min-w-0 wrap-anywhere figure text-text-quiet"
                       >
                         {row().latest}

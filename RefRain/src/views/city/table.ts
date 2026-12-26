@@ -90,11 +90,13 @@ export interface TableRowLook {
     readonly type: "button";
     readonly "aria-pressed": boolean;
     readonly "aria-label": string;
+    readonly "aria-describedby": string;
     readonly onclick: () => void;
   };
 }
 
 export interface TableSeat {
+  readonly uid: string;
   readonly city: CityAnswer;
   readonly runs: readonly BoardRun[];
   readonly now: number;
@@ -116,7 +118,7 @@ export function lookOf(seat: TableSeat, onPick: (addr: Address | null) => void):
       label: fill(say(lang, "runs_minus"), { n: String(fold.minutes) }),
     })),
     now: say(lang, "runs_now"),
-    rows: tableOf(seat.city.buildings, seat.runs).map((row) => {
+    rows: tableOf(seat.city.buildings, seat.runs).map((row, at) => {
       const name = row.addr === "hall" ? say(lang, "city_hall") : row.addr;
       const path =
         folder === ""
@@ -148,6 +150,7 @@ export function lookOf(seat: TableSeat, onPick: (addr: Address | null) => void):
         wire: {
           type: "button",
           "aria-pressed": row.addr === seat.picked,
+          "aria-describedby": `${seat.uid}-latest-${String(at)}`,
           "aria-label": fill(say(lang, "city_table_row"), {
             name,
             path,

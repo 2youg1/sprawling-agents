@@ -13,9 +13,9 @@ export type PortProps = PanelLook;
 export default function CityPanelLook(look: PanelLook) {
   return (
     <>
-      <div class={"flex flex-col gap-base"}>
-        <div class={"flex items-baseline gap-snug"}>
-          <h2 class={"min-w-0 flex-1 truncate text-heading font-heading"}>{look.name}</h2>
+      <div class={"flex min-w-0 flex-col gap-base wrap-anywhere"}>
+        <div class={"flex flex-wrap items-baseline gap-snug"}>
+          <h2 class={"min-w-0 grow text-heading font-heading"}>{look.name}</h2>
           <Button label={look.close.label} tone={"quiet"} onPress={look.close.onPress} />
         </div>
         {look.badges.length > 0 ? (
@@ -40,7 +40,7 @@ export default function CityPanelLook(look: PanelLook) {
         <a
           {...look.enter.wire}
           class={
-            "inline-flex h-control items-center self-start rounded-control bg-accent px-base text-label text-on-accent transition-colors ease-leave hover:bg-accent-hover hover:ease-arrive"
+            "inline-flex min-h-control max-w-full items-center self-start rounded-control bg-accent px-base py-tight text-label text-on-accent transition-colors ease-leave hover:bg-accent-hover hover:ease-arrive"
           }
         >
           {look.enter.label}

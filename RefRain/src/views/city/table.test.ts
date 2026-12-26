@@ -89,6 +89,7 @@ test("the same building button opens and closes its details without losing its f
     for (const picked of [null, addr]) {
       const view = lookOf(
         {
+          uid: "table",
           city: {
             active: 0,
             frozen: 0,
@@ -114,4 +115,37 @@ test("the same building button opens and closes its details without losing its f
     }
   }
   expect(answers).toEqual([addr, null, addr, null]);
+});
+
+test("a building's activity has one distinct reference across prefixes and tables", () => {
+  const names = ["atlas", "atlas east", "atlas-east", "atlas%20east", "atlas east wing"];
+  const rows = ["wide", "narrow"].flatMap(
+    (uid) =>
+      lookOf(
+        {
+          uid,
+          city: {
+            active: 0,
+            frozen: 0,
+            buildings: names.map((name) => building(name, name === "atlas east")),
+            runs: [],
+            pursuits: [],
+            halted: [],
+          },
+          now: 0,
+          runs: [],
+          lang: "en",
+          picked: null,
+          cityFolder: "/local/guides",
+        },
+        () => {},
+      ).rows,
+  );
+  const references = rows.map((row) => row.wire["aria-describedby"]);
+  expect(rows).toHaveLength(names.length * 2);
+  for (const row of rows) {
+    expect(row.wire["aria-describedby"]).toMatch(/^\S+$/u);
+    expect(row.wire["aria-label"]).toContain("/local/guides/" + row.name);
+  }
+  expect(new Set(references).size).toBe(rows.length);
 });

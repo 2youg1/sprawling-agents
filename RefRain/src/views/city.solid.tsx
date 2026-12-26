@@ -86,7 +86,7 @@ export default function CityPage(props: CityPageProps) {
       }
     >
       <Bar />
-      <div class="grid grid-cols-11 items-start gap-x-gutter gap-y-wide narrow:grid-cols-1">
+      <div class="grid grid-cols-11 items-start gap-x-gutter gap-y-wide narrow:grid-cols-1 narrow:pb-above-rail">
         <section
           class={[
             "flex min-w-0 flex-col gap-base narrow:col-span-full",

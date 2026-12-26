@@ -10847,6 +10847,10 @@
     "en": "city · the building table at a phone's width",
     "zh": "城市 · 手机宽度下的楼表"
   },
+  "gallery_city_panel_narrow": {
+    "en": "city · a long building name in the narrow details pane",
+    "zh": "城市 · 窄详情栏里的长楼名"
+  },
   "recover_e_path_not_found": {
     "en": "Check the path against the city's tree; paths are relative to the city root.",
     "zh": "对照城市里的目录树核对这条路径；路径从城市的根目录算起。"
