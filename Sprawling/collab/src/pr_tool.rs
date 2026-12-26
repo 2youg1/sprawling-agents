@@ -207,8 +207,8 @@ impl PrDesk {
         result.insert(
             "next".to_owned(),
             Value::String(
-                "After this run, check for pr_merged, pr_rejected or a new pr_opened. \
-                 Only pr_merged confirms the merge."
+                "After this run, check the ledger for a merge, rejection or new review request. \
+                 Only a merge record confirms landing."
                     .to_owned(),
             ),
         );
@@ -241,7 +241,7 @@ impl PrTool {
                 "`open` to offer your work, `list` to see what is waiting, `check` to run \
                  someone else's done check. For tested admission, first run the tests with \
                  exec.check set to the commit from list. A positive check submits the review. \
-                 Only pr_merged confirms the merge after the run ends.",
+                 Only a later merge record confirms landing.",
             ),
             ("branch", "string", "check only: the branch you looked at"),
             (

@@ -221,15 +221,12 @@ impl RunWorker {
             },
         )?;
 
-        let settled = self
-            .settle_requests(&site, &at, &desks.pr, &checks)
-            .and_then(|()| {
-                if driven.is_ok() {
-                    self.finish_work(&site, &at)
-                } else {
-                    Ok(())
-                }
-            });
+        let settled = if driven.is_ok() {
+            self.settle_requests(&site, &at, &desks.pr, &checks)
+                .and_then(|()| self.finish_work(&site, &at))
+        } else {
+            Ok(())
+        };
         let released = if settled.is_ok() && driven.is_ok() {
             self.retire_checkout(site.lease.take())
         } else {

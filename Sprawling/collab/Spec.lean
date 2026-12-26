@@ -169,7 +169,7 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 - `pr list` 的每条请求也返回 `commit`。分支更新后，同名分支上的检查须指向新提交。选择 `tested` 的检查者把该值作为 `exec.check` 声明所测的对象。
 
 - `pr check` 一次调用提交评审，检查者不用再发合并命令。通过验证后排入合并处理，答复写 `status = pending_admission`、`verified_by` 与 `reviewed_commit`。拒绝时写 `status = rejected`、`why` 与 `reviewed_commit`。两种答复都保留布尔字段 `merged = false`，因为调用当时尚未合并。同一请求交过评审就从本次 run 的待审列表移走，不能再投第二次。
-- 运行结束后才判准入和落地。只有 `pr_merged` 确认合并，`pr_rejected` 给出拒因，分支更新时新的 `pr_opened` 指向下一次要看的提交。
+- 驱动正常返回后才判准入和落地。驱动出错时舍弃本次暂存的评审，已有候选仍待审。只有 `pr_merged` 确认合并，`pr_rejected` 给出拒因，分支更新时新的 `pr_opened` 指向下一次要看的提交。
 - typestate 是走过的：`check` 内部真的造 `Claim`、`verified(true, self.who)`、`Pr::open(..).verified(&artifact)`，实现者不自测被检查两次：工具先拒（`E_GATE_DENIED`），类型再拒。
 - 同一项目与分支的新 `pr_opened` 替换待审提交；并发评审只对仍在等待的那个提交生效。被判的是一个 commit 而不是一条分支：`OpenRequest.commit` 记下开请求那一刻分支站在哪里，Artifact 的 digest 由它派生，看过一个 commit 的人没有为后一个背书。`pr_merged` 同时携被审的与落地的两个 commit，一个键装两个事实，Ledger 的链就断在 merge 这一步；`merged_payload` 是这一行唯一的成形处。
 - 三条记录的形状留在 collab，因为它们的键里有 `NodeId`。没有树的 run 说得出自己没有：`open` 报 `E_TOOL_UNAVAILABLE` 并指向要审查的楼。谁得到树由楼说了算（`RULES.toml` 的 `review = true`，见 `Sprawling/city/Spec.lean` §8-2；D4）。
