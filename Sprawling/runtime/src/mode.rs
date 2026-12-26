@@ -188,17 +188,19 @@ pub fn admits(policy: &RunPolicy, produced: &Produced) -> Admission {
 }
 
 fn admits_evidence(required: AdmissionRequirement, produced: &Produced) -> Admission {
+    const REVIEW_AGAIN: &str = "ask the author to offer the work again with pr open, then use \
+        pr list and run the tests with exec.check set to the listed commit";
     match required {
         AdmissionRequirement::Standing => Admission::Lands,
         AdmissionRequirement::Tested => match produced.tests_passed {
             Some(true) => Admission::Lands,
             Some(false) => Admission::Refused {
                 because: "a declared test of the reviewed commit did not return a successful exit",
-                alternative: "inspect its result and run the tests for the current candidate again",
+                alternative: REVIEW_AGAIN,
             },
             None => Admission::Refused {
                 because: "no tests were recorded for this candidate",
-                alternative: "use pr list and set exec.check to the full commit when running the asset's tests",
+                alternative: REVIEW_AGAIN,
             },
         },
         AdmissionRequirement::ContractKept => {
@@ -319,6 +321,24 @@ mod tests {
         RunPolicy {
             admit,
             ..RunPolicy::of(Mode::Work)
+        }
+    }
+
+    #[test]
+    fn a_rejected_candidate_needs_another_offer_before_its_tests() {
+        for tests_passed in [None, Some(false)] {
+            let produced = Produced {
+                tests_passed,
+                ..Produced::default()
+            };
+            let Admission::Refused { alternative, .. } =
+                admits(&work(AdmissionRequirement::Tested), &produced)
+            else {
+                panic!("missing or failing evidence admitted the candidate");
+            };
+            let (before, after) = alternative.split_once("pr list").unwrap();
+            assert!(before.contains("pr open"), "{alternative}");
+            assert!(after.contains("exec.check"), "{alternative}");
         }
     }
 

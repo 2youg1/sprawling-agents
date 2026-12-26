@@ -161,22 +161,29 @@ impl PrDesk {
             )
             .with_recovery("say whether the node's own done check passed, as true or false")
         })?;
+        let mut result = Map::new();
+        result.insert("branch".to_owned(), Value::String(branch.to_owned()));
+        result.insert(
+            "reviewed_commit".to_owned(),
+            Value::String(request.commit.clone()),
+        );
+        result.insert("merged".to_owned(), Value::Bool(false));
         if !passed {
             let why = args
                 .get("why")
                 .and_then(Value::as_str)
                 .unwrap_or("the done check did not pass")
                 .to_owned();
-            let mut result = Map::new();
-            result.insert("branch".to_owned(), Value::String(branch.to_owned()));
-            result.insert("merged".to_owned(), Value::Bool(false));
+            result.insert("status".to_owned(), Value::String("rejected".to_owned()));
             result.insert("why".to_owned(), Value::String(why.clone()));
+            let receipt = Payload::new(result)?;
+            self.open.retain(|held| held != &request);
             self.effects.push(PrEffect::Rejected {
                 request,
                 by: self.who.clone(),
                 why,
             });
-            return Payload::new(result);
+            return Ok(receipt);
         }
 
         let digest = B3Hash::digest(request.commit.as_bytes());
@@ -193,19 +200,29 @@ impl PrDesk {
             request.branch.clone(),
         )?;
         let verified = pending.verified(&artifact)?;
-        let mut result = Map::new();
-        result.insert("branch".to_owned(), Value::String(branch.to_owned()));
-        result.insert("merged".to_owned(), Value::Bool(true));
+        result.insert(
+            "status".to_owned(),
+            Value::String("pending_admission".to_owned()),
+        );
+        result.insert(
+            "next".to_owned(),
+            Value::String(
+                "After this run, check for pr_merged, pr_rejected or a new pr_opened. \
+                 Only pr_merged confirms the merge."
+                    .to_owned(),
+            ),
+        );
         result.insert(
             "verified_by".to_owned(),
             Value::String(verified.verified_by().to_owned()),
         );
-        self.open.retain(|held| held.branch != request.branch);
+        let receipt = Payload::new(result)?;
+        self.open.retain(|held| held != &request);
         self.effects.push(PrEffect::Merged {
             request,
             by: self.who.clone(),
         });
-        Payload::new(result)
+        Ok(receipt)
     }
 }
 
@@ -222,7 +239,9 @@ impl PrTool {
                 "action",
                 "string",
                 "`open` to offer your work, `list` to see what is waiting, `check` to run \
-                 someone else's done check. For tested admission, run the tests with exec.check set to the commit from list first",
+                 someone else's done check. For tested admission, first run the tests with \
+                 exec.check set to the commit from list. A positive check submits the review. \
+                 Only pr_merged confirms the merge after the run ends.",
             ),
             ("branch", "string", "check only: the branch you looked at"),
             (

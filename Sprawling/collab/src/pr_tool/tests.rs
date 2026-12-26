@@ -36,7 +36,7 @@ fn call(args: Value) -> ToolCall {
 }
 
 #[test]
-fn a_check_that_passes_merges_and_one_that_fails_records_why() {
+fn a_positive_check_waits_for_admission() {
     let (checker, desk) = tool("lab/tests", None, vec![request("tree-a", "lab/room1")]);
     let outcome = checker
         .invoke(&call(serde_json::json!({
@@ -45,19 +45,22 @@ fn a_check_that_passes_merges_and_one_that_fails_records_why() {
             "passed": true,
         })))
         .unwrap();
+    let receipt = outcome.result.as_map();
+    assert_eq!(receipt["merged"], false);
+    assert_eq!(receipt["status"], "pending_admission");
     assert_eq!(
-        outcome
-            .result
-            .as_map()
-            .get("merged")
-            .and_then(Value::as_bool),
-        Some(true)
+        receipt["reviewed_commit"],
+        request("tree-a", "lab/room1").commit
     );
+    assert_eq!(receipt["verified_by"], "lab/tests");
     let effects = desk.lock().unwrap().take_effects();
     assert!(matches!(effects[0], PrEffect::Merged { .. }));
+}
 
+#[test]
+fn a_negative_check_rejects_the_reviewed_commit() {
     let (second, desk) = tool("lab/tests", None, vec![request("tree-b", "lab/room1")]);
-    second
+    let outcome = second
         .invoke(&call(serde_json::json!({
             "action": "check",
             "branch": "tree-b",
@@ -65,6 +68,22 @@ fn a_check_that_passes_merges_and_one_that_fails_records_why() {
             "why": "the tests do not run",
         })))
         .unwrap();
+    let listed = second
+        .invoke(&call(serde_json::json!({"action":"list"})))
+        .unwrap();
+    assert_eq!(listed.result.as_map()["requests"], serde_json::json!([]));
+    let again = second.invoke(&call(serde_json::json!({
+        "action": "check", "branch": "tree-b", "passed": true
+    })));
+    assert_eq!(again.unwrap_err().code(), &AxCode::InvalidArgs);
+    let receipt = outcome.result.as_map();
+    assert_eq!(receipt["merged"], false);
+    assert_eq!(receipt["status"], "rejected");
+    assert_eq!(
+        receipt["reviewed_commit"],
+        request("tree-b", "lab/room1").commit
+    );
+    assert_eq!(receipt["why"], "the tests do not run");
     let effects = desk.lock().unwrap().take_effects();
     match &effects[0] {
         PrEffect::Rejected { why, .. } => assert_eq!(why, "the tests do not run"),

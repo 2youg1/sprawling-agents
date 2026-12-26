@@ -199,7 +199,7 @@ fn test_evidence_belongs_to_the_declared_reviewed_commit() {
         let mut args = serde_json::json!({ "command": command });
         if let Some(scope) = scope {
             args["check"] = match scope {
-                "candidate" => commit.into(),
+                "candidate" => commit.clone().into(),
                 "other" => "b".repeat(40).into(),
                 _ => scope.into(),
             };
@@ -237,37 +237,46 @@ fn test_evidence_belongs_to_the_declared_reviewed_commit() {
             })
             .unwrap();
         let events = runtime::replay::verify_ledger_dir(&report.ledger_dir).unwrap();
-        let result = events
+        let records = events
             .raw_lines()
             .iter()
             .map(|line| EventRecord::parse_line(line).unwrap())
-            .find(|record| {
-                record.kind() == EventKind::ToolResult
-                    && record.data().as_map()["tool_use_id"] == "tu_check"
-            })
-            .unwrap();
+            .collect::<Vec<_>>();
+        let result = |id: &str| {
+            records
+                .iter()
+                .find(|record| {
+                    record.kind() == EventKind::ToolResult
+                        && record.data().as_map()["tool_use_id"] == id
+                })
+                .unwrap()
+        };
         assert_eq!(
-            result
-                .data()
-                .as_map()
-                .get("result")
-                .and_then(|data| data.get("exit_code"))
-                .and_then(serde_json::Value::as_i64),
-            Some(0),
+            result("tu_check").data().as_map()["result"]["exit_code"],
+            0,
             "the command really returned a zero status"
         );
-        let decisions = events
-            .raw_lines()
+        let decisions = records
             .iter()
-            .map(|line| EventRecord::parse_line(line).unwrap().kind())
-            .filter(|kind| matches!(kind, EventKind::PrMerged | EventKind::PrRejected))
+            .filter(|record| matches!(record.kind(), EventKind::PrMerged | EventKind::PrRejected))
             .collect::<Vec<_>>();
         let expected = if scope == Some("candidate") {
             EventKind::PrMerged
         } else {
             EventKind::PrRejected
         };
-        assert_eq!(decisions, [expected], "check target {scope:?}");
+        assert_eq!(decisions.len(), 1, "check target {scope:?}");
+        assert_eq!(decisions[0].kind(), expected, "check target {scope:?}");
+        assert!(checker.collaborating.requests.is_empty());
+        let vote = result("tu_vote");
+        assert!(vote.seq() < decisions[0].seq());
+        let receipt = &vote.data().as_map()["result"];
+        assert_eq!(
+            receipt["merged"], false,
+            "settlement later recorded {expected:?}"
+        );
+        assert_eq!(receipt["status"], "pending_admission");
+        assert_eq!(receipt["reviewed_commit"], commit);
         assert_eq!(
             std::fs::read_to_string(dir.path().join("lab/room1/notes.md")).unwrap(),
             if scope == Some("candidate") {
