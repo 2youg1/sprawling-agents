@@ -113,6 +113,7 @@ impl PrDesk {
                 Value::String(request.node.as_str().to_owned()),
             );
             row.insert("branch".to_owned(), Value::String(request.branch.clone()));
+            row.insert("commit".to_owned(), Value::String(request.commit.clone()));
             row.insert(
                 "implementer".to_owned(),
                 Value::String(request.implementer.clone()),
@@ -221,7 +222,7 @@ impl PrTool {
                 "action",
                 "string",
                 "`open` to offer your work, `list` to see what is waiting, `check` to run \
-                 someone else's done check",
+                 someone else's done check. For tested admission, run the tests with exec.check set to the commit from list first",
             ),
             ("branch", "string", "check only: the branch you looked at"),
             (

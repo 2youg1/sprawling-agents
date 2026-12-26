@@ -24,13 +24,12 @@ fn branch_opened(ledger_dir: &Path) -> String {
     found.expect("opening a request leaves a record naming the branch")
 }
 
-#[test]
-fn work_in_a_review_building_reaches_it_only_after_someone_else_checks_it() {
-    let dir = tempfile::tempdir().unwrap();
+fn offered(dir: &tempfile::TempDir) -> (InitReport, String, String) {
     let report = crate::worker::fixture::init_city(dir.path()).unwrap();
     let building = dir.path().join("lab");
     std::fs::create_dir_all(building.join("room1")).unwrap();
     std::fs::create_dir_all(building.join("room2")).unwrap();
+    std::fs::write(building.join("room2/check.txt"), "fixture").unwrap();
     lay_rules(dir.path(), "lab", &ordinary_rules("review = true\n"));
     let note = building.join("room1").join("notes.md");
     std::fs::create_dir_all(note.parent().unwrap()).unwrap();
@@ -87,6 +86,23 @@ fn work_in_a_review_building_reaches_it_only_after_someone_else_checks_it() {
     );
 
     let branch = branch_opened(&report.ledger_dir);
+    let commit = worker
+        .collaborating
+        .requests
+        .iter()
+        .find(|pr| pr.branch == branch)
+        .unwrap()
+        .commit
+        .clone();
+    (report, branch, commit)
+}
+
+#[test]
+fn work_in_a_review_building_reaches_it_only_after_someone_else_checks_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (report, branch, _) = offered(&dir);
+    let building = dir.path().join("lab");
+    let note = building.join("room1/notes.md");
     let project =
         storage::ProjectRepository::at(dir.path(), &Address::parse("lab").unwrap()).unwrap();
     let private = git2::Repository::open(project.root()).unwrap();
@@ -111,7 +127,6 @@ fn work_in_a_review_building_reaches_it_only_after_someone_else_checks_it() {
             "independent change",
         )
         .unwrap();
-    drop(worker);
     for pass in [b"first review".as_slice(), b"renewed review".as_slice()] {
         let (base_url, _provider) = fake_openai(
             &["m-local"],
@@ -164,4 +179,102 @@ fn work_in_a_review_building_reaches_it_only_after_someone_else_checks_it() {
         .join("\n");
     assert!(history.contains("worktree_opened"));
     assert!(history.contains("pr_merged"));
+}
+
+#[test]
+fn test_evidence_belongs_to_the_declared_reviewed_commit() {
+    for scope in [None, Some("work"), Some("other"), Some("candidate")] {
+        let dir = tempfile::tempdir().unwrap();
+        let (report, branch, commit) = offered(&dir);
+        std::fs::write(
+            dir.path().join("lab/.sprawling/CONFIG.toml"),
+            "[sandbox]\narm = \"copied_tree\"\n",
+        )
+        .unwrap();
+        let command = if cfg!(windows) {
+            "cmd /C type check.txt"
+        } else {
+            "cat check.txt"
+        };
+        let mut args = serde_json::json!({ "command": command });
+        if let Some(scope) = scope {
+            args["check"] = match scope {
+                "candidate" => commit.into(),
+                "other" => "b".repeat(40).into(),
+                _ => scope.into(),
+            };
+        }
+        let (base_url, _provider) = fake_openai(
+            &["m-local"],
+            vec![
+                tool_completion("inspecting", "tu_check", "exec", args),
+                tool_completion(
+                    "checking",
+                    "tu_vote",
+                    "pr",
+                    serde_json::json!({
+                        "action": "check", "branch": branch, "passed": true,
+                    }),
+                ),
+                completion("checked", None),
+            ],
+        );
+        let mut checker = worker_with_provider(dir.path(), &base_url, "m-local").unwrap();
+        let mut policy = kernel::RunPolicy::of(kernel::Mode::Work);
+        policy.admit = kernel::AdmissionRequirement::Tested;
+        checker
+            .handle(wire::Command::Dispatch {
+                addr: Address::parse("lab/room2").unwrap(),
+                task: "check the notes".to_owned(),
+                goal: "check the offered commit".to_owned(),
+                policy,
+                idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"test"),
+                session: None,
+                resume: None,
+                images: Vec::new(),
+                effort: None,
+                model: None,
+            })
+            .unwrap();
+        let events = runtime::replay::verify_ledger_dir(&report.ledger_dir).unwrap();
+        let result = events
+            .raw_lines()
+            .iter()
+            .map(|line| EventRecord::parse_line(line).unwrap())
+            .find(|record| {
+                record.kind() == EventKind::ToolResult
+                    && record.data().as_map()["tool_use_id"] == "tu_check"
+            })
+            .unwrap();
+        assert_eq!(
+            result
+                .data()
+                .as_map()
+                .get("result")
+                .and_then(|data| data.get("exit_code"))
+                .and_then(serde_json::Value::as_i64),
+            Some(0),
+            "the command really returned a zero status"
+        );
+        let decisions = events
+            .raw_lines()
+            .iter()
+            .map(|line| EventRecord::parse_line(line).unwrap().kind())
+            .filter(|kind| matches!(kind, EventKind::PrMerged | EventKind::PrRejected))
+            .collect::<Vec<_>>();
+        let expected = if scope == Some("candidate") {
+            EventKind::PrMerged
+        } else {
+            EventKind::PrRejected
+        };
+        assert_eq!(decisions, [expected], "check target {scope:?}");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("lab/room1/notes.md")).unwrap(),
+            if scope == Some("candidate") {
+                "after\n"
+            } else {
+                "before\n"
+            }
+        );
+    }
 }

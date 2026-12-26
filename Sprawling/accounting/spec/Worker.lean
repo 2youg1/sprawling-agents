@@ -6,6 +6,8 @@
 /-!
 # accounting::worker
 
+处理审查合并时，工作线程按候选提交分别记本次 run 已派发的检查与已有零退出码的检查。普通 `exec` 成功不能让无关的候选通过 `tested`，一次失败的日常查询也不推翻已有的测试证据。拒绝、超时、仅得后台句柄都不算通过。另一个分支、更新后的提交和另一个 run 均不能继承这份记录。
+
 规定 `Sprawling/accounting/src/worker.rs` 与 `Sprawling/accounting/src/worker/hands.rs`：城的唯一写者，和它从外面收下的手。本文件是 `Sprawling/accounting/Spec.lean` 的一个分部；下面每一节保留它在 accounting 规格里的标签 §8-n，别处引作 `Sprawling/accounting/Spec.lean §8-n`，决定引作 `accounting D<n>`。
 -/
 

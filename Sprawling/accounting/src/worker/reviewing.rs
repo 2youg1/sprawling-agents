@@ -116,7 +116,7 @@ impl RunWorker {
         site: &Site,
         at: &Assignment,
         pr: &std::sync::Arc<std::sync::Mutex<collab::PrDesk>>,
-        produced: &runtime::Produced,
+        checks: &super::driving::ReviewChecks,
     ) -> Result<(), AxError> {
         let (addr, who, run_id) = (&at.addr, site.who.as_str(), site.run_id);
         let write_root = site.write_root.as_path();
@@ -147,10 +147,14 @@ impl RunWorker {
                         continue;
                     }
                     collab::PrEffect::Merged { mut request, by } => {
+                        let produced = runtime::Produced {
+                            tests_passed: checks.passed(&request.commit),
+                            ..runtime::Produced::default()
+                        };
                         if let runtime::Admission::Refused {
                             because,
                             alternative,
-                        } = runtime::admits(&at.policy, produced)
+                        } = runtime::admits(&at.policy, &produced)
                         {
                             self.record_for(
                                 run_id,

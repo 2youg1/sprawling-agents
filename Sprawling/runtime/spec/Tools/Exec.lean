@@ -6,6 +6,8 @@
 /-!
 # runtime::tools::exec
 
+调用可附 `check`。未给时保持原有命令行为和答复。只收 `work` 或完整提交号，其他值在启动进程前拒绝。已声明的检查在成功取得的工具答复中带回同一个目标。只有本次命令自身的 `exit_code` 说明本次退出，后台句柄、后台成员、信号和拒绝均不能提供成功退出。这个字段不改变命令、工作目录、权限、时限与隔离方式，也不替调用者检出提交或证明测试覆盖范围。
+
 规定 `tools::exec`、`tools::exec::outcome`、`tools::exec::shell`、`tools::exec::confinement`、`tools::exec::yielding`（`Sprawling/runtime/src/` 下同名的文件）。exec 的三臂、宿主进程沙箱、派出的命令降一级与环境声明。本文件是 `Sprawling/runtime/Spec.lean` 的一个分部；下面每一节保留它在 runtime 规格里的标签 §8-n，别处引作 `Sprawling/runtime/Spec.lean §8-n`。
 
 除末尾的亲和申请模型与 D95 的上限判定外，这一分部是说明文档，不是形式规格；它写下的接口形状与取舍由 Rust 的类型与 `tools::exec`、`backlog` 旁的测试守住（`Sprawling/runtime/Spec.lean` §16）。

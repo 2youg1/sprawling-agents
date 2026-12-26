@@ -21,7 +21,7 @@ pub fn dev_entry() -> CatalogEntry {
                     tests next to the code - in that order, and before you change any of them. \
                     Where the implementation would differ from the SPEC, the SPEC changes first \
                     and says why.\n\nThe User chooses what a change must prove before it is \
-                    merged:\n- tested: the asset's own tests ran and passed.\n- contract_kept: \
+                    merged:\n- tested: the asset's own tests ran and passed. Use pr list and set exec.check to the commit you tested.\n- contract_kept: \
                     the asset's observable contract did not move.\n- double_validated: the change \
                     holds on held-in and on held-out evidence.\nAnd where it lands: \
                     ordinary work takes the building's own road, while an experiment works in a \
@@ -193,12 +193,12 @@ fn admits_evidence(required: AdmissionRequirement, produced: &Produced) -> Admis
         AdmissionRequirement::Tested => match produced.tests_passed {
             Some(true) => Admission::Lands,
             Some(false) => Admission::Refused {
-                because: "the asset's own tests did not pass",
-                alternative: "fix the asset or the test, then offer it again",
+                because: "a declared test of the reviewed commit did not return a successful exit",
+                alternative: "inspect its result and run the tests for the current candidate again",
             },
             None => Admission::Refused {
-                because: "the asset has no tests of its own",
-                alternative: "write the test that would fail if this asset broke",
+                because: "no tests were recorded for this candidate",
+                alternative: "use pr list and set exec.check to the full commit when running the asset's tests",
             },
         },
         AdmissionRequirement::ContractKept => {

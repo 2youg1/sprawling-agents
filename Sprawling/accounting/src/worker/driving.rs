@@ -113,6 +113,43 @@ impl Sieving {
     }
 }
 
+#[derive(Default)]
+pub(in crate::worker) struct ReviewChecks {
+    unresolved: std::collections::BTreeMap<kernel::GitOid, u64>,
+}
+
+impl ReviewChecks {
+    fn started(&mut self, call: &kernel::ToolCall) {
+        if let Ok(Some(kernel::tool::CheckTarget::Candidate(commit))) = call.check_target() {
+            let remaining = self.unresolved.entry(commit).or_default();
+            *remaining = remaining.saturating_add(1);
+        }
+    }
+
+    fn returned(&mut self, call: &kernel::ToolCall, result: &kernel::Payload) {
+        let Ok(Some(kernel::tool::CheckTarget::Candidate(commit))) = call.check_target() else {
+            return;
+        };
+        let fields = result.as_map();
+        if fields
+            .get("check")
+            .and_then(serde_json::Value::as_str)
+            .and_then(kernel::GitOid::parse)
+            == Some(commit)
+            && fields.get("exit_code").and_then(serde_json::Value::as_i64) == Some(0)
+            && let Some(remaining) = self.unresolved.get_mut(&commit)
+        {
+            *remaining = remaining.saturating_sub(1);
+        }
+    }
+
+    pub(in crate::worker) fn passed(&self, commit: &str) -> Option<bool> {
+        self.unresolved
+            .get(&kernel::GitOid::parse(commit)?)
+            .map(|remaining| *remaining == 0)
+    }
+}
+
 pub struct Driven {
     pub outcome: Result<runtime::Run<runtime::run::Frozen>, AxError>,
 
@@ -120,7 +157,7 @@ pub struct Driven {
 
     pub checkpointed: Vec<String>,
 
-    pub ran: (u32, u32),
+    pub(in crate::worker) checks: ReviewChecks,
 
     pub raised: Vec<kernel::ApprovalItem>,
 

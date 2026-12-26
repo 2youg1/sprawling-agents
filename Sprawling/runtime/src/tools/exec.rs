@@ -71,6 +71,7 @@ impl ExecTool {
                 "type": "object",
                 "properties": {
                     COMMAND: { "type": "string", "description": "the command to execute" },
+                    "check": { "type": "string", "description": "Only for tests. Declare work for this task, or the full commit from pr list for the candidate you are testing. Does not check it out or change the working directory." },
                     PYTHON: { "type": "string", "description": "a Python script to run instead \
                         of a command: a short script against the standard library - pathlib, \
                         difflib, re, itertools, collections - with no classes, no exception \
@@ -239,6 +240,7 @@ impl Tool for ExecTool {
             )));
         }
         crate::mode::mode_admits(&self.setup.policy.now(), kernel::ToolName::EXEC)?;
+        let check = call.check_target()?;
         let placement = parse_placement(call.args.as_map())?.opened_by(&self.setup)?;
         let answer = match parse_arm(call.args.as_map())? {
             ExecArm::Shell { text } if self.setup.shell == Shell::Absent => {
@@ -252,7 +254,13 @@ impl Tool for ExecTool {
         }?;
         let finished = self.backlog.harvest(self.setup.run)?;
         held(&self.confinement)?.reaped(&finished);
-        with_backlog(answer, finished)
+        let mut answer = with_backlog(answer, finished)?;
+        if let Some(target) = check {
+            let mut fields = answer.result.into_map();
+            fields.insert("check".to_owned(), Value::String(target.to_string()));
+            answer.result = Payload::new(fields)?;
+        }
+        Ok(answer)
     }
 }
 

@@ -81,3 +81,15 @@ fn a_run_without_a_tree_has_nothing_to_offer_and_says_so() {
     assert_eq!(refusal.code(), &AxCode::ToolUnavailable);
     assert!(refusal.recovery().contains("review"));
 }
+
+#[test]
+fn the_request_list_carries_the_commit_a_reviewer_can_check() {
+    let open = request("tree-a", "lab/room1");
+    let expected = open.commit.clone();
+    let (checker, _) = tool("lab/tests", None, vec![open]);
+    let result = checker
+        .invoke(&call(serde_json::json!({ "action": "list" })))
+        .unwrap()
+        .result;
+    assert_eq!(result.as_map()["requests"][0]["commit"], expected);
+}

@@ -201,7 +201,7 @@ impl RunWorker {
             outcome: driven,
             adapter: home,
             checkpointed: _,
-            ran,
+            checks,
             mut raised,
             workbench,
         } = driven;
@@ -221,22 +221,8 @@ impl RunWorker {
             },
         )?;
 
-        let produced = {
-            let (ok, failed) = ran;
-            runtime::Produced {
-                tests_passed: if ok == 0 && failed == 0 {
-                    None
-                } else {
-                    Some(failed == 0)
-                },
-
-                contract_moved: false,
-                held_in: None,
-                held_out: None,
-            }
-        };
         let settled = self
-            .settle_requests(&site, &at, &desks.pr, &produced)
+            .settle_requests(&site, &at, &desks.pr, &checks)
             .and_then(|()| {
                 if driven.is_ok() {
                     self.finish_work(&site, &at)

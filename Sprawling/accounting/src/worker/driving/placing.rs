@@ -14,7 +14,7 @@ use runtime::{
     Admitted, Catalog, ConcurrentInvoke, ReadShown, RuleCandidates, RuleContext, ToolTool,
 };
 
-use super::Sieving;
+use super::{ReviewChecks, Sieving};
 use crate::prompt_chain::RuleDelivery;
 
 pub(super) struct Checkpointing {
@@ -55,7 +55,7 @@ pub(super) struct Placing<'f> {
 
     next: u64,
 
-    ran: (u32, u32),
+    checks: ReviewChecks,
     checkpointing: &'f Checkpointing,
 
     catalog: Arc<Mutex<Catalog>>,
@@ -77,7 +77,7 @@ impl<'f> Placing<'f> {
             sieving,
             run,
             next: 0,
-            ran: (0, 0),
+            checks: ReviewChecks::default(),
             checkpointing,
             catalog: Arc::new(Mutex::new(Catalog::new())),
             shown: ReadShown::default(),
@@ -115,8 +115,8 @@ impl<'f> Placing<'f> {
         self
     }
 
-    pub(super) fn ran(&self) -> (u32, u32) {
-        self.ran
+    pub(super) fn into_checks(self) -> ReviewChecks {
+        self.checks
     }
 
     fn unsieved(&mut self, call: &ToolCall, outcome: ToolOutcome) -> Result<ToolOutcome, AxError> {
@@ -195,21 +195,11 @@ impl<'f> Placing<'f> {
                     return self.unsieved(call, outcome);
                 }
 
-                let failed = match outcome
-                    .result
-                    .as_map()
-                    .get("exit_code")
-                    .and_then(serde_json::Value::as_i64)
-                {
-                    Some(code) => code != 0,
-                    None => true,
-                };
-                if failed {
-                    self.ran.1 = self.ran.1.saturating_add(1);
-                } else {
-                    self.ran.0 = self.ran.0.saturating_add(1);
-                }
-                self.sieving.package(call, outcome, self.temporal_of(call))
+                let result = self
+                    .sieving
+                    .package(call, outcome, self.temporal_of(call))?;
+                self.checks.returned(call, &result.result);
+                Ok(result)
             }
             BenchOutcome::Refused { refusal } => Err(*refusal),
 
@@ -244,6 +234,7 @@ impl ConcurrentInvoke for Placing<'_> {
     }
 
     fn admit(&mut self, call: &ToolCall, t: TimeMs) -> Admitted {
+        self.checks.started(call);
         let at = self.next;
         self.next = at.saturating_add(1);
 
