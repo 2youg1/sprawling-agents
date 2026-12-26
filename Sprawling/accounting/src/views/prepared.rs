@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use kernel::{Address, B3Hash, GitOid, Locator, RunId, Seq};
+use kernel::{Address, AxCode, AxError, B3Hash, EventRecord, GitOid, Locator, RunId, Seq};
 
 use super::archives::search_archives;
 use super::building_page::read_building;
@@ -222,6 +222,42 @@ pub struct LedgerAsk {
 }
 
 impl LedgerAsk {
+    pub(super) fn checked_line(
+        &self,
+        reader: &mut storage::LineReader<'_>,
+        seq: Seq,
+    ) -> Result<EventRecord, AxError> {
+        let line = reader
+            .line_at(seq)
+            .map_err(storage::StorageError::into_ax)?;
+        let record = EventRecord::parse_line(&line)?;
+        if record.seq() != seq || seq >= self.as_of {
+            return Err(AxError::failure(
+                AxCode::InvalidArgs,
+                "read an indexed ledger record",
+                format!("seq {}", seq.value()),
+            )
+            .with_recovery("reload the ledger index before reading this page again"));
+        }
+        Ok(record)
+    }
+
+    pub(super) fn checked_run_line(
+        &self,
+        reader: &mut storage::LineReader<'_>,
+        seq: Seq,
+        run: RunId,
+    ) -> Result<EventRecord, AxError> {
+        let record = self.checked_line(reader, seq)?;
+        if record.run() != run {
+            return Err(
+                AxError::failure(AxCode::InvalidArgs, "read run history", run.to_string())
+                    .with_recovery("reload the ledger index before reading this run again"),
+            );
+        }
+        Ok(record)
+    }
+
     pub(super) fn indexed(
         &self,
     ) -> Result<(MutexGuard<'_, storage::LedgerIndex>, PathBuf), storage::StorageError> {

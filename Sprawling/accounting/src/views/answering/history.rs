@@ -91,10 +91,7 @@ impl LedgerAsk {
         let mut records = Vec::new();
         let mut reader = index.reader(&dir);
         for value in start..=end {
-            let Ok(line) = reader.line_at(kernel::Seq::new(value)) else {
-                break;
-            };
-            let Ok(record) = EventRecord::parse_line(&line) else {
+            let Ok(record) = self.checked_line(&mut reader, kernel::Seq::new(value)) else {
                 break;
             };
             records.push(record);
@@ -131,11 +128,7 @@ impl LedgerAsk {
 
         let mut walked = true;
         for value in from.value()..=last {
-            let Ok(line) = reader.line_at(kernel::Seq::new(value)) else {
-                walked = false;
-                break;
-            };
-            let Ok(record) = EventRecord::parse_line(&line) else {
+            let Ok(record) = self.checked_line(&mut reader, kernel::Seq::new(value)) else {
                 walked = false;
                 break;
             };
@@ -170,18 +163,7 @@ impl LedgerAsk {
         let mut records = Vec::with_capacity(newest.len());
         let mut reader = index.reader(&dir);
         for seq in newest {
-            let line = reader
-                .line_at(seq)
-                .map_err(storage::StorageError::into_ax)?;
-            let record = EventRecord::parse_line(&line)?;
-            if record.run() != run || record.seq() != seq {
-                return Err(AxError::failure(
-                    AxCode::InvalidArgs,
-                    "read run history",
-                    run.to_string(),
-                )
-                .with_recovery("reload the ledger index before reading this run again"));
-            }
+            let record = self.checked_run_line(&mut reader, seq, run)?;
             records.push(record);
         }
         Ok(wire::HistoryAnswer { records, earlier })
@@ -225,10 +207,8 @@ impl LedgerAsk {
         oldest_first.reverse();
         let mut reader = index.reader(&dir);
         for seq in oldest_first {
-            let line = reader
-                .line_at(seq)
-                .map_err(storage::StorageError::into_ax)?;
-            apply(&EventRecord::parse_line(&line)?).map_err(storage::StorageError::into_ax)?;
+            let record = self.checked_run_line(&mut reader, seq, run)?;
+            apply(&record).map_err(storage::StorageError::into_ax)?;
         }
         Ok(())
     }

@@ -230,3 +230,102 @@ fn explicit_cursors_clamp_to_the_snapshot_and_page_without_repeating_the_boundar
         );
     }
 }
+
+fn replace_row(dir: &Path, at: Seq, change: impl FnOnce(&mut Value)) {
+    let path = dir.join("ledger-00000000000000000000.jsonl");
+    let intact = std::fs::read_to_string(&path).unwrap();
+    let original = intact
+        .lines()
+        .find(|line| {
+            kernel::EventRecord::parse_line(line.as_bytes())
+                .unwrap()
+                .seq()
+                == at
+        })
+        .unwrap();
+    let mut row: Value = serde_json::from_str(original).unwrap();
+    change(&mut row);
+    let changed = serde_json::to_string(&row).unwrap();
+    kernel::EventRecord::parse_line(changed.as_bytes()).unwrap();
+    assert_eq!(original.len(), changed.len());
+    assert_ne!(original, changed);
+    std::fs::write(&path, intact.replacen(original, &changed, 1)).unwrap();
+}
+
+#[test]
+fn an_index_slot_cannot_deliver_a_record_beyond_the_published_view() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = crate::worker::fixture::init_city(tmp.path())
+        .unwrap()
+        .ledger_dir;
+    let run = RunId::from_bytes([55; 16]);
+    let at = append(
+        &dir,
+        run,
+        EventKind::RunStarted,
+        json!({"task":"check the guide"}),
+    );
+    let views = Views::rebuild(&dir).unwrap();
+    let (as_of, history) = views.prepare_at(&Query::History {
+        before: None,
+        limit: 1,
+    });
+    let range = views.prepare(&Query::HistoryRange {
+        from: at,
+        to: as_of,
+        limit: 1,
+    });
+    let ledger = views.ledger_ask();
+    assert_eq!(ledger.recalled(run).unwrap().run, run);
+    replace_row(&dir, at, |row| row["seq"] = json!(as_of));
+    assert!(matches!(history.finish(), Answer::History(page) if page.records.is_empty()));
+    assert!(matches!(range.finish(), Answer::HistoryRange(page)
+        if page.records.is_empty() && page.next.is_none()));
+    assert!(ledger.recalled(run).is_err());
+}
+
+#[test]
+fn a_different_run_in_an_index_slot_cannot_supply_a_bill() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = crate::worker::fixture::init_city(tmp.path())
+        .unwrap()
+        .ledger_dir;
+    let run = RunId::from_bytes([56; 16]);
+    let at = append(
+        &dir,
+        run,
+        EventKind::RunStarted,
+        json!({"task":"check the guide"}),
+    );
+    let views = Views::rebuild(&dir).unwrap();
+    let ledger = views.ledger_ask();
+    assert!(ledger.recalled_bill(run).is_ok());
+    replace_row(&dir, at, |row| {
+        row["run"] = json!(RunId::from_bytes([57; 16]))
+    });
+    assert!(ledger.recalled_bill(run).is_err());
+}
+
+#[test]
+fn an_unpublished_seq_in_a_cached_slot_cannot_supply_usage() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = crate::worker::fixture::init_city(tmp.path())
+        .unwrap()
+        .ledger_dir;
+    let run = RunId::from_bytes([58; 16]);
+    let question = Query::McpUsage { server: None };
+    let before = Views::rebuild(&dir).unwrap().prepare(&question).finish();
+    let at = append(
+        &dir,
+        run,
+        EventKind::ToolCalled,
+        json!({
+            "id":"tc-1","name":"tracker_list","args":{},"effect":{"connector":{"label":"tracker"}}
+        }),
+    );
+    let views = Views::rebuild(&dir).unwrap();
+    assert_ne!(before, views.prepare(&question).finish());
+    let (as_of, deferred) = views.prepare_at(&question);
+    replace_row(&dir, at, |row| row["seq"] = json!(as_of));
+    assert_eq!(before, deferred.finish());
+}
