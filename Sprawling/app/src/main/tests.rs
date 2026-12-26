@@ -33,7 +33,7 @@ fn replay_names_the_lines_it_verified_and_the_tail_seq() {
     .len();
     let lines = 3 + shipped;
     assert_eq!(
-        verified_chain(&ledger_dir),
+        verified_chain(&ledger_dir, None),
         Ok(format!(
             "chain verified: {lines} line(s), tail seq {}",
             lines - 1
@@ -57,7 +57,7 @@ fn replay_names_the_lines_it_verified_and_the_tail_seq() {
     bytes[digit] = if bytes[digit] == b'0' { b'1' } else { b'0' };
     std::fs::write(&segment, bytes).unwrap();
     assert_eq!(
-        verified_chain(&ledger_dir)
+        verified_chain(&ledger_dir, None)
             .map_err(|refused| (*refused.code(), refused.subject().to_owned())),
         Err((kernel::AxCode::CasCorrupt, "line 3".to_owned()))
     );
@@ -207,4 +207,46 @@ fn whose_trace_names_the_run_its_calls_and_who_else_called_in_the_building() {
         oid(1)
     );
     assert_eq!(traced, Some(expected));
+}
+
+#[test]
+fn selected_replay_writes_only_the_verified_handoff_as_json() {
+    use kernel::{Address, EventDraft, EventKind, Payload, RunId, TimeMs};
+    use serde_json::{Value, json};
+
+    let source = RunId::from_bytes([1; 16]);
+    let successor = RunId::from_bytes([2; 16]);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ledger, _) = storage::JsonlLedger::open(dir.path(), TimeMs::new(0)).unwrap();
+    let line = |run, kind, data: Value| EventDraft {
+        run,
+        kind,
+        who: "resident".to_owned(),
+        addr: Some(Address::parse("room").unwrap()),
+        data: Payload::of(&data).unwrap(),
+        t: TimeMs::new(1),
+        ig: false,
+    };
+    ledger
+        .append_all(vec![
+            line(source, EventKind::RunStarted, json!({"task":"private"})),
+            line(source, EventKind::RunFrozen, json!({"completion":"done"})),
+            line(
+                successor,
+                EventKind::RunStarted,
+                json!({"predecessor":source}),
+            ),
+        ])
+        .unwrap();
+    let text = verified_chain(dir.path(), Some(&source.to_string())).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({
+            "verified_lines":3,"predecessor":source,"successor":successor,
+            "first_required_file":{"state":"unknown"},
+            "first_roadmap_claim":{"state":"unknown"},
+            "repeated_external_request":{"state":"unknown"}
+        })
+    );
+    assert!(verified_chain(dir.path(), Some("broken run id")).is_err());
 }

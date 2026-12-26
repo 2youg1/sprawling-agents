@@ -42,6 +42,12 @@ fn an_intact_chain_is_whole_across_segments_and_a_torn_tail_is_not_a_line() {
     bytes.extend_from_slice(b"{\"v\":1,\"torn");
     fs::write(&last, bytes).unwrap();
 
+    let mut seen = Vec::new();
+    assert_eq!(
+        audit_observing(tmp.path(), |record| seen.push(record.seq().value())).unwrap(),
+        ChainAudit::Whole { lines: 4 }
+    );
+    assert_eq!(seen, [0, 1, 2, 3]);
     assert_eq!(
         audit_chain(tmp.path()).unwrap(),
         ChainAudit::Whole { lines: 4 }

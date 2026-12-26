@@ -244,12 +244,12 @@ pub(super) fn publish(args: &Arguments) -> ExitCode {
     }
 }
 
-pub(super) fn replay(dir: Option<&String>) -> ExitCode {
+pub(super) fn replay(dir: Option<&String>, handoff: Option<&str>) -> ExitCode {
     let Some(dir) = dir else {
-        eprintln!("usage: sprawling replay <ledger-dir>");
+        eprintln!("usage: sprawling replay <ledger-dir> [--handoff <predecessor>]");
         return ExitCode::from(2);
     };
-    match verified_chain(std::path::Path::new(dir)) {
+    match verified_chain(std::path::Path::new(dir), handoff) {
         Ok(line) => {
             println!("{line}");
             ExitCode::SUCCESS
@@ -262,7 +262,10 @@ pub(super) fn replay(dir: Option<&String>) -> ExitCode {
     }
 }
 
-pub(super) fn verified_chain(dir: &std::path::Path) -> Result<String, kernel::AxError> {
+pub(super) fn verified_chain(
+    dir: &std::path::Path,
+    handoff: Option<&str>,
+) -> Result<String, kernel::AxError> {
     let segments = storage::ledger_segments_at(dir).map_err(storage::StorageError::into_ax)?;
     if segments.is_empty() {
         return Err(kernel::AxError::failure(
@@ -276,6 +279,17 @@ pub(super) fn verified_chain(dir: &std::path::Path) -> Result<String, kernel::Ax
         ));
     }
 
+    if let Some(id) = handoff {
+        let report = accounting::trace::handoff(dir, kernel::RunId::parse(id)?)?;
+        return serde_json::to_string(&report).map_err(|_| {
+            kernel::AxError::failure(
+                kernel::AxCode::InvalidArgs,
+                "encode the handoff report",
+                "cannot encode a verified observation",
+            )
+            .with_recovery("report this build and the replay command without the ledger")
+        });
+    }
     match storage::audit_chain(dir).map_err(storage::StorageError::into_ax)? {
         storage::ChainAudit::Whole { lines } => Ok(format!(
             "chain verified: {lines} line(s), tail seq {}",

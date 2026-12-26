@@ -13,6 +13,9 @@ use storage::{LedgerIndex, LineReader, StorageError};
 
 use crate::views::Views;
 
+mod handoff;
+pub use handoff::{HandoffReport, Observation, handoff};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trace {
     pub commit: wire::CommitAnswer,

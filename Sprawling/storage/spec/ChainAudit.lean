@@ -20,6 +20,7 @@ pub struct ProofCount { pub lines_checked: u64, pub segments_by_digest: u64, pub
 pub struct Proven { pub audit: ChainAudit, pub counted: ProofCount, pub unkept: Option<AxError> }
 pub fn prove_chain(dir: &Path, records: &ProofRecords) -> Result<Proven, StorageError>;   // 带记录走整条链
 pub fn audit_chain(dir: &Path) -> Result<ChainAudit, StorageError>;                        // 不带记录：每一行都逐行核对
+pub fn audit_observing(dir: &Path, observe: impl FnMut(&EventRecord)) -> Result<ChainAudit, StorageError>;
 #[derive(Clone, Default)]
 pub struct ChainHalt { /* Arc<(Mutex<Option<Verdict>>, Condvar)>、判定之前放不放行 */ }
 impl ChainHalt {
@@ -239,4 +240,9 @@ end Storage.ChainAudit
 /-! D21 证明并行的只是各段前缀的摘要，链仍按段序判
 
 一段前缀的摘要只取决于这一段的字节，在知道走到它时的链状态之前就能算；入口接不接得上、逐行核对，只能按段序做。所以一波的段先并行读、并行哈希，join 之后再按段序走（8-37），判定与单线程的走法相同（`Sprawling/storage/spec/Snapshot.lean` 的 `wavesAreCached`）。**被否：每段一条线程、不分波。** 线程数与常驻内存都随账本长度增长，一座几百段的城会一次起几百条线程、把整条账本读进内存。**被否：一条线程上流水（哈希第 i 段时读第 i+1 段）。** 只能藏住读与哈希中较小的那一份，40 万行城上约三分之一。**重开参数**：一波的常驻内存成为问题，或段数常常少于核数、证明仍是接受命令（M3）的大头时，见 8-37 的两条被否。
+-/
+
+/-! 只读逐行观察
+
+`audit_observing` 走 `audit_chain` 的无缓存路径。每条已知行在同一遍 `LineCheck` 接纳之后按 seq 交给观察者，跨段不重排。可忽略的未知行仍计入总数，不交给观察者。未终止的尾部不算一行。回调收到的是到此为止的前缀；只有返回 `ChainAudit::Whole` 才能公布观察结果。后面断链或读错，丢弃之前的观察。带证明缓存的 `prove_chain` 可以跳过整段，不提供这条入口。
 -/
