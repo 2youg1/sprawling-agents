@@ -339,3 +339,41 @@ fn an_interruption_keeps_its_own_line_in_live_replayed_and_restored_results() {
         "process_died"
     );
 }
+
+#[test]
+fn an_evicted_runs_bill_and_result_cannot_see_an_unpublished_tail() {
+    use kernel::Ledger;
+
+    let dir = tempfile::tempdir().unwrap();
+    let views = a_city_whose_first_billed_run_was_evicted(dir.path());
+    let run = billed_run(0);
+    let query = wire::Query::RunView { run };
+    let first = views.prepare(&query).finish();
+    let (as_of, deferred) = views.prepare_at(&query);
+    let ledger_dir = kernel::layout::CityLayout::new(dir.path()).ledger();
+    let mut ledger = storage::JsonlLedger::open(&ledger_dir, kernel::TimeMs::new(1))
+        .unwrap()
+        .0;
+    let tail = ledger
+        .append(kernel::EventDraft {
+            run,
+            t: kernel::TimeMs::new(3_000),
+            who: "city".to_owned(),
+            addr: Some(Address::parse("lab/room1").unwrap()),
+            kind: EventKind::ModelReturned,
+            data: kernel::Payload::of(&serde_json::json!({"billed_usd_micros":25})).unwrap(),
+            ig: false,
+        })
+        .unwrap()
+        .seq();
+    assert_eq!(tail, as_of);
+    drop(ledger);
+    let old_cost = views.billed_to(run).unwrap();
+    let fresh = Views::rebuild(&ledger_dir).unwrap();
+    assert_eq!(fresh.billed_to(run).unwrap(), kernel::UsdMicros::new(1_025));
+    assert_ne!(fresh.prepare(&query).finish(), first);
+    assert_eq!(
+        (old_cost, deferred.finish()),
+        (kernel::UsdMicros::new(1_000), first)
+    );
+}

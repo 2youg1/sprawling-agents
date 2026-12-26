@@ -187,15 +187,10 @@ impl LedgerAsk {
         let mut reader = index.reader(&dir);
         let mut next = Seq::FIRST.value();
         Ok(Usage::fold(std::iter::from_fn(|| {
-            if next > tail.value() {
+            if next >= self.as_of.value() || next > tail.value() {
                 return None;
             }
-            let Ok(line) = reader.line_at(Seq::new(next)) else {
-                return None;
-            };
-            let Ok(record) = EventRecord::parse_line(&line) else {
-                return None;
-            };
+            let record = self.checked_line(&mut reader, Seq::new(next)).ok()?;
             next = next.saturating_add(1);
             Some(record)
         })))
