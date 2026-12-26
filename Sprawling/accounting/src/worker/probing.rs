@@ -15,7 +15,7 @@ pub(super) mod probe;
 const PROBE_TOKENS: Option<kernel::Ceiling> = kernel::Ceiling::new(256);
 
 const PROBE_FRAME: &str = "Answer each numbered question on its own line, in order, in as few \
-     words as the question allows. Start each answer with its number and a period. Write nothing else.";
+     words as the question allows. Start each answer with its number, a period and a space. Write nothing else.";
 
 fn questions_block(probe: &probe::Probe) -> String {
     let mut text = String::from(PROBE_FRAME);
@@ -26,16 +26,36 @@ fn questions_block(probe: &probe::Probe) -> String {
     text
 }
 
-fn numbered(line: &str) -> Option<(usize, &str)> {
-    let (prefix, rest) = line.trim().split_once(['.', ')'])?;
-    if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
+struct Numbered<'a> {
+    number: usize,
+    answer: &'a str,
+    compact: bool,
+}
+
+fn numbered(line: &str) -> Option<Numbered<'_>> {
+    let line = line.trim();
+    let at = line.find(['.', ')', '．', '）', '、'])?;
+    let (prefix, tail) = line.split_at_checked(at)?;
+    let mut chars = tail.chars();
+    let point = matches!(chars.next()?, '.' | '．');
+    let rest = chars.as_str();
+    if point && rest.starts_with(char::is_numeric) {
         return None;
     }
-    Some((prefix.parse().ok()?, rest.trim()))
+    Some(Numbered {
+        number: prefix.parse().ok()?,
+        answer: rest.trim(),
+        compact: point && !rest.is_empty() && !rest.starts_with(char::is_whitespace),
+    })
 }
 
 fn answers_from(said: &str, count: usize) -> Vec<String> {
-    if !said.lines().any(|line| numbered(line).is_some()) {
+    let labels: Vec<_> = said
+        .lines()
+        .filter_map(numbered)
+        .filter(|label| !label.compact || (1..=count).contains(&label.number))
+        .collect();
+    if labels.is_empty() || matches!(labels.as_slice(), [only] if only.compact) {
         let mut answers: Vec<_> = said
             .lines()
             .take(count)
@@ -45,7 +65,7 @@ fn answers_from(said: &str, count: usize) -> Vec<String> {
         return answers;
     }
     let mut answers = vec![None; count];
-    for (number, answer) in said.lines().filter_map(numbered) {
+    for Numbered { number, answer, .. } in labels {
         if let Some(slot) = number
             .checked_sub(1)
             .and_then(|index| answers.get_mut(index))

@@ -5,6 +5,13 @@
 
 use super::*;
 
+fn response(text: &str) -> Result<kernel::ModelReturn, AxError> {
+    let message = kernel::model::message_payload(&[kernel::ContentBlock::Text {
+        text: text.to_owned(),
+    }])?;
+    Ok(kernel::ModelReturn::bare(message, Vec::new()))
+}
+
 #[test]
 fn two_empty_readings_are_not_four_matching_answers() -> Result<(), AxError> {
     let probe = probe::handoff_probe()?;
@@ -28,6 +35,35 @@ fn answer_numbers_pin_omissions_even_out_of_order() {
     assert_eq!(
         answers_from("task\n\nnext\nfile", 4),
         ["task", "", "next", "file"]
+    );
+}
+
+#[test]
+fn compact_localized_answers_stay_with_their_question() -> Result<(), AxError> {
+    let probe = probe::handoff_probe()?;
+    let returned = response("1.任务\n3.下一步\n4.GUIDE.md")?;
+    let read = reading(&probe, Some(&returned))?;
+    assert_eq!(read.answers(), ["任务", "", "下一步", "GUIDE.md"]);
+    assert_eq!(
+        answers_from("4）notes.md\n1、查链接\n2．已核对\n3. report", 4),
+        ["查链接", "已核对", "report", "notes.md"]
+    );
+    assert_eq!(
+        answers_from("1.任务\n3.下一步\n3.修改\n4. 文件", 4),
+        ["任务", "", "", "文件"]
+    );
+    Ok(())
+}
+
+#[test]
+fn decimals_and_a_lone_numbered_filename_do_not_renumber_a_sheet() {
+    assert_eq!(
+        answers_from("task\n3.14 seconds\nnext\n1.md", 4),
+        ["task", "3.14 seconds", "next", "1.md"]
+    );
+    assert_eq!(
+        answers_from("1. task\n2.3 seconds\n4. 1.md", 4),
+        ["task", "", "", "1.md"]
     );
 }
 
@@ -60,7 +96,7 @@ fn missing_and_different_positions_are_disjoint_on_the_ledger() -> Result<(), Ax
 fn a_failed_call_is_distinct_from_an_answer_sheet_left_blank() -> Result<(), AxError> {
     let probe = probe::handoff_probe()?;
     let no_model = reading(&probe, None)?;
-    let blank = probe.answered(answers_from("", 4))?;
+    let blank = reading(&probe, Some(&response("")?))?;
     for (before, after) in [
         (&no_model, &blank),
         (&blank, &no_model),
