@@ -5,6 +5,7 @@
 
 import { Schema } from "effect";
 import { say, type Lang } from "../../core/lang";
+import type { PreferenceDoor } from "../../core/prefs";
 import {
   AxError,
   GitOid,
@@ -15,6 +16,7 @@ import {
   type RunId,
   Seq,
 } from "../../wire";
+import { criteriaEmpty } from "../talk/criteria";
 import { withoutSources } from "../talk/source_context";
 
 type Receipt =
@@ -217,4 +219,26 @@ export function handoffText(lang: Lang, report: Recovery): string {
   if (report.task !== "") lines.push(say(lang, "recovery_task"), report.task);
   lines.push(say(lang, "recovery_caution"));
   return lines.join("\n");
+}
+
+export function prepareHandoff(
+  door: PreferenceDoor,
+  place: string,
+  message: string,
+): () => boolean {
+  const task = door.assignmentDraft(place, "task");
+  const criteria = door.assignmentDraft(place, "criteria");
+  const version = task.selected();
+  const condition = criteria.selected();
+  const unchanged = () =>
+    task.selected() === version && criteria.selected() === condition && criteriaEmpty(door, place);
+  const ready = task.empty() && unchanged();
+  const slot = version === "" ? place : `task:${place}:${version}`;
+  return () => {
+    if (!ready || !task.empty() || !unchanged()) return false;
+    if (!door.rewriteDraft(slot, { before: "", stored: message, effective: message })) return false;
+    if (task.read().text === message && task.stored() === message && unchanged()) return true;
+    door.rewriteDraft(slot, { before: message, stored: "", effective: "" });
+    return false;
+  };
 }

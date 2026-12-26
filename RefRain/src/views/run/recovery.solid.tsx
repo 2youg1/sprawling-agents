@@ -30,6 +30,7 @@ import { draftPlace } from "../talk/draft";
 import { speechAt } from "../talk/speech";
 import {
   canPrepareRecovery,
+  prepareHandoff,
   handoffText,
   inspectText,
   receiptText,
@@ -74,14 +75,13 @@ function Draft(props: { readonly report: Recovery; readonly room: Address | null
     const place = draftPlace(room, initial.sessions[room] ?? null);
     const message = words();
     const route = u.bar.hash;
+    const finish = prepareHandoff(u.prefs, place, message);
     setWaiting(true);
     const clear = await emptyDraftStorage(place);
     if (active) u.conn.flushReceived();
     if (!active) return;
     setWaiting(false);
     const now = get(u.conn.belief);
-    const criteria = `criteria:${place}`;
-    const empty = (key: string) => u.prefs.draft(key) === "" && u.prefs.storedDraft(key) === "";
     if (
       u.bar.hash !== route ||
       room !== props.room ||
@@ -96,9 +96,7 @@ function Draft(props: { readonly report: Recovery; readonly room: Address | null
       get(attachmentsAt(place)).length > 0 ||
       get(attachmentStorageAt(place)) ||
       get(speechAt(place)).kind !== "idle" ||
-      !empty(place) ||
-      !empty(criteria) ||
-      !u.prefs.rewriteDraft(place, { before: "", stored: message, effective: message })
+      !finish()
     ) {
       setKept(true);
       return;

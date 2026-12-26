@@ -3,6 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+import assert from "node:assert/strict";
+import { loadPreferences } from "../../core/prefs";
+import { keptRows, memory } from "../../core/rows";
+import { criteriaAt } from "../talk/criteria";
+import { draftAt } from "../talk/draft";
 import { describe, expect, test } from "bun:test";
 import {
   Address,
@@ -14,7 +19,7 @@ import {
   type EventKind,
   type EventRecord,
 } from "../../wire";
-import { canPrepareRecovery, handoffText, recoveryOf } from "./recovery";
+import { prepareHandoff, canPrepareRecovery, handoffText, recoveryOf } from "./recovery";
 
 const run = RunId.make("11111111-1111-4111-8111-111111111111");
 
@@ -210,6 +215,100 @@ describe("a handoff stays in the current session of the original room", () => {
     expect(report !== null && canPrepareRecovery(report, room, null)).toBe(false);
     expect(permits(Seq.make(3), { ...start.data, task: "   " })).toBe(false);
   });
+});
+
+describe("handing off only to an empty destination", () => {
+  const place = "lab/review:3";
+  const message = "Inspect the interrupted work";
+
+  test("an empty version left by an accepted task can receive a new handoff", () => {
+    const door = loadPreferences(memory(), "en");
+    const task = draftAt(door, place);
+    task.replace("prior task");
+    const retired = task.version;
+    expect(task.accept("prior task", retired)).toBe(true);
+    expect(prepareHandoff(door, place, message)()).toBe(true);
+    const next = draftAt(door, place);
+    expect(next.read).toBe(message);
+    expect(next.accept("prior task", retired)).toBe(false);
+    expect(door.storedDraft(place)).toBe(message);
+    expect(prepareHandoff(door, place, "replacement")()).toBe(false);
+  });
+
+  test("only a completion condition remains in another tab", () => {
+    const rows = memory();
+    const door = loadPreferences(rows, "en");
+    criteriaAt(loadPreferences(rows, "zh"), place).write("another condition");
+    expect(prepareHandoff(door, place, message)()).toBe(false);
+    expect(door.draft(place)).toBe("");
+    expect(door.storedDraft(place)).toBe("");
+  });
+
+  test("the destination has to be durable and readable", () => {
+    const unavailable = loadPreferences(
+      keptRows(() => assert.fail("no access")),
+      "zh",
+    );
+    expect(prepareHandoff(unavailable, place, message)()).toBe(false);
+    expect(unavailable.draft(place)).toBe("");
+    const rows = memory();
+    const blocked = loadPreferences(
+      keptRows(() => ({ ...rows, setItem: () => assert.fail("read only") })),
+      "en",
+    );
+    expect(prepareHandoff(blocked, place, message)()).toBe(false);
+    expect(blocked.draft(place)).toBe("");
+  });
+});
+
+describe("a handoff competing with a save in another tab", () => {
+  const place = "lab/review:3";
+
+  for (const field of ["task", "criteria"] as const) {
+    test(`a concurrent ${field} edit survives publication`, () => {
+      const rows = memory();
+      const other = loadPreferences(rows, "zh");
+      const first = draftAt(other, place);
+      first.replace("accepted");
+      first.accept("accepted");
+      let raced = false;
+      const local = loadPreferences(
+        keptRows(() => ({
+          ...rows,
+          setItem(key, value) {
+            if (!raced && key.startsWith("sprawling.draft.")) {
+              raced = true;
+              other.assignmentDraft(place, field).write("another edit");
+            }
+            rows.setItem(key, value);
+          },
+        })),
+        "en",
+      );
+      expect(prepareHandoff(local, place, "inspect the work")()).toBe(false);
+      expect(raced).toBe(true);
+      expect(other.assignmentDraft(place, field).read().text).toBe("another edit");
+      expect(other.assignmentDraft(place, field).stored()).toBe("another edit");
+      if (field === "criteria") expect(other.storedDraft(place)).toBe("");
+    });
+  }
+});
+
+describe("changes while awaiting attachment and delivery checks", () => {
+  const place = "lab/review:3";
+  for (const field of ["task", "criteria"] as const) {
+    test(`an edit and removal of the ${field} does not reactivate a stale preview`, () => {
+      const rows = memory();
+      const door = loadPreferences(rows, "en");
+      const other = loadPreferences(rows, "zh");
+      const finish = prepareHandoff(door, place, "check my work");
+      const held = other.assignmentDraft(place, field);
+      held.write("someone is editing");
+      held.write("");
+      expect(finish()).toBe(false);
+      expect(door.draft(place)).toBe("");
+    });
+  }
 });
 
 test("a context without a request is never offered as handoff text", () => {
