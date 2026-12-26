@@ -361,3 +361,65 @@ fn the_policy_taken_during_review_controls_admission() {
         );
     }
 }
+
+#[test]
+fn resolving_a_review_keeps_a_different_project_with_the_same_branch() {
+    use kernel::AdmissionRequirement::{Standing, Tested};
+    for (passed, admit) in [(false, Standing), (true, Standing), (true, Tested)] {
+        let dir = tempfile::tempdir().unwrap();
+        let (report, branch, _) = offered(&dir);
+        let (base_url, _provider) = fake_openai(
+            &["m-local"],
+            vec![
+                tool_completion(
+                    "checking",
+                    "tu_check",
+                    "pr",
+                    serde_json::json!({
+                        "action":"check","project":"lab","branch":branch,"passed":passed
+                    }),
+                ),
+                completion("checked", None),
+            ],
+        );
+        let mut checker = worker_with_provider(dir.path(), &base_url, "m-local").unwrap();
+        let mut other = checker.collaborating.requests[0].clone();
+        other.project = Address::parse("garden").unwrap();
+        other.commit = "b".repeat(40);
+        checker
+            .record_for(
+                RunId::CITY,
+                effect::Line {
+                    who: "garden/room1".to_owned(),
+                    addr: Address::parse("garden/room1").unwrap(),
+                    kind: EventKind::PrOpened,
+                    data: other.payload().unwrap(),
+                },
+            )
+            .unwrap();
+        other.clone().file(&mut checker.collaborating.requests);
+        let mut policy = kernel::RunPolicy::of(kernel::Mode::Work);
+        policy.admit = admit;
+        checker
+            .handle(wire::Command::Dispatch {
+                addr: Address::parse("lab/room2").unwrap(),
+                task: "check the notes".to_owned(),
+                goal: "decide only on lab".to_owned(),
+                policy,
+                idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"decide"),
+                session: None,
+                resume: None,
+                images: Vec::new(),
+                effort: None,
+                model: None,
+            })
+            .unwrap();
+        assert_eq!(
+            checker.collaborating.requests.as_slice(),
+            std::slice::from_ref(&other)
+        );
+        drop(checker);
+        let rebuilt = crate::worker::folds::Standing::fold(&report.ledger_dir).unwrap();
+        assert_eq!(rebuilt.collaboration.requests, [other]);
+    }
+}

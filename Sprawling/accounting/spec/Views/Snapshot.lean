@@ -63,6 +63,7 @@ const STANDING_FOLD_RULES: &str = "standing-fold-<16 位十六进制>"; // Stand
 - **EndpointBook 同时保存成功 Session 亲和与未成功调用的非秘密账号身份**，实时与重放共用 `Sprawling/gateway/spec/Router.lean` 的绑定规则与当前 Session 的 Run 成员资格，旧 Session 的 Run 不能在恢复后重新绑定；格式与成员资格折叠规则更改必须重取两个 fold rules 摘要，旧投影从 genesis 重建。
 - **两个格式夹具都登记 Provider**：旧凭据登记与显式有序账号一起进入 EndpointBook，夹具编码覆盖缺席的账号字段与带账号的字段；实际 Views 快照往返比较完整端点簿，检测字段省略造成的 postcard 解码错位。
 - **两个夹具都折入有两条终态的旧提案历史。** 提案的第一条终态决定处理结果（§8-22）。这个结果也在快照里，两个 fold rules 摘要覆盖此顺序。旧快照从账本重建。
+- **Standing 的夹具也折入两个项目的同名分支。** 其中一个项目更新了待审提交，随后旧提交的拒绝记录才到。两个项目现在等待的请求均应保留。旧规则可能漏记它们，重取 `STANDING_FOLD_RULES` 后从创世重折。
 - **摘要在快照里是字节。** `views::snapshot::tests` 断言一个 `GitOid` 与一个 `B3Hash` 的快照编码就是它们的 20 与 32 个字节、读回相等，JSON 拼写仍是十六进制（`Sprawling/kernel/Spec.lean` §8-84）。
 - **被否：夹具不动，改编码的人记得改常量。** 这正是两个常量带摘要后缀要免掉的那种记忆；而这次的改动在 kernel，改它的人看不见 accounting 的常量。
 -/

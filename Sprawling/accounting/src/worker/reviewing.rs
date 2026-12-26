@@ -170,9 +170,7 @@ impl RunWorker {
                                     )?,
                                 },
                             )?;
-                            self.collaborating
-                                .requests
-                                .retain(|held| held.branch != request.branch);
+                            self.collaborating.requests.retain(|held| held != &request);
                             continue;
                         }
                         let name = storage::WorktreeName::parse(&request.branch)
@@ -243,9 +241,7 @@ impl RunWorker {
                                 },
                             )
                             .map_err(storage::StorageError::into_ax)?;
-                        self.collaborating
-                            .requests
-                            .retain(|held| held.branch != request.branch);
+                        self.collaborating.requests.retain(|held| held != &request);
                     }
                     collab::PrEffect::Rejected { request, by, why } => {
                         self.record_for(
@@ -257,9 +253,7 @@ impl RunWorker {
                                 data: request.rejected_payload(by, why)?,
                             },
                         )?;
-                        self.collaborating
-                            .requests
-                            .retain(|held| held.branch != request.branch);
+                        self.collaborating.requests.retain(|held| held != &request);
                     }
                 }
             }

@@ -168,7 +168,7 @@ impl RunWorker {
             .collaborating
             .requests
             .iter()
-            .any(|waiting| waiting.branch == branch)
+            .any(|waiting| waiting.branch == branch && &waiting.project == offering.project)
         {
             self.note(
                 runtime::diagnostics::Level::Effect,

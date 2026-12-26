@@ -112,3 +112,69 @@ fn the_request_list_carries_the_commit_a_reviewer_can_check() {
         .result;
     assert_eq!(result.as_map()["requests"][0]["commit"], expected);
 }
+
+#[test]
+fn a_run_cannot_offer_its_checkout_twice_before_settlement() {
+    let (writer, desk) = tool("lab/room1", Some("tree-a"), Vec::new());
+    writer
+        .invoke(&call(serde_json::json!({"action":"open"})))
+        .unwrap();
+    assert!(
+        writer
+            .invoke(&call(serde_json::json!({"action":"open"})))
+            .is_err()
+    );
+    assert_eq!(desk.lock().unwrap().take_effects().len(), 1);
+}
+
+#[test]
+fn another_project_may_offer_a_branch_with_the_same_name() {
+    let mut outside = request("tree-a", "garden/room1");
+    outside.project = Address::parse("garden").unwrap();
+    let (writer, desk) = tool("lab/room1", Some("tree-a"), vec![outside]);
+    writer
+        .invoke(&call(serde_json::json!({"action":"open"})))
+        .unwrap();
+    assert_eq!(desk.lock().unwrap().take_effects().len(), 1);
+}
+
+#[test]
+fn a_duplicate_branch_name_requires_the_project_before_a_vote_is_taken() {
+    let local = request("tree-a", "lab/room1");
+    let mut outside = request("tree-a", "garden/room1");
+    outside.project = Address::parse("garden").unwrap();
+    outside.commit = "b".repeat(40);
+    let (checker, desk) = tool("lab/room2", None, vec![local.clone(), outside.clone()]);
+    for mut args in [
+        serde_json::json!({}),
+        serde_json::json!({"project":"elsewhere"}),
+        serde_json::json!({"project":false}),
+    ] {
+        args["action"] = "check".into();
+        args["branch"] = "tree-a".into();
+        args["passed"] = true.into();
+        assert!(checker.invoke(&call(args)).is_err());
+    }
+    assert!(desk.lock().unwrap().take_effects().is_empty());
+    let result = checker
+        .invoke(&call(serde_json::json!({
+            "action":"check","branch":"tree-a","project":"garden","passed":true
+        })))
+        .unwrap();
+    assert_eq!(result.result.as_map()["project"], "garden");
+    assert_eq!(result.result.as_map()["reviewed_commit"], outside.commit);
+    assert!(
+        checker
+            .invoke(&call(serde_json::json!({
+               "action":"check","branch":"tree-a","passed":true
+            })))
+            .is_err()
+    );
+    let listed = checker
+        .invoke(&call(serde_json::json!({"action":"list"})))
+        .unwrap();
+    let rows = listed.result.as_map()["requests"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["project"], "lab");
+    assert_eq!(rows[0]["commit"], local.commit);
+}

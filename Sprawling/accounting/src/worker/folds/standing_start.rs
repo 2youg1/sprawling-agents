@@ -12,7 +12,7 @@ use super::collaboration::CollaborationFold;
 use super::{Entrance, Governance, SessionOrigins, Standing};
 use crate::views::snapshot::start::SnapshotFold;
 
-const STANDING_FOLD_RULES: &str = "standing-fold-0f3f5de01f9978d1";
+const STANDING_FOLD_RULES: &str = "standing-fold-6daf2dbe78bea8c7";
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct StandingFolds {

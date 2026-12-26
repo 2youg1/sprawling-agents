@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
 use kernel::{
@@ -46,6 +47,7 @@ pub struct PrDesk {
     node: Option<NodeId>,
     open: Vec<OpenRequest>,
     effects: Vec<PrEffect>,
+    needs_project: BTreeSet<String>,
 }
 
 impl PrDesk {
@@ -57,6 +59,13 @@ impl PrDesk {
         node: Option<NodeId>,
         open: Vec<OpenRequest>,
     ) -> PrDesk {
+        let mut branches = BTreeSet::new();
+        let mut needs_project = BTreeSet::new();
+        for request in &open {
+            if !branches.insert(&request.branch) {
+                needs_project.insert(request.branch.clone());
+            }
+        }
         PrDesk {
             who,
             room,
@@ -64,6 +73,7 @@ impl PrDesk {
             node,
             open,
             effects: Vec::new(),
+            needs_project,
         }
     }
 
@@ -83,7 +93,15 @@ impl PrDesk {
                  the city has nothing to offer for merging",
             ));
         };
-        if self.open.iter().any(|request| request.branch == branch) {
+        if self
+            .open
+            .iter()
+            .any(|request| request.branch == branch && self.room.is_within(&request.project))
+            || self
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, PrEffect::Opened { .. }))
+        {
             return Err(
                 AxError::failure(AxCode::InvalidArgs, "open a pull request", branch).with_recovery(
                     "this branch already has a request waiting; ask someone to check it",
@@ -112,6 +130,10 @@ impl PrDesk {
                 "node".to_owned(),
                 Value::String(request.node.as_str().to_owned()),
             );
+            row.insert(
+                "project".to_owned(),
+                Value::String(request.project.to_string()),
+            );
             row.insert("branch".to_owned(), Value::String(request.branch.clone()));
             row.insert("commit".to_owned(), Value::String(request.commit.clone()));
             row.insert(
@@ -132,10 +154,27 @@ impl PrDesk {
 
     fn check(&mut self, args: &Map<String, Value>) -> Result<Payload, AxError> {
         let branch = text(args, "branch", "check a pull request")?;
+        let project = args
+            .get("project")
+            .map(|_| text(args, "project", "check a pull request").and_then(Address::parse))
+            .transpose()?;
+        if project.is_none() && self.needs_project.contains(branch) {
+            return Err(AxError::failure(
+                AxCode::InvalidArgs,
+                "check a pull request",
+                format!("more than one project uses branch {branch}"),
+            )
+            .with_recovery("pass the project and branch from the same entry in pr list"));
+        }
         let Some(request) = self
             .open
             .iter()
-            .find(|request| request.branch == branch)
+            .find(|request| {
+                request.branch == branch
+                    && project
+                        .as_ref()
+                        .is_none_or(|project| project == &request.project)
+            })
             .cloned()
         else {
             return Err(AxError::failure(
@@ -143,7 +182,9 @@ impl PrDesk {
                 "check a pull request",
                 branch.to_owned(),
             )
-            .with_recovery("list the requests waiting, then name one of those branches"));
+            .with_recovery(
+                "list the requests waiting, then use the project and branch of one request",
+            ));
         };
         if request.implementer == self.who {
             return Err(AxError::failure(
@@ -162,6 +203,10 @@ impl PrDesk {
             .with_recovery("say whether the node's own done check passed, as true or false")
         })?;
         let mut result = Map::new();
+        result.insert(
+            "project".to_owned(),
+            Value::String(request.project.to_string()),
+        );
         result.insert("branch".to_owned(), Value::String(branch.to_owned()));
         result.insert(
             "reviewed_commit".to_owned(),
@@ -244,6 +289,11 @@ impl PrTool {
                  Only a later merge record confirms landing.",
             ),
             ("branch", "string", "check only: the branch you looked at"),
+            (
+                "project",
+                "string",
+                "check only: project from list, required for a shared branch name",
+            ),
             (
                 "passed",
                 "boolean",
