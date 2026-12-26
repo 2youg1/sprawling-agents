@@ -190,3 +190,81 @@ fn a_served_command_result_ends_with_the_second_its_call_answered() {
         "the command's result does not end with the second its call answered: {content}"
     );
 }
+
+#[test]
+fn a_review_checkout_can_run_the_first_command_in_an_empty_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let report = crate::worker::fixture::init_city(dir.path()).unwrap();
+    let lab = dir.path().join("lab");
+    let room = lab.join("review");
+    std::fs::create_dir_all(&room).unwrap();
+    lay_rules(dir.path(), "lab", &ordinary_rules("review = true\n"));
+    std::fs::write(lab.join("notes.md"), "other work\n").unwrap();
+    std::fs::write(
+        lab.join(".sprawling/CONFIG.toml"),
+        "[sandbox]\narm = \"copied_tree\"\n",
+    )
+    .unwrap();
+    let command = if cfg!(windows) {
+        "cmd /C exit 0"
+    } else {
+        "true"
+    };
+    let (base_url, _provider) = fake_openai(
+        &["m-local"],
+        vec![
+            tool_completion(
+                "checking",
+                "tu_empty",
+                "exec",
+                serde_json::json!({ "command": command }),
+            ),
+            completion("checked", None),
+        ],
+    );
+    let mut worker = worker_with_provider(dir.path(), &base_url, "m-local").unwrap();
+    worker
+        .handle(wire::Command::Dispatch {
+            addr: Address::parse("lab/review").unwrap(),
+            task: "check the project".to_owned(),
+            goal: String::new(),
+            policy: kernel::RunPolicy::of(kernel::Mode::Work),
+            idem: kernel::IdemKey::derive(&RunId::CITY, kernel::Seq::FIRST, b"empty"),
+            session: None,
+            resume: None,
+            images: Vec::new(),
+            effort: None,
+            model: None,
+        })
+        .unwrap();
+    let events = runtime::replay::verify_ledger_dir(&report.ledger_dir).unwrap();
+    let records = events
+        .raw_lines()
+        .iter()
+        .map(|line| kernel::EventRecord::parse_line(line).unwrap())
+        .collect::<Vec<_>>();
+    assert!(
+        records
+            .iter()
+            .any(|line| line.kind() == kernel::EventKind::WorktreeOpened)
+    );
+    let result = records
+        .iter()
+        .find(|line| line.kind() == kernel::EventKind::ToolResult)
+        .expect("the command left a result")
+        .data()
+        .as_map();
+    assert_eq!(
+        result
+            .get("result")
+            .and_then(|result| result.get("exit_code"))
+            .and_then(serde_json::Value::as_i64),
+        Some(0),
+        "{result:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(lab.join("notes.md")).unwrap(),
+        "other work\n"
+    );
+    assert!(!room.join(".gitignore").exists());
+}

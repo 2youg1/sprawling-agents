@@ -177,17 +177,26 @@ pub(in crate::worker) fn lend_tree<L: kernel::Ledger>(
     let claimed = project
         .claim(lending.run_id, &super::tree_scope(lending.building))
         .map_err(storage::StorageError::into_ax)?;
-    lines.record_for(
-        lending.run_id,
-        effect::Line {
-            who: lending.who.to_owned(),
-            addr: lending.addr.clone(),
-            kind: EventKind::WorktreeOpened,
-            data: claimed
-                .opened_payload()
-                .map_err(storage::StorageError::into_ax)?,
-        },
-    )?;
+    let opened = city::prepare_checkout_room(claimed.path(), lending.addr).and_then(|()| {
+        lines.record_for(
+            lending.run_id,
+            effect::Line {
+                who: lending.who.to_owned(),
+                addr: lending.addr.clone(),
+                kind: EventKind::WorktreeOpened,
+                data: claimed
+                    .opened_payload()
+                    .map_err(storage::StorageError::into_ax)?,
+            },
+        )
+    });
+    if let Err(err) = opened {
+        project
+            .trees()
+            .and_then(|trees| trees.retire(claimed))
+            .map_err(storage::StorageError::into_ax)?;
+        return Err(err);
+    }
     Ok(claimed)
 }
 

@@ -91,6 +91,7 @@ impl CommandDesk {
 - **构造器收一个值，不收九个参数。** 生产的调用方写 `RunWorker::new(root, log, bin::assembly::hands(vault))`；换掉一只手写 `Hands { clock: …, ..hands(vault) }`，或者构造之后调原有的 `with_*` 门。
 - **worker 读的每一个时刻都经 `hands.clock`**，包括打开账本、`holding` 为 `last_tick` 取起点、`form` 写创世两行的时刻（§8-3）。
 - **exec 的判定留在 worker，读数来自主机。** `limits.shell` 为假时 worker 根本不问 `exec_host.shell`；「坏掉的不交给 run」是 doctor 的判定，所以 `ExecHost` 的路径函数只交可用的那一份（`doctor::host::usable_python`、`usable_shell`、`usable_pwsh`），`limits.interpreter` 决定问 `shell` 还是 `pwsh`；Python 臂用宿主解释器，围栏由楼所选的臂提供，不再另选执行引擎。
+- **工作树交出时，运行目录已经存在。** 原生运行和外部代理共用借树入口，检出后先让 `city::prepare_checkout_room` 补齐本次地址，再记 `WorktreeOpened`。准备目录或落账失败都先交还未交付的租约，不让调用方拿到半开的工作树。
 - **装配根只留自由函数与直接碰主机的生产适配器。** `bin::assembly` 里剩下：`production`（上面四项）、`listening`（占端口、开写者）、`attending`（起写者线程、接上视图折叠线程与广播，交回 vault 与 `Health`）、`chain_watch`（起审计线程并报告）、`dropping`（拖进对话框的文件）。它们只经本节与 §8-10 列出的 `pub` 面碰 worker。
 - **失败**：构造器与 `form` 原样传账本、CAS、`city` 与 `Standing::fold` 的 `AxError`，本节不另造错误码。
 - **`Command::Wake`**：装配读取城的 `Watch`，先用现存楼筛规则，再交 `collab::Triage::decide_with_rule`。只用这次命中的规则判事先许可（`city::Watch` §8-7、collab D22）。许可项经 `Unasked::Arrival` 派工，命中未许可规则或落在候补处只给诊断。正文仍以外来 taint 交给 run。

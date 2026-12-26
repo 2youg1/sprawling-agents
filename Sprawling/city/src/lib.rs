@@ -105,6 +105,7 @@ pub use resident::{Dossier, Identity, Resident, urbanite_path};
 pub use room::all as rooms;
 pub use room::claim as claim_room;
 pub use room::open as open_room;
+pub use room::prepare_checkout as prepare_checkout_room;
 pub use rules_tool::RulesTool;
 pub use schedule::{Cadence, Entry, SCHEDULE_FILE, Schedule, schedule_path};
 pub use session::{clear_session, forget_shape};
