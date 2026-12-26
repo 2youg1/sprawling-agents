@@ -125,7 +125,7 @@ impl Jobs {
         }
         run.retiring.clear();
         if run.job.is_none() {
-            run.job = Some(win32job::Job::create().map_err(|err| denied("create run Job", err))?);
+            run.job = Some(RunJob::owned_job().map_err(|err| denied("create run Job", err))?);
         }
         let job = run
             .job

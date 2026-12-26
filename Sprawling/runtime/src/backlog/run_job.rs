@@ -26,6 +26,12 @@ pub(super) struct RunJob {
 }
 
 impl RunJob {
+    pub(super) fn owned_job() -> Result<win32job::Job, win32job::JobError> {
+        let mut limits = win32job::ExtendedLimitInfo::new();
+        limits.limit_kill_on_job_close();
+        win32job::Job::create_with_limit_info(&limits)
+    }
+
     pub(super) fn mark(&mut self, asked: Option<NonZeroU64>) -> Mark {
         match (asked, self.share, self.watch.is_some()) {
             (None, ..) => Mark::NotAsked,
@@ -69,7 +75,7 @@ impl RunJob {
         let job = match self.job.take() {
             Some(job) => job,
             None => {
-                let job = win32job::Job::create().map_err(|_refused| Unapplied::Refused)?;
+                let job = Self::owned_job().map_err(|_refused| Unapplied::Refused)?;
                 (self.share, self.watch) = given(&job, shares);
                 if let RunAffinity::Mask(mask) = affinity {
                     let applied = job.query_extended_limit_info().and_then(|mut info| {
