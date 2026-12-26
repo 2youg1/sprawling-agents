@@ -16,10 +16,12 @@ interface Checkpoint {
   readonly oid: GitOid;
 }
 
-function endpoints(turns: readonly Turn[]) {
+function endpoints(turns: readonly Turn[], around?: Seq) {
   const seen = new Map<Seq, GitOid>();
   let first: Checkpoint | undefined;
   let last: Checkpoint | undefined;
+  let before: Checkpoint | undefined;
+  let after: Checkpoint | undefined;
   for (const turn of turns) {
     for (const note of turn.notes) {
       if (!("checkpointed" in note)) continue;
@@ -29,9 +31,13 @@ function endpoints(turns: readonly Turn[]) {
       seen.set(mark.at, mark.oid);
       if (first === undefined || mark.at < first.at) first = mark;
       if (last === undefined || mark.at > last.at) last = mark;
+      if (around === undefined) continue;
+      if (mark.at === around) return null;
+      if (mark.at < around && (before === undefined || mark.at > before.at)) before = mark;
+      if (mark.at > around && (after === undefined || mark.at < after.at)) after = mark;
     }
   }
-  return { first, last };
+  return { first, last, before, after };
 }
 
 export function checkpointGap(rounds: RoundsAnswer | undefined) {
@@ -56,7 +62,12 @@ export function runRange(
   const marks = endpoints(rounds.turns);
   if (marks === null || (marks.first !== undefined && marks.first.oid !== base)) return null;
   const { first, last } = marks;
-  if (live && rounds.closing == null && (last === undefined || last.oid === base)) {
+  if (
+    live &&
+    rounds.closing == null &&
+    last?.oid === base &&
+    rounds.turns.some((turn) => turn.opened <= last.at)
+  ) {
     return { base, head: null };
   }
   if (last === undefined || first?.at === last.at) return null;
@@ -75,10 +86,9 @@ export interface Bracket {
 }
 
 export function bracketOf(rounds: RoundsAnswer, at: Seq): Bracket {
-  const marks = rounds.turns.flatMap((turn) =>
-    turn.notes.flatMap((note) => ("checkpointed" in note ? [note.checkpointed] : [])),
-  );
-  const before = marks.filter((mark) => mark.at < at).sort((a, b) => b.at - a.at)[0];
-  const after = marks.filter((mark) => mark.at > at).sort((a, b) => a.at - b.at)[0];
-  return { base: before?.oid ?? rounds.opened_at ?? null, head: after?.oid ?? null };
+  const marks = endpoints(rounds.turns, at);
+  if (marks === null) return { base: null, head: null };
+  const head = marks.after?.oid ?? null;
+  const opening = rounds.opened_at ?? null;
+  return { base: marks.before?.oid ?? (opening === head ? null : opening), head };
 }

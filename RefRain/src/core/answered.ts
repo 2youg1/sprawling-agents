@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { Answer, ChangesAnswer } from "../wire";
+import type { Answer, ChangesAnswer, HunksAnswer } from "../wire";
 
 export type Answered<T> =
   | { readonly kind: "asking" }
@@ -32,4 +32,14 @@ type Endpoints = Pick<ChangesAnswer, "base" | "head">;
 
 export function sameEndpoints(request: Endpoints, returned: Endpoints): boolean {
   return request.base === returned.base && (request.head ?? null) === (returned.head ?? null);
+}
+
+type Patch = Pick<HunksAnswer, "oid_a" | "oid_b" | "path">;
+
+export function samePatch(request: Patch, returned: Patch): boolean {
+  return (
+    request.oid_a === returned.oid_a &&
+    request.oid_b === returned.oid_b &&
+    request.path === returned.path
+  );
 }

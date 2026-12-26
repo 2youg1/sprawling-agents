@@ -4,13 +4,13 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
-import { readAnswer } from "../../core/answered";
+import { readAnswer, sameEndpoints, samePatch } from "../../core/answered";
 import { say } from "../../core/lang";
 import { storeValue } from "../../core/solid_store";
 import { ui } from "../../ui";
-import type { Address, Call, Query, RoundsAnswer } from "../../wire";
+import type { Address, Call, RoundsAnswer } from "../../wire";
 import { shortOid, type CodeLine } from "../changes";
-import { bracketOf } from "../checkpoints";
+import { bracketOf, checkpointGap } from "../checkpoints";
 import Unanswered from "../parts/unanswered.solid";
 import Crumb from "./crumb.solid";
 import Patch from "./patch.solid";
@@ -18,6 +18,7 @@ import Patch from "./patch.solid";
 export interface DiffProps {
   readonly call: Call;
   readonly rounds: RoundsAnswer;
+  readonly frozen: boolean;
   readonly talk: Address;
 }
 
@@ -36,9 +37,9 @@ export default function Diff(props: DiffProps) {
     return located ?? props.call.subject ?? "";
   });
   const bracket = createMemo(() => bracketOf(props.rounds, props.call.at));
-  const question = createMemo<Query | null>(() => {
+  const question = createMemo(() => {
     const { base, head } = bracket();
-    return base === null || head === null || path() === ""
+    return base === null || head === null || base === head || path() === ""
       ? null
       : { hunks: { oid_a: base, oid_b: head, path: path() } };
   });
@@ -47,17 +48,30 @@ export default function Diff(props: DiffProps) {
     return asked === null ? undefined : u.conn.asking.ask(asked);
   });
   const read = createMemo(() =>
-    readAnswer(patchAnswer(), (held) => ("hunks" in held ? held.hunks : undefined)),
+    readAnswer(patchAnswer(), (held) => {
+      const asked = question();
+      return asked !== null && "hunks" in held && samePatch(asked.hunks, held.hunks)
+        ? held.hunks
+        : undefined;
+    }),
   );
+  const since = createMemo(() => {
+    const asked = question();
+    return asked === null ? null : { changes: { base: asked.hunks.oid_b, head: null } };
+  });
   const sinceAnswer = storeValue(() => {
-    const { head } = bracket();
-    return head === null ? undefined : u.conn.asking.ask({ changes: { base: head, head: null } });
+    const query = since();
+    return query === null ? undefined : u.conn.asking.ask(query);
   });
   const shown = () => {
-    const moved = readAnswer(sinceAnswer(), (held) =>
-      "changes" in held ? held.changes.files : undefined,
-    );
-    return moved.kind === "held" && !moved.value.some((file) => file.path === path())
+    const query = since();
+    const answer = sinceAnswer();
+    return query !== null &&
+      read().kind === "held" &&
+      answer !== undefined &&
+      "changes" in answer &&
+      sameEndpoints(query.changes, answer.changes) &&
+      !answer.changes.files.some((file) => file.path === path())
       ? "current"
       : "past";
   };
@@ -70,12 +84,17 @@ export default function Diff(props: DiffProps) {
     const { base, head } = bracket();
     return base === null || head === null ? undefined : { base, head };
   };
+  const missing = () => {
+    const { base, head } = bracket();
+    if (path() === "") return "run_patch_path_unknown";
+    if (base !== null && base === head) return "run_no_changes";
+    if (base !== null && !props.frozen) return "run_patch_needs_checkpoint";
+    return checkpointGap(props.rounds);
+  };
   const denied = () => {
     const asked = question();
     const answer = read();
-    return asked !== null && answer.kind === "unavailable"
-      ? { asked, query: answer.query }
-      : undefined;
+    return asked !== null && answer.kind === "unavailable" ? { ...answer, asked } : undefined;
   };
   const held = () => {
     const answer = read();
@@ -84,28 +103,28 @@ export default function Diff(props: DiffProps) {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <Crumb path={path()} line={line()} shown={shown()}>
-        <Show when={commitPair()}>
-          {(pair) => (
-            <span class="font-mono">
-              {shortOid(pair().head)}
-              {BETWEEN_COMMITS}
-              {shortOid(pair().base)}
-            </span>
-          )}
-        </Show>
-      </Crumb>
+      <Show when={path() !== ""}>
+        <Crumb path={path()} line={line()} shown={shown()}>
+          <Show when={commitPair()}>
+            {(pair) => (
+              <span class="font-mono">
+                {shortOid(pair().head)}
+                {BETWEEN_COMMITS}
+                {shortOid(pair().base)}
+              </span>
+            )}
+          </Show>
+        </Crumb>
+      </Show>
       <div class="min-h-0 flex-1 overflow-auto bg-page">
         <Switch fallback={<p class="px-wide py-snug text-note text-text-faint">{WAITING}</p>}>
           <Match when={question() === null}>
-            <p class="px-wide py-snug text-note text-text-faint">
-              {say(lang(), "run_patch_needs_checkpoint")}
-            </p>
+            <p class="px-wide py-snug text-note text-text-faint">{say(lang(), missing())}</p>
           </Match>
           <Match when={denied()}>
             {(lost) => (
               <div class="px-wide py-snug">
-                <Unanswered query={lost().query} asked={lost().asked} />
+                <Unanswered {...lost()} />
               </div>
             )}
           </Match>

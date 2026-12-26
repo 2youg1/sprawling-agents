@@ -12,6 +12,7 @@ import { ui } from "../../ui";
 import type { RunPolicy, Tag } from "../../wire";
 import ControlTip from "../parts/control_tip";
 import Glyph from "../parts/glyph.solid";
+import { useRounds } from "../shared/rounds";
 import { opening, popupOf, walking } from "./menu";
 import type { Item } from "./session_menu";
 import type { MenuProps } from "./sessions";
@@ -28,19 +29,13 @@ export default function SessionMenu(props: MenuProps) {
   const itemNodes = new Map<string, HTMLButtonElement>();
   let trigger: HTMLButtonElement | undefined;
   let field: HTMLInputElement | undefined;
-  const answer = storeValue(() => {
-    const run = props.session.run;
-    return open() && run !== null ? u.conn.asking.ask({ rounds: { run } }) : undefined;
-  });
+  const { rounds } = useRounds(() => (open() ? props.session.run : null));
   const policy = createMemo<RunPolicy | null>(() => {
     const name = props.named;
     if (name === null || props.session.run === null) return null;
     const changed = belief().policies[name.room] ?? null;
     if (changed !== null && changed.seq > name.began) return changed.policy;
-    const report = answer();
-    return report !== undefined && "rounds" in report
-      ? (report.rounds.opening?.policy ?? null)
-      : null;
+    return rounds()?.opening?.policy ?? null;
   });
   const why = () => (props.named === null ? say(lang(), "world_tags_offline") : undefined);
   const name = () => fill(say(lang(), "world_row_menu"), { room: props.label });

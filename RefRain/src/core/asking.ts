@@ -79,6 +79,7 @@ interface Held {
 
   asOf: Seq | null;
   inflight: boolean;
+  awaitingApproval: boolean;
   watchers: number;
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -208,6 +209,7 @@ export function createAsking(
       staleAt: -1,
       asOf: null,
       inflight: false,
+      awaitingApproval: false,
       watchers: 0,
       timer: null,
     };
@@ -281,6 +283,11 @@ export function createAsking(
     slot.reported = false;
     slot.asOf = asOf;
     if (slot.stale && slot.staleAt < asOf) slot.stale = false;
+    slot.awaitingApproval =
+      "rounds" in outcome.answer &&
+      outcome.answer.rounds.turns.some((turn) =>
+        turn.notes.some((note) => "waiting" in note && note.waiting.answered == null),
+      );
     slot.value.set(outcome.answer);
     const query = parsed.get(key);
     if (slot.stale && slot.watchers > 0 && query !== undefined) schedule(key, query, slot);
@@ -293,7 +300,8 @@ export function createAsking(
       for (const key of keys) {
         const slot = held.get(key);
         const query = parsed.get(key);
-        if (slot === undefined || query === undefined || !reaches(reach, key, record.run)) continue;
+        if (slot === undefined || query === undefined) continue;
+        if (!reaches(reach, key, record.run, slot.inflight || slot.awaitingApproval)) continue;
         if (slot.asOf !== null && record.seq < slot.asOf) continue;
         slot.stale = true;
         slot.staleAt = Math.max(slot.staleAt, record.seq);

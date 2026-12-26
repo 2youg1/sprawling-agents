@@ -9,6 +9,9 @@ import { storeValue } from "../../core/solid_store";
 import { readable } from "../../core/store";
 import { ui } from "../../ui";
 import type { Address, Answer, RunId } from "../../wire";
+import type { UnansweredProps } from "../parts/unanswered";
+import Unanswered from "../parts/unanswered.solid";
+import { useRounds } from "../shared/rounds";
 import { arcsOf, reportOf, type BucketId, type ReportLook } from "./context_report";
 import { contextOf, lockOfConfig, remindersOf } from "./gauge";
 
@@ -23,14 +26,13 @@ export default function ContextReport(props: {
   const endpoints = storeValue(u.conn.asking.ask(QUERIES.endpoints));
   const prefix = storeValue(() => u.conn.asking.ask({ prefix: { run: props.run } }));
   const shape = storeValue(() => u.conn.asking.ask({ prompt_shape: { run: props.run } }));
-  const rounds = storeValue(() => u.conn.asking.ask({ rounds: { run: props.run } }));
+  const { rounds, blocked } = useRounds(() => props.run);
   const config = storeValue(() =>
     props.room === null ? UNASKED : u.conn.asking.ask({ config: { addr: props.room } }),
   );
   const look = createMemo(() => {
     const head = prefix();
     const prompt = shape();
-    const history = rounds();
     const model = endpoints();
     const settings = config();
     return reportOf(
@@ -39,17 +41,21 @@ export default function ContextReport(props: {
       head !== undefined && "prefix" in head ? head.prefix : null,
       prompt !== undefined && "prompt_shape" in prompt ? prompt.prompt_shape : null,
       contextOf(
-        history !== undefined && "rounds" in history ? history.rounds.turns : [],
+        rounds()?.turns ?? [],
         model !== undefined && "endpoints" in model ? model.endpoints.endpoints : [],
         remindersOf(settings),
         lockOfConfig(settings),
       ),
     );
   });
-  return <ContextReportLook look={look()} />;
+  return <ContextReportLook look={look()} blocked={blocked()} pending={rounds() === undefined} />;
 }
 
-export function ContextReportLook(props: { readonly look: ReportLook }) {
+export function ContextReportLook(props: {
+  readonly look: ReportLook;
+  readonly blocked?: UnansweredProps | undefined;
+  readonly pending?: boolean;
+}) {
   const arcs = createMemo(() => arcsOf(props.look.buckets));
   const [held, setHeld] = createSignal<BucketId | null | undefined>(undefined);
   const picked = createMemo(() => {
@@ -97,12 +103,19 @@ export function ContextReportLook(props: { readonly look: ReportLook }) {
     <article class="grid h-full min-h-0 grid-rows-[auto_auto_auto_auto] content-start gap-wide overflow-auto px-wide py-wide">
       <header class="grid gap-snug">
         <p class="text-caption text-text-faint">{props.look.title}</p>
-        <p class="text-figure font-figure figure text-text">
-          {props.look.usedSaid}
-          <Show when={props.look.shareSaid}>
-            {(share) => <span class="text-text-quiet"> · {share()}</span>}
-          </Show>
-        </p>
+        <Show
+          when={props.blocked}
+          fallback={
+            <p class="text-figure font-figure figure text-text">
+              {props.pending === true ? "…" : props.look.usedSaid}
+              <Show when={props.look.shareSaid}>
+                {(share) => <span class="text-text-quiet"> · {share()}</span>}
+              </Show>
+            </p>
+          }
+        >
+          {(failure) => <Unanswered {...failure()} />}
+        </Show>
         <p class="text-note text-text">{props.look.insight}</p>
         <Show when={props.look.warning}>
           {(warning) => (

@@ -8,6 +8,7 @@ import { QUERIES } from "../../core/asking";
 import { storeValue } from "../../core/solid_store";
 import { ui } from "../../ui";
 import type { Address, RunId } from "../../wire";
+import { useRounds } from "../shared/rounds";
 import { barOf, contextOf, lockOfConfig, remindersOf } from "../talk/gauge";
 
 export default function ContextBar(props: { readonly room: Address; readonly run: RunId }) {
@@ -15,14 +16,13 @@ export default function ContextBar(props: { readonly room: Address; readonly run
   const lang = storeValue(u.lang);
   const endpoints = storeValue(u.conn.asking.ask(QUERIES.endpoints));
   const config = storeValue(() => u.conn.asking.ask({ config: { addr: props.room } }));
-  const rounds = storeValue(() => u.conn.asking.ask({ rounds: { run: props.run } }));
+  const { rounds } = useRounds(() => props.run);
   const bar = createMemo(() => {
-    const report = rounds();
     const served = endpoints();
     return barOf(
       lang(),
       contextOf(
-        report !== undefined && "rounds" in report ? report.rounds.turns : [],
+        rounds()?.turns ?? [],
         served !== undefined && "endpoints" in served ? served.endpoints.endpoints : [],
         remindersOf(config()),
         lockOfConfig(config()),

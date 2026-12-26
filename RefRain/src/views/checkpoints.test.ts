@@ -80,14 +80,27 @@ describe("the changes between recorded checkpoints", () => {
     expect(pinnedRange({ ...rounds, turns: [turn([2, base], [8, head])] })).toEqual({ base, head });
   });
 
-  test("an opening commit without a model call cannot end a frozen comparison", () => {
+  test("the opening alone does not compare the project before a model call", () => {
     const rounds = { run, opened_at: base, turns: [] };
     expect(pinnedRange(rounds)).toBeNull();
     expect(checkpointGap(rounds)).toBe("results_unpinned");
-    expect(runRange(rounds, true)).toEqual({ base, head: null });
+    expect(runRange(rounds, true)).toBeNull();
     expect(
       runRange({ ...rounds, closing: { at: TimeMs.make(9), completion: "done" } }, true),
     ).toBeNull();
+  });
+
+  test("a pre-turn opening alone does not attribute the project worktree to this run", () => {
+    const early = { ...turn([1, base]), opened: Seq.make(3) };
+    const rounds = { run, opened_at: base, worktree: "private", turns: [early] };
+    expect(runRange(rounds, true)).toBeNull();
+    expect(
+      runRange({ ...rounds, turns: [early, { ...turn(), opened: Seq.make(7) }] }, true),
+    ).toBeNull();
+    const later = { ...turn([1, base], [5, base]), opened: Seq.make(3) };
+    expect(runRange({ ...rounds, turns: [later] }, true)).toEqual({ base, head: null });
+    const sameBefore = { ...turn([1, base], [2, base]), opened: Seq.make(3) };
+    expect(runRange({ ...rounds, turns: [sameBefore] }, true)).toEqual({ base, head: base });
   });
 
   test("only live runs without a different checkpoint keep comparing the worktree", () => {
@@ -103,6 +116,14 @@ describe("the changes between recorded checkpoints", () => {
     expect(runRange(one, false)).toBeNull();
     expect(runRange({ ...one, closing }, true)).toBeNull();
     expect(runRange(undefined, true)).toBeNull();
+  });
+
+  test("an opening first recorded after a tool call cannot bracket that call", () => {
+    const rounds = { run, opened_at: base, turns: [turn([4, base], [7, head])] };
+    expect(bracketOf(rounds, Seq.make(3))).toEqual({ base: null, head: base });
+    expect(bracketOf(rounds, Seq.make(5))).toEqual({ base, head });
+    const conflict = { ...rounds, turns: [turn([4, base], [4, middle], [7, head])] };
+    expect(bracketOf(conflict, Seq.make(5))).toEqual({ base: null, head: null });
   });
 
   test("the current worktree or another pair cannot supply files to a past result", () => {

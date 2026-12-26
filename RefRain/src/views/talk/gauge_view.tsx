@@ -11,6 +11,7 @@ import { ui } from "../../ui";
 import type { Address, RunId } from "../../wire";
 import { openContext } from "../inspect/open";
 import ControlTip from "../parts/control_tip";
+import { useRounds } from "../shared/rounds";
 import {
   contextOf,
   lockOfConfig,
@@ -51,20 +52,16 @@ export default function Gauge(props: Props) {
         ? undefined
         : sessionRunOf(belief(), props.room),
   );
-  const rounds = storeValue(() => {
-    const id = run();
-    return id === undefined ? null : u.conn.asking.ask({ rounds: { run: id } });
-  });
+  const { rounds } = useRounds(run);
   const config = storeValue(() =>
     props.room === null ? null : u.conn.asking.ask({ config: { addr: props.room } }),
   );
   const ring = createMemo(() => {
-    const answer = rounds();
     const models = endpoints();
     return ringOf(
       lang(),
       contextOf(
-        answer !== undefined && "rounds" in answer ? answer.rounds.turns : [],
+        rounds()?.turns ?? [],
         models !== undefined && "endpoints" in models ? models.endpoints.endpoints : [],
         remindersOf(config()),
         lockOfConfig(config()),

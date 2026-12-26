@@ -68,11 +68,19 @@ export function Divider(
   const mother = createMemo(() =>
     props.boundary?.kind === "forked" ? belief().runs[props.boundary.mother] : undefined,
   );
-  const motherRounds = storeValue(() =>
+  const { rounds: motherRounds, blocked } = useRounds(() =>
     props.boundary?.kind === "forked" && props.boundary.turn === null
-      ? u.conn.asking.ask({ rounds: { run: props.boundary.mother } })
+      ? props.boundary.mother
       : undefined,
   );
+  const readingMother = createMemo(() => {
+    const boundary = props.boundary;
+    return (
+      boundary?.kind === "forked" &&
+      open() &&
+      props.earlier.some((run) => run.run === boundary.mother)
+    );
+  });
   const lines = storeValue(() => {
     const room = mother()?.addr;
     return room == null ? undefined : u.conn.asking.ask({ sessions: { room } });
@@ -101,14 +109,12 @@ export function Divider(
         ancestor,
         answer !== undefined && "sessions" in answer ? answer.sessions.sessions : [],
       );
-      const rounds = motherRounds();
       const turn =
         boundary.turn ??
-        (rounds !== undefined && "rounds" in rounds
-          ? ([...rounds.rounds.turns]
-              .reverse()
-              .find((item) => item.opened <= boundary.origin.at_seq)?.number ?? 0)
-          : 0);
+        motherRounds()
+          ?.turns.slice()
+          .reverse()
+          .find((item) => item.opened <= boundary.origin.at_seq)?.number;
       const when: RulePart[] =
         boundary.at === null ? [] : [{ kind: "text", text: clock(lang(), boundary.at) }];
       return {
@@ -116,7 +122,7 @@ export function Divider(
           {
             kind: "text",
             text: fill(say(lang(), "session_forked_divider"), {
-              turn: String(turn),
+              turn: turn === undefined ? "—" : String(turn),
               at: motherName(ancestor?.task ?? "") ?? say(lang(), "fork_mother"),
             }),
           },
@@ -165,6 +171,9 @@ export function Divider(
         {(note) => (
           <div class="my-snug">
             <Rule {...note()} />
+            <Show when={readingMother() ? undefined : blocked()}>
+              {(failure) => <Unanswered {...failure()} />}
+            </Show>
           </div>
         )}
       </Show>

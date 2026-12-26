@@ -39,6 +39,9 @@ import { readFrom, readingOf, regionOf, type Region, type Tab } from "./inspect/
 import Split from "./inspect/split.solid";
 import Strip from "./inspect/strip.solid";
 import { commandOf } from "./monitor/trace";
+import Unanswered from "./parts/unanswered.solid";
+import type { UnansweredProps } from "./parts/unanswered";
+import { readRounds } from "./shared/rounds";
 import ContextReport from "./talk/context_report_view";
 
 export interface RightProps {
@@ -48,7 +51,9 @@ export interface RightProps {
   readonly inspection?: ReturnType<typeof createInspector>;
 }
 
-type ReadCall = { readonly rounds: RoundsAnswer; readonly call: Call | null };
+type ReadCall =
+  | { readonly rounds: RoundsAnswer; readonly call: Call | null; readonly blocked?: never }
+  | { readonly blocked: UnansweredProps; readonly rounds?: never; readonly call?: never };
 
 const PANELS: Readonly<Record<Region, string>> = {
   editor: "inspector-editor",
@@ -108,7 +113,13 @@ function CallPage(props: {
   return (
     <Show
       when={found()?.call}
-      fallback={<p class="px-wide py-snug text-note text-text-faint">{absent()}</p>}
+      fallback={
+        <div class="px-wide py-snug text-note text-text-faint">
+          <Show when={found()?.blocked} fallback={absent()}>
+            {(failure) => <Unanswered {...failure()} />}
+          </Show>
+        </div>
+      }
     >
       {(call) => (
         <Show when={found()?.rounds}>
@@ -136,28 +147,20 @@ export default function Right(props: RightProps) {
   const runs = createMemo(() => [
     ...new Set(items().flatMap((item) => (item.kind === "call" ? [item.run] : []))),
   ]);
-  const asked = storeValue(() =>
-    derivedList(
-      runs().map((run) => u.conn.asking.ask({ rounds: { run } })),
-      (answers) =>
-        new Map(
-          answers.flatMap((answer) =>
-            answer !== undefined && "rounds" in answer
-              ? [[answer.rounds.run, answer.rounds] as const]
-              : [],
-          ),
-        ),
-    ),
-  );
-  const rounds = createMemo(() =>
-    props.current === undefined || asked().has(props.current.run)
-      ? asked()
-      : new Map([...asked(), [props.current.run, props.current]]),
-  );
+  const asked = storeValue(() => {
+    const keys = runs();
+    return derivedList(
+      keys.map((run) => u.conn.asking.ask({ rounds: { run } })),
+      (answers) => new Map(keys.map((run, index) => [run, readRounds(run, answers[index])])),
+    );
+  });
 
   function callOf(item: RightItem): ReadCall | null {
     if (item.kind !== "call") return null;
-    const answer = rounds().get(item.run);
+    const response = asked().get(item.run);
+    if (response?.blocked !== undefined) return { blocked: response.blocked };
+    const answer =
+      response?.rounds ?? (props.current?.run === item.run ? props.current : undefined);
     if (answer === undefined) return null;
     return {
       rounds: answer,

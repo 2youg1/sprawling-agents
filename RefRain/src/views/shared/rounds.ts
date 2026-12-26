@@ -24,9 +24,16 @@ export function readRounds(run: RunId, answer: Answer | undefined) {
   };
 }
 
-export function useRounds(run: () => RunId) {
+export function useRounds(run: () => RunId | null | undefined) {
   const asking = ui().conn.asking;
-  const asked = storeValue(() => asking.ask(question(run())));
-  const read = createMemo(() => readRounds(run(), asked()));
-  return { rounds: () => read().rounds, blocked: () => read().blocked };
+  const selected = createMemo(run);
+  const asked = storeValue(() => {
+    const id = selected();
+    return id == null ? undefined : asking.ask(question(id));
+  });
+  const read = createMemo(() => {
+    const id = selected();
+    return id == null ? undefined : readRounds(id, asked());
+  });
+  return { rounds: () => read()?.rounds, blocked: () => read()?.blocked };
 }

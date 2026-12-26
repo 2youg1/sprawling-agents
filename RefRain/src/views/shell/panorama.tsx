@@ -9,9 +9,11 @@ import { fill, say, type Lang } from "../../core/lang";
 import { MAYOR, toFragment } from "../../core/route";
 import { storeValue } from "../../core/solid_store";
 import { scopedUi, ui } from "../../ui";
-import type { Address, RoundsAnswer, RunId } from "../../wire";
+import type { Address, RunId } from "../../wire";
 import Glyph from "../parts/glyph.solid";
 import Tabs from "../parts/tabs.solid";
+import Unanswered from "../parts/unanswered.solid";
+import { useRounds } from "../shared/rounds";
 import { commitStateOf, sessionRun } from "../world/chosen";
 import City from "../world/city.solid";
 import { Commits } from "../world/commits_view";
@@ -26,15 +28,7 @@ interface RunSurfaceProps {
 }
 
 function RunSurface(props: RunSurfaceProps) {
-  const asking = ui().conn.asking;
-  const answer = storeValue(() => {
-    const run = props.run;
-    return run === null ? undefined : asking.ask({ rounds: { run } });
-  });
-  const rounds = createMemo<RoundsAnswer | undefined>(() => {
-    const held = answer();
-    return held !== undefined && "rounds" in held ? held.rounds : undefined;
-  });
+  const { rounds, blocked } = useRounds(() => props.run);
   const worktree = () => rounds()?.worktree;
   const base = () => rounds()?.opened_at;
   return (
@@ -90,6 +84,7 @@ function RunSurface(props: RunSurfaceProps) {
       >
         {(run) => (
           <div class={{ "mt-snug flex min-h-0 flex-1 flex-col": !props.compact }}>
+            <Show when={blocked()}>{(failure) => <Unanswered {...failure()} />}</Show>
             <SessionSheet here={props.here} run={run()} rounds={rounds()} />
           </div>
         )}

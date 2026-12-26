@@ -4,7 +4,6 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
-import { readAnswer } from "../../core/answered";
 import { QUERIES } from "../../core/asking";
 import type { RunBelief } from "../../core/belief";
 import type { Doing } from "../../core/doing";
@@ -16,8 +15,9 @@ import { toFragment } from "../../core/route";
 import { storeValue } from "../../core/solid_store";
 import { clock, count } from "../../core/time";
 import { ui } from "../../ui";
-import type { Query, Seq } from "../../wire";
+import type { Seq } from "../../wire";
 import Unanswered from "../parts/unanswered.solid";
+import { useRounds } from "../shared/rounds";
 import { phaseOf } from "../runs/lineage";
 import { turnsAround } from "./around";
 import { heard, landed, lost } from "./arrivals";
@@ -55,14 +55,10 @@ export default function Thread(props: ThreadProps) {
   const hoverFork = (entry: ForkEntry | null): void => {
     active = entry;
   };
-  const question = createMemo<Query>(() => ({ rounds: { run: props.run.run } }));
-  const rounds = storeValue(() => u.conn.asking.ask(question()));
-  const read = createMemo(() =>
-    readAnswer(rounds(), (held) => ("rounds" in held ? held.rounds : undefined)),
-  );
+  const { rounds, blocked } = useRounds(() => props.run.run);
   const answer = createMemo(() => {
-    const found = read();
-    return found.kind === "held" ? roundsThrough(found.value, props.through ?? null) : undefined;
+    const found = rounds();
+    return found === undefined ? undefined : roundsThrough(found, props.through ?? null);
   });
   const turns = createMemo(() => answer()?.turns ?? []);
   const drawn = createMemo(() => turnsAround(turns(), props.around ?? null));
@@ -125,7 +121,7 @@ export default function Thread(props: ThreadProps) {
       (props.through == null && frozen() ? props.run.outcome?.at : null) ??
       null,
   );
-  const emptyRun = createMemo(() => read().kind === "held" && silentRun(turns(), phase()));
+  const emptyRun = createMemo(() => rounds() !== undefined && silentRun(turns(), phase()));
   const failure = createMemo(() => answer()?.closing?.failure ?? null);
   const stopped = createMemo(() => word() === "cancelled");
   const wayOut = createMemo(() =>
@@ -253,10 +249,6 @@ export default function Thread(props: ThreadProps) {
     };
   });
 
-  const unavailable = createMemo(() => {
-    const heading = read();
-    return heading.kind === "unavailable" ? heading : null;
-  });
   const failureWord = createMemo(() => {
     if (failure() !== null) return say(lang(), "results_failed");
     if (stopped()) return say(lang(), "talk_failed_cancelled");
@@ -284,9 +276,7 @@ export default function Thread(props: ThreadProps) {
           onHover={hoverFork}
         />
       </Show>
-      <Show when={unavailable()}>
-        {(found) => <Unanswered query={found().query} asked={question()} />}
-      </Show>
+      <Show when={blocked()}>{(failure) => <Unanswered {...failure()} />}</Show>
       <For each={shown()} keyed={(turn) => turn.opened}>
         {(turn, visible) => {
           const at = () => visible() + drawn().from;

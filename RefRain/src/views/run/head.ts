@@ -13,7 +13,7 @@ import type { Address, Closing, Turn } from "../../wire";
 import { figuresOf, modelsOf } from "./lanes";
 
 export interface HeadProps {
-  readonly turns: readonly Turn[];
+  readonly turns: readonly Turn[] | undefined;
   readonly doing: Doing | undefined;
   readonly closing: Closing | null;
   readonly room: Address | null;
@@ -70,9 +70,9 @@ export function lookOf(props: HeadProps, lang: Lang): HeadLook {
   const cells: (CellLook | null)[] = [
     outcome(props, lang),
     took(props, lang),
-    tokens(props.turns, lang),
-    spent(props.turns, lang),
-    models(props.turns, lang),
+    props.turns === undefined ? null : tokens(props.turns, lang),
+    props.turns === undefined ? null : spent(props.turns, lang),
+    props.turns === undefined ? null : models(props.turns, lang),
     origin(props.room, lang),
     dispatched(props.dispatchedBy, lang),
   ];
@@ -152,7 +152,9 @@ function spent(turns: readonly Turn[], lang: Lang): CellLook {
         "turns",
         "more",
         "figure",
-        fill(say(lang, "run_head_turns"), { n: String(turns.length) }),
+        turns.length === 1
+          ? say(lang, "run_head_one_turn")
+          : fill(say(lang, "run_head_turns"), { n: String(turns.length) }),
       ),
     ],
   };
