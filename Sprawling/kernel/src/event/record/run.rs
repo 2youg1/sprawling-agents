@@ -210,6 +210,14 @@ pub struct RunForked {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct EvalCoverage {
+    pub before_available: bool,
+    pub after_available: bool,
+    pub missing: Vec<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EvalRun {
     pub probe: String,
     pub version: u32,
@@ -222,6 +230,9 @@ pub struct EvalRun {
 
     pub before: Vec<String>,
     pub after: Vec<String>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<EvalCoverage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

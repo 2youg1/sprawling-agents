@@ -100,3 +100,20 @@ fn a_run_started_line_records_the_effort_it_froze() {
     let bare = Payload::of(&typed_started(None, None)).unwrap();
     assert!(!bytes(&bare).contains("effort"), "{}", bytes(&bare));
 }
+
+#[test]
+fn old_handoff_measurements_keep_their_original_counts_and_shape() {
+    let legacy = serde_json::json!({
+        "probe": "handoff",
+        "version": 1,
+        "predecessor": RunId::from_bytes([1; 16]),
+        "kept": 4,
+        "lost": [],
+        "before": ["", "", "", ""],
+        "after": ["", "", "", ""]
+    });
+    let reading: EvalRun = serde_json::from_value(legacy.clone()).unwrap();
+    assert_eq!(reading.kept, 4);
+    assert!(reading.coverage.is_none());
+    assert_eq!(serde_json::to_value(reading).unwrap(), legacy);
+}
