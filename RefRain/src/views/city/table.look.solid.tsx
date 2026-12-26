@@ -7,8 +7,9 @@ import { For, Show } from "solid-js";
 import Glyph from "../parts/glyph.solid";
 import { PHASE_FILL } from "../runs/phase";
 import type { TableLook } from "./table";
+import "./table.solid.css";
 
-const COUNT = "inline-flex w-count shrink-0 items-center justify-end gap-tight font-mono figure";
+const COUNT = "refrain-building-count inline-flex items-center gap-tight font-mono figure";
 
 export default function TableLookView(look: TableLook) {
   return (
@@ -18,7 +19,7 @@ export default function TableLookView(look: TableLook) {
         aria-hidden="true"
       >
         <span class="hidden min-w-0 flex-1 @lg/table:block"></span>
-        <span class="relative h-base w-full shrink-0 @lg/table:w-[40%]">
+        <span class="relative w-full shrink-0 @lg/table:w-[40%]">
           <For each={look.folds} keyed={(item) => item.minutes}>
             {(fold) => (
               <>
@@ -31,7 +32,7 @@ export default function TableLookView(look: TableLook) {
               </>
             )}
           </For>
-          <span class="absolute top-0 right-0 font-sans text-text">{look.now}</span>
+          <span class="block text-right font-sans text-text">{look.now}</span>
         </span>
       </div>
       <ul class="flex min-w-0 flex-col">
@@ -44,6 +45,7 @@ export default function TableLookView(look: TableLook) {
                   type={row().wire.type}
                   aria-pressed={row().wire["aria-pressed"] ? "true" : "false"}
                   aria-label={row().wire["aria-label"]}
+                  aria-describedby={row().wire["aria-describedby"]}
                   onClick={() => row().wire.onclick()}
                   class={[
                     "flex w-full min-w-0 flex-wrap items-center gap-x-base gap-y-tight py-snug pr-snug text-left text-note",
@@ -51,38 +53,40 @@ export default function TableLookView(look: TableLook) {
                     row().picked ? "wash-strong shadow-[inset_2px_0_0_var(--color-accent)]" : "",
                   ]}
                 >
-                  <span class="flex min-w-0 flex-1 items-center gap-base">
+                  <span class="refrain-building-summary min-w-0 flex-1">
                     <span
                       class="shrink-0 pl-snug font-mono whitespace-pre text-text-quiet"
                       aria-hidden="true"
                     >
                       {row().guide}
                     </span>
-                    <span class="flex min-w-0 flex-1 items-baseline gap-base">
-                      <span class="min-w-0 truncate font-mono font-label text-text">
-                        {row().name}
-                      </span>
-                      <span
-                        class="min-w-0 truncate font-mono text-note text-text-faint"
-                        title={row().path}
-                      >
+                    <span class="flex min-w-0 flex-col wrap-anywhere">
+                      <span class="min-w-0 font-mono font-label text-text">{row().name}</span>
+                      <span class="min-w-0 font-mono text-note text-text-quiet" title={row().path}>
                         {row().path}
                       </span>
                     </span>
-                    <span class={[COUNT, row().waiting === 0 ? "text-text-quiet" : "text-alert"]}>
-                      <Glyph name="hand" size="sm" />
-                      {String(row().waiting)}
-                    </span>
-                    <span class={[COUNT, row().working === 0 ? "text-text-quiet" : "text-accent"]}>
-                      <Glyph name="pulse" size="sm" />
-                      {String(row().working)}
-                    </span>
-                    <span class={[COUNT, "text-text-quiet"]}>
-                      <Glyph name="check" size="sm" />
-                      {String(row().done)}
-                    </span>
-                    <span class="hidden w-[12ch] shrink-0 truncate text-right figure text-text-quiet @lg/table:block">
-                      {row().latest}
+                    <span class="col-start-2 flex min-w-0 flex-wrap items-center gap-y-tight @lg/table:col-start-3">
+                      <span class={[COUNT, row().waiting === 0 ? "text-text-quiet" : "text-alert"]}>
+                        <Glyph name="hand" size="sm" />
+                        {String(row().waiting)}
+                      </span>
+                      <span
+                        class={[COUNT, row().working === 0 ? "text-text-quiet" : "text-accent"]}
+                      >
+                        <Glyph name="pulse" size="sm" />
+                        {String(row().working)}
+                      </span>
+                      <span class={[COUNT, "text-text-quiet"]}>
+                        <Glyph name="check" size="sm" />
+                        {String(row().done)}
+                      </span>
+                      <span
+                        id={row().wire["aria-describedby"]}
+                        class="min-w-0 wrap-anywhere figure text-text-quiet"
+                      >
+                        {row().latest}
+                      </span>
                     </span>
                   </span>
                   <span

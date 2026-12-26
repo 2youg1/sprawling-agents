@@ -2626,6 +2626,9 @@
     }
   }
   @container table (width >= 820px) {
+    .\@lg\/table\:col-start-3 {
+      grid-column-start: 3;
+    }
     .\@lg\/table\:block {
       display: block;
     }
@@ -2830,6 +2833,9 @@
     }
     .narrow\:pt-snug {
       padding-top: var(--spacing-snug);
+    }
+    .narrow\:pb-above-rail {
+      padding-bottom: max(var(--spacing-0), var(--refrain-menu-bottom) - var(--spacing-section));
     }
     .narrow\:pb-pane {
       padding-bottom: var(--spacing-pane);

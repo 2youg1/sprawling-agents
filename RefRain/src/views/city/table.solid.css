@@ -1,0 +1,16 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ * Copyright (c) 2026 2youg1 and the sprawling contributors */
+
+.refrain-building-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-auto-columns: minmax(0, calc(3 * var(--spacing-count)));
+  align-items: baseline;
+  gap: var(--spacing-tight) var(--spacing-base);
+}
+
+.refrain-building-count {
+  min-width: var(--spacing-count);
+}

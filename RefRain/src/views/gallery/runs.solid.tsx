@@ -76,6 +76,15 @@ const CITY: CityAnswer = {
   })),
 };
 
+const LONG_ADDRESS = Address.make("atlas east-english-and-chinese-guides");
+const COMPACT: CityAnswer = {
+  ...CITY,
+  buildings: [
+    ...CITY.buildings,
+    { addr: LONG_ADDRESS, adoptable: false, blocked: [], problems: [], progress: IDLE, ready: 0 },
+  ],
+};
+
 const HELD: readonly RunBelief[] = SMALL.map((run, n) => ({
   run: RunId.make(run.run),
   addr: run.addr === null ? null : Address.make(run.addr),
@@ -205,6 +214,11 @@ export default function RunsCases() {
       setPicked,
     ),
   );
+  const compact = createMemo(() =>
+    panelLookOf({ addr: LONG_ADDRESS, city: COMPACT, held: [], lang: lang() }, () =>
+      setPicked(null),
+    ),
+  );
   const bar = createMemo(() => barLookOf(METRICS, 12_340_000, lang()));
   const panel = createMemo(() =>
     panelLookOf(
@@ -229,7 +243,10 @@ export default function RunsCases() {
         <Table city={CITY} runs={SMALL} now={NOW} picked={picked()} onPick={setPicked} />
       </GalleryCase>
       <GalleryCase label={say(lang(), "gallery_city_table_narrow")} width={390}>
-        <Table city={CITY} runs={SMALL} now={NOW} picked={picked()} onPick={setPicked} />
+        <Table city={COMPACT} runs={SMALL} now={NOW} picked={picked()} onPick={setPicked} />
+      </GalleryCase>
+      <GalleryCase label={say(lang(), "gallery_city_panel_narrow")} width={132}>
+        <Panel {...compact()} />
       </GalleryCase>
       <GalleryCase
         label="city · skyline with runs at work, a stuck building, two pursuits and one picked"
