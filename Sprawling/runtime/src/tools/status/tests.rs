@@ -92,6 +92,30 @@ fn a_caller_can_skip_only_the_worktree_walk() {
 }
 
 #[test]
+fn multiline_values_stay_inside_their_status_fields() {
+    let root = tempfile::tempdir().unwrap();
+    let mut at = snapshot();
+    at.worktree = root.path().join("work\nfiles");
+    let scope = at.addr.clone();
+    let backlog = Backlog::default();
+    let command = "dir C:\\work\\new\r\necho first\rcatalog: second";
+    let id = backlog.enrol_run(&scope, command.to_owned()).unwrap();
+    let tool = StatusTool::new(at).unwrap().reporting(backlog.clone());
+    for request in [call(), asking(false.into())] {
+        let text = report(&tool, &request);
+        let lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines.len(), 14);
+        assert!(lines[6].contains(r"work\nfiles ("));
+        assert_eq!(
+            lines[12],
+            format!(r"backlog: {id} dir C:\work\new\r\necho first\rcatalog: second (run)")
+        );
+        assert_eq!(lines[13], "catalog: not frozen");
+    }
+    assert_eq!(backlog.standing(&scope).unwrap()[0].what, command);
+}
+
+#[test]
 fn invalid_measurement_requests_are_refused_before_reading_children() {
     let tool = StatusTool::watching(snapshot(), Box::new(|| panic!("unexpected read"))).unwrap();
     for bad in [Value::Null, "false".into(), 0.into()] {

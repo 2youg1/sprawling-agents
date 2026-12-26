@@ -211,6 +211,11 @@ impl StatusSnapshot {
                 )
             },
         ));
+        for line in &mut lines {
+            if line.contains(['\r', '\n']) {
+                *line = line.replace('\r', "\\r").replace('\n', "\\n");
+            }
+        }
         lines.join("\n")
     }
 }

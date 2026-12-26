@@ -105,6 +105,7 @@ impl Tool for StatusTool { /* meta：name=status、effect=Read、temporal=Timest
 // ToolBench 住 runtime::bench（§8-3）：按 Effect 过门是回合层的次序，工具本身以 Box<dyn Tool> 递入。
 
 - **`children` 只携地址与代理类别**：子 Run 在父嚽结之后才开，故父自己那一跑里 **子既无 run id 也无上下文读数**——四个字段里三个只能填零，而零与未知是两件事。现形状只携得出口的两件：派到哪个房间、哪一类代理。
+- **每个字段只占一行。** 路径、后台命令等字段内的回车与换行仅在渲染时分别写作 `\r`、`\n`。普通反斜线保留原样，命令和路径的原值不变。
 - **只问状态时可以省去遍历。** `measure_worktree` 省略或为 `true` 时保留完整读数。传 `false` 时不读目录，仍返回原顺序的十四行，路径旁标 `size not requested`，与零字节、读失败分开。其他值在取数前以 `E_INVALID_ARGS` 拒绝。工具说明区分装配时的快照、运行中的读数与调用时才量的大小。
 - **`worktree` 的大小为何现读**：快照里只有树的路径，启用测量时走一遍树算出：每个普通文件的长度相加，`.sprawling`（`kernel::RESERVED_PREFIX`）下城自己的状态不算，链接既不跟也不计，所以一条指回上层的链接走不成环。冻结在派发时的大小在本跑第一次写之后就错了，而派发时一律填零（测试城里 `status` 答 `0 bytes`）正是这个形状留下的缺陷。读不出来时这一行答 `size unreadable` 与原因，而不是一个看起来像真的零。目录名按字节比较，三个平台一样：Windows 与 macOS 的默认卷不分大小写，一个拼成 `.SPRAWLING` 的目录在那里与 `.sprawling` 是同一个，会被计入，这一偏差只多算、不少算。
 - **`ctx` 的用量为何现读**：快照在派发时冻结，那时还没有任何一次调用，冻结的用量只能是零，而且整跑都是零——一个照 City.md 去问 `status` 的模型会被告知窗口是空的。用量住 `ContextReading`：Run 每回合把 provider 报的 `input_tokens` 写进去，`status` 被调用时读出，所以报的是本跑最近一次已完成调用的计数。上限 `ctx_limit` 仍在快照里，因为它整跑不变。
