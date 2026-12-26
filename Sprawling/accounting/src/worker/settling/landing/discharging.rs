@@ -33,7 +33,7 @@ impl RunWorker {
             Owed::Child { parent } => {
                 let parent = parent.clone();
                 let handback = self.deliver_handback(&parent, done)?;
-                let handed = self.hand_down_what_is_ready(&parent, at, &owing);
+                let handed = self.hand_down_what_is_ready(&parent, at, done.run, &owing);
 
                 if handed.is_ok() && !self.collaborating.workshops.contains_key(&parent) {
                     self.knock(

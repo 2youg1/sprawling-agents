@@ -149,7 +149,11 @@ impl CommandDesk {
 
 /-! D54 交接时开不起来的子 run，写诊断，并以 `Handback::unstarted` 回到父房间（`accounting::worker::waking::handing` 的 `hand_over_at_call`、`accounting::worker::dispatching::handback` 的 `deliver_unstarted`；collab D19）
 
-`dispatch_into_lane` 拒绝时，`hand_over_at_call` 照旧写那一行 `Refuse` 级诊断，然后 `deliver_unstarted` 把子房间的交代（房间、「没有开起来」、拒绝与恢复语）存进内容库，来源记作父 run 与子房间，由它造 `Stopped` 回程，写在父 run 名下：信的 id 是 `handback-<父 run>-<n>`，`n` 是这次请求在父 run 的 `DelegateDesk` 上的序号（从 0 起），同一 run 两次派往同一个房间也得两个 id，重放得同一个 id；写信的是子房间的地址。之后与 `deliver_sent` 同一条路：进房间表、以子房间为说话者为父房间敲门（父 run 还在跑时敲门推迟，父 run 读过就跳过），写 `signal_landed`。投递本身失败也只写诊断，不打断同一批的其余请求。理由：子 run 从没有过 run id，信只能写在叫它的那个 run 名下；序号来自桌子，桌子是这些请求的唯一记录。被否决的做法：以时钟读数或内容摘要作 id：同一毫秒、同一拒绝的两次请求会得同一个 id，第二封被房间的去重丢掉。图在 handback 落地时派出的后继节点（`dispatching::handback` 的 `hand_down_what_is_ready`）不走这条路：它的拒绝今天仍是那次落地的错误，父房间收不到回程；要接上它，先为这样的节点定一个不靠桌子序号的 id。
+`dispatch_into_lane` 拒绝时，`hand_over_at_call` 照旧写那一行 `Refuse` 级诊断，然后 `deliver_unstarted` 把子房间的交代（房间、「没有开起来」、拒绝与恢复语）存进内容库，来源记作父 run 与子房间，由它造 `Stopped` 回程，写在父 run 名下：信的 id 是 `handback-<父 run>-<n>`，`n` 是这次请求在父 run 的 `DelegateDesk` 上的序号（从 0 起），同一 run 两次派往同一个房间也得两个 id，重放得同一个 id；写信的是子房间的地址。之后与 `deliver_sent` 同一条路：进房间表、以子房间为说话者为父房间敲门（父 run 还在跑时敲门推迟，父 run 读过就跳过），写 `signal_landed`。投递本身失败也只写诊断，不打断同一批的其余请求。理由：子 run 从没有过 run id，信只能写在叫它的那个 run 名下；序号来自桌子，桌子是这些请求的唯一记录。被否决的做法：以时钟读数或内容摘要作 id：同一毫秒、同一拒绝的两次请求会得同一个 id，第二封被房间的去重丢掉。
+
+同一张图在交回信落地后派出的后继节点由 `hand_down_what_is_ready` 逐项交给 `dispatch_into_lane`。一项被拒，经与首批相同的 `report_unstarted` 记诊断，交回停止说明并按原策略敲门。拒绝和回信失败都不丢掉同批的其余项，不给尚未启动的节点造 run 或完成物，也不重派。只有通过图与派活桌的整批检查后才开始逐项派发。
+
+后继节点没有父 run 派活桌上的位置。`RequestPlace::After` 以触发这次就绪检查的子 run 和这批中的位置命名，信的 id 是 `handback-<父 run>-after-<触发的子 run>-<n>`，位置从零起，含同批正常启动的项。父 run 仍取自交下来的任务，缺席时保留落地错误。前缀与首批的数字位置分开；同一房间、相同的拒绝也各有一封。
 -/
 
 /-! ### 交接读数

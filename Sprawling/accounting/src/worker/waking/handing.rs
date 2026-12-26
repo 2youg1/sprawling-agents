@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use kernel::{Address, AxError, RunId};
 
-use super::super::dispatching::handback::Unstarted;
+use super::super::dispatching::handback::{RequestPlace, Unstarted};
 use super::super::{Assignment, Continuation, Owing, RunWorker, held};
 
 const DELEGATE_DESK: &str = "read the delegate desk";
@@ -132,35 +132,17 @@ impl RunWorker {
                 )
             });
             if let Err(refusal) = started {
-                self.note(
-                    runtime::diagnostics::Level::Refuse,
-                    "collab::delegate",
-                    &format!(
-                        "{} handed work to {} and it could not start: {}",
-                        room.as_str(),
-                        child.as_str(),
-                        refusal.subject()
-                    ),
+                self.report_unstarted(
+                    Unstarted {
+                        parent: &room,
+                        asker: run,
+                        place: RequestPlace::Desk(first.saturating_add(offset)),
+                        child: &child,
+                        refusal: &refusal,
+                    },
+                    policy,
+                    &chain,
                 );
-                let unstarted = Unstarted {
-                    parent: &room,
-                    asker: run,
-                    place: first.saturating_add(offset),
-                    child: &child,
-                    refusal: &refusal,
-                };
-                if let Err(err) = self.deliver_unstarted(unstarted, policy, &chain) {
-                    self.note(
-                        runtime::diagnostics::Level::Refuse,
-                        "collab::delegate",
-                        &format!(
-                            "{} was not told that {} could not start: {}",
-                            room.as_str(),
-                            child.as_str(),
-                            err.subject()
-                        ),
-                    );
-                }
             }
         }
         Ok(())
