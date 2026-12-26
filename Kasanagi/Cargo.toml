@@ -30,7 +30,7 @@ zeroize.workspace = true
 tempfile.workspace = true
 openmls = { version = "=0.10.0-rc.1", default-features = false }
 openmls_libcrux_crypto = { version = "=0.5.0-rc.1", default-features = false }
-openmls_traits = "=0.7.0-rc.1"
+openmls_traits = "=0.7.0"
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }
 serde.workspace = true
 thiserror.workspace = true
