@@ -141,7 +141,15 @@ impl LedgerIndex {
         }
     }
 
-    pub fn run_seqs_before(&self, run: RunId, before: Option<Seq>) -> impl Iterator<Item = Seq> {
+    pub fn freezes_before(&self, before: Seq) -> impl Iterator<Item = Seq> {
+        self.folded.freezes_before(before)
+    }
+
+    pub fn run_seqs_before(
+        &self,
+        run: RunId,
+        before: Option<Seq>,
+    ) -> impl DoubleEndedIterator<Item = Seq> {
         self.folded.run_seqs_before(run, before)
     }
 

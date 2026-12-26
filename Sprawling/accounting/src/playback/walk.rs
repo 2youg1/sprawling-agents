@@ -46,9 +46,8 @@ pub(super) fn walk(
         let checked = check.advance(raw).map_err(|fault| fault.into_ax(line_no))?;
         let (seq, walked, located) = match checked {
             CheckedLine::Known(record) => {
-                let seq = record.seq();
-                let run = Some(record.run());
-                (seq, Walked::Known(record), Some(Located { seq, run }))
+                let located = Located::from(&record);
+                (located.seq, Walked::Known(record), Some(located))
             }
             CheckedLine::IgnoredUnknown(seq) => (seq, Walked::Unknown(seq), None),
         };

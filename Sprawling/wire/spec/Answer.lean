@@ -92,6 +92,7 @@ pub struct RunSummary {
 
 - **为什么要上线**：只看结果的城把冻结的 run 分成做完、失败与已结束，并在一行末尾写出 PR 或等你做的事。页面重载后它只有 `city_view` 的答，没有这三件，每个冻结 run 都落进「已结束」，等你的 run 只知道在等、不知道等什么。
 - **结果依据**。`WIRE_V` 85→86。`RunProof` 在 `CityView` 和 `RunView` 携带同一份记录。`evidence` 是最多八个 `EvidenceCite { seq, kind }`，`incomplete` 说明引用未全部核对。`range` 可缺，`RecordedRange { first, base, last, head }` 用两个序号和对应提交固定比较。`check` 可缺，`RecordedCheck { called, target, answered, exit_code, changed_after }` 说明最近一次明示检查的调用、所声明范围、回执、退出码和之后是否有变更迹象。目标、答复或退出码可缺。零只说明该命令以零退出，不能替人断定完成条件已满足。整份摘要缺席与明确没有检查是两种状态。
+- **更早的结果**。协议 `WIRE_V` 86→87。`Query::PastRuns { before, limit }` 对应 `Answer::PastRuns`，其中 `PastRunsAnswer { before, runs, earlier }` 回声请求的游标。按 `run_frozen` 的序号从新到旧列出早于游标的 `RunSummary`，不含仍在运行的任务。页长限制在 1 到 `PAST_RUNS_MAX`（16）之间。仅在还有更早记录时，`earlier` 返回本页最后一条冻结的序号，供下次原样传回。
 - **结果时刻与原因**：`OutcomeStamp { at: TimeMs, seq: Seq, cause: Option<FreezeCause>, failed: bool }` 给出该行的时刻、序号、冻结原因与是否明示失败。中断仍是 `cancelled`，以 `process_died` 辨认；`Closing` 保留同一个原因。摘要不复制错误正文，旧行缺席不推断。握手语法按 D1 进一位。
 - **这些字段都由 `storage::RunHot` 折出**（`Sprawling/storage/Spec.lean` §8-5），`summarize` 照抄，不读账本。
 - **`ask` 只在 `last_kind` 为 `approval_requested` 时有值**：页面判断等待用的是 `last_kind`，`ask` 跟着同一条记录走，二者不会一个说在等、一个说不等。

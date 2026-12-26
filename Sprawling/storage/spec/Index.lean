@@ -20,7 +20,7 @@ impl LedgerIndex {
     /// 扫描账本目录建索引（本就是唯一建表入口，无库外旁挂物可信）。
     pub fn rebuild(dir: &Path) -> Result<LedgerIndex, StorageError>;
     /// 一遍读史，两件事：每条完整行按账本序借给 `each`，同时按它在段里的偏移入索引。
-    /// `each` 已读出这一行的 seq 与 run 时交回 `Some(Located)`，索引就不再解析它；交回 `None`
+    /// `each` 已读出这条记录的 seq、run 和冻结标记 时交回 `Some(Located)`，索引就不再解析它；交回 `None`
     /// 则由索引自己 `locate`（与 `rebuild` 同一规则）。常驻的只有一段字节。`each` 报错即停，
     /// 返回它的错，读盘错经 `StorageError::into_ax`。`rebuild` 就是 `each` 恒答 `None` 的这一遍。
     pub fn folding(dir: &Path, each: impl FnMut(&[u8]) -> Result<Option<Located>, AxError>)
@@ -29,13 +29,14 @@ impl LedgerIndex {
     pub fn refresh(&mut self, dir: &Path) -> Result<Refreshed, StorageError>;       // 只读长出来的字节
 }
 /// 一行在史中的位置：它的 seq，以及它读回来的 run（读不出 run 时仍按 seq 入索引）。
-pub struct Located { pub seq: Seq, pub run: Option<RunId> }
+pub struct Located { pub seq: Seq, pub run: Option<RunId>, pub frozen: bool }
 /// 一次 refresh 做了什么，以及为此从盘上抬起了多少字节。
 pub enum Refreshed { Unchanged, Appended { bytes_read: u64 }, Rebuilt }
 impl LedgerIndex {
     pub fn reader(&self, dir: &Path) -> LineReader<'_>;                            // 取行的唯一入口
+    pub fn freezes_before(&self, before: Seq) -> impl Iterator<Item = Seq>;          // 严格早于 before 的冻结记录，新的在前
     pub fn run_seqs_before(&self, run: RunId, before: Option<Seq>)                 // 一个 run 写过的 seq，新的在前
-        -> impl Iterator<Item = Seq> + '_;
+        -> impl DoubleEndedIterator<Item = Seq> + '_;
     pub fn len(&self) -> usize;  pub fn is_empty(&self) -> bool;                   // 重建后自证条数
     pub fn tail_seq(&self) -> Option<Seq>;
     pub fn seqs(&self) -> impl DoubleEndedIterator<Item = Seq> + '_;               // 全部 seq，升序；两端都可取
@@ -66,13 +67,14 @@ impl LineReader<'_> {
   - 消费者：`accounting::views` 的 `Views` 持一份，每次查询先 `refresh`。刷新代价是一次 `read_dir` 加逐段 `metadata`，预分配的末段再加一窗的读，与账本大小无关。
 - **run 索引与 seq 索引同住一张旁挂物**：不建 run 表时，`run_history` 只能从账本尾部逐行往回读、读完再过滤，不属于这个 run 的行也要完整取出再丢掉。索引因此多记一张 run 表（`RunTable`，按区间记每个 run 写过的 seq），查询只取属于它的 seq，代价与**答的条数**同阶而不与账本长度同阶。
   - **为什么不放进一份落盘冷投影**：要让 `run_history` 读一份落盘投影，就得在事件路径上开一个写事务，每条事件多一道磁盘屏障。为一个不需要持久化的答案给每一条落账加一道屏障，方向是反的；本 crate 因此不持有落盘投影。
-  - **为什么可以放进 `index`**：这张旁挂物**已经常驻**（`Views` 持有并每查询 `refresh`），**已经逐行解析过每一条新行**（`locate` 一次 `serde_json` 解析读两个字段），**已经带着「存疑即重建」的可弃性**。run 表搭的是同一趟 refresh、同一条重建反射，不新增任何同步义务。
+  - **为什么可以放进 `index`**：这张旁挂物**已经常驻**（`Views` 持有并每查询 `refresh`），**已经逐行解析过每一条新行**（`locate` 一次 `serde_json` 解析读三个字段），**已经带着「存疑即重建」的可弃性**。run 表搭的是同一趟 refresh、同一条重建反射，不新增任何同步义务。
   - **内存代价**：run 表每 run 一段或几段区间，不是每条 seq 一个节点；seq 列不为每条带一个段名 `String`，段名进字典一行一个。计入 `resident_empty_idle` 预算（`Tools/xtask/budgets.toml` 该行记录读数与上限）。
   - **run 表是区间，不是 id 集**：run 是连续突发，写入即尾部并段；真交错的 run 就是几段区间。只有值域首尾相接才并段，而并段时缺口里的值必然都写过（两端点各自由一次写入造出），故区间从不声称没写过的 seq。成员查询＝区间定位后按值下探，答的顺序仍由新到旧。它是惰性的：按区间由新到旧逐值产出，调用方 `take(n)` 取多少才走多少，所以代价与取出的条数同阶，不先把整个 run 的 seq 展开成一张表。等价仍由 `index/fold/tests.rs` 的 oracle 判定，oracle 那一侧照旧是展开的表。**被否**：`BTreeSet<Seq>` 每条一个 id，长 run 不塌缩。
   - **等价锁在 `index/fold/tests.rs`**：oracle 是 map 形实现，proptest 喂随机行流（乱序与重复 seq、不可解析的 run 名、非文档行）断言全部公开查询恒同解。
   - **`before` 取开区间**，与线格式 `HistoryAnswer.earlier` 的含义（「从这条之前接着问」）同字同义，调用方不做 `before - 1` 这条减法，也就碰不到它的 `Seq::FIRST` 边界。
   - **答的顺序**：`run_seqs_before` 由新到旧，因为调用方要的是会话的**末尾**；调用方取够条数后翻转成由旧到新再取行，于是 `LineReader` 全程向前走，不付逆序读每行一次的 seek。
-- `locate` 只探 `seq` 与 `run` 两个字段——索引不要求整条记录可解析，破损日志上的索引正是修复路径所需；`run` 缺失或解析不出的行**照样入 seq 表，只是不属于任何 run**，残尾（无换行结尾）跳过不入索引，其修复归 jsonl。段名排序由本模块自持（不信文件系统枚举序）。新增 `StorageError::SeqMissing{seq}`（→ `E_INVALID_ARGS`）：问一条从未写过的 seq 是调用者错，不是损坏。
+- **找更早的已结束任务**。索引另存递增的冻结序号，每条只记一个 `Seq`。校验过的记录走 `Located::from(&record)`。增量追读与重建识别同一个 `run_frozen`，只计能解析且不等于 `RunId::CITY` 的 run。按序追加时直接压到末尾。乱序或重复序号按最后写入的位置修正冻结标记。分页用二分查找定位开区间的上端，逆序取出需要的序号，多看一个判定是否还有下一页。按 run 读可反向遍历区间，从旧到新折叠，不为长 run 建逐条的序号数组。热视图的保留数和逐出规则不变。
+- `locate` 只探 `seq`、`run` 与 `kind` 三个字段——索引不要求整条记录可解析，破损日志上的索引正是修复路径所需；`run` 缺失或解析不出的行**照样入 seq 表，只是不属于任何 run**，残尾（无换行结尾）跳过不入索引，其修复归 jsonl。段名排序由本模块自持（不信文件系统枚举序）。新增 `StorageError::SeqMissing{seq}`（→ `E_INVALID_ARGS`）：问一条从未写过的 seq 是调用者错，不是损坏。
 -/
 
 /-! D32 `refresh` 逐窗向前读、在记录末尾短于这一窗的那一窗停，而不按段长判断读到哪里。理由：预分配的段（storage D31）从建起就是滚动尺寸，按段长读，每次刷新都读一遍记录末尾到段尾的零（64 MiB）；逐窗读时多读的至多是一窗。停的规则用 `jsonl::records_end`，与 `open` 剥段尾零是同一个函数，所以「零是没写到的空间」只有一处定义。被否决的做法：①让写者把记录末尾告诉索引——写者的位置是 `jsonl` 的内部事务，增量面是 `refresh` 而不是「追加时告知索引」（上文）；②读到段长再剥零——结果对，代价是每次刷新读滚动尺寸；③从段尾向前找最后一个非零字节——逆着读的是零，零尾比记录长时最贵。代价：生长的段上一次大的增量要多次 `read_at`，次数是增量与 4 KiB 之比的对数。重开参数：预分配那一臂的刷新读数显示那一窗的零占刷新读量的大头时，改第一窗的尺寸。

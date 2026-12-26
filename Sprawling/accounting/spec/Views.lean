@@ -52,6 +52,7 @@ pub struct RunLine { /* 公开字段不变 */ }
 pub fn lineage_of(ledger_dir: &Path) -> Result<Lineage, AxError>;
 ```
 
+- **更早的结果**。收到 `PastRuns` 时取本次发布的 `next_unfolded`。释放视图后，`LedgerAsk::past_runs` 从账本索引按冻结序号取一页。每次只折一个 run，内存只保留当前摘要和本页结果。读入的尾部事件以这次发布为上界，即使晚于翻页游标也属于该 run。按 id 找回被逐出的运行、读取其花费也遵守同一发布边界。每条读回的记录须与索引的序号及 run 相符。冻结行和折出的结局序号不一致、账本短于已发布位置或读取失败，答带原因的 `Unavailable`。
 - **单次运行的账本页**由 `LedgerAsk::run_history` 读出。`Prepared::finish` 在锁外读取时保留空页、还有前页与读取失败的区别。`RunHistory`、`Rounds`、`Evidence` 的失败都答 `Unavailable`，回合所报的起点见 §8-33。
 - **发布后再读盘**。按照 wire §8-47d，`Views::ledger_ask` 取本次发布的 `next_unfolded` 作为 `as_of`。读者可以释放视图、刷新共享索引；只交付序号小于这条界线的记录。历史、逐出后的摘要与账单、工具用量所读的行仍要核对索引序号，其中按 run 读取时还要核对 run。不符按原读法的不可读行处理。城与单次运行的向前翻页还同时服从调用者给的更早上界，`Seq::FIRST` 前为空。区间补读保留原两个端点，只在本次发布内还有下一条时给出 `next`。回合、审批配对和证据共用单次运行的读法。已逐出任务的摘要、花费与全城工具用量也不得带入之后追加的行。发布先于该批记录的广播，因此收到实际缺口后仍可按广播的上界补读。
 - **读面对这台电脑只有五个入口，都经 `views::served` 交进来。** `machine` 是城启动后 doctor 看到的那一眼；`vault` 是 worker 打开的那一个；`registry` 与 `upstream` 各问一次网络；`programs` 回答「这台电脑的搜索路径上有没有这个程序」。五个都是服务中的城交的，所以一份没人 serve 的 `Views`（重建、`ask`、测试）对它们一律答 `Unavailable`，不去碰这台电脑。

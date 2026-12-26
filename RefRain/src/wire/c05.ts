@@ -16,6 +16,7 @@ import {
 import {
   Proxying,
   RunId,
+  RunSummary,
   Seq,
 } from "./c01";
 
@@ -68,6 +69,13 @@ export const OpenProposalsAnswer = Schema.Struct({
   open: Schema.Array(OfferedCard),
 }).annotate({ identifier: "OpenProposalsAnswer" });
 export type OpenProposalsAnswer = typeof OpenProposalsAnswer.Type;
+
+export const PastRunsAnswer = Schema.Struct({
+  before: Seq,
+  earlier: Schema.optional(Schema.NullOr(Seq)),
+  runs: Schema.Array(RunSummary),
+}).annotate({ identifier: "PastRunsAnswer" });
+export type PastRunsAnswer = typeof PastRunsAnswer.Type;
 
 export const Chroma = Schema.Literals(["full", "off"]).annotate({ identifier: "Chroma" });
 export type Chroma = typeof Chroma.Type;

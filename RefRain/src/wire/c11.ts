@@ -31,13 +31,21 @@ import {
 
 import {
   Ask,
+  BeatMs,
 } from "./c09";
 
 import {
   Command,
   Hello,
-  Monitoring,
 } from "./c10";
+
+export const Monitoring = Schema.Union([
+  Schema.Literals(["watch", "watch_summary", "release"]),
+  Schema.Struct({
+    beat: BeatMs,
+  }),
+]).annotate({ identifier: "Monitoring" });
+export type Monitoring = typeof Monitoring.Type;
 
 export const ClientFrame = Schema.Union([
   Schema.Struct({

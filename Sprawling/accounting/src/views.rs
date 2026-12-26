@@ -26,6 +26,8 @@ mod layers;
 pub mod lines;
 pub mod listing;
 pub mod mcp_health;
+#[cfg(test)]
+mod past_tests;
 pub mod prefix;
 pub mod prepared;
 pub mod proposals;

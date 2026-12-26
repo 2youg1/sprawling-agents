@@ -103,6 +103,13 @@ impl Views {
             }),
             wire::Query::CostView => wire::Answer::Cost(Box::new(self.cost_answer())),
             wire::Query::History { before, limit } => return self.history_ask(*before, *limit),
+            wire::Query::PastRuns { before, limit } => {
+                return Prepared::PastRuns {
+                    ledger: self.ledger_ask(),
+                    before: *before,
+                    limit: *limit,
+                };
+            }
             wire::Query::HistoryRange { from, to, limit } => {
                 return self.history_range_ask(*from, *to, *limit);
             }

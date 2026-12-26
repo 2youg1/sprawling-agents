@@ -9,7 +9,7 @@ import { fill, say } from "../../core/lang";
 import { FIRST, outcomeOf, resultPage, resultsOf, type ResultTab } from "../../core/results";
 import type { Band, Outcome } from "../../core/results";
 import { toFragment } from "../../core/route";
-import { ago, clock } from "../../core/time";
+import { ago, clock, moment } from "../../core/time";
 import type { ApprovalItem, RunId } from "../../wire";
 import { grouped } from "../talk/waiting";
 
@@ -45,13 +45,18 @@ export interface ResultsLook {
   readonly none: string | null;
 }
 
-export function resultsLookOf(bands: readonly Band[], lang: Lang, now: number): ResultsLook {
+export function resultsLookOf(
+  bands: readonly Band[],
+  lang: Lang,
+  now: number,
+  past = false,
+): ResultsLook {
   return {
     bands: bands.map((band) => ({
       key: band.recency,
       heading: say(lang, `results_${band.recency}`),
       count: band.runs.length,
-      rows: band.runs.map((run) => rowOf(run, lang, now)),
+      rows: band.runs.map((run) => rowOf(run, lang, now, past)),
     })),
     none: bands.length === 0 ? say(lang, "results_none") : null,
   };
@@ -68,13 +73,16 @@ function when(run: RunBelief, lang: Lang, now: number): string {
     : clock(lang, run.outcome.at);
 }
 
-function rowOf(run: RunBelief, lang: Lang, now: number): ResultRowLook {
+function rowOf(run: RunBelief, lang: Lang, now: number, past: boolean): ResultRowLook {
   const outcome = outcomeOf(run);
   return {
     key: run.run,
-    at: when(run, lang, now),
+    at: past && run.outcome ? moment(run.outcome.at) : when(run, lang, now),
     outcome,
-    status: outcome === null ? null : say(lang, `results_${outcome}`),
+    status:
+      outcome === null
+        ? null
+        : say(lang, past && outcome === "done" ? "results_past_done" : `results_${outcome}`),
     addr: run.addr ?? "",
     title: withoutSources(run.task ?? "").trim() || run.run,
     verification: outcome === "done" ? verificationOf(run, lang) : null,

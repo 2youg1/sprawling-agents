@@ -54,9 +54,7 @@ export default function Pages(props: {
         )}
       </Show>
       <Switch>
-        <Match when={page("city")}>
-          <City />
-        </Match>
+        <Match when={page("city")}>{(now) => <City resultsBefore={now().resultsBefore} />}</Match>
         <Match when={page("building")}>
           {(now) => <Building address={now().address} initialSection={now().section} />}
         </Match>
