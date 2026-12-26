@@ -6,6 +6,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use kernel::event::record::FreezeCause;
 use kernel::{Address, EventKind, EventRecord, RunId, Seq, TimeMs};
 
 use crate::error::StorageError;
@@ -29,6 +30,9 @@ pub struct RunHot {
 
     pub completion: Option<String>,
 
+    #[serde(default)]
+    pub outcome: Option<OutcomeStamp>,
+
     pub pr: Option<String>,
 
     pub ask: Option<String>,
@@ -41,6 +45,33 @@ pub struct RunHot {
 
     #[serde(default)]
     pub waiting: Option<RunWaiting>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OutcomeStamp {
+    pub at: TimeMs,
+    pub seq: Seq,
+    pub cause: Option<FreezeCause>,
+    pub failed: bool,
+}
+
+impl OutcomeStamp {
+    fn of(record: &EventRecord) -> Self {
+        let frozen = record.kind() == EventKind::RunFrozen;
+        let data = record.data().as_map();
+        Self {
+            at: record.t(),
+            seq: record.seq(),
+            cause: data
+                .get("cause")
+                .filter(|_| frozen)
+                .and_then(|value| serde_json::from_value(value.clone()).ok()),
+            failed: frozen
+                && data
+                    .get("failure")
+                    .is_some_and(serde_json::Value::is_object),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -74,6 +105,7 @@ impl RunHot {
             addr: None,
             started: None,
             completion: None,
+            outcome: None,
             pr: None,
             ask: None,
             task: None,
@@ -89,6 +121,9 @@ impl RunHot {
         self.last_kind = kind;
         if kind == EventKind::RunFrozen {
             self.phase = RunPhase::Frozen;
+            self.outcome = Some(OutcomeStamp::of(record));
+        } else if self.phase == RunPhase::Active {
+            self.outcome = (kind == EventKind::ApprovalRequested).then(|| OutcomeStamp::of(record));
         }
         if kind == EventKind::RunStarted {
             self.addr = record.addr().cloned();

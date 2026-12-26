@@ -36,6 +36,14 @@ const SETTINGS: Way = {
 };
 
 describe("a message that got no reply", () => {
+  test("the caller cannot offer a repeat when the city cannot confirm the effect", () => {
+    const hands = { settings: "absent", onRetry: () => undefined } as const;
+    const unknown = { ...BUSY, retry: "unknown" } as const;
+    expect(failedLook("en", "no reply", unknown, hands).ways).toEqual([]);
+    expect(failedLook("en", "no reply", OVERFLOW, hands).ways).toEqual([]);
+    expect(failedLook("en", "no reply", BUSY, hands).ways[0]?.kind).toBe("press");
+  });
+
   test("folds nothing when the city's sentence is the next step, and a caller's settings answer wins", () => {
     const said: AxError = {
       ...BUSY,

@@ -239,7 +239,7 @@ export default function RunsCases() {
         <Legend {...legendOf(lang())} />
       </GalleryCase>
       <GalleryCase label="city · results, every way a row can end" width={1200}>
-        <Results {...resultsLookOf(BANDS, lang())} />
+        <Results {...resultsLookOf(BANDS, lang(), NOW)} />
       </GalleryCase>
       <GalleryCase label="city · nothing asked yet, the way to the Mayor">
         <AskMayor />

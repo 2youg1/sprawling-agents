@@ -91,7 +91,20 @@ import { GalleryCase } from "./case";
 import Stand from "./stand.solid";
 
 export default function ResultsCases() {
-  const records = recordsAt(ui().now());
+  const now = ui().now();
+  const records = recordsAt(now);
+  const stopped = [
+    record(20, now - 7_200_000, "run_started", { task: "Review the guide links" }),
+    record(20, now - 1_000, "run_frozen", { completion: "cancelled", cause: "process_died" }),
+    record(21, now - 2_000, "run_started", { task: "Cancelled by the author" }),
+    record(21, now - 1_000, "run_frozen", { completion: "cancelled" }),
+    record(22, now - 2_000, "run_started", { task: "Await another room" }),
+    record(22, now - 1_000, "signal_wait_started", {
+      on: "docs/links",
+      deadline_ms: now + 60_000,
+      signal: "r-s1",
+    }),
+  ];
   return (
     <>
       <GalleryCase label="city · results only, waiting, failed and just finished">
@@ -106,6 +119,16 @@ export default function ResultsCases() {
               <Results />
             </>
           )}
+        />
+      </GalleryCase>
+      <GalleryCase label="city · recovery after an unexpected exit">
+        <Stand
+          link={{ kind: "live", city: "sprawling" }}
+          unread={[]}
+          waiting={[]}
+          answers={finished}
+          records={stopped}
+          children={() => <Results />}
         />
       </GalleryCase>
     </>

@@ -104,6 +104,12 @@ pub(crate) fn summarize(run: RunId, hot: &storage::RunHot) -> wire::RunSummary {
         addr: hot.addr.clone(),
         started: hot.started,
         completion: hot.completion.clone(),
+        outcome: hot.outcome.map(|stamp| wire::OutcomeStamp {
+            at: stamp.at,
+            seq: stamp.seq,
+            cause: stamp.cause,
+            failed: stamp.failed,
+        }),
         pr: hot.pr.clone(),
         ask: hot.ask.clone(),
         task: hot.task.clone(),

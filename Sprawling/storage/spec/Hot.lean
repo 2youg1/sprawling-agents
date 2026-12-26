@@ -18,9 +18,11 @@
 pub struct HotView { /* runs: BTreeMap<RunId, RunHot>、evicted: BTreeSet<RunId> —— 私有 */ }
 pub struct RunHot { pub phase: RunPhase, pub last_seq: Seq, pub last_kind: EventKind, pub who: String,
                     pub addr: Option<Address>, pub started: Option<TimeMs>,     // 房间与开始时刻
+                    pub outcome: Option<OutcomeStamp>,                          // 冻结或当前所等的审批请求
                     pub completion: Option<String>, pub pr: Option<String>, pub ask: Option<String>,  // 结局、PR、所等之事
                     pub task: Option<String>, pub goal: Option<String>,                               // 人交给它的任务与目标
                     pub waiting: Option<RunWaiting> }                                                 // 停在同步 send 上等的房间与期限
+pub struct OutcomeStamp { pub at: TimeMs, pub seq: Seq, pub cause: Option<FreezeCause>, pub failed: bool }
 pub struct RunWaiting { pub on: Address, pub until: TimeMs }
 pub enum RunPhase { Active, Frozen }
 impl HotView {
@@ -42,6 +44,11 @@ pub const RECENT_FROZEN: usize = 32;
 - **`completion`、`pr`、`ask` 各从一种记录记下**：`run_frozen` 的 `completion` 字段；`pr_opened` 的 `branch` 字段（后一条覆盖前一条）；`approval_requested` 的 `action_desc` 字段，且只活到这次跑的下一条记录——任何别的记录清掉它，所以 `ask` 有值当且仅当 `last_kind` 是 `approval_requested`，页面据 `last_kind` 判「在等」，据 `ask` 写「等什么」，两者同源。按键读字段而不整条 `Payload::read`：热视图每条记录都折，整条反序列化要复制整个 map；字段缺失记 `None`，同 `addr` 的口径，看不到的事不猜。
 - **`task` 与 `goal` 从 `run_started` 记下**：那条记录的同名两个字段，与 `addr`、`started` 同一处赋值、同一个口径——只在这一种记录上写，其余记录不动它们；字段缺失或是空串记 `None`，因为一句空的任务不是一个名字。理由：run 板以它们给一行 run 起名，而重载后的页面只有 `RunSummary`（`Sprawling/wire/Spec.lean` §8-48e）。
 - **城市级记录不进 run 表**：`RunId::CITY`（nil）标记的是属于城而不属于任何 Run 的记录——创世记录、`building_created`。把它们折进 run 表会让 `active_count()` 在一座**从未派过活的城**里返回 1：城市页读服务端的这个数、写「1 run in flight」，而总览页折同一条流写「什么都没在跑」——**一个问题两个答案，而错的那个是服务端的**。
+-/
+
+/-! ### 结果的时刻
+
+`RunHot.outcome` 在 `run_frozen` 记那一行的时刻、序号、明示的 `cause` 与是否带 `failure`，以后即使另有记录也不挪动。还活着时只在最后一行是 `approval_requested` 时记它的时刻与序号，与 `ask` 同时清除。没有写出原因的取消不推断来源；不从早先的失败猜测中断原因。时间相同用该行序号排，不用最后一行的序号。
 -/
 
 /-! D29 `RunHot.waiting` 是这次跑的最后一行 `signal_wait_started` 还没被 `signal_wait_ended` 或 `run_frozen` 结束时的那对值

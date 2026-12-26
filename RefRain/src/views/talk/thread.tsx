@@ -7,6 +7,7 @@ import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { readAnswer } from "../../core/answered";
 import { QUERIES } from "../../core/asking";
 import type { RunBelief } from "../../core/belief";
+import type { Doing } from "../../core/doing";
 import { runText } from "../../core/belief/runs";
 import { keymap } from "../../core/keys";
 import { fill, say } from "../../core/lang";
@@ -81,19 +82,34 @@ export default function Thread(props: ThreadProps) {
       ? null
       : (answer.endpoints.chosen.find((each) => each.tag === "main")?.max_output_tokens ?? null);
   });
-  const frozen = createMemo(() => props.run.doing.kind === "frozen");
+  const current = createMemo<Doing>(() => {
+    const closing = answer()?.closing;
+    return closing == null ? props.run.doing : { kind: "frozen", completion: closing.completion };
+  });
+  const frozen = createMemo(() => current().kind === "frozen");
   const phase = createMemo<Phase>(() => (frozen() ? "frozen" : "live"));
   const word = createMemo(() => {
-    const doing = props.run.doing;
-    return answer()?.closing?.completion ?? (doing.kind === "frozen" ? doing.completion : null);
+    const doing = current();
+    return doing.kind === "frozen" ? doing.completion : null;
   });
+  const interrupted = createMemo(
+    () =>
+      props.through == null &&
+      (answer()?.closing?.cause ?? props.run.outcome?.cause) === "process_died",
+  );
   const completion = createMemo((): string => {
+    if (interrupted()) return say(lang(), "results_interrupted");
     const named = word();
     switch (named) {
       case "done":
         return say(lang(), "outcome_done");
       case "cancelled":
-        return say(lang(), "outcome_cancelled");
+        return say(
+          lang(),
+          answer()?.closing?.failure != null || props.run.outcome?.failed === true
+            ? "results_failed"
+            : "outcome_cancelled",
+        );
       case "limit":
         return say(lang(), "outcome_limit");
       case null:
@@ -103,7 +119,12 @@ export default function Thread(props: ThreadProps) {
     }
   });
   const streaming = createMemo(() => props.through == null && !frozen() && spoken().length > 0);
-  const closedAt = createMemo(() => answer()?.closing?.at ?? null);
+  const closedAt = createMemo(
+    () =>
+      answer()?.closing?.at ??
+      (props.through == null && frozen() ? props.run.outcome?.at : null) ??
+      null,
+  );
   const emptyRun = createMemo(() => read().kind === "held" && silentRun(turns(), phase()));
   const failure = createMemo(() => answer()?.closing?.failure ?? null);
   const stopped = createMemo(() => word() === "cancelled");
@@ -115,7 +136,7 @@ export default function Thread(props: ThreadProps) {
   const lineSaysIt = createMemo(
     () =>
       whole() &&
-      (props.run.doing.kind === "calling" || props.run.doing.kind === "waiting") &&
+      (current().kind === "calling" || current().kind === "waiting") &&
       (turns()
         .at(-1)
         ?.calls.some((call) => call.outcome === "waiting") ??
@@ -193,7 +214,7 @@ export default function Thread(props: ThreadProps) {
   );
 
   const posture = createMemo((): string => {
-    const doing = props.run.doing;
+    const doing = current();
     switch (doing.kind) {
       case "thinking":
         return fill(say(lang(), "talk_thinking"), { who: who() });
@@ -237,6 +258,7 @@ export default function Thread(props: ThreadProps) {
     return heading.kind === "unavailable" ? heading : null;
   });
   const failureWord = createMemo(() => {
+    if (failure() !== null) return say(lang(), "results_failed");
     if (stopped()) return say(lang(), "talk_failed_cancelled");
     const limit = ceiling();
     return limit === null
@@ -276,7 +298,7 @@ export default function Thread(props: ThreadProps) {
               who={who()}
               model={stated()[at()] ?? null}
               live={phase()}
-              doing={at() === turns().length - 1 && !frozen() ? props.run.doing : undefined}
+              doing={frozen() || at() === turns().length - 1 ? current() : undefined}
               showEmpty={!emptyRun()}
               ceiling={ceiling()}
               whole={whole()}
@@ -305,12 +327,21 @@ export default function Thread(props: ThreadProps) {
         <Saying text={spoken()} who={who()} />
         <SteerPin />
       </Show>
-      <Show when={emptyRun()}>
+      <Show when={interrupted()}>
+        <p class="my-snug wrap-anywhere text-note text-alert">
+          {say(lang(), "results_interruption_detail")}
+        </p>
+      </Show>
+      <Show when={(emptyRun() || failure() !== null) && !interrupted()}>
         <Failed
           what={failureWord()}
           error={failure() ?? undefined}
           settings={wayOut()}
           onRetry={
+            !emptyRun() ||
+            answer()?.opening == null ||
+            answer()?.closing == null ||
+            task().trim() === "" ||
             props.onRetry === undefined
               ? undefined
               : () => {
@@ -334,7 +365,7 @@ export default function Thread(props: ThreadProps) {
             <i />
           </span>
           <span>{posture()}</span>
-          <Show when={props.run.doing.kind === "thinking"}>
+          <Show when={current().kind === "thinking"}>
             <SteerPin />
           </Show>
         </div>
@@ -350,7 +381,7 @@ export default function Thread(props: ThreadProps) {
               },
             ]}
             mark="none"
-            wire={{ role: "status", "data-wear": phaseOf(props.run.doing) }}
+            wire={{ role: "status", "data-wear": phaseOf(current()) }}
           />
         </div>
       </Show>

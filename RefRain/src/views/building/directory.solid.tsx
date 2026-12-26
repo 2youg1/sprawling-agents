@@ -10,7 +10,8 @@ import { roomOf } from "../../core/route";
 import type { Address, Entry } from "../../wire";
 import { readAnswer } from "../../core/answered";
 import { QUERIES } from "../../core/asking";
-import type { Doing } from "../../core/doing";
+import type { RunBelief } from "../../core/belief";
+import { outcomeOf } from "../../core/results";
 import { fill, say } from "../../core/lang";
 import { toFragment } from "../../core/route";
 import { clock, kib, usd } from "../../core/time";
@@ -96,7 +97,8 @@ export default function Directory(props: Props) {
     return asked.run_costs.runs.find(([name]) => name === run)?.[1] ?? null;
   }
 
-  function posture(doing: Doing): string {
+  function posture(run: RunBelief): string {
+    const doing = run.doing;
     switch (doing.kind) {
       case "thinking":
         return say(lang(), "run_doing_thinking");
@@ -115,8 +117,10 @@ export default function Directory(props: Props) {
             return say(lang(), "outcome_done");
           case "limit":
             return say(lang(), "outcome_limit");
-          case "cancelled":
-            return say(lang(), "outcome_cancelled");
+          case "cancelled": {
+            const outcome = outcomeOf(run);
+            return say(lang(), outcome === null ? "outcome_cancelled" : `results_${outcome}`);
+          }
           case null:
           default:
             return say(lang(), "outcome_frozen");
@@ -178,7 +182,7 @@ export default function Directory(props: Props) {
                             <RunRow
                               task={run().task ?? run().run}
                               live={run().doing.kind !== "frozen"}
-                              posture={posture(run().doing)}
+                              posture={posture(run())}
                               spent={fee()}
                               started={started()}
                               wire={{ href: toFragment({ kind: "run", run: run().run }) }}

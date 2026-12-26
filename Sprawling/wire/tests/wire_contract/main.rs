@@ -51,7 +51,7 @@ fn strip_prose(value: &mut serde_json::Value) {
 }
 
 #[cfg(feature = "schema")]
-const WIRE_SHAPE_GOLDEN: &str = "d60b1b88f8c359756aea2dfb9cb66360bb80126ea028b6a9a433cd211e40af23";
+const WIRE_SHAPE_GOLDEN: &str = "ffd5a8de5dffa4e2cb0f25b8b15c1767744601853ed7d2c55df6da7782c58869";
 
 #[cfg(feature = "server")]
 #[test]

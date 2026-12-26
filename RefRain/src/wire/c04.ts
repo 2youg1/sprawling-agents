@@ -28,10 +28,53 @@ import {
 
 import {
   Construct,
-  Inline,
-  type InlineEncoded,
-  Window,
 } from "./c03";
+
+export type Inline = "soft_break" | "line_break" | { readonly text: string } | { readonly code: string } | { readonly emphasis: readonly Inline[] } | { readonly strong: readonly Inline[] } | { readonly strikethrough: readonly Inline[] } | { readonly link: { readonly content: readonly Inline[]; readonly target: string; readonly title: string } } | { readonly image: { readonly alt: string; readonly target: string; readonly title: string } } | { readonly footnote_reference: { readonly name: string } } | { readonly unsupported: { readonly construct: typeof Construct.Type; readonly source: string } }
+export type InlineEncoded = "soft_break" | "line_break" | { readonly text: string } | { readonly code: string } | { readonly emphasis: readonly InlineEncoded[] } | { readonly strong: readonly InlineEncoded[] } | { readonly strikethrough: readonly InlineEncoded[] } | { readonly link: { readonly content: readonly InlineEncoded[]; readonly target: string; readonly title: string } } | { readonly image: { readonly alt: string; readonly target: string; readonly title: string } } | { readonly footnote_reference: { readonly name: string } } | { readonly unsupported: { readonly construct: typeof Construct.Encoded; readonly source: string } }
+export const Inline: Schema.Codec<Inline, InlineEncoded> = Schema.Union([
+  Schema.Literals(["soft_break", "line_break"]),
+  Schema.Struct({
+    text: Schema.String,
+  }),
+  Schema.Struct({
+    code: Schema.String,
+  }),
+  Schema.Struct({
+    emphasis: Schema.Array(Schema.suspend((): Schema.Codec<Inline, InlineEncoded> => Inline)),
+  }),
+  Schema.Struct({
+    strong: Schema.Array(Schema.suspend((): Schema.Codec<Inline, InlineEncoded> => Inline)),
+  }),
+  Schema.Struct({
+    strikethrough: Schema.Array(Schema.suspend((): Schema.Codec<Inline, InlineEncoded> => Inline)),
+  }),
+  Schema.Struct({
+    link: Schema.Struct({
+      content: Schema.Array(Schema.suspend((): Schema.Codec<Inline, InlineEncoded> => Inline)),
+      target: Schema.String,
+      title: Schema.String,
+    }),
+  }),
+  Schema.Struct({
+    image: Schema.Struct({
+      alt: Schema.String,
+      target: Schema.String,
+      title: Schema.String,
+    }),
+  }),
+  Schema.Struct({
+    footnote_reference: Schema.Struct({
+      name: Schema.String,
+    }),
+  }),
+  Schema.Struct({
+    unsupported: Schema.Struct({
+      construct: Construct,
+      source: Schema.String,
+    }),
+  }),
+]).annotate({ identifier: "Inline" });
 
 export const Check = Schema.Literals(["not_a_task", "open", "done"]).annotate({ identifier: "Check" });
 export type Check = typeof Check.Type;
@@ -385,50 +428,4 @@ export const CeilingLine = Schema.Union([
   }),
 ]).annotate({ identifier: "CeilingLine" });
 export type CeilingLine = typeof CeilingLine.Type;
-
-export const InputKinds = Schema.Literals(["text", "text_image"]).annotate({ identifier: "InputKinds" });
-export type InputKinds = typeof InputKinds.Type;
-
-export const WindowLine = Schema.Struct({
-  from: FigureFrom,
-  tokens: Window,
-}).annotate({ identifier: "WindowLine" });
-export type WindowLine = typeof WindowLine.Type;
-
-export const FiguresLine = Schema.Struct({
-  ceiling: Schema.optional(Schema.NullOr(CeilingLine)),
-  id: Schema.String,
-  input: InputKinds,
-  window: Schema.optional(Schema.NullOr(WindowLine)),
-}).annotate({ identifier: "FiguresLine" });
-export type FiguresLine = typeof FiguresLine.Type;
-
-export const ModelFiguresAnswer = Schema.Struct({
-  models: Schema.Array(FiguresLine),
-}).annotate({ identifier: "ModelFiguresAnswer" });
-export type ModelFiguresAnswer = typeof ModelFiguresAnswer.Type;
-
-export const OfferedCard = Schema.Struct({
-  at: Schema.optional(Schema.NullOr(TimeMs)),
-  doc: Address,
-  id: B3Hash,
-}).annotate({ identifier: "OfferedCard" });
-export type OfferedCard = typeof OfferedCard.Type;
-
-export const OpenProposalsAnswer = Schema.Struct({
-  open: Schema.Array(OfferedCard),
-}).annotate({ identifier: "OpenProposalsAnswer" });
-export type OpenProposalsAnswer = typeof OpenProposalsAnswer.Type;
-
-export const Chroma = Schema.Literals(["full", "off"]).annotate({ identifier: "Chroma" });
-export type Chroma = typeof Chroma.Type;
-
-export const ColourPalette = Schema.Literals(["aurora_night", "mango_tango", "watermelon", "sea_glass", "lilac_haze", "coral_reef", "deep_ocean", "matcha_latte", "cotton_candy", "steel_sky", "electric_dream"]).annotate({ identifier: "ColourPalette" });
-export type ColourPalette = typeof ColourPalette.Type;
-
-export const Density = Schema.Literals(["comfortable", "compact"]).annotate({ identifier: "Density" });
-export type Density = typeof Density.Type;
-
-export const Face = Schema.Literals(["paper", "maple", "system", "custom"]).annotate({ identifier: "Face" });
-export type Face = typeof Face.Type;
 

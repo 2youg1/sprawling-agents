@@ -103,3 +103,34 @@ fn an_old_close_names_the_carrier_that_stopped_it() {
         "a run the ceiling cut did not stop against the carrier it met"
     );
 }
+
+#[test]
+fn a_process_death_does_not_inherit_a_failure_from_an_earlier_turn() {
+    let failure = AxError::failure(AxCode::BudgetExhausted, "ask the provider", "main")
+        .with_recovery("raise the ceiling, then retry the turn");
+    let dir = tempfile::tempdir().unwrap();
+    let interrupted = closed_city(
+        dir.path(),
+        RunId::from_bytes([11u8; 16]),
+        vec![
+            (EventKind::ModelCalled, serde_json::json!({})),
+            (
+                EventKind::BudgetLimit,
+                serde_json::to_value(failure).unwrap(),
+            ),
+            (EventKind::ModelCalled, serde_json::json!({})),
+            (
+                EventKind::RunFrozen,
+                serde_json::to_value(kernel::event::record::RunFrozen::lost()).unwrap(),
+            ),
+        ],
+    );
+    let closing = interrupted
+        .closing
+        .expect("the interruption closed the run");
+    assert!(closing.failure.is_none());
+    assert_eq!(
+        closing.cause,
+        Some(kernel::event::record::FreezeCause::ProcessDied)
+    );
+}

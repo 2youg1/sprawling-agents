@@ -39,7 +39,21 @@ export function unseen(run: RunId, at: Seq): RunBelief {
 }
 
 export function fold(held: RunBelief, record: EventRecord): [RunBelief, string | null] {
-  const moved: RunBelief = { ...held, lastSeq: record.seq, sequenceFrom: "record", ask: null };
+  const advanced = advance(held, record);
+  if (held.doing.kind !== "frozen" || record.kind === "run_frozen") return advanced;
+  const [next, bad] = advanced;
+  return [{ ...next, doing: held.doing, outcome: held.outcome, ask: null }, bad];
+}
+
+function advance(held: RunBelief, record: EventRecord): [RunBelief, string | null] {
+  const moved: RunBelief = {
+    ...held,
+    lastSeq: record.seq,
+    sequenceFrom: "record",
+    ask: null,
+    doing: held.doing.kind === "waiting" ? { kind: "unknown" } : held.doing,
+    outcome: undefined,
+  };
   switch (record.kind) {
     case "run_started": {
       const [opening, bad] = openingOf(record);
@@ -89,7 +103,15 @@ export function fold(held: RunBelief, record: EventRecord): [RunBelief, string |
       return [{ ...moved, doing: PHASES.tool_result }, null];
     case "approval_requested": {
       const [ask, bad] = askOf(record);
-      return [{ ...moved, doing: PHASES.approval_requested, ask }, bad];
+      return [
+        {
+          ...moved,
+          doing: PHASES.approval_requested,
+          ask,
+          outcome: { at: record.t, seq: record.seq, failed: false },
+        },
+        bad,
+      ];
     }
     case "signal_wait_started": {
       const [wait, bad] = waitOf(record);
@@ -104,13 +126,14 @@ export function fold(held: RunBelief, record: EventRecord): [RunBelief, string |
       return [{ ...moved, pr }, bad];
     }
     case "run_frozen": {
-      const [completion, bad] = completionOf(record);
+      const [{ completion, outcome }, bad] = completionOf(record);
       return [
         {
           ...moved,
           saying: "",
           thinking: "",
           doing: { kind: "frozen", completion },
+          outcome,
         },
         bad,
       ];

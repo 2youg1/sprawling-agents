@@ -3,7 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+import { say, type Lang } from "../../core/lang";
 import type { LineMove } from "../../core/lines";
+import type { Call } from "../../wire";
+import { outcomeOf } from "./call_kind";
+import { callStatus } from "./timing";
 
 export type CallFigure =
   | { readonly kind: "landed"; readonly text: string }
@@ -13,6 +17,13 @@ export type CallFigure =
 export interface CallVerdict {
   readonly tone: "alert" | "quiet";
   readonly text: string;
+}
+
+export function callVerdict(call: Call, frozen: boolean, lang: Lang): CallVerdict | null {
+  if (callStatus(call, frozen) === "unknown")
+    return { tone: "alert", text: say(lang, "talk_call_unknown") };
+  const outcome = outcomeOf(call);
+  return outcome === null ? null : { tone: "quiet", text: say(lang, outcome) };
 }
 
 export interface CallLineWire {

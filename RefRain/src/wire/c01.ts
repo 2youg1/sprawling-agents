@@ -177,8 +177,19 @@ export type PursuitLine = typeof PursuitLine.Type;
 export const EventKind = Schema.Literals(["city_initialized", "building_created", "building_configured", "building_removed", "session_opened", "run_started", "run_forked", "prompt_assembled", "prompt_shape_compared", "model_called", "model_returned", "tool_called", "tool_result", "result_offloaded", "gate_checked", "gate_denied", "checkpoint_committed", "handoff_written", "steer_received", "cancel_received", "watchdog_fired", "budget_limit", "run_frozen", "log_truncated", "signal_enqueued", "signal_consumed", "draft_held", "draft_resolved", "goal_registered", "goal_conflict", "arbitration_verdict", "repair_started", "repair_reused", "worktree_opened", "pr_opened", "pr_merged", "pr_rejected", "roadmap_claimed", "roadmap_finished", "roadmap_released", "roadmap_split", "roadmap_blocked", "pursuit_changed", "approval_requested", "approval_resolved", "policy_created", "policy_revoked", "taint_promoted", "cross_building_transfer", "city_halted", "backpressure_shed", "digest_invalidated", "endpoint_attached", "endpoint_probed", "endpoint_lost", "model_selected", "provider_degraded", "login_started", "eval_run", "asset_archived", "credential_lent", "secret_captured", "secret_egress_blocked", "file_discarded", "discard_restored", "autonomy_changed", "went_back", "file_restored", "governed_document_written", "spine_document_written", "rules_changed", "toolkit_link_opened", "embedding_called", "rerank_called", "adviser_asked", "adviser_answered", "adviser_fell_back", "cache_renewed", "harness_reported", "harness_answered", "remote_opened", "remote_closed", "device_paired", "device_revoked", "remote_session_started", "document_written", "proposal_offered", "proposal_decided", "proposal_withdrawn", "run_policy_changed", "session_named", "skill_audited", "signal_wait_started", "signal_wait_ended", "signal_landed", "skill_shelved", "prefix_held"]).annotate({ identifier: "EventKind" });
 export type EventKind = typeof EventKind.Type;
 
+export const FreezeCause = Schema.Literal("process_died").annotate({ identifier: "FreezeCause" });
+export type FreezeCause = typeof FreezeCause.Type;
+
 export const Seq = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("Seq"));
 export type Seq = typeof Seq.Type;
+
+export const OutcomeStamp = Schema.Struct({
+  at: TimeMs,
+  cause: Schema.optional(Schema.NullOr(FreezeCause)),
+  failed: Schema.Boolean,
+  seq: Seq,
+}).annotate({ identifier: "OutcomeStamp" });
+export type OutcomeStamp = typeof OutcomeStamp.Type;
 
 export const Waiting = Schema.Struct({
   on: Address,
@@ -194,6 +205,7 @@ export const RunSummary = Schema.Struct({
   goal: Schema.optional(Schema.NullOr(Schema.String)),
   last_kind: EventKind,
   last_seq: Seq,
+  outcome: Schema.optional(Schema.NullOr(OutcomeStamp)),
   pr: Schema.optional(Schema.NullOr(Schema.String)),
   run: RunId,
   session_began: Schema.optional(Schema.NullOr(Seq)),
@@ -406,19 +418,4 @@ export const DevicesAnswer = Schema.Struct({
   devices: Schema.Array(DeviceLine),
 }).annotate({ identifier: "DevicesAnswer" });
 export type DevicesAnswer = typeof DevicesAnswer.Type;
-
-export const Restoration = Schema.Union([
-  Schema.Struct({
-    tracked: Locator,
-  }),
-  Schema.Struct({
-    interred: Locator,
-  }),
-  Schema.Struct({
-    rebuildable: Schema.Struct({
-      reason: Schema.String,
-    }),
-  }),
-]).annotate({ identifier: "Restoration" });
-export type Restoration = typeof Restoration.Type;
 

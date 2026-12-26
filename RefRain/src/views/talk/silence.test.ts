@@ -22,6 +22,20 @@ function turn(stopped: string | null, notes: readonly Note[] = []): Turn {
 }
 
 describe("when the thread says the model said nothing", () => {
+  test("a wordless run that already called a tool is not an empty message to send again", () => {
+    const called = {
+      at: Seq.make(2),
+      called: TimeMs.make(2),
+      tool: "exec",
+      timing: "measured",
+    } as const;
+    for (const outcome of ["waiting", "answered", "failed"] as const) {
+      const spoke = { ...turn(null), calls: [{ ...called, outcome }] };
+      expect(silentRun([spoke, turn(null)], "frozen")).toBe(false);
+    }
+    expect(silentRun([turn(null)], "frozen")).toBe(true);
+  });
+
   test("not while the first token is awaited or the reply is streaming", () => {
     expect(silentTurn(turn(null), "live")).toBe(false);
     expect(silentRun([turn(null)], "live")).toBe(false);

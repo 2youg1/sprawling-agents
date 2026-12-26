@@ -264,3 +264,78 @@ fn the_attribution_holds_only_the_runs_the_hot_view_holds() {
         })
     );
 }
+
+#[test]
+fn an_interruption_keeps_its_own_line_in_live_replayed_and_restored_results() {
+    use kernel::{Ledger, TimeMs, event::record::RunFrozen};
+    let dir = tempfile::tempdir().unwrap();
+    let report = crate::worker::fixture::init_city(dir.path()).unwrap();
+    let room = Address::parse("lab/room1").unwrap();
+    let run = RunId::from_bytes([7; 16]);
+    let mut ledger = storage::JsonlLedger::open(&report.ledger_dir, TimeMs::new(1))
+        .unwrap()
+        .0;
+    let mut live = Views::new(dir.path());
+    let mut stopped = kernel::Seq::new(0);
+    for (kind, t, data) in [
+        (
+            EventKind::RunStarted,
+            10,
+            serde_json::json!({"task":"review", "goal":""}),
+        ),
+        (
+            EventKind::ModelCalled,
+            100,
+            serde_json::json!({"model":"test", "segments":[]}),
+        ),
+        (
+            EventKind::RunFrozen,
+            8000,
+            serde_json::to_value(RunFrozen::lost()).unwrap(),
+        ),
+        (
+            EventKind::PrOpened,
+            9000,
+            serde_json::json!({"branch":"review"}),
+        ),
+    ] {
+        let draft = kernel::EventDraft {
+            run,
+            t: TimeMs::new(t),
+            who: "city".to_owned(),
+            addr: Some(room.clone()),
+            kind,
+            data: kernel::Payload::new(data.as_object().unwrap().clone()).unwrap(),
+            ig: false,
+        };
+        let written = ledger.append(draft.clone()).unwrap();
+        let record =
+            kernel::EventRecord::from_draft(draft, written.seq(), kernel::B3Hash::digest(b"prev"));
+        live.apply(&record).unwrap();
+        if kind == EventKind::RunFrozen {
+            stopped = record.seq();
+        }
+    }
+    drop(ledger);
+    let mut restored = Views::decode(dir.path(), &live.encode().unwrap()).unwrap();
+    let mut replayed = Views::rebuild(&report.ledger_dir).unwrap();
+    for views in [&mut live, &mut restored, &mut replayed] {
+        let wire::Answer::City(city) = views.answer(&wire::Query::CityView) else {
+            panic!("CityView answers with a city");
+        };
+        let summary = city.runs.iter().find(|row| row.run == run).unwrap();
+        assert_eq!(
+            serde_json::to_value(summary).unwrap()["outcome"],
+            serde_json::json!({
+                "at": 8000, "seq": stopped, "cause": "process_died", "failed": false
+            })
+        );
+    }
+    let wire::Answer::Rounds(answer) = replayed.answer(&wire::Query::Rounds { run }) else {
+        panic!("Rounds answers with rounds");
+    };
+    assert_eq!(
+        serde_json::to_value(answer.closing).unwrap()["cause"],
+        "process_died"
+    );
+}

@@ -34,7 +34,8 @@ pub struct Closing {
     pub completion: String,
     pub at: TimeMs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failure: Option<kernel::AxError>,   // run_frozen.failure；旧行仅在 cancelled 收尾读近旁 carrier
+    pub failure: Option<kernel::AxError>,   // run_frozen.failure；旧行仅在 cancelled 且无已知原因时读近旁 carrier
+    pub cause: Option<kernel::event::record::FreezeCause>, // run_frozen.cause，旧行缺席
 }
 
 // Query 第 21、22 条（声明序，QUERY_NAMES 同序追加）
@@ -81,6 +82,7 @@ pub struct CityAnswer { …, pub halted: Vec<HaltScope> }   // 原为 Vec<String
 ```rust
 pub struct RunSummary {
     // …既有字段…
+    pub outcome: Option<OutcomeStamp>, // 所等的请求或冻结记录，旧答可缺席
     pub completion: Option<String>, // run_frozen.completion；未冻结或窗口外为 None
     pub pr: Option<String>,         // 最近一条 pr_opened 的 branch（城里的 PR 以分支为名）
     pub ask: Option<String>,        // 最后一条记录是 approval_requested 时，它的 action_desc
@@ -88,7 +90,8 @@ pub struct RunSummary {
 ```
 
 - **为什么要上线**：只看结果的城把冻结的 run 分成做完、失败与已结束，并在一行末尾写出 PR 或等你做的事。页面重载后它只有 `city_view` 的答，没有这三件，每个冻结 run 都落进「已结束」，等你的 run 只知道在等、不知道等什么。
-- **三件都由 `storage::RunHot` 折出**（`Sprawling/storage/Spec.lean` §8-5），`summarize` 照抄，不读账本。
+- **结果时刻与原因**：`OutcomeStamp { at: TimeMs, seq: Seq, cause: Option<FreezeCause>, failed: bool }` 给出该行的时刻、序号、冻结原因与是否明示失败。中断仍是 `cancelled`，以 `process_died` 辨认；`Closing` 保留同一个原因。摘要不复制错误正文，旧行缺席不推断。握手语法按 D1 进一位。
+- **这些字段都由 `storage::RunHot` 折出**（`Sprawling/storage/Spec.lean` §8-5），`summarize` 照抄，不读账本。
 - **`ask` 只在 `last_kind` 为 `approval_requested` 时有值**：页面判断等待用的是 `last_kind`，`ask` 跟着同一条记录走，二者不会一个说在等、一个说不等。
 - **`pr` 是分支名而不是数字**：城里的 PR 是 `collab::OpenRequest`，它的身份是分支（`node` 由分支解析而来），账本里没有别的编号；编一个序号就是给人一个线外查不到的名字。
 - **被否：把 `Rounds.closing` 让城逐行去问**。那是每行一次查询，一座两百个 run 的城首屏要问两百次，而这三件热视图本来就在折。

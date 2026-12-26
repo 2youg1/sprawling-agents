@@ -111,13 +111,16 @@ fn closing(records: &[EventRecord]) -> Result<Option<wire::Closing>, kernel::AxE
 
             let failure = match frozen.failure {
                 Some(failed) => Some(failed),
-                None if frozen.completion == Completion::Cancelled.name() => {
+                None if frozen.cause.is_none()
+                    && frozen.completion == Completion::Cancelled.name() =>
+                {
                     old_carrier_failure(records)
                 }
                 None => None,
             };
             Ok(wire::Closing {
                 completion: frozen.completion,
+                cause: frozen.cause,
                 at: record.t(),
                 failure,
             })

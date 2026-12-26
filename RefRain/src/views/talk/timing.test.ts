@@ -6,7 +6,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { Address, Seq, TimeMs, type Call, type Timing } from "../../wire";
+import { say } from "../../core/lang";
 import { kindOf } from "./call_kind";
+import { callVerdict, type CallVerdict } from "./call_line";
 import { rhythmOf } from "./rhythm";
 import { callTime } from "./timing";
 
@@ -28,6 +30,31 @@ function call(
 }
 
 describe("a figure is a difference of two measured moments, or nothing", () => {
+  test("a frozen run has no clock for a call with no answer", () => {
+    expect(callTime(call("waiting", 10_000, null), 14_700, true)).toEqual({ kind: "unmeasured" });
+    expect(callTime(call("answered", 10_000, 11_200), 14_700, true)).toEqual({
+      kind: "landed",
+      took: { unit: "ms", n: 1_200 },
+    });
+  });
+
+  test("a delivery record cannot confirm an unanswered signal after closure", () => {
+    const signal: Call = {
+      ...call("waiting", 10_000, null),
+      tool: "signal",
+      render: "signal",
+      landing: "delivered",
+    };
+    const delivered: CallVerdict = { tone: "quiet", text: say("zh", "talk_landed_delivered") };
+    expect(callVerdict(signal, false, "zh")).toEqual(delivered);
+    expect(callVerdict(signal, true, "zh")).toEqual({
+      tone: "alert",
+      text: say("zh", "talk_call_unknown"),
+    });
+    expect(callVerdict({ ...signal, outcome: "answered" }, true, "zh")).toEqual(delivered);
+    expect(callVerdict({ ...signal, outcome: "failed" }, true, "zh")).toBeNull();
+  });
+
   test("a running call counts from its own moment, and only past a second", () => {
     expect(callTime(call("waiting", 10_000, null), 10_900)).toEqual({ kind: "starting" });
     expect(callTime(call("waiting", 10_000, null), 14_700)).toEqual({ kind: "running", ms: 4_700 });

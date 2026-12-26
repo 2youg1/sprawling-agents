@@ -8,14 +8,26 @@ import { Schema } from "effect";
 import {
   Address,
   B3Hash,
+  Locator,
   SandboxArm,
   Span,
   TimeMs,
 } from "./c00";
 
-import {
-  Restoration,
-} from "./c01";
+export const Restoration = Schema.Union([
+  Schema.Struct({
+    tracked: Locator,
+  }),
+  Schema.Struct({
+    interred: Locator,
+  }),
+  Schema.Struct({
+    rebuildable: Schema.Struct({
+      reason: Schema.String,
+    }),
+  }),
+]).annotate({ identifier: "Restoration" });
+export type Restoration = typeof Restoration.Type;
 
 export const DiscardLine = Schema.Struct({
   at: TimeMs,
@@ -401,14 +413,4 @@ export const HeaderPair = Schema.Struct({
   value: Schema.String,
 }).annotate({ identifier: "HeaderPair" });
 export type HeaderPair = typeof HeaderPair.Type;
-
-export const GenerationSettings = Schema.Struct({
-  temperature: Schema.optional(Schema.NullOr(Schema.String)),
-  top_k: Schema.optional(Schema.NullOr(Schema.String)),
-  top_p: Schema.optional(Schema.NullOr(Schema.String)),
-}).annotate({ identifier: "GenerationSettings" });
-export type GenerationSettings = typeof GenerationSettings.Type;
-
-export const ParameterSupport = Schema.Literals(["unknown", "supported", "unsupported"]).annotate({ identifier: "ParameterSupport" });
-export type ParameterSupport = typeof ParameterSupport.Type;
 

@@ -62,8 +62,14 @@ export type CallTime =
   | { readonly kind: "starting" }
   | { readonly kind: "unmeasured" };
 
-export function callTime(call: Call, now: number): CallTime {
-  switch (call.outcome) {
+export function callStatus(call: Call, frozen: boolean): Call["outcome"] | "unknown" {
+  return frozen && call.outcome === "waiting" ? "unknown" : call.outcome;
+}
+
+export function callTime(call: Call, now: number, frozen = false): CallTime {
+  switch (callStatus(call, frozen)) {
+    case "unknown":
+      return { kind: "unmeasured" };
     case "waiting": {
       const ms = now - call.called;
       return ms < COUNTED_AFTER_MS || call.timing !== "measured"

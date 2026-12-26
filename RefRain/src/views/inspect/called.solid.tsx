@@ -21,12 +21,20 @@ export interface InspectorCallProps {
 }
 
 export default function InspectorCall(props: InspectorCallProps) {
-  const live = storeValue(ui().conn.live);
+  const u = ui();
+  const live = storeValue(u.conn.live);
+  const belief = storeValue(u.conn.belief);
+  const frozen = () =>
+    props.rounds.closing != null || belief().runs[props.rounds.run]?.doing.kind === "frozen";
   const reading = createMemo(() => readingOf(props.call));
   const read = createMemo(() => (reading() === "file" ? readFrom(props.call) : null));
   const picture = createMemo(() => (reading() === "shot" ? pictureOf(props.call) : null));
   return (
-    <Switch fallback={<Terminal call={props.call} tail={live()[props.rounds.run] ?? NO_TAIL} />}>
+    <Switch
+      fallback={
+        <Terminal call={props.call} frozen={frozen()} tail={live()[props.rounds.run] ?? NO_TAIL} />
+      }
+    >
       <Match when={reading() === "diff"}>
         <Diff call={props.call} rounds={props.rounds} talk={props.talk} />
       </Match>

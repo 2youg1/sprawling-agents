@@ -113,7 +113,7 @@ pub use release::{ReleaseAnswer, ReleaseLine, UpdateHint};
 pub use rounds::{
     Call, Closing, FrozenNames, Opening, Outcome, Output, RoundsAnswer, Timing, Turn, Used,
 };
-pub use run_summary::{RunSummary, Waiting};
+pub use run_summary::{OutcomeStamp, RunSummary, Waiting};
 pub use scanning::{DoctorDrive, DoctorExclusion, DoctorScanning, DoctorUntold};
 pub use sessions::{
     SESSION_PREVIEW_MAX, SESSIONS_MAX, SessionLine, SessionRef, SessionStart, SessionsAnswer,
