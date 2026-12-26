@@ -120,6 +120,23 @@ describe("the completion condition of one assignment", () => {
     expect(door.draft(prior)).toBe("a separate follow-up");
   });
 
+  test("a pending newline clears the accepted task without overwriting another tab", () => {
+    const door = loadPreferences(memory(), "en");
+    const task = draftAt(door, room);
+    task.replace(original);
+    task.keep(original + "\n");
+    expect(task.accept(original)).toBe(true);
+    task.flush();
+    expect(draftAt(door, room).read).toBe("");
+
+    task.replace("  " + original);
+    task.keep(original + "  ");
+    door.setDraft(room, "work from a second tab");
+    expect(task.accept(original)).toBe(true);
+    task.flush();
+    expect(draftAt(door, room).read).toBe("work from a second tab");
+  });
+
   test("a pending edit survives an acknowledgment before the debounce timer fires", () => {
     const door = loadPreferences(memory(), "en");
     const task = draftAt(door, room);

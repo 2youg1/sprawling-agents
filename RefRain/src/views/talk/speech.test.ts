@@ -10,6 +10,7 @@ import type { CommandReceipt } from "../../core/socket";
 import { get, writable } from "../../core/store";
 import { Address, IdemKey, RunId, Seq } from "../../wire";
 import type { Command } from "../../wire";
+import { matchesOperation } from "./attachment_storage";
 import { attachmentsAt, keepAttachment } from "./attachments";
 import { draftPlace } from "./draft";
 import { reconcileSpeech, recheckSpeech, speechAt, submitSpeech } from "./speech";
@@ -19,6 +20,17 @@ const choice = {
   effort: null,
   policy: { mode: "chat", write: "full", admit: "standing", landing: "ordinary" },
 } satisfies Parameters<typeof submitSpeech>[3];
+
+test("an old receipt cannot discard a later request stored under the same draft", () => {
+  const first = IdemKey.make(`idem1-${"1".repeat(32)}`);
+  const second = IdemKey.make(`idem1-${"2".repeat(32)}`);
+  const stored = { key: second, words: "same text" };
+  expect(matchesOperation(stored, first)).toBe(false);
+  expect(matchesOperation(stored, second)).toBe(true);
+  expect(matchesOperation(undefined, first)).toBe(false);
+  expect(matchesOperation(null, first)).toBe(false);
+  expect(matchesOperation({ words: "same text" }, first)).toBe(false);
+});
 
 test("a disconnected historical send keeps its material and retries the same request key", async () => {
   const room = Address.make("test/historical");

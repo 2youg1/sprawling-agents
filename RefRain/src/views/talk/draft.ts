@@ -15,10 +15,12 @@ export function clearAcceptedDraft(
   at: string | undefined,
   words: string,
 ): void {
-  if (at === undefined || words === "" || door.draft(at) !== words) return;
-  const removed = door.rewriteDraft(at, { before: words, stored: "", effective: "" });
-  if (removed || door.draft(at) !== words) return;
-  if (door.storedDraft(at) === words) door.setDraft(at, "");
+  if (at === undefined) return;
+  const saved = door.draft(at);
+  if (saved === "" || saved.trim() !== words.trim()) return;
+  const removed = door.rewriteDraft(at, { before: saved, stored: "", effective: "" });
+  if (removed || door.draft(at) !== saved) return;
+  if (door.storedDraft(at) === saved) door.setDraft(at, "");
   else door.forgetPendingDraft(at);
 }
 

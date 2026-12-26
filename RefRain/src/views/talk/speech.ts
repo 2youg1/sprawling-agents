@@ -13,7 +13,11 @@ import type { Connection } from "../../core/socket";
 import { storeValue } from "../../core/solid_store";
 import { Command, IdemKey } from "../../wire";
 import type { Address, AxError, RunId, Seq } from "../../wire";
-import { editStoredOperation, readStoredOperation } from "./attachment_storage";
+import {
+  forgetStoredOperation,
+  readStoredOperation,
+  saveStoredOperation,
+} from "./attachment_storage";
 import { attachmentsAt, loadAttachments, removeAttachments } from "./attachments";
 import { draftPlace } from "./draft";
 import { withSources } from "./source_context";
@@ -220,14 +224,14 @@ export async function submitSpeech(
     attachments: attachments.map(({ id }) => id),
     beganAt: Date.now(),
   };
-  await editStoredOperation(draft, flight);
+  await saveStoredOperation(draft, flight);
   if (get(conn.state).kind !== "live") {
-    void editStoredOperation(draft, null);
+    void forgetStoredOperation(draft, key);
     set(draft, empty);
     return "offline";
   }
   if (!conn.command(command)) {
-    void editStoredOperation(draft, null);
+    void forgetStoredOperation(draft, key);
     set(draft, empty);
     return "offline";
   }
@@ -243,12 +247,12 @@ export function reconcileSpeech(conn: SpeechDoor, draft: string): string | null 
   if (receipt?.kind === "accepted") {
     removeAttachments(draft, state.flight.attachments);
     set(draft, empty);
-    void editStoredOperation(draft, null);
+    void forgetStoredOperation(draft, state.flight.key);
     return state.flight.words;
   }
   if (receipt?.kind === "refused") {
     set(draft, { kind: "refused", error: receipt.error });
-    void editStoredOperation(draft, null);
+    void forgetStoredOperation(draft, state.flight.key);
     return null;
   }
   if (

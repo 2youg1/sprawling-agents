@@ -5,6 +5,7 @@
 
 import { Option, Result, Schema } from "effect";
 
+import type { IdemKey } from "../../wire";
 import type { DraftAttachment } from "./attachments";
 
 const databaseName = "refrain-attachment-drafts";
@@ -131,10 +132,25 @@ export async function readStoredOperation(draft: string): Promise<unknown> {
   });
 }
 
-export async function editStoredOperation(draft: string, flight: unknown): Promise<boolean> {
+export async function saveStoredOperation(
+  draft: string,
+  flight: { readonly key: IdemKey },
+): Promise<boolean> {
   return transact(operations, (store) => {
-    if (flight === null) store.delete(draft);
-    else store.put(flight, draft);
+    store.put(flight, draft);
+  });
+}
+
+export function matchesOperation(stored: unknown, key: IdemKey): boolean {
+  return typeof stored === "object" && stored !== null && "key" in stored && stored.key === key;
+}
+
+export async function forgetStoredOperation(draft: string, key: IdemKey): Promise<boolean> {
+  return transact(operations, (store) => {
+    const request = store.get(draft);
+    request.onsuccess = () => {
+      if (matchesOperation(request.result, key)) store.delete(draft);
+    };
   });
 }
 
