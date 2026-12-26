@@ -37,10 +37,22 @@ export default function Produced(props: ProducedProps) {
     if (files === null) return say(lang(), "results_diff_unavailable");
     if (files.length === 0) return say(lang(), "results_unchanged");
     const tally = producedOf(files);
-    return fill(say(lang(), tally.files === 1 ? "results_row_file" : "results_row_produced"), {
+    if (tally.binary === tally.files) {
+      return fill(say(lang(), tally.files === 1 ? "results_binary_file" : "results_binary_files"), {
+        files: String(tally.files),
+      });
+    }
+    const label =
+      tally.files === 1
+        ? "results_row_file"
+        : tally.binary === 0
+          ? "results_row_produced"
+          : "results_row_binary";
+    return fill(say(lang(), label), {
       files: String(tally.files),
       added: String(tally.added),
       removed: String(tally.removed),
+      binary: String(tally.binary),
     });
   });
   return (

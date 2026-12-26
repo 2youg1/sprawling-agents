@@ -3,22 +3,31 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { EventKind } from "../wire";
+import type { EventKind, Query } from "../wire";
 
-export type Reach = "every" | "none" | "same_run" | "newest_page" | "pending_approval";
+export type Reach = "every" | "none" | "same_run" | "newest_page" | "pending_approval" | "worktree";
 
-export function reaches(reach: Reach, key: string, run: string, mayWait: boolean): boolean {
+export function reaches(reach: Reach, query: Query, run: string, mayWait = false): boolean {
   switch (reach) {
     case "every":
       return true;
     case "none":
       return false;
     case "same_run":
-      return key.includes(run);
+      return (
+        typeof query === "object" &&
+        (("rounds" in query && query.rounds.run === run) ||
+          ("evidence" in query && query.evidence.run === run) ||
+          ("run_view" in query && query.run_view.run === run) ||
+          ("run_history" in query && query.run_history.run === run) ||
+          ("prompt_shape" in query && query.prompt_shape.run === run))
+      );
     case "pending_approval":
       return mayWait;
     case "newest_page":
-      return key.includes('"before":null');
+      return typeof query === "object" && "commits" in query && query.commits.before == null;
+    case "worktree":
+      return typeof query === "object" && "changes" in query && query.changes.head == null;
   }
 }
 
@@ -120,6 +129,15 @@ export function reachOf(name: string, kind: EventKind): Reach {
       return reached(
         kind === "building_configured" || kind === "run_started" || kind === "rules_changed",
       );
+    case "changes":
+      return kind === "checkpoint_committed" ||
+        kind === "file_restored" ||
+        kind === "file_discarded" ||
+        kind === "discard_restored" ||
+        kind === "went_back" ||
+        kind === "pr_merged"
+        ? "worktree"
+        : "none";
     case "git_status":
       return reached(
         kind === "checkpoint_committed" || kind === "pr_merged" || kind === "file_restored",

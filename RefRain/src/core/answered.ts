@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { Answer, ChangesAnswer, HunksAnswer } from "../wire";
+import type { Answer, ChangesAnswer, HunksAnswer, Query } from "../wire";
 
 export type Answered<T> =
   | { readonly kind: "asking" }
@@ -42,4 +42,15 @@ export function samePatch(request: Patch, returned: Patch): boolean {
     request.oid_b === returned.oid_b &&
     request.path === returned.path
   );
+}
+
+export function differentSubject(query: Query, answer: Answer): boolean {
+  if (typeof query === "string") return false;
+  if ("rounds" in query && "rounds" in answer) return answer.rounds.run !== query.rounds.run;
+  if ("run_view" in query && "run" in answer)
+    return answer.run !== null && answer.run.run !== query.run_view.run;
+  if ("changes" in query && "changes" in answer)
+    return !sameEndpoints(query.changes, answer.changes);
+  if ("hunks" in query && "hunks" in answer) return !samePatch(query.hunks, answer.hunks);
+  return false;
 }

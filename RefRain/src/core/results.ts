@@ -102,19 +102,24 @@ function newestFirst(a: RunBelief, b: RunBelief): number {
 
 export interface Produced {
   readonly files: number;
+  readonly binary: number;
   readonly added: number;
   readonly removed: number;
 }
 
 export function producedOf(files: readonly FileChange[]): Produced {
+  let binary = 0;
   let added = 0;
   let removed = 0;
   for (const file of files) {
-    if (typeof file.lines === "string") continue;
+    if (file.lines === "binary") {
+      binary++;
+      continue;
+    }
     added += file.lines.counted.added;
     removed += file.lines.counted.removed;
   }
-  return { files: files.length, added, removed };
+  return { files: files.length, binary, added, removed };
 }
 
 export type Recency = "minutes" | "hour" | "earlier";

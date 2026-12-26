@@ -64,11 +64,12 @@ export function recordsAt(now: number): readonly EventRecord[] {
 }
 const OPENED: GitOid = GitOid.make("3f2a9c1e7b4d5a6f8e0c1b2d3a4f5e6d7c8b9a01");
 const FINAL = GitOid.make("9".repeat(40));
+const BINARY = GitOid.make("b".repeat(40));
 export function finished(query: Query): Answer | undefined {
   if (typeof query !== "object") return undefined;
   if ("rounds" in query) {
     const run = query.rounds.run;
-    const end = run.endsWith("6") ? OPENED : FINAL;
+    const end = run.endsWith("6") ? OPENED : run.endsWith("7") ? BINARY : FINAL;
     return {
       rounds: {
         run: query.rounds.run,
@@ -90,6 +91,15 @@ export function finished(query: Query): Answer | undefined {
     };
   }
   if (!("changes" in query) || query.changes.base !== OPENED) return undefined;
+  if (query.changes.head === BINARY) {
+    return {
+      changes: {
+        base: OPENED,
+        head: BINARY,
+        files: [{ path: "manual.pdf", how: "added", lines: "binary" }],
+      },
+    };
+  }
   if (query.changes.head !== FINAL) return undefined;
   return {
     changes: {

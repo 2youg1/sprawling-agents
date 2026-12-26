@@ -4,6 +4,7 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { Option, Schema } from "effect";
+import { differentSubject } from "./answered";
 import { writable } from "./store";
 import type { Readable, Writable } from "./store";
 
@@ -78,14 +79,19 @@ interface Held {
   staleAt: number;
 
   asOf: Seq | null;
+  acceptedThrough: number;
   inflight: boolean;
   awaitingApproval: boolean;
   watchers: number;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-interface Pending {
+interface Sent {
   readonly key: string;
+  readonly order: number;
+}
+
+interface Pending extends Sent {
   readonly query: Query;
 
   readonly due: number;
@@ -130,10 +136,12 @@ export function createAsking(
   noticed: (phrase: Key, error: Reported) => void,
 ): Asking {
   const held = new Map<string, Held>();
+  const idle = new Set<string>();
 
   const pending = new Map<AskId, Pending>();
 
-  const late = new Map<AskId, string>();
+  let issued = 0;
+  const late = new Map<AskId, Sent>();
   const parsed = new Map<string, Query>();
 
   const byName = new Map<string, Set<string>>();
@@ -141,8 +149,7 @@ export function createAsking(
   let patience: { readonly timer: ReturnType<typeof setTimeout>; readonly due: number } | null =
     null;
 
-  function watch(): void {
-    const due = Math.min(...[...pending.values()].map((entry) => entry.due));
+  function watch(due: number): void {
     if (due === Number.POSITIVE_INFINITY || (patience !== null && patience.due <= due)) return;
     if (patience !== null) clearTimeout(patience.timer);
     patience = { timer: setTimeout(sweep, Math.max(0, due - now())), due };
@@ -151,10 +158,14 @@ export function createAsking(
   function sweep(): void {
     patience = null;
     const at = now();
+    let next = Number.POSITIVE_INFINITY;
     for (const [askId, entry] of pending) {
-      if (entry.due > at) continue;
+      if (entry.due > at) {
+        next = Math.min(next, entry.due);
+        continue;
+      }
       pending.delete(askId);
-      late.set(askId, entry.key);
+      late.set(askId, { key: entry.key, order: entry.order });
       if (late.size > HELD_CAP) late.delete(late.keys().next().value ?? askId);
       const slot = held.get(entry.key);
       if (slot === undefined) continue;
@@ -168,8 +179,9 @@ export function createAsking(
         );
       }
       if (slot.watchers > 0) schedule(entry.key, entry.query, slot);
+      else release(entry.key, slot);
     }
-    watch();
+    watch(next);
   }
 
   function dispatch(key: string, query: Query, slot: Held): void {
@@ -179,11 +191,14 @@ export function createAsking(
       slot.stale = true;
       return;
     }
+    idle.delete(key);
     slot.inflight = true;
     slot.stale = false;
     slot.staleAt = -1;
-    pending.set(askId, { key, query, due: now() + patienceOf(query) });
-    watch();
+    const due = now() + patienceOf(query);
+    issued += 1;
+    pending.set(askId, { key, query, due, order: issued });
+    watch(due);
   }
 
   function schedule(key: string, query: Query, slot: Held): void {
@@ -198,8 +213,7 @@ export function createAsking(
     const key = keyOf(query);
     const found = held.get(key);
     if (found !== undefined) {
-      held.delete(key);
-      held.set(key, found);
+      if (idle.delete(key)) idle.add(key);
       return [key, found];
     }
     const slot: Held = {
@@ -208,6 +222,7 @@ export function createAsking(
       stale: true,
       staleAt: -1,
       asOf: null,
+      acceptedThrough: issued,
       inflight: false,
       awaitingApproval: false,
       watchers: 0,
@@ -218,29 +233,47 @@ export function createAsking(
     const name = nameOf(query);
     const named = byName.get(name) ?? new Set<string>();
     byName.set(name, named.add(key));
-    if (held.size > HELD_CAP) dropLeastRecent();
+    trimCache();
+    idle.add(key);
     return [key, slot];
   }
 
-  function dropLeastRecent(): void {
-    for (const [key, slot] of held) {
-      if (slot.watchers > 0 || slot.inflight || slot.timer !== null) continue;
+  function release(key: string, slot: Held): void {
+    if (slot.watchers > 0 || slot.inflight || held.get(key) !== slot) return;
+    idle.add(key);
+    trimCache();
+  }
+
+  function trimCache(): void {
+    if (held.size <= HELD_CAP) return;
+    for (const key of idle) {
+      idle.delete(key);
+      const slot = held.get(key);
+      if (slot === undefined) continue;
+      if (slot.timer !== null) clearTimeout(slot.timer);
       held.delete(key);
       const query = parsed.get(key);
       parsed.delete(key);
       if (query !== undefined) byName.get(nameOf(query))?.delete(key);
-      return;
+      if (held.size <= HELD_CAP) return;
     }
   }
 
-  function watching(slot: Held): Readable<Answer | undefined> {
+  function watching(key: string, query: Query, slot: Held): Readable<Answer | undefined> {
     return {
       subscribe(run) {
+        if (held.get(key) !== slot) return ask(query).subscribe(run);
+        idle.delete(key);
+        if (slot.watchers === 0 && slot.stale) dispatch(key, query, slot);
         slot.watchers += 1;
         const off = slot.value.subscribe(run);
+        let active = true;
         return () => {
+          if (!active) return;
+          active = false;
           slot.watchers -= 1;
           off();
+          release(key, slot);
         };
       },
     };
@@ -249,7 +282,7 @@ export function createAsking(
   function ask(query: Query): Readable<Answer | undefined> {
     const [key, slot] = slotFor(query);
     if (slot.stale) dispatch(key, query, slot);
-    return watching(slot);
+    return watching(key, query, slot);
   }
 
   function refresh(query: Query): void {
@@ -268,29 +301,37 @@ export function createAsking(
   ): void {
     const done = pending.get(askId);
     pending.delete(askId);
-    const key = done?.key ?? late.get(askId);
+    const sent = done ?? late.get(askId);
     late.delete(askId);
-    const slot = key === undefined ? undefined : held.get(key);
-    if (key === undefined || slot === undefined) {
-      return;
-    }
+    if (sent === undefined) return;
+    const { key, order } = sent;
+    const slot = held.get(key);
+    if (slot === undefined || order <= slot.acceptedThrough) return;
     if (done !== undefined) slot.inflight = false;
+    else if (slot.asOf !== null && asOf < slot.asOf) return;
     if ("refusal" in outcome) {
       slot.stale = true;
+      release(key, slot);
       refused?.(outcome.refusal);
       return;
     }
     slot.reported = false;
     slot.asOf = asOf;
+    slot.acceptedThrough = order;
     if (slot.stale && slot.staleAt < asOf) slot.stale = false;
+    const query = parsed.get(key);
+    if (query === undefined) return;
+    const answer: Answer = differentSubject(query, outcome.answer)
+      ? { unavailable: { query: nameOf(query) } }
+      : outcome.answer;
     slot.awaitingApproval =
-      "rounds" in outcome.answer &&
-      outcome.answer.rounds.turns.some((turn) =>
+      "rounds" in answer &&
+      answer.rounds.turns.some((turn) =>
         turn.notes.some((note) => "waiting" in note && note.waiting.answered == null),
       );
-    slot.value.set(outcome.answer);
-    const query = parsed.get(key);
-    if (slot.stale && slot.watchers > 0 && query !== undefined) schedule(key, query, slot);
+    slot.value.set(answer);
+    if (slot.stale && slot.watchers > 0) schedule(key, query, slot);
+    release(key, slot);
   }
 
   function invalidate(record: EventRecord): void {
@@ -301,7 +342,7 @@ export function createAsking(
         const slot = held.get(key);
         const query = parsed.get(key);
         if (slot === undefined || query === undefined) continue;
-        if (!reaches(reach, key, record.run, slot.inflight || slot.awaitingApproval)) continue;
+        if (!reaches(reach, query, record.run, slot.inflight || slot.awaitingApproval)) continue;
         if (slot.asOf !== null && record.seq < slot.asOf) continue;
         slot.stale = true;
         slot.staleAt = Math.max(slot.staleAt, record.seq);
@@ -326,6 +367,7 @@ export function createAsking(
       slot.reported = false;
       const query = parsed.get(key);
       if (slot.stale && query !== undefined && slot.watchers > 0) dispatch(key, query, slot);
+      else release(key, slot);
     }
   }
 

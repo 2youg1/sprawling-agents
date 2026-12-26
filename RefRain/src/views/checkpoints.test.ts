@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 
+import { producedOf } from "../core/results";
 import { GitOid, RunId, Seq, TimeMs, type RoundsAnswer, type Turn } from "../wire";
 import { bracketOf, checkpointGap, pinnedRange, recordedFiles, runRange } from "./checkpoints";
 
@@ -134,5 +135,14 @@ describe("the changes between recorded checkpoints", () => {
     expect(recordedFiles(range, { changes: { base: middle, head, files } })).toBeNull();
     expect(recordedFiles(range, { changes: { base, head: middle, files } })).toBeNull();
     expect(recordedFiles(range, { changes: { base, head, files } })).toEqual(files);
+  });
+
+  test("the file count includes binary files without inventing their line counts", () => {
+    expect(
+      producedOf([
+        { path: "report.pdf", how: "added", lines: "binary" },
+        { path: "guide.md", how: "modified", lines: { counted: { added: 8, removed: 3 } } },
+      ]),
+    ).toEqual({ files: 2, binary: 1, added: 8, removed: 3 });
   });
 });
