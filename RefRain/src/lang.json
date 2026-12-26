@@ -9548,8 +9548,40 @@
     "zh": "上手指南"
   },
   "welcome_note": {
-    "en": "Five steps. Only the first is required; the others can wait, and the settings bring you back to any of them.",
-    "zh": "五步。只有第一步必做；其余可以稍后再做，设置里随时能回到任何一步。"
+    "en": "Open a folder or set up an agent. You can return here from settings.",
+    "zh": "先打开文件夹，或配置 Agent。以后可以从设置回到这里。"
+  },
+  "guide_files": {
+    "en": "Work with files",
+    "zh": "自己查看或编辑"
+  },
+  "guide_files_note": {
+    "en": "Register a folder on the computer running Sprawling. Saving updates the original files. No model is needed.",
+    "zh": "登记运行 Sprawling 的电脑上的文件夹。保存会直接修改原文件，无需配置模型。"
+  },
+  "guide_files_open": {
+    "en": "open local files",
+    "zh": "打开本地文件"
+  },
+  "guide_agents": {
+    "en": "Give a task to an agent",
+    "zh": "把任务交给 Agent"
+  },
+  "guide_agents_note": {
+    "en": "The built-in agent needs only the first step below. For an external ACP agent, review its permissions, add it and sign in as prompted.",
+    "zh": "内置 Agent 只需完成下方第一步。使用外部 ACP Agent 时，请核对权限，添加后按提示登录。"
+  },
+  "guide_model_change": {
+    "en": "review main model",
+    "zh": "查看主模型"
+  },
+  "guide_model_choose": {
+    "en": "choose main model",
+    "zh": "选择主模型"
+  },
+  "guide_acp": {
+    "en": "connect an ACP agent",
+    "zh": "接入 ACP Agent"
   },
   "guide_steps": {
     "en": "steps",

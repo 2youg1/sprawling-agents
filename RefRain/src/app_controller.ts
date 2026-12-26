@@ -33,7 +33,7 @@ import {
   type ChromeProps,
 } from "./views/shell/chrome";
 import { backContextTools } from "./views/parts/context_tools";
-import { focusComposer, focusNavigation, focusRoute } from "./views/shell/focus";
+import { composerArrival, focusComposer, focusNavigation, focusRoute } from "./views/shell/focus";
 import type { ShellLayout } from "./views/shell/layout";
 import { heldKeys } from "./views/shell/held_keys";
 import { closeFinder, finderShown, openFinder } from "./views/finding";
@@ -47,7 +47,7 @@ import {
   setupPlacement,
 } from "./views/settings/hosted";
 import { motionOff } from "./views/shared/motion";
-import { launchOf, opensGuide } from "./views/welcome/guide";
+import { destinationOf, launchOf, opensGuide } from "./views/welcome/guide";
 import { keepSheets } from "./views/sheets";
 
 export function appController() {
@@ -93,6 +93,7 @@ export function appController() {
   const [mailboxAsked, setMailboxAsked] = createSignal(0);
   let opener: HTMLElement | null = null;
   let arrived = false;
+  let launched = false;
   let routeChange = 0;
   const waiting = createMemo(() => approvals()?.length ?? 0);
   const working = createMemo(() => belief().live.length > 0);
@@ -115,6 +116,7 @@ export function appController() {
     const next = launchView(u.bar.hash, visit);
     if (arrived && toFragment(was) === toFragment(next)) return;
     const back = hostSettled(was, next, arrived);
+    const composing = composerArrival.take(u.bar, was, next);
     const switched =
       was.kind === "talk" &&
       next.kind === "talk" &&
@@ -123,6 +125,7 @@ export function appController() {
       markStart("session_switch");
       markEndAtFrame("session_switch");
     }
+    const previousFocus = document.activeElement;
     setView(next);
     if (next.kind === "talk") {
       visit.setTalk(next);
@@ -133,6 +136,8 @@ export function appController() {
     if (arrived && next.kind !== "setup") {
       requestAnimationFrame(() => {
         if (view() !== next) return;
+        const active = document.activeElement;
+        if (next.kind === "welcome" && active !== previousFocus && active?.closest("#main")) return;
         if (back?.()) return;
         if (navigation() !== "closed") {
           focusNavigation();
@@ -144,7 +149,8 @@ export function appController() {
           document.activeElement?.matches('#main [role="tab"][aria-selected="true"]')
         )
           return;
-        if (!(switched && focusComposer())) focusRoute();
+        if (composing && active !== document.body) return;
+        if (!((switched || composing) && focusComposer())) focusRoute();
       });
     }
     arrived = true;
@@ -189,6 +195,16 @@ export function appController() {
     gestures.cancelDensity();
   }
 
+  function enterFromGuide(next: Subject): void {
+    launched = true;
+    const target = destinationOf(next, visit.talk());
+    chooseSubject(next);
+    setNavigation(target.navigation);
+    setDraft(false);
+    if (next === "session") composerArrival.request(u.bar, target.view);
+    u.go(target.view);
+  }
+
   function switchSubject(): void {
     chooseSubject(subject() === "files" ? "session" : "files");
     if (beneath().kind !== "talk") u.go(visit.talk());
@@ -208,7 +224,7 @@ export function appController() {
     markStart("layer_drawn", at);
     setNavigation("list");
     if (beneath().kind !== "talk") u.go(visit.talk());
-    else requestAnimationFrame(focusNavigation);
+    else requestAnimationFrame(() => focusNavigation());
     markEndAtFrame("layer_drawn");
   }
 
@@ -375,7 +391,6 @@ export function appController() {
     }
   }
 
-  let launched = false;
   createEffect(
     () => launch(),
     (entry) => {
@@ -471,6 +486,7 @@ export function appController() {
     lang,
     chrome,
     homeTalk,
+    enterFromGuide,
     mailboxAsked,
     stopsWithoutRun,
     closeSheet,

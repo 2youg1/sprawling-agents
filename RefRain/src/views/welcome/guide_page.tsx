@@ -5,14 +5,13 @@
 
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, flush, For, Show } from "solid-js";
-import { readAnswer } from "../../core/answered";
 import { QUERIES } from "../../core/asking";
-import { putGuide } from "../../core/commands";
 import { say } from "../../core/lang";
-import { MAYOR } from "../../core/route";
+import { toFragment } from "../../core/route";
+import type { Subject } from "../../core/shell_visit";
 import { storeValue } from "../../core/solid_store";
 import { ui } from "../../ui";
-import type { GuideProgress, GuideStep } from "../../wire";
+import type { GuideStep } from "../../wire";
 import Button from "../parts/button.solid";
 import Page from "../parts/page.solid";
 import type { Rank } from "../parts/page";
@@ -29,7 +28,9 @@ import {
   STEPS,
   type Configured,
 } from "./guide";
+import { guideProgress } from "./progress";
 import { ABOUT, bodyId, stepLookOf } from "./step";
+import Door from "./door.look.solid";
 import Step from "./step.look.solid";
 
 export interface GuidePageProps {
@@ -37,6 +38,7 @@ export interface GuidePageProps {
   readonly step?: GuideStep | undefined;
   readonly back?: JSX.Element;
   readonly body: (step: GuideStep) => JSX.Element;
+  readonly enter: (subject: Subject) => void;
 }
 
 function named(value: string | null | undefined): boolean {
@@ -50,7 +52,8 @@ export default function GuidePage(props: GuidePageProps) {
   const endpoints = storeValue(u.conn.asking.ask(QUERIES.endpoints));
   const doctor = storeValue(u.conn.asking.ask(QUERIES.doctor));
   const identity = storeValue(u.conn.asking.ask(QUERIES.identity));
-  const guide = storeValue(u.conn.asking.ask(QUERIES.guide));
+  const guide = guideProgress(u.conn.asking, u.send);
+  const read = storeValue(guide.read);
 
   const configured = createMemo<Configured>(() => {
     const provider = endpoints();
@@ -72,20 +75,13 @@ export default function GuidePage(props: GuidePageProps) {
       mcp: null,
     };
   });
-  const read = createMemo(() =>
-    readAnswer(guide(), (held) => ("guide" in held ? held.guide : undefined)),
-  );
   const lost = () => {
     const held = read();
     return held.kind === "unavailable" ? held : undefined;
   };
-  const [sent, setSent] = createSignal<GuideProgress | null>(null);
   const [folded, setFolded] = createSignal(false);
   const [linked, setLinked] = createSignal<GuideStep | null>(null);
-  const progress = createMemo<GuideProgress>(() => {
-    const held = read();
-    return sent() ?? (held.kind === "held" ? held.value : {});
-  });
+  const progress = () => read().value;
   const current = createMemo(() => currentOf(progress(), configured()));
   const open = () => (folded() ? null : (linked() ?? current()));
   const ready = () => configured().provider === true;
@@ -100,9 +96,6 @@ export default function GuidePage(props: GuidePageProps) {
     });
   }
 
-  createEffect(guide, (answer) => {
-    if (answer !== undefined) setSent(null);
-  });
   createEffect(
     () => props.step,
     (next) => {
@@ -121,15 +114,10 @@ export default function GuidePage(props: GuidePageProps) {
     if (next !== null) {
       setLinked(null);
       setFolded(false);
-      write(next);
+      guide.write((held) => advanced(held, shown, was, after) ?? held);
     }
   });
 
-  function write(next: GuideProgress): void {
-    setSent(next);
-    u.send(putGuide(next));
-    u.conn.asking.refresh(QUERIES.guide);
-  }
   function toggle(step: GuideStep): void {
     const shown = open();
     setLinked(null);
@@ -138,19 +126,18 @@ export default function GuidePage(props: GuidePageProps) {
       return;
     }
     setFolded(false);
-    write(opened(progress(), step));
+    guide.write((held) => opened(held, step));
   }
   function later(step: Exclude<GuideStep, "provider">): void {
     setFolded(false);
     setLinked(null);
-    const next = putOff(progress(), step);
-    write(next);
+    const next = guide.write((held) => putOff(held, step));
     focusStep(next.at ?? step);
   }
-  function leave(next: GuideProgress): void {
-    write(next);
+  function leave(change: typeof left): void {
+    guide.write(change);
     u.prefs.setWelcomed(true);
-    u.go({ kind: "talk", address: MAYOR });
+    props.enter("session");
   }
 
   return (
@@ -162,8 +149,35 @@ export default function GuidePage(props: GuidePageProps) {
           note={say(lang(), "welcome_note")}
           rank={props.rank}
         >
-          <div class="@container min-w-0">
+          <div class="@container/page min-w-0">
             <div class="flex min-w-0 flex-col">
+              <div class="grid min-w-0 grid-cols-2 gap-wide border-b border-edge pb-wide @max-measure/page:grid-cols-1">
+                <section class="flex min-w-0 flex-col items-start gap-snug">
+                  <h2 class="text-body font-label">{say(lang(), "guide_files")}</h2>
+                  <p class="text-note text-text-quiet">{say(lang(), "guide_files_note")}</p>
+                  <Button
+                    label={say(lang(), "guide_files_open")}
+                    onPress={() => props.enter("files")}
+                  />
+                </section>
+                <section class="flex min-w-0 flex-col items-start gap-snug">
+                  <h2 class="text-body font-label">{say(lang(), "guide_agents")}</h2>
+                  <p class="text-note text-text-quiet">{say(lang(), "guide_agents_note")}</p>
+                  <div class="flex min-w-0 flex-wrap items-center gap-x-base gap-y-snug">
+                    <Button
+                      label={say(lang(), ready() ? "guide_model_change" : "guide_model_choose")}
+                      onPress={() => {
+                        if (open() !== "provider") toggle("provider");
+                        focusStep("provider");
+                      }}
+                    />
+                    <Door
+                      label={say(lang(), "guide_acp")}
+                      wire={{ href: toFragment({ kind: "setup", group: "agents" }) }}
+                    />
+                  </div>
+                </section>
+              </div>
               <Show when={lost()}>
                 {(failure) => <Unanswered query={failure().query} asked={QUERIES.guide} />}
               </Show>
@@ -214,12 +228,12 @@ export default function GuidePage(props: GuidePageProps) {
                   label={say(lang(), "guide_start")}
                   tone="primary"
                   {...(ready() ? {} : { why: say(lang(), "guide_start_needs_main") })}
-                  onPress={() => leave(left(progress()))}
+                  onPress={() => leave(left)}
                 />
                 <Button
                   label={say(lang(), "guide_put_off_rest")}
                   tone="quiet"
-                  onPress={() => leave(skipAll(progress()))}
+                  onPress={() => leave(skipAll)}
                 />
               </div>
             </div>

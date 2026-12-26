@@ -367,7 +367,7 @@ export default function AttachForm(props: AttachFormProps) {
             )}
           </Show>
         </div>
-        <div class="flex flex-col gap-tight text-note text-text-quiet">
+        <div class="@container flex min-w-0 flex-col gap-tight text-note text-text-quiet">
           {word("setup_wire_api")}
           <Segmented
             label={word("setup_wire_api")}

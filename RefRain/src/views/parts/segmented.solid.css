@@ -20,6 +20,16 @@
   transition-timing-function: var(--ease-arrive);
 }
 
+@container (width < 22rem) {
+  .refrain-segmented-bands {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .refrain-segmented-bands > [aria-hidden] {
+    display: none;
+  }
+}
+
 @media (forced-colors: active) {
   .refrain-segmented-slider {
     forced-color-adjust: none;

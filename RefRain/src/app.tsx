@@ -81,7 +81,7 @@ export default function App() {
           when={workspace()}
           fallback={
             <>
-              <Pages view={app.beneath()} />
+              <Pages view={app.beneath()} enterFromGuide={app.enterFromGuide} />
               <Show when={homeSidesOf(app.beneath())}>
                 <HomeSide onHome={app.homeTalk} />
               </Show>

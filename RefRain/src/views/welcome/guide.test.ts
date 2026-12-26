@@ -6,7 +6,9 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Configured } from "./guide";
-import { opened, opensGuide, standingOf } from "./guide";
+import { MAYOR } from "../../core/route";
+import { Address, Seq } from "../../wire";
+import { destinationOf, opened, opensGuide, standingOf } from "./guide";
 
 const NOTHING: Configured = {
   provider: false,
@@ -21,6 +23,16 @@ describe("the guide's standing", () => {
     expect(opened({}, "provider")).toEqual({ at: "provider" });
     expect(standingOf("provider", {}, NOTHING)).toBe("required");
   });
+});
+
+test("the files entrance keeps the last session and opens registration without a model", () => {
+  const view = { kind: "talk", address: Address.make("lab/notes"), session: Seq.make(4) } as const;
+  expect(destinationOf("files", view)).toEqual({ view, navigation: "library" });
+  expect(destinationOf("session", view)).toEqual({
+    view: { kind: "talk", address: MAYOR },
+    navigation: "closed",
+  });
+  expect(opensGuide({ endpoints: 0, main: false, welcomed: true })).toBe(true);
 });
 
 describe("the launch", () => {
