@@ -3,6 +3,29 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
+import { Option } from "effect";
+import { current, toFragment, type AddressBar, type View } from "../../core/route";
+
+const requested = new WeakMap<AddressBar, { from: string; to: string }>();
+
+export const composerArrival = {
+  request(bar: AddressBar, target: View): void {
+    const source = Option.getOrNull(current(bar));
+    if (source === null || target.kind !== "talk") {
+      requested.delete(bar);
+      return;
+    }
+    requested.set(bar, { from: toFragment(source), to: toFragment(target) });
+  },
+  take(bar: AddressBar, source: View, target: View): boolean {
+    const route = requested.get(bar);
+    requested.delete(bar);
+    return (
+      route !== undefined && route.from === toFragment(source) && route.to === toFragment(target)
+    );
+  },
+};
+
 export function focusComposer(): boolean {
   const editor = document.querySelector<HTMLElement>(
     "#workspace-conversation textarea, main textarea",

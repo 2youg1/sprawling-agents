@@ -33,7 +33,7 @@ import {
   type ChromeProps,
 } from "./views/shell/chrome";
 import { backContextTools } from "./views/parts/context_tools";
-import { focusComposer, focusNavigation, focusRoute } from "./views/shell/focus";
+import { composerArrival, focusComposer, focusNavigation, focusRoute } from "./views/shell/focus";
 import type { ShellLayout } from "./views/shell/layout";
 import { heldKeys } from "./views/shell/held_keys";
 import { closeFinder, finderShown, openFinder } from "./views/finding";
@@ -116,6 +116,7 @@ export function appController() {
     const next = launchView(u.bar.hash, visit);
     if (arrived && toFragment(was) === toFragment(next)) return;
     const back = hostSettled(was, next, arrived);
+    const composing = composerArrival.take(u.bar, was, next);
     const switched =
       was.kind === "talk" &&
       next.kind === "talk" &&
@@ -148,7 +149,8 @@ export function appController() {
           document.activeElement?.matches('#main [role="tab"][aria-selected="true"]')
         )
           return;
-        if (!(switched && focusComposer())) focusRoute();
+        if (composing && active !== document.body) return;
+        if (!((switched || composing) && focusComposer())) focusRoute();
       });
     }
     arrived = true;
@@ -199,6 +201,7 @@ export function appController() {
     chooseSubject(next);
     setNavigation(target.navigation);
     setDraft(false);
+    if (next === "session") composerArrival.request(u.bar, target.view);
     u.go(target.view);
   }
 
