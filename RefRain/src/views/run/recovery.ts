@@ -49,7 +49,13 @@ const failure = Schema.is(AxError);
 const answered = Schema.is(Payload);
 
 export function requestText(value: unknown): string {
-  return typeof value === "string" ? withoutSources(value.trimEnd()).trim() : "";
+  if (typeof value !== "string") return "";
+  let text = value.replaceAll("\r\n", "\n").trimEnd();
+  for (;;) {
+    const request = withoutSources(text);
+    if (request === text) return text.trimStart();
+    text = request.trimEnd();
+  }
 }
 
 function idOf(record: EventRecord): string | null {

@@ -221,3 +221,16 @@ test("a context without a request is never offered as handoff text", () => {
   expect(report?.goal).toBe("");
   if (report !== null) expect(handoffText("en", report)).not.toContain("confidential");
 });
+
+test("a copied task with a fresh selection never reuses either document context", () => {
+  const context = "\n\n<refrain-document-context>\nprivate\n</refrain-document-context>";
+  const copied = context.replaceAll("\n", "\r\n");
+  const opening = line(1, "run_started", {
+    task: "Check <refrain-document-context> as text" + copied + " \n" + context,
+    goal: copied + context + "\r\n",
+  });
+  const report = recoveryOf(run, { records: [opening, end] });
+  expect(report?.task).toBe("Check <refrain-document-context> as text");
+  expect(report?.goal).toBe("");
+  if (report !== null) expect(handoffText("en", report)).not.toContain("private");
+});
