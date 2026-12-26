@@ -78,6 +78,25 @@ function database(): Promise<IDBDatabase | null> {
   return opened;
 }
 
+export async function emptyDraftStorage(draft: string): Promise<boolean> {
+  const db = await database();
+  if (db === null) return false;
+  return new Promise((resolve) => {
+    const opened = Result.try(() => {
+      const tx = db.transaction([table, operations], "readonly");
+      const files = tx.objectStore(table).index(index).count(draft);
+      const flights = tx.objectStore(operations).count(draft);
+      tx.oncomplete = () => {
+        resolve(files.result === 0 && flights.result === 0);
+      };
+      tx.onabort = tx.onerror = () => {
+        resolve(false);
+      };
+    });
+    if (Result.isFailure(opened)) resolve(false);
+  });
+}
+
 export async function readStoredAttachments(
   draft: string,
 ): Promise<readonly DraftAttachment[] | null> {
