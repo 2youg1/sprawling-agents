@@ -56,3 +56,24 @@ describe("a message that got no reply", () => {
     ).toEqual([]);
   });
 });
+
+test("an ambiguous legacy condition requires a choice without bypassing retry restrictions", () => {
+  const calls: boolean[] = [];
+  const hands = {
+    settings: "absent",
+    onRetry: (keep = false) => {
+      calls.push(keep);
+    },
+    retryCondition: "a former default",
+  } as const;
+  const retry = failedLook("en", "no reply", BUSY, hands);
+  expect(retry.lines.some((line) => line.text.includes(hands.retryCondition))).toBe(true);
+  expect(retry.ways.map((way) => (way.kind === "press" ? way.label : null))).toEqual([
+    "retry without condition",
+    "retry with this condition",
+  ]);
+  for (const way of retry.ways) if (way.kind === "press") way.onPress();
+  expect(calls).toEqual([false, true]);
+  expect(failedLook("zh", "no reply", OVERFLOW, hands).ways).toEqual([]);
+  expect(failedLook("zh", "no reply", { ...BUSY, retry: "unknown" }, hands).ways).toEqual([]);
+});

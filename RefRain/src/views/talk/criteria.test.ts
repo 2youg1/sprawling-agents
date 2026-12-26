@@ -13,7 +13,15 @@ import { MAYOR } from "../../core/route";
 import { keptRows, memory } from "../../core/rows";
 import { get } from "../../core/store";
 import { Address, RunId, Seq } from "../../wire";
-import { criteriaAt, dispatchGoal, lastCriteria, retryGoal, takesCriteria } from "./criteria";
+import {
+  criteriaAt,
+  criteriaEmpty,
+  dispatchGoal,
+  lastCriteria,
+  retryCondition,
+  retryGoal,
+  takesCriteria,
+} from "./criteria";
 import { draftAt, draftPlace } from "./draft";
 
 const room = Address.make("lab/review");
@@ -69,11 +77,14 @@ describe("the completion condition of one assignment", () => {
       policy: FIRST_POLICY,
       effort: null,
     });
+    const version = current.version;
     current.write("new");
-    current.accept(sent);
+    current.accept(sent, version);
     expect(get(current.text)).toBe("new");
     current.write(condition);
-    current.accept(sent);
+    current.accept(sent, version);
+    expect(get(criteriaAt(door, place).text)).toBe(condition);
+    current.accept(sent, current.version);
     expect(get(criteriaAt(door, place).text)).toBe("");
   });
 
@@ -95,7 +106,7 @@ describe("the completion condition of one assignment", () => {
     });
     there.write("revised in a different tab");
     other.setDraft(room, "a new task");
-    here.accept(sent);
+    here.accept(sent, here.version);
     task.accept(original);
     expect(local.draft(room)).toBe("a new task");
     expect(get(here.text)).toBe("");
@@ -169,7 +180,7 @@ describe("the completion condition of one assignment", () => {
       effort: null,
     });
     criteriaAt(loadPreferences(rows, "zh"), room).write("other tab");
-    here.accept(sent);
+    here.accept(sent, here.version);
     expect(get(here.unkept)).toBe(false);
     expect(get(here.text)).toBe("");
     expect(get(criteriaAt(door, room).text)).toBe("other tab");
@@ -186,7 +197,7 @@ describe("the completion condition of one assignment", () => {
         removeItem: (key) => {
           removals++;
           if (removals === 1) {
-            rows.setItem(key, "new condition");
+            criteriaAt(loadPreferences(rows, "en"), room).write("new condition");
             assert.fail("another tab saved first");
           }
           rows.removeItem(key);
@@ -198,6 +209,7 @@ describe("the completion condition of one assignment", () => {
     here.write(condition);
     here.accept(
       dispatch({ addr: room, task: original, goal: condition, policy: FIRST_POLICY, effort: null }),
+      here.version,
     );
     expect(get(criteriaAt(door, room).text)).toBe("new condition");
     expect(removals).toBe(1);
@@ -214,9 +226,9 @@ describe("the completion condition of one assignment", () => {
       policy: FIRST_POLICY,
       effort: null,
     };
-    here.accept(dispatch({ ...work, policy: { ...FIRST_POLICY, mode: "chat" } }));
-    here.accept(steer(RunId.make("00000000-0000-4000-8000-000000000002"), original));
-    here.accept(dispatch({ ...work, addr: Address.make("lab/notes") }));
+    here.accept(dispatch({ ...work, policy: { ...FIRST_POLICY, mode: "chat" } }), here.version);
+    here.accept(steer(RunId.make("00000000-0000-4000-8000-000000000002"), original), here.version);
+    here.accept(dispatch({ ...work, addr: Address.make("lab/notes") }), here.version);
     expect(get(criteriaAt(door, room).text)).toBe(condition);
   });
 
@@ -231,7 +243,7 @@ describe("the completion condition of one assignment", () => {
       effort: null,
       resume: Seq.make(16),
     });
-    here.accept(sent);
+    here.accept(sent, here.version);
     expect(get(here.text)).toBe(condition);
   });
 
@@ -258,5 +270,172 @@ describe("the completion condition of one assignment", () => {
       lastCriteria([{ goal: condition }, { goal: say("zh", "talk_goal") }, { goal: null }]),
     ).toBe(condition);
     expect(lastCriteria([{ goal: " " }, { goal: say("en", "talk_goal") }])).toBeNull();
+  });
+});
+
+describe("the exact condition version that left the composer", () => {
+  const sent = dispatch({
+    addr: room,
+    task: original,
+    goal: condition,
+    policy: FIRST_POLICY,
+    effort: null,
+  });
+
+  test("a new assignment may deliberately reuse the same condition in another tab", () => {
+    const rows = memory();
+    const local = loadPreferences(rows, "en");
+    const other = loadPreferences(rows, "zh");
+    const first = criteriaAt(local, room);
+    first.write(condition);
+    const version = first.version;
+    other.setDraft(room, "next assignment");
+    criteriaAt(other, room).write(condition);
+    first.accept(sent, version);
+    expect(get(first.text)).toBe("");
+    expect(get(criteriaAt(local, room).text)).toBe(condition);
+    expect(local.draft(room)).toBe("next assignment");
+    const restored = criteriaAt(other, room);
+    restored.accept(sent, version);
+    expect(get(restored.text)).toBe(condition);
+  });
+
+  test("a write during removal cannot overwrite a new condition", () => {
+    const rows = memory();
+    const other = loadPreferences(rows, "zh");
+    let racing = false;
+    const local = loadPreferences(
+      keptRows(() => ({
+        ...rows,
+        removeItem: (key) => {
+          if (racing) {
+            racing = false;
+            criteriaAt(other, room).write("saved between the check and removal");
+          }
+          rows.removeItem(key);
+        },
+      })),
+      "en",
+    );
+    const here = criteriaAt(local, room);
+    here.write(condition);
+    racing = true;
+    here.accept(sent, here.version);
+    expect(get(criteriaAt(other, room).text)).toBe("saved between the check and removal");
+  });
+
+  test("a refused durable cleanup must be visible after the condition is cleared", () => {
+    const rows = memory();
+    let blocked = false;
+    const door = loadPreferences(
+      keptRows(() => ({
+        ...rows,
+        setItem(key, value) {
+          if (blocked) assert.fail("read only");
+          rows.setItem(key, value);
+        },
+        removeItem: () => assert.fail("read only"),
+      })),
+      "en",
+    );
+    const here = criteriaAt(door, room);
+    here.write(condition);
+    blocked = true;
+    here.accept(sent, here.version);
+    expect(get(here.text)).toBe("");
+    expect(get(here.cleanupFailed)).toBe(true);
+    expect(get(criteriaAt(door, room).cleanupFailed)).toBe(true);
+    expect(criteriaEmpty(door, room)).toBe(false);
+  });
+
+  test("a browser refusing removal can still clear the delivered version in place", () => {
+    const rows = memory();
+    const door = loadPreferences(
+      keptRows(() => ({ ...rows, removeItem: () => assert.fail("cannot remove") })),
+      "en",
+    );
+    const here = criteriaAt(door, room);
+    here.write(condition);
+    here.accept(sent, here.version);
+    expect(get(here.cleanupFailed)).toBe(false);
+    expect(get(criteriaAt(loadPreferences(rows, "en"), room).text)).toBe("");
+    expect(criteriaEmpty(door, room)).toBe(true);
+  });
+
+  test("a project retry can explicitly preserve either language's old default", () => {
+    for (const lang of ["en", "zh"] as const) {
+      const goal = say(lang, "talk_goal");
+      expect(retryCondition(room, "work", goal)).toBe(goal);
+      expect(retryCondition(room, "chat", goal)).toBeNull();
+      expect(retryCondition(MAYOR, "work", goal)).toBeNull();
+      expect(retryCondition(room, "work", condition)).toBeNull();
+      const prior = { addr: room, goal, keepGoal: true };
+      expect(retryGoal(room, "en", prior)).toBe(goal);
+      expect(retryGoal(Address.make("other/room"), "zh", prior)).toBe("");
+    }
+  });
+});
+
+describe("checking a destination before recovering a draft", () => {
+  test("read both the visible and durable versions without writing, including older drafts", () => {
+    const rows = memory();
+    const door = loadPreferences(rows, "en");
+    expect(criteriaEmpty(door, room)).toBe(true);
+    door.setDraft(`criteria:${room}`, condition);
+    const legacy = criteriaAt(door, room);
+    expect(get(legacy.text)).toBe(condition);
+    expect(criteriaEmpty(door, room)).toBe(false);
+    legacy.write("updated");
+    expect(get(criteriaAt(door, room).text)).toBe("updated");
+    expect(criteriaEmpty(door, room)).toBe(false);
+    const blocked = loadPreferences(
+      keptRows(() => ({
+        ...rows,
+        setItem: () => assert.fail("full"),
+        removeItem: () => assert.fail("read only"),
+      })),
+      "en",
+    );
+    const draft = criteriaAt(blocked, room);
+    draft.write("");
+    expect(get(criteriaAt(blocked, room).text)).toBe("");
+    expect(get(criteriaAt(door, room).text)).toBe("updated");
+    expect(criteriaEmpty(blocked, room)).toBe(false);
+    legacy.write("");
+    expect(criteriaEmpty(door, room)).toBe(true);
+    draft.write("local");
+    expect(get(criteriaAt(blocked, room).text)).toBe("local");
+    expect(criteriaEmpty(blocked, room)).toBe(false);
+    expect(criteriaEmpty(door, room)).toBe(true);
+  });
+
+  test("an unreadable browser store cannot prove an empty destination", () => {
+    const disabled = keptRows(() => assert.fail("storage unavailable"));
+    const locked = keptRows(() => ({ ...memory(), getItem: () => assert.fail("blocked") }));
+    for (const rows of [disabled, locked]) {
+      const door = loadPreferences(rows, "zh");
+      expect(criteriaEmpty(door, room)).toBe(false);
+    }
+  });
+
+  test("an interrupted write keeps the previous durable pointer and the tab's new text", () => {
+    const rows = memory();
+    const saved = loadPreferences(rows, "zh");
+    criteriaAt(saved, room).write(condition);
+    const blocked = loadPreferences(
+      keptRows(() => ({
+        ...rows,
+        setItem: (key, value) => {
+          if (key.includes("criteria-version:")) assert.fail("interrupted");
+          rows.setItem(key, value);
+        },
+      })),
+      "en",
+    );
+    const local = criteriaAt(blocked, room);
+    local.write("next version");
+    expect(get(local.unkept)).toBe(true);
+    expect(get(criteriaAt(saved, room).text)).toBe(condition);
+    expect(get(criteriaAt(blocked, room).text)).toBe("next version");
   });
 });

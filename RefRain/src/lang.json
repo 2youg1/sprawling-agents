@@ -9251,6 +9251,26 @@
     "en": "This browser could not save the condition. Copy it before leaving.",
     "zh": "浏览器没有保存完成条件，离开前请先复制。"
   },
+  "talk_draft_cleanup": {
+    "en": "This browser could not clear the saved message. It may reappear after a reload.",
+    "zh": "浏览器未能清除已保存的消息，刷新后它可能重新出现。"
+  },
+  "talk_criteria_cleanup": {
+    "en": "This browser could not clear the saved condition. It may reappear after a reload. Check it before your next assignment.",
+    "zh": "浏览器未能清除已保存的完成条件。刷新后它可能重新出现，下次派活前请核对。"
+  },
+  "talk_criteria_legacy": {
+    "en": "“{goal}” was once the default. Should this retry include it?",
+    "zh": "上次的条件与旧版默认文案相同。本次要保留「{goal}」吗？"
+  },
+  "talk_retry_without_criteria": {
+    "en": "retry without condition",
+    "zh": "不带条件重发"
+  },
+  "talk_retry_with_criteria": {
+    "en": "retry with this condition",
+    "zh": "保留条件重发"
+  },
   "talk_goal": {
     "en": "read the city, answer, and plan where planning is needed",
     "zh": "读完这座城市，回答，需要计划的地方写计划"

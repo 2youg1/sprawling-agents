@@ -23,6 +23,8 @@ import { draftPlace } from "./draft";
 import { withSources } from "./source_context";
 
 interface Flight {
+  readonly criteriaVersion?: string | undefined;
+  readonly taskVersion?: string | undefined;
   readonly command: Command;
   readonly key: IdemKey;
   readonly words: string;
@@ -44,6 +46,8 @@ const byDraft = writable<ReadonlyMap<string, SpeechState>>(new Map());
 const loading = new Map<string, Promise<void>>();
 const readFlight = Schema.decodeUnknownOption(
   Schema.Struct({
+    criteriaVersion: Schema.optional(Schema.String),
+    taskVersion: Schema.optional(Schema.String),
     command: Command,
     key: IdemKey,
     words: Schema.String,
@@ -88,7 +92,13 @@ export function watchSpeech(
   conn: SpeechDoor,
   draft: () => string | undefined,
   state: () => SpeechState,
-  received: (draft: string, words: string, command: Command) => void,
+  received: (
+    draft: string,
+    words: string,
+    command: Command,
+    criteriaVersion: string,
+    taskVersion: string,
+  ) => void,
 ): void {
   const receipts = storeValue(conn.receipts);
   const connection = storeValue(conn.state);
@@ -99,7 +109,13 @@ export function watchSpeech(
     const prior = get(byDraft).get(place);
     const words = reconcileSpeech(conn, place);
     if (words !== null && prior !== undefined && "flight" in prior)
-      received(place, words, prior.flight.command);
+      received(
+        place,
+        words,
+        prior.flight.command,
+        prior.flight.criteriaVersion ?? "",
+        prior.flight.taskVersion ?? "",
+      );
   }
   createEffect(
     () => {
@@ -140,6 +156,8 @@ export interface SpeechTarget {
 }
 
 interface DispatchChoice extends Pick<Dispatch, "effort" | "policy" | "goal"> {
+  readonly criteriaVersion?: string | undefined;
+  readonly taskVersion?: string | undefined;
   readonly onDispatch?: ((task: string) => void) | undefined;
 }
 
@@ -201,7 +219,7 @@ export async function submitSpeech(
     return "offline";
   }
   const task = withSources(words, attachments);
-  const { onDispatch, ...options } = choice;
+  const { onDispatch, criteriaVersion, taskVersion, ...options } = choice;
   const command =
     target.run === undefined
       ? dispatch({
@@ -218,6 +236,8 @@ export async function submitSpeech(
     return "offline";
   }
   const flight = {
+    criteriaVersion,
+    taskVersion,
     command,
     key,
     words,

@@ -78,34 +78,51 @@ export function failedLook(
   lang: Lang,
   what: string,
   error: AxError | undefined,
-  hands: { readonly settings: Settings; readonly onRetry: (() => void) | undefined },
+  hands: {
+    readonly settings: Settings;
+    readonly onRetry: ((keepGoal?: boolean) => void) | undefined;
+    readonly retryCondition?: string | null | undefined;
+  },
 ): CardLook {
   const next = error === undefined ? "" : recoveryWords(lang, error.code, error.recovery);
   const settings =
     hands.settings === "offered" ||
     (hands.settings === "decided" && error !== undefined && settledBySettings(error));
   const again = error === undefined || error.retry === "yes" ? hands.onRetry : undefined;
+  const lines: CardLine[] = [];
+  if (error !== undefined) {
+    lines.push({ text: `${error.code} · ${error.subject}`, ink: "quiet" });
+    if (next !== "") lines.push({ text: next, ink: "faint" });
+  }
+  const ways: Way[] = settings ? [toSettings(lang)] : [];
+  if (again !== undefined) {
+    if (hands.retryCondition == null) {
+      ways.push({ kind: "press", label: say(lang, "talk_send_again"), onPress: () => again() });
+    } else {
+      lines.push({
+        text: fill(say(lang, "talk_criteria_legacy"), { goal: hands.retryCondition }),
+        ink: "quiet",
+      });
+      ways.push(
+        {
+          kind: "press",
+          label: say(lang, "talk_retry_without_criteria"),
+          onPress: () => again(false),
+        },
+        { kind: "press", label: say(lang, "talk_retry_with_criteria"), onPress: () => again(true) },
+      );
+    }
+  }
   return {
     role: "alert",
     head: what,
     after: undefined,
-    lines:
-      error === undefined
-        ? []
-        : [
-            { text: `${error.code} · ${error.subject}`, ink: "quiet" },
-            ...(next === "" ? [] : [{ text: next, ink: "faint" } as const]),
-          ],
+    lines,
     fold:
       error === undefined || error.recovery === "" || error.recovery === next
         ? undefined
         : { summary: say(lang, "notices_detail"), text: error.recovery },
-    ways: [
-      ...(settings ? [toSettings(lang)] : []),
-      ...(again === undefined
-        ? []
-        : [{ kind: "press", label: say(lang, "talk_send_again"), onPress: again } as const]),
-    ],
+    ways,
   };
 }
 

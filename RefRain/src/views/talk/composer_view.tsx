@@ -153,11 +153,11 @@ export default function Composer(props: ComposerProps) {
     u.conn,
     () => (props.conversation === undefined ? undefined : props.draft),
     speech,
-    (draft, accepted, command) => {
+    (draft, accepted, command, criteriaVersion, taskVersion) => {
       if (props.draft !== draft) return;
-      criteria().accept(command);
+      criteria().accept(command, criteriaVersion);
       moveTo(draft);
-      if (keptDraft.accept(accepted)) show("");
+      if (keptDraft.accept(accepted, taskVersion)) show("");
     },
   );
   createEffect(belief, (now) => {
@@ -276,6 +276,8 @@ export default function Composer(props: ComposerProps) {
       keptDraft.flush();
       void submitSpeech(u.conn, props.conversation, words, {
         goal: dispatchGoal(props.conversation.room, lang(), get(criteria().text)),
+        criteriaVersion: criteria().version,
+        taskVersion: keptDraft.version,
         effort: effort(),
         policy: policy(),
         onDispatch: props.onDispatch,

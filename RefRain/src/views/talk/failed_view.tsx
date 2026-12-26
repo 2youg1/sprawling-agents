@@ -53,7 +53,7 @@ export function FailureCard(props: CardLook) {
       </Show>
       <Show when={props.ways.length > 0}>
         <div class="mt-snug flex flex-wrap items-center gap-base">
-          <For each={props.ways} keyed={false}>
+          <For each={props.ways} keyed={(way) => way}>
             {(way) => draw(way())}
           </For>
         </div>
@@ -66,13 +66,15 @@ export default function Failed(props: {
   readonly what: string;
   readonly error?: AxError | undefined;
   readonly settings?: "offered" | "absent" | undefined;
-  readonly onRetry?: (() => void) | undefined;
+  readonly onRetry?: ((keepGoal?: boolean) => void) | undefined;
+  readonly retryCondition?: string | null | undefined;
 }) {
   const lang = storeValue(ui().lang);
   const card = createMemo(() =>
     failedLook(lang(), props.what, props.error, {
       settings: props.settings ?? "decided",
       onRetry: props.onRetry,
+      retryCondition: props.retryCondition,
     }),
   );
   return (

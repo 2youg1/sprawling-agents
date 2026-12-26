@@ -6,6 +6,7 @@
 import { derived, get, writable } from "./store";
 import type { Readable } from "./store";
 
+import { assignmentDraft, type DraftField } from "./assignment_draft";
 import { EDITORS, type Opening } from "./editor";
 import type { Lang } from "./lang";
 import { browserRows, type Rows } from "./rows";
@@ -132,6 +133,7 @@ export interface PreferenceDoor {
   readonly chord: (action: string) => string;
   readonly setChord: (action: string, spelled: string) => void;
 
+  readonly assignmentDraft: (at: string, field: DraftField) => ReturnType<typeof assignmentDraft>;
   readonly draft: (at: string) => string;
   readonly storedDraft: (at: string) => string | undefined;
   readonly setDraft: (at: string, text: string) => void;
@@ -241,6 +243,8 @@ function writePreferences(rows: Rows, next: Preferences): void {
 
 export function loadPreferences(rows: Rows, browserLang: string): PreferenceDoor {
   const held = writable<Preferences>(readPreferences(rows, browserLang));
+  const draft = (at: string, field: DraftField = "task") =>
+    assignmentDraft(rows, ROWS.draft, at, field);
   const keeper = writable<Keeper>("browser");
   const workbench = writable<Workbench>(readWorkbench(rows.getItem(ROWS.workbench)));
   const paletteFound = writable<boolean>(rows.getItem(ROWS.paletteFound) === YES);
@@ -313,13 +317,13 @@ export function loadPreferences(rows: Rows, browserLang: string): PreferenceDoor
       writeChord(action, spelled);
       told({ chord: { action, spelled } });
     },
-    draft: (at) => rows.getItem(ROWS.draft + at) ?? "",
-    storedDraft(at) {
-      const stored = rows.storedItem(ROWS.draft + at);
-      return stored === null ? "" : stored;
-    },
+    assignmentDraft: draft,
+    draft: (at) => draft(at).read().text,
+    storedDraft: (at) => draft(at).stored(),
     setDraft(at, text) {
-      if (text === "") rows.removeItem(ROWS.draft + at);
+      const active = draft(at);
+      if (active.selected() !== "") active.write(text);
+      else if (text === "") rows.removeItem(ROWS.draft + at);
       else rows.setItem(ROWS.draft + at, text);
     },
     forgetPendingDraft: (at) => rows.forgetPending(ROWS.draft + at),
@@ -329,7 +333,7 @@ export function loadPreferences(rows: Rows, browserLang: string): PreferenceDoor
         stored: stored === "" ? null : stored,
         effective: effective === "" ? null : effective,
       }),
-    draftUnkept: (at) => derived(rows.unkept, (names) => names.has(ROWS.draft + at)),
+    draftUnkept: (at) => draft(at).unkept,
     editor: () => get(editorHeld),
     editorHeld,
     setEditor(next) {

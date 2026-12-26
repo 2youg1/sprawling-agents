@@ -9,7 +9,7 @@ import type { PreferenceDoor } from "../../core/prefs";
 import { MAYOR } from "../../core/route";
 import { get, readable, writable } from "../../core/store";
 import type { Address, Command, Mode } from "../../wire";
-import { clearAcceptedDraft, draftPlace } from "./draft";
+import { draftPlace } from "./draft";
 import type { SpeechTarget } from "./speech";
 
 export function dispatchGoal(room: Address | null, lang: Lang, criteria = ""): string {
@@ -22,47 +22,82 @@ export function takesCriteria(target: SpeechTarget | undefined, mode: Mode): boo
   );
 }
 
+function plannerGoal(words: string): boolean {
+  return LANGS.some((lang) => words === say(lang, "talk_goal"));
+}
+
 export function lastCriteria(runs: readonly { readonly goal: string | null }[]): string | null {
   for (let index = runs.length - 1; index >= 0; index--) {
     const goal = runs[index]?.goal?.trim() ?? "";
-    if (goal !== "" && !LANGS.some((lang) => goal === say(lang, "talk_goal"))) return goal;
+    if (goal !== "" && !plannerGoal(goal)) return goal;
   }
   return null;
 }
 
-export type PriorAssignment = Pick<RunBelief, "addr" | "goal">;
+export type PriorAssignment = Pick<RunBelief, "addr" | "goal"> & {
+  readonly keepGoal?: boolean | undefined;
+};
+
+export function retryCondition(
+  room: Address | null,
+  mode: Mode,
+  goal: string | null,
+): string | null {
+  if (room === null || room === MAYOR || mode !== "work") return null;
+  const words = goal?.trim() ?? "";
+  return plannerGoal(words) ? words : null;
+}
 
 export function retryGoal(room: Address, lang: Lang, prior?: PriorAssignment): string {
-  const again = prior?.addr === room ? lastCriteria([prior]) : null;
+  if (prior?.addr !== room) return dispatchGoal(room, lang);
+  if (prior.keepGoal === false) return dispatchGoal(room, lang);
+  const again = prior.keepGoal === true ? prior.goal : lastCriteria([prior]);
   return dispatchGoal(room, lang, again ?? "");
 }
 
+export function criteriaEmpty(door: PreferenceDoor, place: string): boolean {
+  return door.assignmentDraft(place, "criteria").empty();
+}
+
 export function criteriaAt(door: PreferenceDoor, place: string | undefined) {
-  const key = place === undefined ? undefined : `criteria:${place}`;
-  const text = writable(key === undefined ? "" : door.draft(key));
+  const draft = place === undefined ? undefined : door.assignmentDraft(place, "criteria");
+  const initial = draft?.read();
+  let version = initial?.version ?? "";
+  const text = writable(initial?.text ?? "");
+  const unkept = draft?.unkept ?? readable(false);
+  const cleanupFailed = writable(
+    draft !== undefined && initial?.text === "" && get(unkept) && !draft.empty(),
+  );
+
   function write(words: string): void {
+    version = draft?.write(words) ?? "";
     text.set(words);
-    if (key !== undefined) door.setDraft(key, words);
+    if (!get(unkept)) cleanupFailed.set(false);
   }
-  function accept(command: Command): void {
-    if (!("dispatch" in command)) return;
+
+  function accept(command: Command, delivered: string): void {
+    if (!("dispatch" in command) || draft === undefined || place === undefined) return;
     const sent = command.dispatch;
     if (
-      sent.policy.mode === "work" &&
-      sent.addr !== MAYOR &&
+      sent.policy.mode !== "work" ||
+      sent.addr === MAYOR ||
       (sent.resume == null
-        ? place === sent.addr || place?.startsWith(`${sent.addr}:`) === true
-        : place === draftPlace(sent.addr, sent.resume)) &&
-      sent.goal === get(text).trim()
-    ) {
-      clearAcceptedDraft(door, key, get(text));
-      text.set("");
-    }
+        ? place !== sent.addr && !place.startsWith(`${sent.addr}:`)
+        : place !== draftPlace(sent.addr, sent.resume))
+    )
+      return;
+    if (!draft.clear(delivered, sent.goal)) cleanupFailed.set(true);
+    if (version === delivered && get(text).trim() === sent.goal) text.set("");
   }
+
   return {
     text,
     write,
     accept,
-    unkept: key === undefined ? readable(false) : door.draftUnkept(key),
+    unkept,
+    cleanupFailed,
+    get version() {
+      return version;
+    },
   };
 }

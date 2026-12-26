@@ -142,11 +142,22 @@ test("a work dispatch and its recheck keep the explicit condition and the same r
   const target = { room, session: null, run: undefined };
   const task = "check both guides";
   for (const goal of ["", "list broken links"]) {
-    const work = { ...choice, goal, policy: { ...choice.policy, mode: "work" } } as const;
+    const work = {
+      ...choice,
+      goal,
+      criteriaVersion: "local-version",
+      taskVersion: "local-task",
+      policy: { ...choice.policy, mode: "work" },
+    } as const;
     expect(await submitSpeech(door, target, task, work)).toBe("sent");
     const sent = commands.at(-1);
     expect(sent).toMatchObject({ dispatch: { addr: room, task, goal } });
     if (sent === undefined || !("dispatch" in sent)) return;
+    expect("criteriaVersion" in sent.dispatch).toBe(false);
+    expect("taskVersion" in sent.dispatch).toBe(false);
+    const pending = get(speechAt(key));
+    expect("flight" in pending ? pending.flight.taskVersion : undefined).toBe("local-task");
+    expect("flight" in pending ? pending.flight.criteriaVersion : undefined).toBe("local-version");
     state.set({ kind: "backoff", attempt: 0 });
     expect(reconcileSpeech(door, key)).toBeNull();
     state.set({ kind: "live", city: null });

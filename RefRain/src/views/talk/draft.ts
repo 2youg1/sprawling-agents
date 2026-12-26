@@ -10,34 +10,24 @@ export function draftPlace(room: Address, began: Seq | null): string {
   return began === null ? room : `${room}:${String(began)}`;
 }
 
-export function clearAcceptedDraft(
-  door: PreferenceDoor,
-  at: string | undefined,
-  words: string,
-): void {
-  if (at === undefined) return;
-  const saved = door.draft(at);
-  if (saved === "" || saved.trim() !== words.trim()) return;
-  const removed = door.rewriteDraft(at, { before: saved, stored: "", effective: "" });
-  if (removed || door.draft(at) !== saved) return;
-  if (door.storedDraft(at) === saved) door.setDraft(at, "");
-  else door.forgetPendingDraft(at);
-}
-
 const DRAFT_MS = 500;
 
 export interface Draft {
   readonly read: string;
+  readonly version: string;
 
   keep(words: string): void;
 
   replace(words: string): void;
-  accept(accepted: string): boolean;
+  accept(accepted: string, delivered?: string): boolean;
   flush(): void;
 }
 
 export function draftAt(door: PreferenceDoor, at: string | undefined): Draft {
-  let current = at === undefined ? "" : door.draft(at);
+  const draft = at === undefined ? undefined : door.assignmentDraft(at, "task");
+  const initial = draft?.read();
+  let current = initial?.text ?? "";
+  let version = initial?.version ?? "";
   let pending = false;
   let flushing: ReturnType<typeof setTimeout> | undefined = undefined;
 
@@ -46,11 +36,14 @@ export function draftAt(door: PreferenceDoor, at: string | undefined): Draft {
       clearTimeout(flushing);
       flushing = undefined;
     }
-    if (pending && at !== undefined) door.setDraft(at, current);
+    if (pending && draft !== undefined) version = draft.write(current);
     pending = false;
   }
 
   return {
+    get version() {
+      return version;
+    },
     get read() {
       return current;
     },
@@ -65,11 +58,11 @@ export function draftAt(door: PreferenceDoor, at: string | undefined): Draft {
       pending = true;
       flush();
     },
-    accept(accepted) {
-      if (current.trim() !== accepted) return false;
+    accept(accepted, delivered = version) {
+      if (version !== delivered || current.trim() !== accepted) return false;
       pending = false;
       flush();
-      clearAcceptedDraft(door, at, current);
+      draft?.clear(delivered, accepted);
       current = "";
       return true;
     },
