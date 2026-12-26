@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { RunBelief } from "./belief/shape";
 import type { Doing } from "./doing";
-import { FIRST, bandsOf, resultsOf } from "./results";
+import { FIRST, bandsOf, resultPage, resultsOf } from "./results";
 import { RunId, Seq, TimeMs } from "../wire";
 
 const RUNS = 200;
@@ -41,6 +41,20 @@ function runAt(index: number): RunBelief {
 const CITY = Array.from({ length: RUNS }, (_, index) => runAt(index));
 
 describe("results-only mode", () => {
+  test("each filter counts what can be reached and expands each group by at most five", () => {
+    const runs = CITY.slice(0, 38);
+    const groups = resultsOf(runs, FIRST);
+    const first = resultPage(groups, "all");
+    expect([first.runs.length, first.total, first.more]).toEqual([15, 24, 9]);
+    const done = resultPage(groups, "done");
+    expect([done.runs.length, done.total, done.more]).toEqual([5, 8, 3]);
+    const expanded = resultPage(resultsOf(runs, FIRST * 2), "all");
+    expect(new Set(expanded.runs.map((run) => run.run)).size).toBe(first.total);
+    expect(expanded.more).toBe(0);
+    expect(resultPage(groups, "ended")).toEqual({ runs: [], total: 0, more: 0 });
+    expect(resultPage(resultsOf(CITY, FIRST), "done").more).toBe(FIRST);
+  });
+
   test("triaging the two-hundred-run city stays inside a tenth of a frame", () => {
     const rounds = 200;
     const start = performance.now();

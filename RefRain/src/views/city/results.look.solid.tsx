@@ -28,42 +28,42 @@ function Row(props: { readonly row: ResultRowLook }) {
       ]}
     >
       <a
+        data-result={props.row.key}
         href={props.row.wire.href}
-        class="flex items-baseline gap-base px-tight py-snug text-note transition-colors ease-leave hover:wash hover:ease-arrive"
+        class="flex min-w-0 flex-col gap-tight px-tight py-snug text-note transition-colors ease-leave hover:wash hover:ease-arrive"
       >
-        <span class="w-figure shrink-0 font-mono text-text-faint">{props.row.at}</span>
-        <span class="inline-flex size-glyph-sm shrink-0 self-center">
+        <span class="line-clamp-2 wrap-anywhere text-body text-text">{props.row.title}</span>
+        <span class="flex flex-wrap items-center gap-x-base gap-y-tight wrap-anywhere text-text-quiet">
           <Show when={outcome()}>
-            {(kind) => <Glyph name={OUTCOME_GLYPH[kind()]} size="sm" class={OUTCOME_INK[kind()]} />}
-          </Show>
-        </span>
-        <span class="w-output shrink-0 truncate font-mono text-text-quiet">{props.row.addr}</span>
-        <span class="min-w-0 flex-1 truncate text-body text-text">{props.row.title}</span>
-        <Switch>
-          <Match when={produced()}>
-            {(made) => (
-              <>
-                <Produced run={made().run} />
-                <Show when={made().pr !== null}>
-                  <span class="shrink-0 text-text-quiet">{made().pr}</span>
-                </Show>
-              </>
-            )}
-          </Match>
-          <Match when={words()}>
-            {(detail) => (
-              <span
-                class={
-                  detail().kind === "asks"
-                    ? "min-w-0 shrink truncate text-text"
-                    : "shrink-0 text-text-quiet"
-                }
-              >
-                {detail().text}
+            {(kind) => (
+              <span class={["inline-flex items-center gap-tight", OUTCOME_INK[kind()]]}>
+                <Glyph name={OUTCOME_GLYPH[kind()]} size="sm" />
+                {props.row.status}
               </span>
             )}
-          </Match>
-        </Switch>
+          </Show>
+          <span class="font-mono">{props.row.at}</span>
+          <span class="min-w-0 font-mono">{props.row.addr}</span>
+          <Switch>
+            <Match when={produced()}>
+              {(made) => (
+                <>
+                  <Produced run={made().run} />
+                  <Show when={made().pr !== null}>
+                    <span class="min-w-0">{made().pr}</span>
+                  </Show>
+                </>
+              )}
+            </Match>
+            <Match when={words()}>
+              {(detail) => (
+                <span class={["line-clamp-2 min-w-0", detail().kind === "asks" && "text-text"]}>
+                  {detail().text}
+                </span>
+              )}
+            </Match>
+          </Switch>
+        </span>
       </a>
     </li>
   );
@@ -78,7 +78,7 @@ export default function ResultsLookView(look: ResultsLook) {
       <For each={look.bands} keyed={(band) => band.key}>
         {(band) => (
           <section aria-label={band().heading}>
-            <h2 class="mb-tight border-b border-edge pb-tight text-note text-text-quiet">
+            <h2 class="mb-tight flex items-center gap-base border-b border-edge pb-tight text-note text-text-quiet">
               {band().heading}
               <span class="text-text-faint">{band().count}</span>
             </h2>

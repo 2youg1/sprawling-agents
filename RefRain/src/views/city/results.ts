@@ -12,6 +12,8 @@ import { toFragment } from "../../core/route";
 import { hhmm } from "../../core/time";
 import type { RunId } from "../../wire";
 
+import { withoutSources } from "../talk/source_context";
+
 export type Tail =
   | { readonly kind: "produced"; readonly run: RunId; readonly pr: string | null }
   | { readonly kind: "asks"; readonly text: string }
@@ -22,6 +24,7 @@ export interface ResultRowLook {
   readonly key: string;
   readonly at: string;
   readonly outcome: Outcome | null;
+  readonly status: string | null;
   readonly addr: string;
   readonly title: string;
   readonly tail: Tail;
@@ -56,8 +59,9 @@ function rowOf(run: RunBelief, lang: Lang): ResultRowLook {
     key: run.run,
     at: run.started === null ? "" : hhmm(run.started),
     outcome,
+    status: outcome === null ? null : say(lang, `results_${outcome}`),
     addr: run.addr ?? "",
-    title: run.task ?? run.run,
+    title: withoutSources(run.task ?? "").trim() || run.run,
     tail: tailOf(run, outcome, lang),
     wire: { href: toFragment({ kind: "run", run: run.run }) },
   };

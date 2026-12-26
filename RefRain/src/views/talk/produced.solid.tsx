@@ -30,10 +30,7 @@ export default function Produced(props: ProducedProps) {
   return (
     <Show when={produced()}>
       {(tally) => (
-        <span
-          class="shrink-0 text-note text-text-quiet"
-          aria-label={say(lang(), "results_produced")}
-        >
+        <span class="min-w-0 wrap-anywhere text-note text-text-quiet">
           {fill(say(lang(), "results_row_produced"), {
             files: String(tally().files),
             added: String(tally().added),
