@@ -10695,6 +10695,18 @@
     "en": "1 file · +{added} −{removed}",
     "zh": "1 个文件 · +{added} −{removed}"
   },
+  "results_binary_file": {
+    "en": "1 binary file",
+    "zh": "1 个二进制文件"
+  },
+  "results_binary_files": {
+    "en": "{files} binary files",
+    "zh": "{files} 个二进制文件"
+  },
+  "results_row_binary": {
+    "en": "{files} files · {binary} binary · text +{added} −{removed}",
+    "zh": "{files} 个文件，含 {binary} 个二进制文件 · 文本 +{added} −{removed}"
+  },
   "results_block_working": {
     "en": "working",
     "zh": "在干活"
