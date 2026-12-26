@@ -104,6 +104,11 @@ impl RunWorker {
 
         site.name_tree()?;
         let desks = self.open_desks(&site, &at.addr, at.depth())?;
+        if !self.collaborating.requests.is_empty() {
+            held(&desks.pr, "scope the pull request desk")?.bind_reader(
+                crate::prompt_chain::read_bound(&self.city_root, site.building.addr().clone()),
+            );
+        }
 
         let inherited = self.inherited(&at, site.run_id)?;
         let carried_from = if at.resume.is_none() {

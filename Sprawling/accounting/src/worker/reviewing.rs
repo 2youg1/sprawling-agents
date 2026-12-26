@@ -148,6 +148,8 @@ impl RunWorker {
         let pr_effects = held(pr, "settle the pull request desk")?.take_effects();
         if !pr_effects.is_empty() {
             let of = site.provenance(self.city_hash()?, addr);
+            let read =
+                crate::prompt_chain::read_bound(&self.city_root, site.building.addr().clone());
             for effect in pr_effects {
                 match (effect, authority.as_ref()) {
                     (collab::PrEffect::Opened { branch }, _) => self.offer(
@@ -170,7 +172,9 @@ impl RunWorker {
                         collab::PrEffect::Merged { ref request, .. }
                         | collab::PrEffect::Rejected { ref request, .. },
                         Some(_),
-                    ) if !self.collaborating.requests.contains(request) => {
+                    ) if !self.collaborating.requests.contains(request)
+                        || read(&request.project) != kernel::ReadVerdict::Open =>
+                    {
                         continue;
                     }
                     (collab::PrEffect::Merged { mut request, by }, Some(admission)) => {

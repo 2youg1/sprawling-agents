@@ -382,3 +382,78 @@ fn cancellation_never_invents_an_offer_or_integrates_private_work() {
         assert_eq!(private.find_blob(entry.id()).unwrap().content(), b"noted\n");
     }
 }
+
+#[test]
+fn an_outside_review_never_receives_or_decides_a_closed_project() {
+    for rules in [shut_rules("review = true\n"), "confidential = 8".to_owned()] {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, branch, commit) = offered(&dir);
+        std::fs::create_dir_all(dir.path().join("garden/checker")).unwrap();
+        lay_rules(dir.path(), "garden", &ordinary_rules(""));
+        lay_rules(dir.path(), "lab", &rules);
+        let (base, provider) = fake_openai(
+            &["m-local"],
+            vec![
+                tool_completion(
+                    "listing",
+                    "tu_list",
+                    "pr",
+                    serde_json::json!({"action":"list"}),
+                ),
+                vote(&branch, false),
+                completion("done", None),
+            ],
+        );
+        let mut checker = worker_with_provider(dir.path(), &base, "m-local").unwrap();
+        let pending = checker.collaborating.requests.clone();
+        checker.handle(review("garden/checker")).unwrap();
+        let chats = provider.bodies();
+        assert!(
+            chats
+                .iter()
+                .filter(|b| b.contains("review these notes"))
+                .count()
+                >= 3
+        );
+        assert!(!chats.iter().any(|body| body.contains(&commit)));
+        assert_eq!(checker.collaborating.requests, pending);
+    }
+}
+
+#[test]
+fn an_outside_review_loses_authority_if_the_project_closes_before_settlement() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, branch, commit) = offered(&dir);
+    std::fs::create_dir_all(dir.path().join("garden/checker")).unwrap();
+    lay_rules(dir.path(), "garden", &ordinary_rules(""));
+    let root = dir.path().to_path_buf();
+    let (base, provider) = fake_openai_keyed(
+        &["m-local"],
+        vec![(
+            "review these notes",
+            vec![
+                Reply::answered(vote(&branch, true)),
+                Reply::answered(completion("done", None)),
+            ],
+        )],
+        std::sync::Arc::new(move |body| {
+            if body.contains("reviewed_commit") && body.contains(&commit) {
+                lay_rules(&root, "lab", &shut_rules("review = true\n"));
+            }
+        }),
+    );
+    let mut checker = worker_with_provider(dir.path(), &base, "m-local").unwrap();
+    let pending = checker.collaborating.requests.clone();
+    checker.handle(review("garden/checker")).unwrap();
+    assert!(
+        provider
+            .bodies()
+            .iter()
+            .any(|body| body.contains("pending_admission"))
+    );
+    assert_eq!(checker.collaborating.requests, pending);
+    assert_eq!(
+        std::fs::read(dir.path().join("lab/room1/notes.md")).unwrap(),
+        b"before\n"
+    );
+}

@@ -167,7 +167,7 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 **`collab::pr_tool`**（形状 4 适配器）。`OpenRequest { node, project, implementer, branch, commit }` 与它的 `payload`、`from_payload`、`merged_payload`、`rejected_payload`；`MergedRequest` 是 `pr_merged` 的键（`project` 定位实现方的私有仓库，`reviewed_commit` 被审的、`commit` 落地的、`verified_by`、flatten 的 `CommitAttribution`）；`RejectedRequest` 是 `pr_rejected` 的键（flatten 的 `request`、`by`、`why`）；`PrEffect::{Opened, Merged, Rejected}`；`PrDesk::new(who, room, branch, node, open)`；三个 action：`open`、`list`、`check`。
 
 - 同一次运行只能通过 `pr open` 提交一次本项目的工作。其他项目的同名分支不阻止本项目提交。
-- `pr list` 的每条请求返回 `project` 与 `commit`。同一次运行开始时有重名分支的，`pr check` 必须带上列表中的 `project`，即使其中一条已经提交评审。无重名时可只用 `branch`。指定了项目就只核对该项目。评审回执也写明项目。分支更新后，同名分支上的检查须指向新提交。选择 `tested` 的检查者把该值作为 `exec.check` 声明所测的对象。
+- `pr list` 的每条请求返回 `project` 与 `commit`。记账线程用 `PrDesk::bind_reader` 按楼的读取边界限定列表与评审。运行开始时的可读请求里有重名分支的，`pr check` 必须带上列表中的 `project`，且只能由目标项目内的另一居民评审，即使其中一条已经提交评审。无重名时可只用 `branch`，仍可跨项目评审。指定了项目就只核对该项目。评审回执也写明项目。分支更新后，同名分支上的检查须指向新提交。选择 `tested` 的检查者把该值作为 `exec.check` 声明所测的对象。
 
 - `pr check` 一次调用提交评审，检查者不用再发合并命令。通过验证后排入合并处理，答复写 `status = pending_admission`、`verified_by` 与 `reviewed_commit`。拒绝时写 `status = rejected`、`why` 与 `reviewed_commit`。两种答复都保留布尔字段 `merged = false`，因为调用当时尚未合并。同一请求交过评审就从本次 run 的待审列表移走，不能再投第二次。
 - 收到 `pr open` 的等待答复后，后续驱动错误或取消仍会尝试保存这份提议。评审另行结算。模型驱动以 `Done` 或 `Limit` 冻结后才按已经提交的表决判准入和落地。空答和截断不产生评审。驱动出错或以 `Cancelled` 冻结时舍弃本次暂存的评审，已有候选仍待审。只有 `pr_merged` 确认合并，`pr_rejected` 给出拒因，分支更新时新的 `pr_opened` 指向下一次要看的提交。

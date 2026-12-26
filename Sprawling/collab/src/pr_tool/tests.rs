@@ -148,6 +148,7 @@ fn a_duplicate_branch_name_requires_the_project_before_a_vote_is_taken() {
     for mut args in [
         serde_json::json!({}),
         serde_json::json!({"project":"elsewhere"}),
+        serde_json::json!({"project":"garden"}),
         serde_json::json!({"project":false}),
     ] {
         args["action"] = "check".into();
@@ -158,11 +159,11 @@ fn a_duplicate_branch_name_requires_the_project_before_a_vote_is_taken() {
     assert!(desk.lock().unwrap().take_effects().is_empty());
     let result = checker
         .invoke(&call(serde_json::json!({
-            "action":"check","branch":"tree-a","project":"garden","passed":true
+            "action":"check","branch":"tree-a","project":"lab","passed":true
         })))
         .unwrap();
-    assert_eq!(result.result.as_map()["project"], "garden");
-    assert_eq!(result.result.as_map()["reviewed_commit"], outside.commit);
+    assert_eq!(result.result.as_map()["project"], "lab");
+    assert_eq!(result.result.as_map()["reviewed_commit"], local.commit);
     assert!(
         checker
             .invoke(&call(serde_json::json!({
@@ -175,6 +176,30 @@ fn a_duplicate_branch_name_requires_the_project_before_a_vote_is_taken() {
         .unwrap();
     let rows = listed.result.as_map()["requests"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["project"], "garden");
+    assert_eq!(rows[0]["commit"], outside.commit);
+}
+
+#[test]
+fn a_closed_project_keeps_its_local_checker_and_hides_outside_names() {
+    let local = request("tree-a", "lab/room1");
+    let mut outside = request("tree-a", "garden/room1");
+    outside.project = Address::parse("garden").unwrap();
+    let (checker, desk) = tool("lab/room2", None, vec![local, outside]);
+    let home = Address::parse("lab").unwrap();
+    desk.lock().unwrap().bind_reader(Arc::new(move |target| {
+        kernel::address::may_read(&home, target, || Ok(true))
+    }));
+    let list = checker
+        .invoke(&call(serde_json::json!({"action":"list"})))
+        .unwrap();
+    let rows = list.result.as_map()["requests"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["project"], "lab");
-    assert_eq!(rows[0]["commit"], local.commit);
+    let result = checker
+        .invoke(&call(serde_json::json!({
+            "action":"check", "branch":"tree-a", "passed":true
+        })))
+        .unwrap();
+    assert_eq!(result.result.as_map()["project"], "lab");
 }

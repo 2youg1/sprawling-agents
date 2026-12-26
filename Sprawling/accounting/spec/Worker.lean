@@ -10,6 +10,8 @@
 
 `pr open` 已答复等人检查时，即使后续驱动返回错误或取消，也照旧尝试为本项目保存候选并写 `pr_opened`。最终待审列表以实际写入的记录为准。驱动出错或已取消的运行没有显式提议时，沿用原来的检查点范围、忽略规则和敏感内容扫描，把未保存的改动钉在本次运行的私有检查点，写 `checkpoint_committed`，不自动发起提议或改动主干。没有改动就没有额外检查点。
 
+待审请求沿用本次运行的读取边界。本楼可评审自己的项目，其他楼的机密项目或规则不可读的项目不能列出，也不能指定评审。开桌、列出、评审和结算分别检查读取边界，失去读取权限的表决不再生效。
+
 结算和重放只关闭对应的项目、分支和被审提交。旧合并记录没有 `reviewed_commit` 时按其原有的项目和分支关闭，保留其他项目的同名分支。迟到的旧提交评审不能移除已更新的候选。重放规则改变时按 `Sprawling/accounting/spec/Views/Snapshot.lean` §8-24 从账本重建旧的 Standing 快照。
 
 规定 `Sprawling/accounting/src/worker.rs` 与 `Sprawling/accounting/src/worker/hands.rs`：城的唯一写者，和它从外面收下的手。本文件是 `Sprawling/accounting/Spec.lean` 的一个分部；下面每一节保留它在 accounting 规格里的标签 §8-n，别处引作 `Sprawling/accounting/Spec.lean §8-n`，决定引作 `accounting D<n>`。

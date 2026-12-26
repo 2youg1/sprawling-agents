@@ -38,7 +38,8 @@ pub enum PrEffect {
     },
 }
 
-#[derive(Debug)]
+type Reader = Arc<dyn Fn(&Address) -> kernel::ReadVerdict + Send + Sync>;
+
 pub struct PrDesk {
     who: String,
     room: Address,
@@ -48,6 +49,15 @@ pub struct PrDesk {
     open: Vec<OpenRequest>,
     effects: Vec<PrEffect>,
     needs_project: BTreeSet<String>,
+    reader: Option<Reader>,
+}
+
+impl std::fmt::Debug for PrDesk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PrDesk")
+            .field("room", &self.room)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PrDesk {
@@ -59,22 +69,40 @@ impl PrDesk {
         node: Option<NodeId>,
         open: Vec<OpenRequest>,
     ) -> PrDesk {
-        let mut branches = BTreeSet::new();
-        let mut needs_project = BTreeSet::new();
-        for request in &open {
-            if !branches.insert(&request.branch) {
-                needs_project.insert(request.branch.clone());
-            }
-        }
         PrDesk {
+            needs_project: Self::shared_branches(&open),
+            reader: None,
             who,
             room,
             branch,
             node,
             open,
             effects: Vec::new(),
-            needs_project,
         }
+    }
+
+    fn shared_branches(open: &[OpenRequest]) -> BTreeSet<String> {
+        let mut branches = BTreeSet::new();
+        let mut shared = BTreeSet::new();
+        for request in open {
+            if !branches.insert(&request.branch) {
+                shared.insert(request.branch.clone());
+            }
+        }
+        shared
+    }
+
+    pub fn bind_reader(&mut self, reader: Reader) {
+        self.open
+            .retain(|request| reader(&request.project) == kernel::ReadVerdict::Open);
+        self.needs_project = Self::shared_branches(&self.open);
+        self.reader = Some(reader);
+    }
+
+    fn visible(&self, request: &OpenRequest) -> bool {
+        self.reader
+            .as_ref()
+            .is_none_or(|read| read(&request.project) == kernel::ReadVerdict::Open)
     }
 
     pub fn take_effects(&mut self) -> Vec<PrEffect> {
@@ -124,7 +152,7 @@ impl PrDesk {
 
     fn list(&self) -> Result<Payload, AxError> {
         let mut rows = Vec::with_capacity(self.open.len());
-        for request in &self.open {
+        for request in self.open.iter().filter(|r| self.visible(r)) {
             let mut row = Map::new();
             row.insert(
                 "node".to_owned(),
@@ -174,6 +202,7 @@ impl PrDesk {
                     && project
                         .as_ref()
                         .is_none_or(|project| project == &request.project)
+                    && self.visible(request)
             })
             .cloned()
         else {
@@ -186,6 +215,16 @@ impl PrDesk {
                 "list the requests waiting, then use the project and branch of one request",
             ));
         };
+        if self.needs_project.contains(branch) && !self.room.is_within(&request.project) {
+            return Err(AxError::failure(
+                AxCode::GateDenied,
+                "check a pull request",
+                branch.to_owned(),
+            )
+            .with_recovery(
+                "ask a resident of the target project to review this shared branch name",
+            ));
+        }
         if request.implementer == self.who {
             return Err(AxError::failure(
                 AxCode::GateDenied,
@@ -292,7 +331,7 @@ impl PrTool {
             (
                 "project",
                 "string",
-                "check only: project from list, required for a shared branch name",
+                "check only: for a shared branch name, use your own project from list",
             ),
             (
                 "passed",
