@@ -10375,6 +10375,18 @@
     "en": "waiting for you",
     "zh": "等你"
   },
+  "results_open_approval": {
+    "en": "Review in mailbox",
+    "zh": "到信箱查看审批"
+  },
+  "results_queue_unknown": {
+    "en": "The mailbox has not confirmed which approvals are pending.",
+    "zh": "信箱尚未确认待批事项。"
+  },
+  "results_approval_gone": {
+    "en": "This approval is no longer in the queue.",
+    "zh": "这条审批已不在待批队列中。"
+  },
   "results_interrupted": {
     "en": "interrupted",
     "zh": "意外中断"
@@ -10444,8 +10456,8 @@
     "zh": "列哪些结果"
   },
   "results_city": {
-    "en": "{runs} runs loaded · {rest} still working or set aside. Reconnecting loads only a limited number of completed runs.",
-    "zh": "已载入 {runs} 个 run，其中 {rest} 个在干活或已放下。重连时只载入有限条已结束的 run。"
+    "en": "{runs} runs loaded, {rest} omitted. Approval cards count separately. Reconnecting loads only recent endings.",
+    "zh": "已载入 {runs} 个 run，其中 {rest} 个未列出。信箱待批卡片另计。重连时只载入最近结束的 run。"
   },
   "results_minutes": {
     "en": "last ten minutes",

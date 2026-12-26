@@ -41,7 +41,7 @@ import RefRain.spec.Views.Parts
 | 密度键 | APG Button | Accel-\ 或指针 | 短按切换密度；按住 300 ms 临时显示当前会话的活动。松开、指针取消或窗口失焦即退出，不触发短按。 |
 | 右侧的面（一栏） | 同检视面 | 关闭键、Escape、浏览器返回、边缘返回 | 关上右侧并退出它的历史格，焦点回到打开它的控件 |
 | 信箱键、设置键 | APG Button | Enter／Space | 打开各自的面；面关上时焦点回到这个键 |
-| 信箱面 | 非模态的一层，带 `aria-label` 的 `<aside>`，画在边缘入口之下（D60） | Escape | 关上；焦点在面里时回到信箱键 |
+| 信箱面 | 非模态的一层，带 `aria-label` 的 `<aside>`，画在边缘入口之下（D60） | Escape | 关上；焦点在面里时回到打开信箱的入口 |
 | | | 点面外（包括其余边缘入口） | 关上，焦点留在点到的地方 |
 | | | 信箱键、Accel-B | 开着时关上（焦点在面里时回到信箱键），关着时打开，焦点不动 |
 | 信箱面里的条目 | 无 APG 部件模式：一串各自可达的条目，加上 vim 的走法 | j／k | 焦点移到下一个／上一个条目，两端不环绕；条目是一行的链接或一张请决定卡本身 |
@@ -99,7 +99,7 @@ import RefRain.spec.Views.Parts
 1. **工作区外壳**：桌面从左下向上常驻设置、当前列表、信箱、主体四个入口。手机初始一个操作入口，展开时替换为同一弹出菜单内的四个图标动作，每项保留完整可及名称。导航键只开合当前主体的列表；主体键只换文件／Session 画法；密度只有 Zen 与 Panorama。按住查看活动不改选定的密度，显式分屏才改变文件画布的布局。冷启动先读显式地址，再读浏览器现场，仍无记录时走首次入口。
 2. **硬币键**（`RefRain/src/views/talk/coin_face.ts` 的 `pressCoin`，client D18）：做朝上那一面，只有没变淡的发送面发出框里的字：变淡的发送面一按落进空操作，停止面只发 `cancel`（`only_the_lit_send_face_sends_words`）。TS 里变淡的发送面叫 `idle`，即这里的 `send true`；`coin_face.test.ts` 在每一面上检查这条定理；点击写在 `coin.ts` 造的接线包里，只按 `pressCoin` 的回答行事，`coin.test.ts` 在每一面上按一次，看停止与提交各自有没有发生。
 3. **信箱的条目**（`RefRain/src/views/mailbox/entries.ts`）：j／k 与 `RowList` 同一种钳住的走法，到最后一条不再走（`k_stops_at_the_last_entry`）；1–9 只落到前九个、且存在的条目上（`a_digit_reaches_only_a_drawn_entry`）。
-4. **信箱面这一层**（`RefRain/src/views/mailbox/layer.ts`，D60）：不论按什么顺序按键，关上的信箱里不留焦点（`no_focus_stays_in_a_closed_mailbox`）；Escape 总是关上它，焦点在面里时回到信箱键（`escape_closes_and_returns_focus`）；信箱键与 Accel-B 是同一个开关，按两下回到原样（`two_presses_come_home`）；点面外，包括其余边缘入口，总是关上它（`a_press_outside_closes`）。
+4. **信箱面这一层**（`RefRain/src/views/mailbox/layer.ts`，D60）：不论按什么顺序按键，关上的信箱里不留焦点（`no_focus_stays_in_a_closed_mailbox`）；Escape 总是关上它，焦点在面里时回到入口（`escape_closes_and_returns_focus`）；信箱键与 Accel-B 是同一个开关，按两下回到原样（`two_presses_come_home`）；点面外，包括其余边缘入口，总是关上它（`a_press_outside_closes`）。
 5. **信件在右侧**（`RefRain/src/views/mailbox/layer.ts` 的 `stepLetter`，D73）：信件关上时信箱重新打开、焦点回到打开它的那一行，中间信箱收到什么输入都不改（`closing_a_letter_returns_to_its_row`）；信件的开合不让焦点留在关上的信箱里（`letters_hold_mail_focus`）。
 -/
 
@@ -239,9 +239,10 @@ theorem a_digit_reaches_only_a_drawn_entry (count digit entry : Nat)
 /-! D60 信箱面是一层普通的 fixed 元素，挂在边缘键的 `<nav>` 里、画在边缘入口之下，点面外与 Escape 由它自己判。
 理由：User 要信箱从左缘推出、贴左对齐、可见边缘入口浮在它上面；`popover="auto"` 把面放进 top layer，top layer 之上只能再是 top layer，键要浮上去就得把边缘入口也做成 popover，而 popover 离开网格，键在宽屏与手机上的位置都得重拼一份。被否决的另一条路正是这个。
 代价是平台不再替它判点面外与 Escape：本模型就是那份判定，`layer.ts` 照它写，测试按迹重放同样的性质。
+模型中的 `.key` 表示入口，通常是信箱键。从城市结果打开审批时，按请求 id 找到仍含它的卡片，聚焦说明而非答复。请求已不在时说明变化，不跳去同文的别张卡片。焦点在面里时按 Escape 或使用手机返回，优先回到打开它的结果按钮，按钮已不在时仍回到信箱键。焦点已移到面外时原地保留。
 重新打开的条件：边缘键本身改成 top layer 里的东西（例如整条边缘层进 popover）时，信箱回到 `popover="auto"`。 -/
 
-/-- 焦点在哪：信箱键、面里、别处。 -/
+/-- 焦点在哪：入口、面里、别处。 -/
 inductive MailFocus where
   | key
   | inside

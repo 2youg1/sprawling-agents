@@ -5,13 +5,15 @@
 
 import { createMemo, createSignal, flush, For, Show } from "solid-js";
 import { fill, say } from "../../core/lang";
-import { FIRST, bandsOf, resultPage, resultsOf, type ResultTab } from "../../core/results";
+import { FIRST, bandsOf, type ResultTab } from "../../core/results";
 import { storeValue } from "../../core/solid_store";
 import { ui } from "../../ui";
 import Button from "../parts/button.solid";
 import Segmented from "../parts/segmented.solid";
 import type { Choice, SegmentedProps } from "../parts/segmented";
-import { resultsLookOf } from "./results";
+import { ago } from "../../core/time";
+import { approvalTarget } from "../mailbox/returning";
+import { cityResults, resultsLookOf } from "./results";
 import Look from "./results.look.solid";
 import "./results.solid.css";
 
@@ -46,18 +48,19 @@ export default function CityResults() {
   const [tab, setTab] = createSignal<ResultTab>("all");
   const [limit, setLimit] = createSignal(FIRST);
   const runs = createMemo(() => Object.values(belief().runs));
-  const groups = createMemo(() => resultsOf(runs(), limit()));
-  const listed = createMemo(() => groups().reduce((sum, group) => sum + group.total, 0));
+  const pending = storeValue(u.approvals);
+  const target = approvalTarget(u);
+  const page = createMemo(() => cityResults(runs(), pending(), tab(), limit()));
   const tabs = createMemo<readonly Choice<ResultTab>[]>(() => [
     {
       value: "all",
       label: fill(say(lang(), "results_tab"), {
         name: say(lang(), "results_all"),
-        n: String(listed()),
+        n: pending() === undefined ? "…" : String(page().listed),
       }),
     },
-    ...groups()
-      .filter(
+    ...page()
+      .counts.filter(
         (group) =>
           (group.outcome !== "ended" && group.outcome !== "interrupted") ||
           group.total > 0 ||
@@ -67,11 +70,10 @@ export default function CityResults() {
         value: group.outcome,
         label: fill(say(lang(), "results_tab"), {
           name: say(lang(), `results_${group.outcome}`),
-          n: String(group.total),
+          n: group.outcome === "waiting" && pending() === undefined ? "…" : String(group.total),
         }),
       })),
   ]);
-  const page = createMemo(() => resultPage(groups(), tab()));
   const bands = createMemo(() => bandsOf(page().runs, u.now()));
   let list: HTMLDivElement | undefined;
   function pick(next: ResultTab): void {
@@ -80,11 +82,14 @@ export default function CityResults() {
     setLimit(FIRST);
   }
   function expand(): void {
-    const seen = new Set(page().runs.map((run) => String(run.run)));
+    const seen = new Set([
+      ...page().runs.map((run) => String(run.run)),
+      ...page().cards.map((group) => `approval-${group.first.id}`),
+    ]);
     setLimit((last) => last + FIRST);
     queueMicrotask(() => {
       flush();
-      const links = list?.querySelectorAll<HTMLAnchorElement>("a[data-result]") ?? [];
+      const links = list?.querySelectorAll<HTMLElement>("[data-result]") ?? [];
       for (const link of links) {
         if (!seen.has(link.dataset.result ?? "")) {
           link.focus();
@@ -98,7 +103,7 @@ export default function CityResults() {
       <p class="text-note text-text-quiet">
         {fill(say(lang(), "results_city"), {
           runs: String(runs().length),
-          rest: String(runs().length - listed()),
+          rest: String(page().rest),
         })}
       </p>
       <ResultFilter
@@ -108,18 +113,67 @@ export default function CityResults() {
         onPick={pick}
       />
       <p class="mt-snug text-note text-text-quiet" role="status">
-        {fill(say(lang(), "results_shown"), {
-          shown: String(page().runs.length),
-          total: String(page().total),
-        })}
+        <Show when={!page().loading} fallback={say(lang(), "results_queue_unknown")}>
+          {fill(say(lang(), "results_shown"), {
+            shown: String(page().shown),
+            total: String(page().total),
+          })}
+        </Show>
       </p>
       <div
-        class="mt-wide"
+        class="mt-wide flex flex-col gap-wide"
         ref={(node) => {
           list = node;
         }}
       >
-        <Look {...resultsLookOf(bands(), lang(), u.now())} />
+        <Show when={page().cards.length > 0}>
+          <section aria-label={say(lang(), "results_waiting")}>
+            <h2 class="mb-tight border-b border-edge pb-tight text-note text-text-quiet">
+              {say(lang(), "results_open_approval")}
+            </h2>
+            <ul>
+              <For each={page().cards} keyed={(group) => group.first.id}>
+                {(group) => (
+                  <li class="border-b border-l-2 border-b-edge border-l-alert">
+                    <button
+                      type="button"
+                      data-control=""
+                      data-result={`approval-${group().first.id}`}
+                      class="flex w-full min-w-0 flex-col gap-tight px-tight py-snug text-left text-note transition-colors ease-leave hover:wash hover:ease-arrive"
+                      onClick={(event) => {
+                        target.set({ id: group().first.id, opener: event.currentTarget });
+                      }}
+                    >
+                      <span class="line-clamp-2 wrap-anywhere text-body text-text">
+                        {group().first.action_desc}
+                      </span>
+                      <span class="flex flex-wrap items-center gap-x-base gap-y-tight wrap-anywhere text-text-quiet">
+                        <span class="text-alert">{say(lang(), "results_open_approval")}</span>
+                        <span>{group().first.actor}</span>
+                        <span>
+                          {fill(say(lang(), "results_requested"), {
+                            age: ago(lang(), group().first.created, u.now()),
+                          })}
+                        </span>
+                        <Show when={group().items.length > 1}>
+                          <span>
+                            {fill(say(lang(), "wait_same"), { n: String(group().items.length) })}
+                          </span>
+                        </Show>
+                        <Show when={group().first.tainted}>
+                          <span>{say(lang(), "wait_tainted")}</span>
+                        </Show>
+                      </span>
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </section>
+        </Show>
+        <Show when={page().runs.length > 0 || (page().cards.length === 0 && !page().loading)}>
+          <Look {...resultsLookOf(bands(), lang(), u.now())} />
+        </Show>
       </div>
       <Show when={page().more > 0}>
         <div class="mt-snug">

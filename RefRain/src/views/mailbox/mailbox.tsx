@@ -22,7 +22,13 @@ import { mailboxKey } from "./key";
 import { stepLetter, stepMail, type MailFocus, type MailInput } from "./layer";
 import Notices from "./notices";
 import Recent from "./recent";
-import { takeRow, wantedRows } from "./returning";
+import {
+  approvalCard,
+  approvalTarget,
+  takeRow,
+  wantedRows,
+  type ApprovalTarget,
+} from "./returning";
 import Working from "./working";
 import "./mailbox.css";
 
@@ -94,6 +100,13 @@ export default function Mailbox(props: MailboxProps) {
   const link = storeValue(u.conn.state);
   const approvals = storeValue(u.approvals);
   const wanted = storeValue(wantedRows);
+  const destination = approvalTarget(u);
+  const approval = storeValue(destination);
+  const [selected, setSelected] = createSignal<ApprovalTarget | null>(null);
+  const card = createMemo(() => {
+    const request = selected();
+    return request === null ? undefined : approvalCard(approvals() ?? [], request.id);
+  });
   const proposed = storeValue(openCards(u.conn.asking));
   const [open, setOpen] = createSignal(false);
   let column: HTMLElement | undefined;
@@ -135,8 +148,7 @@ export default function Mailbox(props: MailboxProps) {
     if (active !== null && column?.contains(active) === true) return "inside";
     return active === key ? "key" : "elsewhere";
   }
-  function feed(input: MailInput): void {
-    const focus = focusNow();
+  function feed(input: MailInput, focus = focusNow()): void {
     const next = stepMail({ shown: open(), focus }, input);
     const opening = next.shown && !open();
     if (opening) {
@@ -147,11 +159,21 @@ export default function Mailbox(props: MailboxProps) {
     if (opening) {
       markEndAtFrame("mailbox_open");
       requestAnimationFrame(() => {
-        if (open() && key !== undefined && key.getClientRects().length === 0)
+        if (open() && selected() === null && key !== undefined && key.getClientRects().length === 0)
           column?.focus({ preventScroll: true });
       });
     }
-    if (next.focus === "key" && focus !== "key") requestAnimationFrame(() => focusEdgeKey(keyId()));
+    const origin = selected()?.opener;
+    if (!next.shown) setSelected(null);
+    if (input === "escape" && focus === "inside" && origin !== undefined) {
+      requestAnimationFrame(() => {
+        if (open()) return;
+        if (origin.isConnected && origin.getClientRects().length > 0) origin.focus();
+        else focusEdgeKey(keyId());
+      });
+    } else if (next.focus === "key" && focus !== "key") {
+      requestAnimationFrame(() => focusEdgeKey(keyId()));
+    }
   }
   createEffect(
     () => props.asked,
@@ -159,6 +181,33 @@ export default function Mailbox(props: MailboxProps) {
       if (asked === heard) return;
       heard = asked;
       feed("toggle");
+    },
+  );
+  createEffect(approval, (request) => {
+    if (request === null) return;
+    destination.set(null);
+    if (!open()) feed("toggle");
+    setSelected(request);
+  });
+  createEffect(
+    () => ({ request: selected(), id: card() }),
+    ({ request, id }) => {
+      if (request === null) return;
+      const frame = requestAnimationFrame(() => {
+        if (!open() || selected() !== request || card() !== id) return;
+        const active = document.activeElement;
+        if (active !== document.body && active !== request.opener && active !== column) return;
+        const target = Array.from(
+          column?.querySelectorAll<HTMLElement>("[data-approval-card]") ?? [],
+        ).find((node) => node.dataset.approvalCard === id);
+        if (target === undefined) {
+          column?.focus({ preventScroll: true });
+          return;
+        }
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "nearest" });
+      });
+      return () => cancelAnimationFrame(frame);
     },
   );
   createEffect(wanted, (row) => {
@@ -262,13 +311,24 @@ export default function Mailbox(props: MailboxProps) {
           tabindex={-1}
           class="push fixed inset-y-0 left-0 z-(--layer-mailbox) flex h-full w-[calc(440px+var(--spacing-margin)+var(--spacing-key)+var(--spacing-pane))] max-w-[100vw] flex-col overflow-hidden bg-raised pl-[calc(var(--spacing-margin)+var(--spacing-key)+var(--spacing-pane))] text-body text-text shadow-sheet narrow:w-full narrow:pl-0"
         >
+          <Show when={selected() !== null && card() === undefined}>
+            <p class="px-base py-snug text-note" role="status">
+              {say(
+                lang(),
+                approvals() === undefined ? "results_queue_unknown" : "results_approval_gone",
+              )}
+            </p>
+          </Show>
           <MailboxColumn
             onClose={() => {
               feed("follow");
             }}
             onBack={() => {
-              focusEdgeKey(keyId());
-              feed("follow");
+              if (selected() !== null) feed("escape", "inside");
+              else {
+                focusEdgeKey(keyId());
+                feed("follow");
+              }
             }}
           />
         </aside>
