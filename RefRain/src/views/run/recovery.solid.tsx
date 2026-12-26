@@ -69,11 +69,14 @@ function Draft(props: { readonly report: Recovery; readonly room: Address | null
   async function prepare(): Promise<void> {
     const room = props.room;
     if (room === null || !sameSession() || waiting() || busy()) return;
-    const place = draftPlace(room, get(u.conn.belief).sessions[room] ?? null);
+    const link = get(u.conn.state);
+    const initial = get(u.conn.belief);
+    const place = draftPlace(room, initial.sessions[room] ?? null);
     const message = words();
     const route = u.bar.hash;
     setWaiting(true);
     const clear = await emptyDraftStorage(place);
+    if (active) u.conn.flushReceived();
     if (!active) return;
     setWaiting(false);
     const now = get(u.conn.belief);
@@ -83,10 +86,12 @@ function Draft(props: { readonly report: Recovery; readonly room: Address | null
       u.bar.hash !== route ||
       room !== props.room ||
       words() !== message ||
-      get(u.conn.state).kind !== "live" ||
+      link.kind !== "live" ||
+      get(u.conn.state) !== link ||
+      now.city !== initial.city ||
       now.live.some((entry) => entry.addr === room) ||
       draftPlace(room, now.sessions[room] ?? null) !== place ||
-      !sameSession() ||
+      !canPrepareRecovery(props.report, room, now.sessions[room] ?? null) ||
       !clear ||
       get(attachmentsAt(place)).length > 0 ||
       get(attachmentStorageAt(place)) ||
