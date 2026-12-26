@@ -139,12 +139,7 @@ export default function Composer(props: ComposerProps) {
   }
 
   createEffect(() => props.draft, moveTo);
-  createEffect(
-    () => text(),
-    (words) => {
-      field.sync(words);
-    },
-  );
+  createEffect(text, (words) => field.sync(words));
   createEffect(
     () => props.draft,
     (draft) => (draft === undefined ? undefined : hearQuotes(draft, quoted)),

@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { Address, Command, IdemKey, RunId } from "../wire";
+import type { Address, Command, IdemKey, RunId, Seq } from "../wire";
 import type { CommandReceipt } from "./socket";
 
 export interface Sent {
@@ -20,10 +20,15 @@ export function sentFrom(command: Command): Sent | null {
   return "dispatch" in command ? { from: command.dispatch.addr, key: command.dispatch.idem } : null;
 }
 
-export function landingOf(sent: Sent, receipts: ReadonlyMap<IdemKey, CommandReceipt>): Landing {
+export function landingOf(
+  sent: Sent,
+  receipts: ReadonlyMap<IdemKey, CommandReceipt>,
+  began: Seq | null,
+): Landing {
   const receipt = receipts.get(sent.key);
   if (receipt?.kind !== "accepted" || receipt.opening === undefined) return { kind: "pending" };
-  const { addr, run } = receipt.opening;
+  const { addr, run, seq } = receipt.opening;
+  if (began !== null && seq < began) return { kind: "pending" };
   if (addr === sent.from) return { kind: "here" };
   return addr.startsWith(`${sent.from}/`) ? { kind: "elsewhere", run, addr } : { kind: "pending" };
 }

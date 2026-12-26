@@ -6,9 +6,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { get } from "./store";
 
+import { landingOf } from "./landing";
 import { plainDial } from "./line";
 import { openConnection } from "./socket";
-import { Address, IdemKey, RunId, WIRE_HASH, WIRE_V } from "../wire";
+import { Address, CITY_RUN, IdemKey, RunId, Seq, WIRE_HASH, WIRE_V } from "../wire";
 import type { AxError } from "../wire";
 
 class FakeSocket {
@@ -133,7 +134,10 @@ describe("the browser half", () => {
       }
       hear({ accepted: key });
       hear({ event: { ...record, seq: 12, addr: "shop/other" } });
-      expect(get(conn.receipts).get(key)).toEqual({ kind: "accepted", opening: { run, addr } });
+      expect(get(conn.receipts).get(key)).toEqual({
+        kind: "accepted",
+        opening: { run, addr, seq: Seq.make(11) },
+      });
       hear({ event: { ...record, seq: 13, kind: "steer_received", data: { idem: another } } });
       expect(get(conn.receipts).get(another)).toEqual({ kind: "accepted" });
       hear({ event: { ...record, seq: 14, data: { idem: "wrong" } } });
@@ -147,6 +151,68 @@ describe("the browser half", () => {
         },
       });
       expect(get(conn.receipts).size).toBe(2);
+    },
+  );
+
+  test.each(["valid", "previous", "unreadable", "city"])(
+    "checks backfilled openings after a live closing record (%s)",
+    (source) => {
+      install();
+      const conn = openConnection(plainDial("ws://city.invalid/ws"), "en");
+      const socket = FakeSocket.opened[0];
+      const hear = (frame: object): void => socket?.onmessage?.({ data: JSON.stringify(frame) });
+      socket?.onopen?.();
+      hear({ welcome: { wire_v: WIRE_V, schema: WIRE_HASH, resume_from: 9, city: null } });
+      const key = IdemKey.make(`idem1-${"3".repeat(32)}`);
+      const run = RunId.make("00000000-0000-4000-8000-000000000003");
+      const addr = Address.make("shop/quick");
+      const opening = {
+        seq: 11,
+        prev: "0".repeat(64),
+        t: 1,
+        v: 1,
+        who: "city",
+        run: source === "city" ? CITY_RUN : run,
+        addr,
+        kind: "run_started",
+        data: { idem: key, task: source === "unreadable" ? 42 : "done" },
+      };
+      const from = Address.make("shop");
+      const landing = () =>
+        landingOf({ from, key }, get(conn.receipts), get(conn.belief).sessions[from] ?? null);
+      const begin = (seq: number) =>
+        hear({
+          event: {
+            ...opening,
+            seq,
+            run: CITY_RUN,
+            addr: from,
+            kind: "session_opened",
+            data: { carried: false },
+          },
+        });
+      begin(10);
+      hear({ lagged: { from: 11, to: 11 } });
+      hear({
+        event: { ...opening, seq: 12, run, kind: "run_frozen", data: { completion: "done" } },
+      });
+      if (source === "previous") begin(13);
+      hear({
+        answered: {
+          ask_id: 1,
+          as_of: 12,
+          outcome: { answer: { history_range: { from: 11, to: 11, records: [opening] } } },
+        },
+      });
+      expect(get(conn.belief).runs[run]?.doing).toEqual({ kind: "frozen", completion: "done" });
+      if (source === "unreadable" || source === "city") {
+        expect(get(conn.receipts).has(key)).toBe(false);
+      }
+      if (source === "valid") {
+        expect(landing()).toEqual({ kind: "elsewhere", run, addr });
+        begin(13);
+      }
+      expect(landing()).toEqual({ kind: "pending" });
     },
   );
 

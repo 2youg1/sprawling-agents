@@ -11,6 +11,7 @@ import type { Lang } from "./lang";
 import { createAsking } from "./asking";
 import type { Asking } from "./asking";
 import { createBelief } from "./belief";
+import { openingOf } from "./reading";
 import { createWatching } from "./watching";
 import type { Watching } from "./watching";
 import type { Belief } from "./belief";
@@ -32,7 +33,7 @@ import {
 import { closeCity } from "./access";
 import type { Link, LinkAction, LinkEvent, LinkState } from "./link";
 import type { Dial, Line } from "./line";
-import { AskId, IdemKey } from "../wire";
+import { AskId, CITY_RUN, IdemKey } from "../wire";
 import type {
   Address,
   AxError,
@@ -41,6 +42,7 @@ import type {
   EventRecord,
   Query,
   RunId,
+  Seq,
   ServerFrame,
 } from "../wire";
 
@@ -69,7 +71,7 @@ export interface Connection {
 export type CommandReceipt =
   | {
       readonly kind: "accepted";
-      readonly opening?: { readonly run: RunId; readonly addr: Address };
+      readonly opening?: { readonly run: RunId; readonly addr: Address; readonly seq: Seq };
     }
   | { readonly kind: "refused"; readonly error: AxError };
 
@@ -152,10 +154,15 @@ export function openConnection(dial: Dial, lang: Lang): Connection {
       (kind === "run_started" || kind === "steer_received") &&
       Schema.is(IdemKey)(data.idem)
     ) {
+      if (kind === "run_started") {
+        if (run === CITY_RUN) return "run_started.run";
+        const [, unreadable] = openingOf(record);
+        if (unreadable !== null) return unreadable;
+      }
       receipt(
         data.idem,
         kind === "run_started" && addr != null
-          ? { kind: "accepted", opening: { run, addr } }
+          ? { kind: "accepted", opening: { run, addr, seq: record.seq } }
           : { kind: "accepted" },
       );
     }

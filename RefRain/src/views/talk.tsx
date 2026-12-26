@@ -191,7 +191,7 @@ export default function Talk(props: TalkProps) {
   const landing = createMemo<Landing>(() => {
     const last = sent();
     if (last?.from !== props.address) return { kind: "pending" };
-    return landingOf(last, receipts());
+    return landingOf(last, receipts(), began());
   });
   function hear(): Heard {
     const now = belief();

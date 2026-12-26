@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { dispatch, steer } from "./commands";
 import { landingOf, sentFrom } from "./landing";
 import type { CommandReceipt } from "./socket";
-import { Address, RunId, type IdemKey } from "../wire";
+import { Address, RunId, Seq, type IdemKey } from "../wire";
 
 const SHOP = Address.make("shop");
 const OURS = RunId.make("00000000-0000-4000-8000-000000000002");
@@ -34,13 +34,15 @@ describe("where a dispatch landed", () => {
     const receipts = new Map<IdemKey, CommandReceipt>();
     const other = { run: OTHER, addr: Address.make("shop/second") };
     const ours = { run: OURS, addr: Address.make("shop/work/first") };
-    receipts.set(another.key, { kind: "accepted", opening: other });
-    expect(landingOf(sent, receipts)).toEqual({ kind: "pending" });
+    receipts.set(another.key, { kind: "accepted", opening: { ...other, seq: Seq.make(10) } });
+    expect(landingOf(sent, receipts, null)).toEqual({ kind: "pending" });
     receipts.set(sent.key, { kind: "accepted" });
-    expect(landingOf(sent, receipts)).toEqual({ kind: "pending" });
-    receipts.set(sent.key, { kind: "accepted", opening: ours });
-    expect(landingOf(sent, receipts)).toEqual({ kind: "elsewhere", ...ours });
-    expect(landingOf(another, receipts)).toEqual({ kind: "elsewhere", ...other });
+    expect(landingOf(sent, receipts, null)).toEqual({ kind: "pending" });
+    receipts.set(sent.key, { kind: "accepted", opening: { ...ours, seq: Seq.make(11) } });
+    expect(landingOf(sent, receipts, null)).toEqual({ kind: "elsewhere", ...ours });
+    expect(landingOf(another, receipts, null)).toEqual({ kind: "elsewhere", ...other });
+    expect(landingOf(sent, receipts, Seq.make(11))).toEqual({ kind: "elsewhere", ...ours });
+    expect(landingOf(another, receipts, Seq.make(11))).toEqual({ kind: "pending" });
   });
 
   test("a receipt cannot put the link outside the original room", () => {
@@ -54,10 +56,11 @@ describe("where a dispatch landed", () => {
             sent.key,
             {
               kind: "accepted",
-              opening: { run: OURS, addr },
+              opening: { run: OURS, addr, seq: Seq.make(1) },
             },
           ],
         ]),
+        null,
       );
     expect(at(SHOP)).toEqual({ kind: "here" });
     expect(at(Address.make("shopfront/work"))).toEqual({ kind: "pending" });
