@@ -149,6 +149,7 @@ fn old_carrier_failure(records: &[EventRecord]) -> Option<kernel::AxError> {
 )]
 pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire::Turn> {
     let mut folded: Vec<wire::Turn> = Vec::new();
+    let mut early_checkpoints = Vec::new();
 
     let mut awaiting: Vec<(String, usize, usize)> = Vec::new();
     let mut attempts = Attempts::default();
@@ -171,7 +172,7 @@ pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire
                     used: None,
                     stopped: None,
                     calls: Vec::new(),
-                    notes: Vec::new(),
+                    notes: std::mem::take(&mut early_checkpoints),
                 });
             }
             EventKind::ToolCalled => {
@@ -275,6 +276,10 @@ pub fn turns<'a>(records: impl IntoIterator<Item = &'a EventRecord>) -> Vec<wire
                 };
                 if let Some(turn) = folded.last_mut() {
                     turn.notes.push(note);
+                } else if matches!(note, wire::Note::Checkpointed { .. })
+                    && !record.data().as_map().contains_key("job")
+                {
+                    early_checkpoints.push(note);
                 }
             }
         }

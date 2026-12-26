@@ -138,6 +138,59 @@ fn a_checkpoint_before_the_first_model_call_still_opens_the_run() {
         panic!("rounds");
     };
     assert_eq!(rounds.opened_at, kernel::GitOid::parse(&"ab".repeat(20)));
+    let records = views.ledger_ask().records_of(run);
+    assert_eq!(rounds.turns.len(), 1);
+    assert_eq!(rounds.turns[0].opened, records[1].seq());
+    assert_eq!(rounds.turns[0].t, records[1].t());
+    assert_eq!(
+        rounds.turns[0].notes,
+        vec![
+            wire::Note::Checkpointed {
+                oid: kernel::GitOid::parse(&"ab".repeat(20)).unwrap(),
+                at: records[0].seq(),
+            },
+            wire::Note::Checkpointed {
+                oid: kernel::GitOid::parse(&"cd".repeat(20)).unwrap(),
+                at: records[2].seq(),
+            },
+        ],
+        "a reader can verify both endpoints without a synthetic turn"
+    );
+}
+
+#[test]
+fn only_recorded_commits_precede_the_first_real_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let job = format!("cas:b3-{}", "2".repeat(64));
+    let (views, run, _) = recorded(
+        dir.path(),
+        [
+            checkpoint("ab"),
+            (
+                EventKind::CheckpointCommitted,
+                serde_json::json!({"job": job}),
+            ),
+            (
+                EventKind::SteerReceived,
+                serde_json::json!({"source":"user", "text":"check the draft"}),
+            ),
+            checkpoint("cd"),
+            (EventKind::ModelCalled, serde_json::json!({})),
+            (EventKind::ModelCalled, serde_json::json!({})),
+        ],
+    );
+    let records = views.ledger_ask().records_of(run);
+    assert!(turns(&records[..4]).is_empty());
+    let folded = turns(&records);
+    assert_eq!(folded.len(), 2);
+    assert_eq!(folded[0].number, 1);
+    assert_eq!(folded[0].opened, records[4].seq());
+    assert!(matches!(
+        folded[0].notes.as_slice(),
+        [wire::Note::Checkpointed { at: first, .. }, wire::Note::Checkpointed { at: second, .. }]
+            if *first == records[0].seq() && *second == records[3].seq()
+    ));
+    assert!(folded[1].notes.is_empty());
 }
 
 #[test]
