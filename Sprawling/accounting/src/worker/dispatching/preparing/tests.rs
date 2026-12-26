@@ -277,3 +277,47 @@ fn tp4_a_lane_keeps_the_transcript_before_its_run_comes_home() {
         "the transcript is on disk when the run comes home"
     );
 }
+
+#[test]
+fn failing_to_record_the_checkout_retires_the_unopened_lease() {
+    struct RefuseOpening<'a, L>(&'a mut L);
+    impl<L: kernel::Ledger> kernel::Ledger for RefuseOpening<'_, L> {
+        fn append(&mut self, draft: kernel::EventDraft) -> Result<kernel::EventRef, AxError> {
+            if draft.kind == EventKind::WorktreeOpened {
+                return Err(AxError::failure(
+                    kernel::AxCode::StorageFatal,
+                    "record the checkout",
+                    "test",
+                )
+                .with_recovery("restart the test"));
+            }
+            self.0.append(draft)
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    lay_review_city(dir.path(), &["room1"]);
+    let (base_url, _provider) = fake_openai(&["m-local"], vec![completion("done", None)]);
+    let mut worker = worker_with_provider(dir.path(), &base_url, "m-local").unwrap();
+    let (staged, _continuation) = worker
+        .stage_dispatch(asked("lab/room1"), "work".to_owned(), "work".to_owned())
+        .unwrap();
+    let run = staged.run_id();
+    let context = worker.drive_context();
+    let mut homed = None;
+    staged.fly(&mut RefuseOpening(&mut worker.ledger), context, |flown| {
+        homed = Some(flown);
+    });
+    let Some(Flown::Model { site, driven, .. }) = homed else {
+        panic!("a model dispatch flies a model run");
+    };
+    assert!(driven.is_err() && site.lease.is_none());
+    let project =
+        storage::ProjectRepository::at(dir.path(), &Address::parse("lab").unwrap()).unwrap();
+    assert!(project.trees().unwrap().live().unwrap().is_empty());
+    let repo = git2::Repository::open(project.root()).unwrap();
+    assert!(
+        repo.find_reference(&format!("refs/sprawling/working/{run}"))
+            .is_err()
+    );
+}

@@ -83,6 +83,42 @@ pub fn open(city_root: &Path, building: &Address, name: &SessionName) -> Result<
     ))
 }
 
+pub fn prepare_checkout(checkout: &Path, room: &Address) -> Result<(), AxError> {
+    use cap_fs_ext::DirExt;
+    use cap_std::fs::Dir;
+
+    if room.is_reserved() {
+        return Err(AxError::failure(
+            AxCode::InvalidArgs,
+            "prepare a working directory",
+            room.as_str(),
+        )
+        .with_recovery("choose a room outside the reserved metadata directories"));
+    }
+    let failed = |err: std::io::Error| {
+        AxError::failure(
+            AxCode::StorageFatal,
+            "prepare a working directory",
+            format!("{room}: {err}"),
+        )
+        .with_recovery(
+            "check that every part of the room address is a writable directory without links",
+        )
+    };
+    let mut parent =
+        Dir::open_ambient_dir(checkout, cap_std::ambient_authority()).map_err(failed)?;
+    for segment in room.as_str().split('/') {
+        parent = match parent.open_dir_nofollow(segment) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                parent.create_dir(segment).map_err(failed)?;
+                parent.open_dir_nofollow(segment).map_err(failed)?
+            }
+            result => result.map_err(failed)?,
+        };
+    }
+    Ok(())
+}
+
 pub fn claim(city_root: &Path, room: &Address) -> Result<(), AxError> {
     if crate::building::Building::of(room)?.addr() == room {
         return Ok(());
@@ -113,6 +149,37 @@ pub fn claim(city_root: &Path, room: &Address) -> Result<(), AxError> {
 mod tests {
 
     use kernel::Address;
+
+    #[test]
+    fn a_rooms_checkout_only_materializes_its_missing_directories() {
+        let tree = tempfile::tempdir().unwrap();
+        let room = Address::parse("lab/review/next").unwrap();
+        let dir = tree.path().join(room.as_str());
+        super::prepare_checkout(tree.path(), &room).unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::write(dir.join("existing"), "kept").unwrap();
+        super::prepare_checkout(tree.path(), &room).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("existing")).unwrap(),
+            "kept"
+        );
+        for blocked in ["lab/review/next/existing", "lab/.git/a", "lab/.sprawling/a"] {
+            assert!(
+                super::prepare_checkout(tree.path(), &Address::parse(blocked).unwrap()).is_err()
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_checkout_never_follows_a_room_link() {
+        let tree = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), tree.path().join("lab")).unwrap();
+        let room = Address::parse("lab/review").unwrap();
+        assert!(super::prepare_checkout(tree.path(), &room).is_err());
+        assert!(!outside.path().join("review").exists());
+    }
 
     #[test]
     fn a_claimed_rooms_seal_is_never_seen_half_written() {
