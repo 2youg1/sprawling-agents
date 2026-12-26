@@ -23,11 +23,11 @@ import {
 } from "./c01";
 
 import {
-  Ceiling,
   Window2,
 } from "./c02";
 
 import {
+  Ceiling,
   GenerationSettings,
 } from "./c03";
 

@@ -110,6 +110,7 @@ pub(crate) fn summarize(run: RunId, hot: &storage::RunHot) -> wire::RunSummary {
             cause: stamp.cause,
             failed: stamp.failed,
         }),
+        proof: proof_of(hot),
         pr: hot.pr.clone(),
         ask: hot.ask.clone(),
         task: hot.task.clone(),
@@ -120,4 +121,34 @@ pub(crate) fn summarize(run: RunId, hot: &storage::RunHot) -> wire::RunSummary {
             until: waiting.until,
         }),
     }
+}
+
+fn proof_of(hot: &storage::RunHot) -> Option<Box<wire::RunProof>> {
+    if hot.started.is_none() || hot.phase != storage::RunPhase::Frozen {
+        return None;
+    }
+    let proof = &hot.proof;
+    let range = proof
+        .first
+        .zip(proof.last)
+        .filter(|(first, last)| first.seq < last.seq)
+        .map(|(first, last)| wire::RecordedRange {
+            first: first.seq,
+            base: first.oid,
+            last: last.seq,
+            head: last.oid,
+        });
+    let check = proof.check.as_ref().map(|held| wire::RecordedCheck {
+        called: held.called,
+        target: held.target.clone(),
+        answered: held.answered,
+        exit_code: held.exit_code,
+        changed_after: held.changed_after,
+    });
+    Some(Box::new(wire::RunProof {
+        evidence: proof.evidence.clone(),
+        incomplete: proof.incomplete,
+        range,
+        check,
+    }))
 }

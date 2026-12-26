@@ -133,7 +133,7 @@ impl Checkpoint {
         }
         progress(BaseProgress::Staged { files: files.len() });
         let withheld = self.scan_staged(scopes)?;
-        let oid = self.commit(&CommitPlan {
+        let (oid, tree) = self.commit(&CommitPlan {
             t,
             of,
             subject: &subject_of(scopes),
@@ -197,6 +197,7 @@ impl Checkpoint {
         commit_record(
             oid,
             CommitDetails {
+                tree,
                 of,
                 scopes,
                 files,

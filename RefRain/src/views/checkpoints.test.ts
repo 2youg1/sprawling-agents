@@ -146,3 +146,22 @@ describe("the changes between recorded checkpoints", () => {
     ).toEqual({ files: 2, binary: 1, added: 8, removed: 3 });
   });
 });
+
+test("a frozen run can use its full ledger pair across a short tail without inventing one", () => {
+  const seen = { base, first: Seq.make(4), head, last: Seq.make(540) };
+  const tail = { run, turns: [turn([530, middle], [540, head])] };
+  expect(runRange(tail, false, seen)).toEqual({ base, head });
+  expect(runRange({ run, turns: [] }, false, seen)).toEqual({ base, head });
+  expect(runRange(null, false, seen)).toEqual({ base, head });
+  expect(runRange(tail, false, null)).toBeNull();
+  expect(runRange(tail, false, { ...seen, head: middle })).toBeNull();
+  expect(runRange(tail, false, { ...seen, first: seen.last })).toBeNull();
+  expect(runRange({ ...tail, opened_at: middle }, false, seen)).toBeNull();
+  const outside = { run, turns: [turn([2, base], [541, head])] };
+  expect(runRange(outside, false, seen)).toBeNull();
+  const conflict = { run, turns: [turn([5, middle], [5, head])] };
+  expect(runRange(conflict, false, seen)).toBeNull();
+  const complete = { run, opened_at: base, turns: [turn([4, base], [540, head])] };
+  expect(runRange(complete, false, null)).toBeNull();
+  expect(runRange(complete, false)).toEqual({ base, head });
+});

@@ -371,7 +371,10 @@ impl Checkpoint {
         Ok(())
     }
 
-    pub(crate) fn commit(&mut self, plan: &CommitPlan<'_>) -> Result<git2::Oid, StorageError> {
+    pub(crate) fn commit(
+        &mut self,
+        plan: &CommitPlan<'_>,
+    ) -> Result<(git2::Oid, git2::Oid), StorageError> {
         let mut index = self.repo.index().map_err(git_err("read index"))?;
         let tree_oid = index.write_tree().map_err(git_err("write tree"))?;
         let tree = self
@@ -416,7 +419,7 @@ impl Checkpoint {
             )
             .map_err(|err| commit_refused(update, err))?;
         self.last = Some(oid);
-        Ok(oid)
+        Ok((oid, tree_oid))
     }
 }
 

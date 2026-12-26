@@ -36,5 +36,7 @@ pub struct EvidenceItem {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EvidenceAnswer {
     pub run: RunId,
+    pub before: Option<Seq>,
     pub items: Vec<EvidenceItem>,
+    pub earlier: Option<Seq>,
 }

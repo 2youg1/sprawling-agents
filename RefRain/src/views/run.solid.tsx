@@ -18,6 +18,7 @@ import type { RunId } from "../wire";
 import { shortOid } from "./changes";
 import Changes from "./changes.solid";
 import { checkpointGap, runRange } from "./checkpoints";
+import { recordedPair } from "./verification";
 import RunMonitor from "./monitor/run_monitor";
 import Button from "./parts/button.solid";
 import EmptyState from "./parts/empty.solid";
@@ -28,6 +29,7 @@ import Evidence from "./run/evidence.solid";
 import Head from "./run/head.solid";
 import type { Share } from "./run/lanes";
 import Prompt from "./run/prompt.solid";
+import Verification from "./run/verification.solid";
 import River from "./run/river.solid";
 import { useRounds } from "./shared/rounds";
 import RunRecovery from "./run/recovery.solid";
@@ -77,7 +79,11 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
     return run !== undefined && run.doing.kind !== "frozen" && rounds()?.closing == null;
   });
   const room = createMemo(() => shown()?.addr ?? null);
-  const changes = createMemo(() => runRange(rounds(), live()));
+  const changes = createMemo(() => {
+    const run = shown();
+    const proof = run?.proof == null ? undefined : recordedPair(run);
+    return runRange(rounds(), live(), proof);
+  });
   function needsRounds(lens: string) {
     return lens === "time" || lens === "monitor" || lens === "context" || lens === "changes";
   }
@@ -162,6 +168,7 @@ export default function Run(props: { readonly run: RunId; readonly lens?: RunLen
           <Button label={STOP} tone="secondary" onPress={stop} />
         </Show>
       </div>
+      <Verification state={shown()} rounds={rounds()} />
       <Head
         turns={rounds()?.turns}
         doing={shown()?.doing}

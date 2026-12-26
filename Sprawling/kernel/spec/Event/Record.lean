@@ -60,7 +60,10 @@ pub struct CommitAttribution {          // flatten 进每一条指名提交的�
 pub struct CheckpointFinding { pub path: String, pub offset: u64, pub len: u64,
                                pub line: u64, pub reason: String }
     // 一处扫描命中；path 是仓库相对路径，line 从 1 起；恒不携命中字节
-pub struct Commit { pub oid: GitOid, #[serde(flatten)] pub by: CommitAttribution,
+pub struct Commit { pub oid: GitOid,
+                    #[serde(default, skip_serializing_if = "Option::is_none")]
+                    pub tree: Option<GitOid>,
+                    #[serde(flatten)] pub by: CommitAttribution,
                     pub scope: Vec<String>, pub files: Vec<String>,
                     #[serde(default, skip_serializing_if = "Vec::is_empty")]
                     pub withheld: Vec<CheckpointFinding> }
@@ -312,6 +315,8 @@ pub enum RenewalOutcome { Read, Late, Unreported, Refused }
    里就有一条 `data` 为 `{}` 的 `run_started`；未知键忽略而不拒。
 3. **值保留 kernel 类型。** run 是 `RunId` 而非 `String`，job 是 `Locator`；
    手写 `Serialize` 的类型挂 `schemars(with = "String")` 说明其 wire 形状。
+
+新提交同时记录 Git 根树的对象名。相同的内容在不同时间提交、从工作副本落回项目时，提交名可以不同。旧账本没有 `tree`，读作未知，重写时仍省略。
 
 一处记录在案的形状债：`checkpoint_committed` 同时承载「派工钉住的 job」与「检查点提交」
 两件不同的事，`CheckpointCommitted` 把这件事说出口而不是让读方从缺键推断；拆成两个 kind

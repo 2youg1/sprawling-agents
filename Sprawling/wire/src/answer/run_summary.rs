@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use kernel::event::record::FreezeCause;
+use kernel::event::record::{EvidenceCite, FreezeCause};
 use kernel::{Address, EventKind, RunId, Seq, TimeMs};
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +24,9 @@ pub struct RunSummary {
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<OutcomeStamp>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof: Option<Box<RunProof>>,
 
     pub pr: Option<String>,
 
@@ -54,4 +57,35 @@ pub struct OutcomeStamp {
 pub struct Waiting {
     pub on: Address,
     pub until: TimeMs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RunProof {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<EvidenceCite>,
+    pub incomplete: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<RecordedRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<RecordedCheck>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RecordedRange {
+    pub first: Seq,
+    pub base: kernel::GitOid,
+    pub last: Seq,
+    pub head: kernel::GitOid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RecordedCheck {
+    pub called: Seq,
+    pub target: Option<String>,
+    pub answered: Option<Seq>,
+    pub exit_code: Option<i32>,
+    pub changed_after: bool,
 }

@@ -78,7 +78,7 @@ impl Checkpoint {
         files: Vec<String>,
     ) -> Result<Commit, StorageError> {
         let withheld = self.scan_staged(scopes)?;
-        let oid = self.commit(plan)?;
+        let (oid, tree) = self.commit(plan)?;
         self.repo
             .reference(
                 &super::commit::checkpoint_ref(plan.of, oid),
@@ -90,6 +90,7 @@ impl Checkpoint {
         commit_record(
             oid,
             CommitDetails {
+                tree,
                 of: plan.of,
                 scopes,
                 files,

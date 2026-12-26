@@ -6,13 +6,55 @@
 import { Schema } from "effect";
 
 import {
-  Address,
   B3Hash,
   Locator,
+  NodeId,
   SandboxArm,
   Span,
   TimeMs,
+  UsdMicros,
 } from "./c00";
+
+import {
+  Renewals,
+  RunId,
+  UnpricedCalls,
+} from "./c01";
+
+export const CostAnswer = Schema.Struct({
+  by_actor: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
+  by_run: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
+  by_segment: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
+  by_skill: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
+  by_tool: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
+  renewals: Renewals,
+  total: UsdMicros,
+  unpriced: UnpricedCalls,
+}).annotate({ identifier: "CostAnswer" });
+export type CostAnswer = typeof CostAnswer.Type;
+
+export const CostOfAnswer = Schema.Struct({
+  node: NodeId,
+  runs: Schema.Array(Schema.Tuple([RunId, UsdMicros])),
+  spent: UsdMicros,
+}).annotate({ identifier: "CostOfAnswer" });
+export type CostOfAnswer = typeof CostOfAnswer.Type;
+
+export const DeviceId = Schema.String.pipe(Schema.brand("DeviceId"));
+export type DeviceId = typeof DeviceId.Type;
+
+export const DeviceLine = Schema.Struct({
+  id: DeviceId,
+  label: Schema.String,
+  last_seen: Schema.optional(Schema.NullOr(TimeMs)),
+  paired_at: TimeMs,
+}).annotate({ identifier: "DeviceLine" });
+export type DeviceLine = typeof DeviceLine.Type;
+
+export const DevicesAnswer = Schema.Struct({
+  devices: Schema.Array(DeviceLine),
+}).annotate({ identifier: "DevicesAnswer" });
+export type DevicesAnswer = typeof DevicesAnswer.Type;
 
 export const Restoration = Schema.Union([
   Schema.Struct({
@@ -378,39 +420,4 @@ export const DocumentState = Schema.Union([
   }),
 ]).annotate({ identifier: "DocumentState" });
 export type DocumentState = typeof DocumentState.Type;
-
-export const DocumentAnswer = Schema.Struct({
-  at: Address,
-  state: DocumentState,
-}).annotate({ identifier: "DocumentAnswer" });
-export type DocumentAnswer = typeof DocumentAnswer.Type;
-
-export const Ceiling = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(Schema.brand("Ceiling"));
-export type Ceiling = typeof Ceiling.Type;
-
-export const ModelTag = Schema.Literals(["main", "digest", "transcribe", "ocr"]).annotate({ identifier: "ModelTag" });
-export type ModelTag = typeof ModelTag.Type;
-
-export const ChosenSummary = Schema.Struct({
-  endpoint: Schema.String,
-  max_output_tokens: Schema.optional(Schema.NullOr(Ceiling)),
-  model: Schema.String,
-  tag: ModelTag,
-}).annotate({ identifier: "ChosenSummary" });
-export type ChosenSummary = typeof ChosenSummary.Type;
-
-export const DialectKind = Schema.Literals(["anthropic", "open_ai", "open_ai_responses"]).annotate({ identifier: "DialectKind" });
-export type DialectKind = typeof DialectKind.Type;
-
-export const BodyOverride = Schema.Struct({
-  pointer: Schema.String,
-  value: Schema.String,
-}).annotate({ identifier: "BodyOverride" });
-export type BodyOverride = typeof BodyOverride.Type;
-
-export const HeaderPair = Schema.Struct({
-  name: Schema.String,
-  value: Schema.String,
-}).annotate({ identifier: "HeaderPair" });
-export type HeaderPair = typeof HeaderPair.Type;
 

@@ -18,6 +18,7 @@
 pub struct Evidence(/* Vec<EventRef> 私有 */);
 pub(crate) const CITABLE: [EventKind; 3];   // tool_result、model_returned、harness_answered
 impl Evidence {
+    pub fn can_cite(kind: EventKind) -> bool;   // 完成判定和结果摘要共用一张表，只判种类
     /// Non-empty and every ref kind ∈ `CITABLE`, else E_EVIDENCE_MISSING.
     /// A6's type half.
     pub fn new(refs: Vec<EventRef>) -> Result<Evidence, AxError>;

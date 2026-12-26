@@ -11,6 +11,9 @@ use kernel::{Address, EventKind, EventRecord, RunId, Seq, TimeMs};
 
 use crate::error::StorageError;
 
+mod proof;
+pub use proof::{CheckReceipt, RecordedCommit, RunProof};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RunPhase {
     Active,
@@ -32,6 +35,9 @@ pub struct RunHot {
 
     #[serde(default)]
     pub outcome: Option<OutcomeStamp>,
+
+    #[serde(default)]
+    pub proof: RunProof,
 
     pub pr: Option<String>,
 
@@ -106,6 +112,7 @@ impl RunHot {
             started: None,
             completion: None,
             outcome: None,
+            proof: RunProof::default(),
             pr: None,
             ask: None,
             task: None,
@@ -119,6 +126,7 @@ impl RunHot {
         let kind = record.kind();
         self.last_seq = record.seq();
         self.last_kind = kind;
+        self.proof.absorb(record, self.phase);
         if kind == EventKind::RunFrozen {
             self.phase = RunPhase::Frozen;
             self.outcome = Some(OutcomeStamp::of(record));

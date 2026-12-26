@@ -29,12 +29,43 @@ import {
 } from "./c01";
 
 import {
-  BodyOverride,
-  Ceiling,
-  ChosenSummary,
-  DialectKind,
-  HeaderPair,
+  DocumentState,
 } from "./c02";
+
+export const DocumentAnswer = Schema.Struct({
+  at: Address,
+  state: DocumentState,
+}).annotate({ identifier: "DocumentAnswer" });
+export type DocumentAnswer = typeof DocumentAnswer.Type;
+
+export const Ceiling = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(Schema.brand("Ceiling"));
+export type Ceiling = typeof Ceiling.Type;
+
+export const ModelTag = Schema.Literals(["main", "digest", "transcribe", "ocr"]).annotate({ identifier: "ModelTag" });
+export type ModelTag = typeof ModelTag.Type;
+
+export const ChosenSummary = Schema.Struct({
+  endpoint: Schema.String,
+  max_output_tokens: Schema.optional(Schema.NullOr(Ceiling)),
+  model: Schema.String,
+  tag: ModelTag,
+}).annotate({ identifier: "ChosenSummary" });
+export type ChosenSummary = typeof ChosenSummary.Type;
+
+export const DialectKind = Schema.Literals(["anthropic", "open_ai", "open_ai_responses"]).annotate({ identifier: "DialectKind" });
+export type DialectKind = typeof DialectKind.Type;
+
+export const BodyOverride = Schema.Struct({
+  pointer: Schema.String,
+  value: Schema.String,
+}).annotate({ identifier: "BodyOverride" });
+export type BodyOverride = typeof BodyOverride.Type;
+
+export const HeaderPair = Schema.Struct({
+  name: Schema.String,
+  value: Schema.String,
+}).annotate({ identifier: "HeaderPair" });
+export type HeaderPair = typeof HeaderPair.Type;
 
 export const GenerationSettings = Schema.Struct({
   temperature: Schema.optional(Schema.NullOr(Schema.String)),
@@ -177,6 +208,8 @@ export const EvidenceItem = Schema.Struct({
 export type EvidenceItem = typeof EvidenceItem.Type;
 
 export const EvidenceAnswer = Schema.Struct({
+  before: Schema.optional(Schema.NullOr(Seq)),
+  earlier: Schema.optional(Schema.NullOr(Seq)),
   items: Schema.Array(EvidenceItem),
   run: RunId,
 }).annotate({ identifier: "EvidenceAnswer" });

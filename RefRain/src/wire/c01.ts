@@ -191,6 +191,37 @@ export const OutcomeStamp = Schema.Struct({
 }).annotate({ identifier: "OutcomeStamp" });
 export type OutcomeStamp = typeof OutcomeStamp.Type;
 
+export const EvidenceCite = Schema.Struct({
+  kind: EventKind,
+  seq: Seq,
+}).annotate({ identifier: "EvidenceCite" });
+export type EvidenceCite = typeof EvidenceCite.Type;
+
+export const RecordedCheck = Schema.Struct({
+  answered: Schema.optional(Schema.NullOr(Seq)),
+  called: Seq,
+  changed_after: Schema.Boolean,
+  exit_code: Schema.optional(Schema.NullOr(Schema.Int)),
+  target: Schema.optional(Schema.NullOr(Schema.String)),
+}).annotate({ identifier: "RecordedCheck" });
+export type RecordedCheck = typeof RecordedCheck.Type;
+
+export const RecordedRange = Schema.Struct({
+  base: GitOid,
+  first: Seq,
+  head: GitOid,
+  last: Seq,
+}).annotate({ identifier: "RecordedRange" });
+export type RecordedRange = typeof RecordedRange.Type;
+
+export const RunProof = Schema.Struct({
+  check: Schema.optional(Schema.NullOr(RecordedCheck)),
+  evidence: Schema.optional(Schema.Array(EvidenceCite)),
+  incomplete: Schema.Boolean,
+  range: Schema.optional(Schema.NullOr(RecordedRange)),
+}).annotate({ identifier: "RunProof" });
+export type RunProof = typeof RunProof.Type;
+
 export const Waiting = Schema.Struct({
   on: Address,
   until: TimeMs,
@@ -207,6 +238,7 @@ export const RunSummary = Schema.Struct({
   last_seq: Seq,
   outcome: Schema.optional(Schema.NullOr(OutcomeStamp)),
   pr: Schema.optional(Schema.NullOr(Schema.String)),
+  proof: Schema.optional(Schema.NullOr(RunProof)),
   run: RunId,
   session_began: Schema.optional(Schema.NullOr(Seq)),
   started: Schema.optional(Schema.NullOr(TimeMs)),
@@ -383,39 +415,4 @@ export const UnpricedCalls = Schema.Struct({
   tokens: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 }).annotate({ identifier: "UnpricedCalls" });
 export type UnpricedCalls = typeof UnpricedCalls.Type;
-
-export const CostAnswer = Schema.Struct({
-  by_actor: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
-  by_run: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
-  by_segment: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
-  by_skill: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
-  by_tool: Schema.Array(Schema.Tuple([Schema.String, UsdMicros])),
-  renewals: Renewals,
-  total: UsdMicros,
-  unpriced: UnpricedCalls,
-}).annotate({ identifier: "CostAnswer" });
-export type CostAnswer = typeof CostAnswer.Type;
-
-export const CostOfAnswer = Schema.Struct({
-  node: NodeId,
-  runs: Schema.Array(Schema.Tuple([RunId, UsdMicros])),
-  spent: UsdMicros,
-}).annotate({ identifier: "CostOfAnswer" });
-export type CostOfAnswer = typeof CostOfAnswer.Type;
-
-export const DeviceId = Schema.String.pipe(Schema.brand("DeviceId"));
-export type DeviceId = typeof DeviceId.Type;
-
-export const DeviceLine = Schema.Struct({
-  id: DeviceId,
-  label: Schema.String,
-  last_seen: Schema.optional(Schema.NullOr(TimeMs)),
-  paired_at: TimeMs,
-}).annotate({ identifier: "DeviceLine" });
-export type DeviceLine = typeof DeviceLine.Type;
-
-export const DevicesAnswer = Schema.Struct({
-  devices: Schema.Array(DeviceLine),
-}).annotate({ identifier: "DevicesAnswer" });
-export type DevicesAnswer = typeof DevicesAnswer.Type;
 

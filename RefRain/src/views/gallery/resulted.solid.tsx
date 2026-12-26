@@ -4,7 +4,15 @@
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
 import { createUniqueId } from "solid-js";
-import type { Answer, ApprovalItem, EventKind, EventRecord, Query } from "../../wire";
+import type {
+  Answer,
+  ApprovalItem,
+  EventKind,
+  EventRecord,
+  Query,
+  RunProof,
+  RunSummary,
+} from "../../wire";
 import { Address, ApprovalId, B3Hash, GitOid, Locator, RunId, Seq, TimeMs } from "../../wire";
 const ROOMS = [
   "release/ledger",
@@ -22,7 +30,7 @@ function record(
 ): EventRecord {
   return {
     run: RunId.make(`0199c0de-0000-4000-8000-${index.toString(16).padStart(12, "0")}`),
-    seq: Seq.make(index * 3 + (kind === "run_started" ? 1 : kind === "pr_opened" ? 2 : 3)),
+    seq: Seq.make(index * 10 + (kind === "run_started" ? 1 : kind === "pr_opened" ? 8 : 9)),
     kind,
     t: TimeMs.make(at),
     who: "city",
@@ -65,6 +73,52 @@ export function recordsAt(now: number): readonly EventRecord[] {
 const OPENED: GitOid = GitOid.make("3f2a9c1e7b4d5a6f8e0c1b2d3a4f5e6d7c8b9a01");
 const FINAL = GitOid.make("9".repeat(40));
 const BINARY = GitOid.make("b".repeat(40));
+
+function verified(records: readonly EventRecord[]) {
+  const runs: RunSummary[] = [];
+  for (const end of records) {
+    if (end.kind !== "run_frozen" || end.data.completion !== "done") continue;
+    const index = runs.length;
+    const proof: RunProof = {
+      incomplete: false,
+      evidence: [{ seq: Seq.make(end.seq - 3), kind: "model_returned" }],
+      check:
+        index < 3
+          ? {
+              called: Seq.make(end.seq - 5),
+              answered: Seq.make(end.seq - 4),
+              target: "work",
+              exit_code: index === 1 ? 1 : 0,
+              changed_after: index === 2,
+            }
+          : null,
+      range:
+        index === 1
+          ? null
+          : {
+              first: Seq.make(end.seq - 7),
+              last: Seq.make(end.seq - 2),
+              base: OPENED,
+              head: index === 2 ? OPENED : end.run.endsWith("7") ? BINARY : FINAL,
+            },
+    };
+    runs.push({
+      run: end.run,
+      who: end.who,
+      last_kind: end.kind,
+      last_seq: end.seq,
+      completion: "done",
+      frozen: true,
+      outcome: { at: end.t, seq: end.seq, failed: false },
+      proof,
+    });
+  }
+  return {
+    asOf: Seq.make(Math.max(...records.map((record) => record.seq)) + 1),
+    city: { active: 0, buildings: [], frozen: runs.length, halted: [], pursuits: [], runs },
+  };
+}
+
 export function finished(query: Query): Answer | undefined {
   if (typeof query !== "object") return undefined;
   if ("rounds" in query) {
@@ -165,6 +219,7 @@ export default function ResultsCases() {
           waiting={pending}
           answers={finished}
           records={records}
+          snapshot={verified(records)}
           children={() => (
             <>
               <Mailbox asked={0} keyId={createUniqueId()} hint={(words) => words} />

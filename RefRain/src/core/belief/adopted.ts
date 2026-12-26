@@ -40,6 +40,8 @@ export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBe
       addr: held.addr ?? summary.addr ?? null,
       started: at,
       doing: closed ? frozen(summary, held) : held.doing,
+      proof:
+        closed && held.lastSeq === summary.last_seq ? (summary.proof ?? held.proof) : held.proof,
       outcome: closed
         ? (summary.outcome ?? (held.doing.kind === "frozen" ? held.outcome : undefined))
         : held.outcome,
@@ -65,6 +67,7 @@ export function adopted(summary: RunSummary, held: RunBelief | undefined): RunBe
     outcome:
       summary.outcome ??
       (summary.frozen && held?.doing.kind === "frozen" ? held.outcome : undefined),
+    proof: summary.frozen ? (summary.proof ?? undefined) : undefined,
     task: summary.task ?? held?.task ?? null,
     goal: summary.goal ?? held?.goal ?? null,
     sessionBegan: summary.session_began ?? held?.sessionBegan ?? undefined,

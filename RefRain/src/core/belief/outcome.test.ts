@@ -9,7 +9,7 @@ import { get } from "../store";
 import { bandsOf, FIRST, resultsOf } from "../results";
 import { createBelief } from "../belief";
 import type { EventKind, EventRecord } from "../../wire";
-import { B3Hash, RunId, Seq, TimeMs } from "../../wire";
+import { B3Hash, GitOid, RunId, Seq, TimeMs } from "../../wire";
 
 const ONE = RunId.make("11111111-1111-4111-8111-111111111111");
 
@@ -264,4 +264,66 @@ describe("the result that survives a reconnect", () => {
     store.apply(event(ONE, 3, "approval_resolved", {}));
     expect(visible()).toEqual([]);
   });
+});
+
+test("a proof follows the frozen run through either order of the city and the event", () => {
+  const freeze = event(ONE, 6, "run_frozen", { completion: "done" });
+  const evidence = [{ kind: "tool_result", seq: Seq.make(5) }] as const;
+  const proof = {
+    evidence,
+    check: {
+      called: Seq.make(4),
+      answered: Seq.make(5),
+      target: "work",
+      exit_code: 0,
+      changed_after: false,
+    },
+    incomplete: false,
+  };
+  const snapshot = {
+    run: ONE,
+    started: TimeMs.make(1),
+    who: "lab/room",
+    frozen: true,
+    last_seq: freeze.seq,
+    last_kind: "run_frozen",
+    completion: "done",
+    outcome: { at: freeze.t, seq: freeze.seq, failed: false },
+    proof,
+  } as const;
+  const city = {
+    active: 0,
+    buildings: [],
+    frozen: 1,
+    halted: [],
+    pursuits: [],
+    runs: [snapshot],
+  } as const;
+  for (const early of [true, false]) {
+    const store = createBelief(() => 0);
+    const read = () => get(store.belief).runs[ONE];
+    store.apply(started(ONE, 1));
+    if (early) store.apply(freeze);
+    store.adoptCity(freeze.seq, city);
+    if (!early) store.apply(freeze);
+    expect(read()).toHaveProperty("proof", proof);
+    const head = GitOid.make("b".repeat(40));
+    store.apply(event(ONE, 8, "checkpoint_committed", { oid: head, files: ["new"] }));
+    store.adoptCity(freeze.seq, city);
+    expect(read()).not.toHaveProperty("proof", proof);
+    const revised = {
+      ...proof,
+      check: { ...proof.check, changed_after: true },
+      range: { first: Seq.make(2), base: GitOid.make("a".repeat(40)), last: Seq.make(8), head },
+    };
+    const row = {
+      ...snapshot,
+      last_seq: Seq.make(8),
+      last_kind: "checkpoint_committed",
+      proof: revised,
+    } as const;
+    store.adoptCity(row.last_seq, { ...city, runs: [row] });
+    store.adoptCity(freeze.seq, city);
+    expect(read()).toHaveProperty("proof", revised);
+  }
 });

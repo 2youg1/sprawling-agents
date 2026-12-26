@@ -9,17 +9,17 @@ import { producedOf } from "../../core/results";
 import { storeValue } from "../../core/solid_store";
 import { ui } from "../../ui";
 import type { RoundsAnswer } from "../../wire";
-import { checkpointGap, pinnedRange, recordedFiles } from "../checkpoints";
+import { checkpointGap, pinnedRange, recordedFiles, type PinnedRange } from "../checkpoints";
 
-export interface ProducedProps {
-  readonly rounds: RoundsAnswer | undefined;
+export type ProducedProps = {
   readonly separator?: string;
-}
+} & ({ readonly rounds: RoundsAnswer | undefined } | { readonly range: PinnedRange | null });
 
 export default function Produced(props: ProducedProps) {
   const u = ui();
   const lang = storeValue(u.lang);
   const range = createMemo(() => {
+    if ("range" in props) return props.range;
     const rounds = props.rounds;
     return rounds === undefined ? undefined : pinnedRange(rounds);
   });
@@ -31,7 +31,8 @@ export default function Produced(props: ProducedProps) {
   const report = createMemo(() => {
     const pair = range();
     if (pair === undefined) return null;
-    if (pair === null) return say(lang(), checkpointGap(props.rounds));
+    if (pair === null)
+      return say(lang(), checkpointGap("rounds" in props ? props.rounds : undefined));
     const files = recordedFiles(pair, asked());
     if (files === undefined) return null;
     if (files === null) return say(lang(), "results_diff_unavailable");

@@ -24,9 +24,6 @@ import {
 
 import {
   Ceiling,
-} from "./c02";
-
-import {
   Construct,
 } from "./c03";
 

@@ -17,7 +17,6 @@ import {
 } from "./c00";
 
 import {
-  DeviceId,
   Effort,
   ExposureTable,
   GitOid,
@@ -30,8 +29,12 @@ import {
 } from "./c01";
 
 import {
-  DialectKind,
+  DeviceId,
 } from "./c02";
+
+import {
+  DialectKind,
+} from "./c03";
 
 import {
   Appearance,
@@ -142,6 +145,7 @@ export const Query = Schema.Union([
   }),
   Schema.Struct({
     evidence: Schema.Struct({
+      before: Schema.optional(Schema.NullOr(Seq)),
       run: RunId,
     }),
   }),

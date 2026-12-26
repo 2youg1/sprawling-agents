@@ -96,6 +96,7 @@ pub enum Query {
 
     Evidence {
         run: RunId,
+        before: Option<Seq>,
     },
 
     CostOf {

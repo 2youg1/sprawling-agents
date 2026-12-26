@@ -55,12 +55,12 @@ pub use index::Refreshed;
 
 mod hot;
 
-pub use hot::HotView;
 pub use hot::OutcomeStamp;
 pub use hot::RECENT_FROZEN;
 pub use hot::RunHot;
 pub use hot::RunPhase;
 pub use hot::RunWaiting;
+pub use hot::{CheckReceipt, HotView, RecordedCommit, RunProof};
 
 mod attribution;
 

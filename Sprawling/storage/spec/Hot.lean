@@ -18,6 +18,7 @@
 pub struct HotView { /* runs: BTreeMap<RunId, RunHot>、evicted: BTreeSet<RunId> —— 私有 */ }
 pub struct RunHot { pub phase: RunPhase, pub last_seq: Seq, pub last_kind: EventKind, pub who: String,
                     pub addr: Option<Address>, pub started: Option<TimeMs>,     // 房间与开始时刻
+                    pub proof: RunProof,                                          // 两次提交、完成引用与最近一次声明的检查
                     pub outcome: Option<OutcomeStamp>,                          // 冻结或当前所等的审批请求
                     pub completion: Option<String>, pub pr: Option<String>, pub ask: Option<String>,  // 结局、PR、所等之事
                     pub task: Option<String>, pub goal: Option<String>,                               // 人交给它的任务与目标
@@ -43,6 +44,9 @@ pub const RECENT_FROZEN: usize = 32;
 - **`addr` 与 `started` 从 `run_started` 记下**：`record.addr()` 是这次跑的房间，`record.t()` 是它开始的时刻；二者只在这一种记录上赋值，其余记录不动它们，所以一次跑的房间不会被后来的城市级记录改写。`Option`，因为热视图可能在 `run_started` 之前先看到同一次跑的 `checkpoint_committed`（检查点先于开场落账），也可能只看到一段没有开场的尾巴——**看不到的事不猜**。理由：`RunSummary.who` 是首条记录的作者、恒为 `city`，单靠它无法把一次跑归到 `hall/mayor` 这个房间，「与 Mayor 的对话」就在线上拼不出来。
 - **`completion`、`pr`、`ask` 各从一种记录记下**：`run_frozen` 的 `completion` 字段；`pr_opened` 的 `branch` 字段（后一条覆盖前一条）；`approval_requested` 的 `action_desc` 字段，且只活到这次跑的下一条记录——任何别的记录清掉它，所以 `ask` 有值当且仅当 `last_kind` 是 `approval_requested`，页面据 `last_kind` 判「在等」，据 `ask` 写「等什么」，两者同源。按键读字段而不整条 `Payload::read`：热视图每条记录都折，整条反序列化要复制整个 map；字段缺失记 `None`，同 `addr` 的口径，看不到的事不猜。
 - **`task` 与 `goal` 从 `run_started` 记下**：那条记录的同名两个字段，与 `addr`、`started` 同一处赋值、同一个口径——只在这一种记录上写，其余记录不动它们；字段缺失或是空串记 `None`，因为一句空的任务不是一个名字。理由：run 板以它们给一行 run 起名，而重载后的页面只有 `RunSummary`（`Sprawling/wire/Spec.lean` §8-48e）。
+- **结果摘要与热视图走同一条记录流**。`RunProof` 在每个 run 内折叠。只保存最早与最晚的提交序号和对象名。按内核的 `CheckpointCommitted` 解码，只略过定位符有效的任务书。提交与任务书混在同一条、字段类型错误或记录不完整时整对作废。开场前、冻结后仍可能落下提交。只在两个不同序号都在时比较，允许两个提交名相同。
+- **完成引用有界**。`RunFrozen.evidence` 最多核对前 8 项。按 run 内最后 32 条可引用记录核对序号和种类。只认模型回复、外部代理回复与工具答复，重复引用只列一次。引用过多、超窗或不符时标明未核全。冻结以后不再纳入新的回复，不把任务说明、文件路径、工具参数或输出复制到摘要。
+- **检查只取最近一次声明**。`exec` 的 `args.check` 必须是 `work` 或完整提交名。记下调用序号和声明的范围。答复应有同名工具、相同的调用标识、相同的检查目标和真实的整数退出码，且没有错误或另一个终止状态。缺失或歧义保留未知，普通命令永远不据名字猜测。每个活跃 run 至多保留 256 个调用标识的摘要。超额后不能确认新调用的唯一性。冻结就丢弃配对和引用窗口。检查发出后逐对比较相邻检查点的根树。落地时树不变，即使提交名或相对父提交的文件列表不同也不算改动。旧记录没有树名时保守核对提交名和文件清单。树有变化、内容被扣下或版本无法确认时标记复查，后续改回也不清除标记。
 - **城市级记录不进 run 表**：`RunId::CITY`（nil）标记的是属于城而不属于任何 Run 的记录——创世记录、`building_created`。把它们折进 run 表会让 `active_count()` 在一座**从未派过活的城**里返回 1：城市页读服务端的这个数、写「1 run in flight」，而总览页折同一条流写「什么都没在跑」——**一个问题两个答案，而错的那个是服务端的**。
 -/
 

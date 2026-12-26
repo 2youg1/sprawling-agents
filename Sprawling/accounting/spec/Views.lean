@@ -12,6 +12,8 @@
 -/
 
 /-!
+`views::lines::summarize` 将已见开场且已冻结的 `RunHot.proof` 送入 `RunSummary.proof`。只在起止记录序号严格递增时交出两端。`CityView` 对最近的各个 run 一次给出这些引用、检查范围和结果。热视图中的 `RunView` 与逐出后从索引重放的 `RunView` 使用相同投影。生成摘要不从工作树、当前分支或提示文本补事实。检查结果不改变冻结原因，也不改变调度。
+
 ### 8-10 accounting::views 与 accounting::lineage：页面问的每个问题，从折叠里答（形状 7 投影）
 
 ```rust
@@ -113,6 +115,8 @@ impl Holding { pub(super) fn of(kind: EventKind) -> Holding; }      // Views::ap
 pub(super) enum Evidence { ToolResult, Finished, Nothing }
 impl Evidence { pub(super) fn of(kind: EventKind) -> Evidence; }    // evidence_in 问它
 ```
+
+`Prepared::Evidence` 保留 run 与可选上界，将读账本留给锁外的 `LedgerAsk`。`evidence_answer` 先调用同一 run 的 `run_history`，再从该页逐条取证据。游标取自记录页，不以第一条截图、完成记录或证据项数量推断。答复复述 run 与请求的原始上界。接口见 wire §8-21。
 
 理由：`Views::apply` 与 `evidence_in` 原来各写一个带通配臂的 `match record.kind()`，靠 `#[expect(clippy::wildcard_enum_match_arm)]` 放行；kernel 加一种事件时编译器不会让这两处表态，新事件悄悄落进「什么都不做」。现在每个问题一张表：`of` 把 `EventKind` 的每一个变体写出来、归进本问题的一个类，调用处对类作穷尽的 `match`，于是加一种事件就是这里的一处编译错误，答它的人看得见所有同类。两张表放在一个文件里，因为它们回答的是同一种事（这一行对读面意味着什么），并排读才看得出哪种事件对哪个问题有意义。被否决的做法：①把 95 个变体直接写进 `Views::apply`——`holding.rs` 会超过 400 行，而且把「判类」与「折进去」混在一处；②给 `EventKind` 在 kernel 里加方法——读面的问题不属于 kernel。三个平台上相同：纯函数。
 
