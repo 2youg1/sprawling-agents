@@ -61,7 +61,6 @@ import {
 } from "./c08";
 
 import {
-  BeatMs,
   BuildingSettings,
   CityClosing,
   CitySettings,
@@ -75,8 +74,17 @@ import {
   PreferencePatch,
   PrivacyRequest,
   PromptWrite,
-  Verdict,
 } from "./c09";
+
+export const Verdict = Schema.Union([
+  Schema.Literal("accept"),
+  Schema.Struct({
+    amend: Schema.Struct({
+      text: Schema.String,
+    }),
+  }),
+]).annotate({ identifier: "Verdict" });
+export type Verdict = typeof Verdict.Type;
 
 export const SliceVerdict = Schema.Struct({
   slice: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -463,12 +471,4 @@ export const Hello = Schema.Struct({
   wire_v: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 }).annotate({ identifier: "Hello" });
 export type Hello = typeof Hello.Type;
-
-export const Monitoring = Schema.Union([
-  Schema.Literals(["watch", "watch_summary", "release"]),
-  Schema.Struct({
-    beat: BeatMs,
-  }),
-]).annotate({ identifier: "Monitoring" });
-export type Monitoring = typeof Monitoring.Type;
 

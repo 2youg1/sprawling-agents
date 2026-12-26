@@ -10752,8 +10752,48 @@
     "zh": "列哪些结果"
   },
   "results_city": {
-    "en": "{runs} runs loaded, {rest} omitted. Approval cards count separately. Reconnecting loads only recent endings.",
-    "zh": "已载入 {runs} 个 run，其中 {rest} 个未列出。信箱待批卡片另计。重连时只载入最近结束的 run。"
+    "en": "{runs} runs loaded, {rest} omitted. Approval cards count separately.",
+    "zh": "已加载 {runs} 项任务，{rest} 项未列出。信箱待批卡片另计。"
+  },
+  "results_past": {
+    "en": "Older results",
+    "zh": "更早的结果"
+  },
+  "results_past_done": {
+    "en": "completed",
+    "zh": "已完成"
+  },
+  "results_past_remaining": {
+    "en": "{n} more runs have ended outside this list.",
+    "zh": "还有 {n} 个已结束的任务未载入。"
+  },
+  "results_latest": {
+    "en": "Latest results",
+    "zh": "最新结果"
+  },
+  "results_overview": {
+    "en": "City activity and cost",
+    "zh": "城市活动与费用"
+  },
+  "results_past_status": {
+    "en": "Before #{at} · {shown} of {total} on this page",
+    "zh": "记录 #{at} 前 · 本页 {shown}/{total} 条"
+  },
+  "results_past_latest": {
+    "en": "Back to latest results",
+    "zh": "回到最新结果"
+  },
+  "results_past_empty": {
+    "en": "No results to show on this page. Cancelled runs without a recorded failure stay hidden.",
+    "zh": "本页没有可显示的结果。已取消的任务仅在有失败或中断记录时显示。"
+  },
+  "results_past_end": {
+    "en": "Start of run history",
+    "zh": "已到最早的任务记录"
+  },
+  "results_past_loading": {
+    "en": "Loading earlier results…",
+    "zh": "正在读取历史结果…"
   },
   "results_minutes": {
     "en": "last ten minutes",

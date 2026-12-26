@@ -13,6 +13,7 @@ use super::{Folded, locate};
 struct Oracle {
     entries: BTreeMap<Seq, (String, u64)>,
     runs: BTreeMap<RunId, BTreeSet<Seq>>,
+    freezes: BTreeSet<Seq>,
 }
 
 impl Oracle {
@@ -20,6 +21,7 @@ impl Oracle {
         Oracle {
             entries: BTreeMap::new(),
             runs: BTreeMap::new(),
+            freezes: BTreeSet::new(),
         }
     }
 
@@ -28,6 +30,10 @@ impl Oracle {
             return;
         };
         self.entries.insert(located.seq, (name.to_owned(), offset));
+        self.freezes.remove(&located.seq);
+        if located.frozen && located.run.is_some_and(|run| run != RunId::CITY) {
+            self.freezes.insert(located.seq);
+        }
         if let Some(run) = located.run {
             self.runs.entry(run).or_default().insert(located.seq);
         }
@@ -53,6 +59,7 @@ struct Line {
     offset: u64,
     seq: u64,
     run: Option<String>,
+    frozen: bool,
 }
 
 fn run_names() -> impl Strategy<Value = Option<String>> {
@@ -73,20 +80,24 @@ fn run_id(byte: u8) -> RunId {
 fn lines() -> impl Strategy<Value = Vec<Line>> {
     let seq = prop_oneof![6 => 0u64..12, 1 => 12u64..4000];
     let offset = prop_oneof![8 => 0u64..65536, 1 => (1u64 << 48)..(1u64 << 49)];
-    let line = (0u8..4, offset, seq, run_names()).prop_map(|(seg, offset, seq, run)| Line {
-        seg,
-        offset,
-        seq,
-        run,
-    });
+    let line = (0u8..4, offset, seq, run_names(), any::<bool>()).prop_map(
+        |(seg, offset, seq, run, frozen)| Line {
+            seg,
+            offset,
+            seq,
+            run,
+            frozen,
+        },
+    );
     prop::collection::vec(line, 0..48)
 }
 
 fn body_of(line: &Line) -> Vec<u8> {
-    match &line.run {
-        Some(run) => format!("{{\"seq\":{},\"run\":\"{}\"}}", line.seq, run).into_bytes(),
-        None => format!("{{\"seq\":{}}}", line.seq).into_bytes(),
+    let mut value = serde_json::json!({"seq": line.seq, "run": line.run});
+    if line.frozen {
+        value["kind"] = serde_json::json!("run_frozen");
     }
+    serde_json::to_vec(&value).unwrap()
 }
 
 proptest! {
@@ -136,6 +147,10 @@ proptest! {
         prop_assert_eq!(from_both, ascending);
         for probe in &probes {
             let from = Seq::new(*probe);
+            prop_assert_eq!(
+                folded.freezes_before(from).collect::<Vec<_>>(),
+                oracle.freezes.range(..from).rev().copied().collect::<Vec<_>>()
+            );
             let at_or_after: Vec<Seq> = oracle.entries.range(from..).map(|(seq, _)| *seq).collect();
             prop_assert_eq!(folded.seqs_from(from).collect::<Vec<_>>(), at_or_after.clone());
             prop_assert_eq!(
@@ -153,6 +168,10 @@ proptest! {
                 prop_assert_eq!(
                     folded.run_seqs_before(run, before).collect::<Vec<_>>(),
                     oracle.run_seqs_before(run, before)
+                );
+                prop_assert_eq!(
+                    folded.run_seqs_before(run, before).rev().collect::<Vec<_>>(),
+                    oracle.run_seqs_before(run, before).into_iter().rev().collect::<Vec<_>>()
                 );
             }
         }

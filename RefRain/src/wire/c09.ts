@@ -81,6 +81,12 @@ export const Query = Schema.Union([
     }),
   }),
   Schema.Struct({
+    past_runs: Schema.Struct({
+      before: Seq,
+      limit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    }),
+  }),
+  Schema.Struct({
     history_range: Schema.Struct({
       from: Seq,
       limit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -451,14 +457,4 @@ export const PromptWrite = Schema.Struct({
   step: PromptStep,
 }).annotate({ identifier: "PromptWrite" });
 export type PromptWrite = typeof PromptWrite.Type;
-
-export const Verdict = Schema.Union([
-  Schema.Literal("accept"),
-  Schema.Struct({
-    amend: Schema.Struct({
-      text: Schema.String,
-    }),
-  }),
-]).annotate({ identifier: "Verdict" });
-export type Verdict = typeof Verdict.Type;
 

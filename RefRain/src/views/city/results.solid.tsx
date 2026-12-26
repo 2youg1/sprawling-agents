@@ -17,7 +17,7 @@ import { cityResults, resultsLookOf } from "./results";
 import Look from "./results.look.solid";
 import "./results.solid.css";
 
-function ResultFilter(props: SegmentedProps<ResultTab>) {
+export function ResultFilter(props: SegmentedProps<ResultTab>) {
   function choose(value: string): void {
     const choice = props.options.find((option) => option.value === value);
     if (choice) props.onPick(choice.value);

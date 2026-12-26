@@ -86,7 +86,7 @@ pub use evidence::{EvidenceAnswer, EvidenceItem, EvidenceKind, Picture};
 pub use find::{FIND_MAX, FIND_WALK_MAX, FindAnswer, Walked};
 pub use git_status::{Drift, GitStatusAnswer};
 pub use github::{GithubLoginAnswer, GithubReading};
-pub use history::{HistoryAnswer, HistoryRangeAnswer};
+pub use history::{HistoryAnswer, HistoryRangeAnswer, PAST_RUNS_MAX, PastRunsAnswer};
 pub use hunks::{HunksAnswer, PatchLine, Withheld};
 pub use identity::{IdentityAnswer, StatedIdentity};
 pub use known_hosts::{KnownFace, KnownHost, KnownHostsAnswer};
@@ -167,6 +167,7 @@ pub struct ApprovalsAnswer {
 pub enum Answer {
     History(Box<HistoryAnswer>),
     HistoryRange(Box<HistoryRangeAnswer>),
+    PastRuns(Box<PastRunsAnswer>),
     Sessions(SessionsAnswer),
     Changes(ChangesAnswer),
     Commit(Box<CommitAnswer>),

@@ -70,6 +70,7 @@ import {
 import {
   ModelFiguresAnswer,
   OpenProposalsAnswer,
+  PastRunsAnswer,
   PreferencesAnswer,
   PrefixAnswer,
   PreviewAnswer,
@@ -103,6 +104,9 @@ export const Answer = Schema.Union([
   }),
   Schema.Struct({
     history_range: HistoryRangeAnswer,
+  }),
+  Schema.Struct({
+    past_runs: PastRunsAnswer,
   }),
   Schema.Struct({
     sessions: SessionsAnswer,

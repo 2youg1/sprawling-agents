@@ -73,7 +73,7 @@ export type View =
       readonly item?: ItemLink;
       readonly session?: Seq;
     }
-  | { readonly kind: "city" }
+  | { readonly kind: "city"; readonly resultsBefore?: Seq | null }
   | { readonly kind: "building"; readonly address: Address; readonly section?: "catalog" }
   | { readonly kind: "raise"; readonly address?: Address }
   | { readonly kind: "run"; readonly run: RunId; readonly lens?: RunLens }
@@ -98,7 +98,10 @@ export function toFragment(view: View): string {
       }
       return view.address === MAYOR ? "#/" : `#/talk/${escaped(view.address)}`;
     case "city":
-      return "#/city";
+      if (view.resultsBefore === undefined) return "#/city";
+      return view.resultsBefore === null
+        ? "#/city/results"
+        : `#/city/results/${String(view.resultsBefore)}`;
     case "building":
       return `#/building/${escaped(view.address)}${view.section === "catalog" ? "/catalog" : ""}`;
     case "raise":
@@ -272,6 +275,13 @@ export function fromFragment(raw: string): Option.Option<View> {
     return page(head);
   }
   switch (head) {
+    case "city": {
+      if (tail === "results") return Option.some({ kind: "city", resultsBefore: null });
+      if (!tail.startsWith("results/")) return Option.none();
+      const digits = tail.slice("results/".length);
+      if (!Number.isSafeInteger(Number(digits))) return Option.none();
+      return Option.map(readSeq(digits), (resultsBefore) => ({ kind: "city", resultsBefore }));
+    }
     case "talk":
     case "s":
       return talkIn(tail);

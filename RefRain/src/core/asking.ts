@@ -9,7 +9,7 @@ import { writable } from "./store";
 import type { Readable, Writable } from "./store";
 
 import type { Key } from "./lang";
-import { reachOf, reaches } from "./staleness";
+import { reachOf, reaches, reachesPast } from "./staleness";
 import { Query } from "../wire";
 import type {
   Address,
@@ -78,6 +78,7 @@ interface Held {
 
   staleAt: number;
 
+  pastRuns: ReadonlySet<string> | null;
   asOf: Seq | null;
   acceptedThrough: number;
   inflight: boolean;
@@ -221,6 +222,7 @@ export function createAsking(
       reported: false,
       stale: true,
       staleAt: -1,
+      pastRuns: null,
       asOf: null,
       acceptedThrough: issued,
       inflight: false,
@@ -329,6 +331,8 @@ export function createAsking(
       answer.rounds.turns.some((turn) =>
         turn.notes.some((note) => "waiting" in note && note.waiting.answered == null),
       );
+    slot.pastRuns =
+      "past_runs" in answer ? new Set(answer.past_runs.runs.map((run) => run.run)) : null;
     slot.value.set(answer);
     if (slot.stale && slot.watchers > 0) schedule(key, query, slot);
     release(key, slot);
@@ -342,7 +346,11 @@ export function createAsking(
         const slot = held.get(key);
         const query = parsed.get(key);
         if (slot === undefined || query === undefined) continue;
-        if (!reaches(reach, query, record.run, slot.inflight || slot.awaitingApproval)) continue;
+        const touched =
+          reach === "past_page"
+            ? reachesPast(query, slot, record)
+            : reaches(reach, query, record.run, slot.inflight || slot.awaitingApproval);
+        if (!touched) continue;
         if (slot.asOf !== null && record.seq < slot.asOf) continue;
         slot.stale = true;
         slot.staleAt = Math.max(slot.staleAt, record.seq);

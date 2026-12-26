@@ -10,9 +10,12 @@ import { ui } from "../../ui";
 import Segmented from "../parts/segmented.solid";
 import { storeValue } from "../../core/solid_store";
 
-export type PortProps = Record<never, never>;
+export interface PortProps {
+  readonly held?: Showing | undefined;
+  readonly onPick?: (showing: Showing) => void;
+}
 
-export default function SharedShowing() {
+export default function SharedShowing(props: PortProps) {
   const { prefs, lang } = ui();
   const $lang = storeValue(lang);
   const { held } = prefs;
@@ -22,9 +25,10 @@ export default function SharedShowing() {
       <Segmented
         label={say($lang(), "showing_label")}
         options={SHOWINGS.map((value) => ({ value, label: say($lang(), `showing_${value}`) }))}
-        held={$held().showing}
+        held={props.held ?? $held().showing}
         onPick={(showing: Showing) => {
-          prefs.setShowing(showing);
+          if (props.onPick) props.onPick(showing);
+          else prefs.setShowing(showing);
         }}
       />
     </>

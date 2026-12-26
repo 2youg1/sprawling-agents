@@ -61,6 +61,7 @@ pub enum Reader { Person(Confidential), Resident(Address) }
 - **判定复用 `kernel::ReadVerdict` 的三臂。** `Reader::Resident(b)` 调 `kernel::address::may_read(b, 楼, 规则)`；`Reader::Person(Confidential::Withheld)` 对每栋楼问同一份规则：`confidential = false` 为 `Open`，`true` 为 `Confidential`，读不了为 `RulesUnreadable`；`Reader::Person(Confidential::Included)` 全部 `Open`。规则经 `city::RulesCache` 读，按楼缓存一次导出。碰到的楼全是 `Open` 的行才可见；另外两臂关闭。规则是导出时刻的规则。
 - **凭据扫描仍生效。** 可见的行再过 `kernel::secret::scan`（`storage::hunks` 用的同一个扫描）；命中的行按凭据隐去，只计数，不回显字节。
 - **派生表只从可见行求。** 事件、上下文、run、关键时刻、消息、费用与 checkpoint 全由可见行求出；被隐去的行只进 `withheld`：条数、种类计数、关闭的楼名与原因（`confidential`、`rules_unreadable`）、凭据隐去的条数。这些是明示的元数据披露，不宣称隐藏机密活动的存在；自由文字里转述的秘密，地址规则认不出来。
+- `playback::walk` 向存储索引交回已读记录的序号、run 和冻结标记。这个标记只为账本定位服务，不进入回放表格。
 - **不认识的可忽略行**（更新的写者、`ig:true`）只给 seq，列进 `unknown`，载荷一字不出；它们没有可读的 run 与地址，所以 seq 在区间内就列出，不论 `--run`/`--building`。
 
 **bundle 的内容**（`playback::document`，字段按下面的次序写出）：

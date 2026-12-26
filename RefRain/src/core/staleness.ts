@@ -3,11 +3,17 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-import type { EventKind, Query } from "../wire";
+import type { EventKind, EventRecord, Query, Seq } from "../wire";
 
-export type Reach = "every" | "none" | "same_run" | "newest_page" | "pending_approval" | "worktree";
+export type Reach =
+  "every" | "none" | "same_run" | "newest_page" | "pending_approval" | "worktree" | "past_page";
 
-export function reaches(reach: Reach, query: Query, run: string, mayWait = false): boolean {
+export function reaches(
+  reach: Exclude<Reach, "past_page">,
+  query: Query,
+  run: string,
+  mayWait = false,
+): boolean {
   switch (reach) {
     case "every":
       return true;
@@ -29,6 +35,25 @@ export function reaches(reach: Reach, query: Query, run: string, mayWait = false
     case "worktree":
       return typeof query === "object" && "changes" in query && query.changes.head == null;
   }
+}
+
+export function reachesPast(
+  query: Query,
+  page: {
+    readonly asOf: Seq | null;
+    readonly inflight: boolean;
+    readonly pastRuns: ReadonlySet<string> | null;
+  },
+  record: EventRecord,
+): boolean {
+  if (typeof query !== "object" || !("past_runs" in query)) return false;
+  const before = query.past_runs.before;
+  if (page.pastRuns === null) return page.inflight;
+  return (
+    (page.inflight && (page.asOf === null || page.asOf < before)) ||
+    page.pastRuns.has(record.run) ||
+    (record.kind === "run_frozen" && record.seq < before)
+  );
 }
 
 function reached(moved: boolean): Reach {
@@ -89,6 +114,8 @@ const LAYERS_MOVED: ReadonlySet<EventKind> = new Set<EventKind>([
 
 export function reachOf(name: string, kind: EventKind): Reach {
   switch (name) {
+    case "past_runs":
+      return "past_page";
     case "city_view":
     case "metrics":
     case "history":

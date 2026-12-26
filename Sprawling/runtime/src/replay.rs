@@ -75,10 +75,7 @@ pub fn fold_ledger_dir(
         match check.advance(raw).map_err(|fault| fault.into_ax(line_no))? {
             CheckedLine::Known(record) => {
                 each(&record)?;
-                Ok(Some(Located {
-                    seq: record.seq(),
-                    run: Some(record.run()),
-                }))
+                Ok(Some(Located::from(&record)))
             }
             CheckedLine::IgnoredUnknown(_) => Ok(None),
         }

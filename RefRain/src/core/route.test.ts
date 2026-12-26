@@ -48,6 +48,22 @@ describe("route", () => {
 });
 
 describe("deep links", () => {
+  test("a page of results can be revisited after inspecting an older run", () => {
+    for (const [fragment, before] of [
+      ["#/city/results", null],
+      ["#/city/results/27", Seq.make(27)],
+      ["#/city/results/0", Seq.make(0)],
+    ] as const) {
+      const view = { kind: "city", resultsBefore: before } as const;
+      expect(fromFragment(fragment)).toEqual(Option.some(view));
+      expect(toFragment(view)).toEqual(fragment);
+    }
+    for (const tail of ["", "-1", "2x", "1.2", "7/8", "9007199254740993"]) {
+      expect(Option.isNone(fromFragment(`#/city/results/${tail}`))).toBe(true);
+    }
+    expect(toFragment({ kind: "city" })).toEqual("#/city");
+  });
+
   test("a call and a document version are spelled after the conversation they open beside", () => {
     expect([
       toFragment({ kind: "talk", address: parser, item: call }),

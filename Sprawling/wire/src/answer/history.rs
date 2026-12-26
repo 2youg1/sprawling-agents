@@ -24,3 +24,13 @@ pub struct HistoryRangeAnswer {
 
     pub next: Option<Seq>,
 }
+
+pub const PAST_RUNS_MAX: u32 = 16;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PastRunsAnswer {
+    pub before: Seq,
+    pub runs: Vec<super::RunSummary>,
+    pub earlier: Option<Seq>,
+}

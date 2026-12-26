@@ -6,7 +6,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use kernel::{RunId, Seq};
+use kernel::{EventKind, EventRecord, RunId, Seq};
 
 mod entries;
 use entries::{Entries, Seqs};
@@ -16,6 +16,7 @@ pub(crate) struct Folded {
     pub(crate) scanned: BTreeMap<String, u64>,
     entries: Entries,
     runs: RunTable,
+    freezes: Vec<Seq>,
 }
 
 impl Folded {
@@ -24,6 +25,7 @@ impl Folded {
             scanned: BTreeMap::new(),
             entries: Entries::empty(),
             runs: RunTable::empty(),
+            freezes: Vec::new(),
         }
     }
 
@@ -52,6 +54,18 @@ impl Folded {
     }
 
     pub(crate) fn insert_located(&mut self, name: &str, offset: u64, located: Located) {
+        let freeze = located.frozen && located.run.is_some_and(|run| run != RunId::CITY);
+        if self.freezes.last().is_some_and(|last| *last >= located.seq) {
+            match (self.freezes.binary_search(&located.seq), freeze) {
+                (Ok(at), false) => {
+                    self.freezes.remove(at);
+                }
+                (Err(at), true) => self.freezes.insert(at, located.seq),
+                _ => {}
+            }
+        } else if freeze {
+            self.freezes.push(located.seq);
+        }
         self.entries.insert(located.seq, name, offset);
         if let Some(run) = located.run {
             self.runs.add(run, located.seq);
@@ -62,11 +76,16 @@ impl Folded {
         self.entries.loc_of(seq)
     }
 
+    pub(crate) fn freezes_before(&self, before: Seq) -> impl Iterator<Item = Seq> {
+        let end = self.freezes.partition_point(|seq| *seq < before);
+        self.freezes.iter().take(end).rev().copied()
+    }
+
     pub(crate) fn run_seqs_before(
         &self,
         run: RunId,
         before: Option<Seq>,
-    ) -> impl Iterator<Item = Seq> {
+    ) -> impl DoubleEndedIterator<Item = Seq> {
         self.runs.seqs_before(run, before)
     }
 
@@ -133,7 +152,7 @@ impl RunTable {
         }
     }
 
-    fn seqs_before(&self, run: RunId, before: Option<Seq>) -> impl Iterator<Item = Seq> {
+    fn seqs_before(&self, run: RunId, before: Option<Seq>) -> impl DoubleEndedIterator<Item = Seq> {
         let spans: &[Span] = match self
             .runs
             .binary_search_by(|held| held.run.cmp(&run))
@@ -224,6 +243,17 @@ pub struct Located {
     pub seq: Seq,
 
     pub run: Option<RunId>,
+    pub frozen: bool,
+}
+
+impl From<&EventRecord> for Located {
+    fn from(record: &EventRecord) -> Self {
+        Self {
+            seq: record.seq(),
+            run: Some(record.run()),
+            frozen: record.kind() == EventKind::RunFrozen,
+        }
+    }
 }
 
 pub(crate) fn locate(line: &[u8]) -> Option<Located> {
@@ -233,7 +263,8 @@ pub(crate) fn locate(line: &[u8]) -> Option<Located> {
         .get("run")
         .and_then(serde_json::Value::as_str)
         .and_then(|raw| RunId::parse(raw).ok());
-    Some(Located { seq, run })
+    let frozen = value.get("kind").and_then(serde_json::Value::as_str) == Some("run_frozen");
+    Some(Located { seq, run, frozen })
 }
 
 #[cfg(test)]

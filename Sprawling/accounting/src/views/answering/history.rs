@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 // Copyright (c) 2026 2youg1 and the sprawling contributors
 
-use kernel::{AxCode, AxError, EventRecord, UsdMicros};
+use kernel::{AxCode, AxError, EventKind, EventRecord, RunId, Seq, UsdMicros};
+use storage::{LedgerIndex, LineReader, StorageError};
 
 use super::super::holding::Views;
 use crate::views::lines::summarize;
@@ -169,12 +170,65 @@ impl LedgerAsk {
         Ok(wire::HistoryAnswer { records, earlier })
     }
 
-    pub(in crate::views) fn recalled(
+    pub(in crate::views) fn past_runs(
         &self,
-        run: kernel::RunId,
+        before: Seq,
+        limit: u32,
+    ) -> Result<wire::PastRunsAnswer, AxError> {
+        let (index, dir) = self.indexed().map_err(StorageError::into_ax)?;
+        let mut reader = index.reader(&dir);
+        let want = usize::try_from(limit.clamp(1, wire::PAST_RUNS_MAX)).unwrap_or(1);
+        if self.as_of > Seq::FIRST
+            && index
+                .tail_seq()
+                .is_none_or(|at| at.value().saturating_add(1) < self.as_of.value())
+        {
+            return Err(missing_history(self.as_of));
+        }
+        let mut freezes = index.freezes_before(self.before(Some(before)));
+        let mut runs = Vec::with_capacity(want);
+        let mut last = None;
+        for seq in freezes.by_ref().take(want) {
+            let record = self.checked_line(&mut reader, seq)?;
+            if record.kind() != EventKind::RunFrozen || record.run() == RunId::CITY {
+                return Err(missing_history(seq));
+            }
+            let summary = self.recall(&index, &mut reader, record.run())?;
+            if !summary.frozen || summary.outcome.as_ref().map(|end| end.seq) != Some(seq) {
+                return Err(missing_history(seq));
+            }
+            runs.push(summary);
+            last = Some(seq);
+        }
+        let earlier = freezes.next().and(last);
+        Ok(wire::PastRunsAnswer {
+            before,
+            runs,
+            earlier,
+        })
+    }
+
+    pub(in crate::views) fn recalled(&self, run: RunId) -> Result<wire::RunSummary, AxError> {
+        let (index, dir) = self.indexed().map_err(StorageError::into_ax)?;
+        self.recall(&index, &mut index.reader(&dir), run)
+    }
+
+    pub(in crate::views) fn recalled_bill(&self, run: RunId) -> Result<UsdMicros, AxError> {
+        let (index, dir) = self.indexed().map_err(StorageError::into_ax)?;
+        let mut alone = storage::Attribution::new();
+        self.fold_recalled(&index, &mut index.reader(&dir), run, |record| {
+            alone.apply(record)
+        })?;
+        Ok(alone.billed_to(&run).unwrap_or_default())
+    }
+    fn recall(
+        &self,
+        index: &LedgerIndex,
+        reader: &mut LineReader<'_>,
+        run: RunId,
     ) -> Result<wire::RunSummary, AxError> {
         let mut alone = storage::HotView::new();
-        self.fold_recalled(run, |record| alone.apply(record))?;
+        self.fold_recalled(index, reader, run, |record| alone.apply(record))?;
         alone
             .get(&run)
             .map(|hot| summarize(run, hot))
@@ -190,26 +244,29 @@ impl LedgerAsk {
             })
     }
 
-    pub(in crate::views) fn recalled_bill(&self, run: kernel::RunId) -> Result<UsdMicros, AxError> {
-        let mut alone = storage::Attribution::new();
-        self.fold_recalled(run, |record| alone.apply(record))?;
-        Ok(alone.billed_to(&run).unwrap_or_default())
-    }
-
     fn fold_recalled(
         &self,
-        run: kernel::RunId,
-        mut apply: impl FnMut(&EventRecord) -> Result<(), storage::StorageError>,
+        index: &LedgerIndex,
+        reader: &mut LineReader<'_>,
+        run: RunId,
+        mut apply: impl FnMut(&EventRecord) -> Result<(), StorageError>,
     ) -> Result<(), AxError> {
-        let (index, dir) = self.indexed().map_err(storage::StorageError::into_ax)?;
-        let mut oldest_first: Vec<kernel::Seq> =
-            index.run_seqs_before(run, Some(self.as_of)).collect();
-        oldest_first.reverse();
-        let mut reader = index.reader(&dir);
-        for seq in oldest_first {
-            let record = self.checked_run_line(&mut reader, seq, run)?;
-            apply(&record).map_err(storage::StorageError::into_ax)?;
+        for seq in index.run_seqs_before(run, Some(self.as_of)).rev() {
+            let record = self.checked_run_line(reader, seq, run)?;
+            apply(&record).map_err(StorageError::into_ax)?;
         }
         Ok(())
     }
+}
+
+fn missing_history(seq: Seq) -> AxError {
+    AxError::failure(
+        AxCode::WireMismatch,
+        "read a past run",
+        format!(
+            "the ledger and its index disagree near record {}",
+            seq.value()
+        ),
+    )
+    .with_recovery("reload the ledger index before reading these runs again")
 }

@@ -12,13 +12,14 @@ import { cityIsShut, CITY } from "../core/scope";
 import { RELEASE_ALL } from "../core/slash";
 import { storeValue } from "../core/solid_store";
 import { ui } from "../ui";
-import type { Address } from "../wire";
+import type { Address, Seq } from "../wire";
 import AskMayor from "./city/ask_mayor.solid";
 import Bar from "./city/bar.solid";
 import { legendOf } from "./city/legend";
 import Legend from "./city/legend.look.solid";
 import Panel from "./city/panel.solid";
 import Results from "./city/results.solid";
+import PastResults, { PastStart } from "./city/past.solid";
 import Skyline from "./city/skyline.solid";
 import Table from "./city/table.solid";
 import Button from "./parts/button.solid";
@@ -37,6 +38,7 @@ const WAITING = "…";
 
 export interface CityPageProps {
   readonly rank?: Rank | undefined;
+  readonly resultsBefore?: Seq | null | undefined;
 }
 
 export default function CityPage(props: CityPageProps) {
@@ -45,6 +47,10 @@ export default function CityPage(props: CityPageProps) {
   const belief = storeValue(u.conn.belief);
   const answer = storeValue(u.conn.asking.ask(QUERIES.city));
   const prefs = storeValue(u.prefs.held);
+  const showing = () => (props.resultsBefore === undefined ? prefs().showing : "results");
+  const past = createMemo(() =>
+    props.resultsBefore == null ? null : { before: props.resultsBefore },
+  );
   const [picked, setPicked] = createSignal<Address | null>(null);
   const [view, setView] = createSignal<(typeof VIEWS)[number]>("table");
 
@@ -60,6 +66,7 @@ export default function CityPage(props: CityPageProps) {
     return held.kind === "unavailable" ? held : undefined;
   };
   const pickedCity = () => {
+    if (showing() === "results") return undefined;
     const current = city();
     const addr = picked();
     return current && addr ? { city: current, addr } : undefined;
@@ -71,7 +78,7 @@ export default function CityPage(props: CityPageProps) {
     return held?.buildings.length ? held : undefined;
   };
 
-  return (
+  const latest = () => (
     <Page
       title={belief().city ?? say(lang(), "nav_city")}
       rank={props.rank}
@@ -85,20 +92,31 @@ export default function CityPage(props: CityPageProps) {
         />
       }
     >
-      <Bar />
+      <Show when={showing() === "results"} fallback={<Bar />}>
+        <details class="text-note text-text-quiet">
+          <summary class="cursor-pointer transition-colors ease-leave hover:text-text hover:ease-arrive">
+            {say(lang(), "results_overview")}
+          </summary>
+          <div class="mt-snug">
+            <Bar />
+          </div>
+        </details>
+      </Show>
       <div class="grid grid-cols-11 items-start gap-x-gutter gap-y-wide narrow:grid-cols-1 narrow:pb-above-rail">
         <section
           class={[
             "flex min-w-0 flex-col gap-base narrow:col-span-full",
             pickedCity() ? "col-[1/9]" : "col-[1/12]",
           ]}
-          aria-label={say(lang(), "city_buildings")}
+          aria-label={say(lang(), showing() === "results" ? "showing_results" : "city_buildings")}
         >
           <div class="flex flex-wrap items-center justify-between gap-base">
-            <h2 class="text-note text-text-faint">{say(lang(), "city_buildings")}</h2>
+            <h2 class="text-note text-text-faint">
+              {say(lang(), showing() === "results" ? "results_latest" : "city_buildings")}
+            </h2>
             <div class="flex flex-wrap items-center gap-base">
               <WorkspaceNav />
-              <Show when={prefs().showing !== "results"}>
+              <Show when={showing() !== "results"}>
                 <Segmented
                   label={say(lang(), "city_view")}
                   options={VIEWS.map((value) => ({
@@ -109,12 +127,25 @@ export default function CityPage(props: CityPageProps) {
                   onPick={setView}
                 />
               </Show>
-              <Showing />
+              <Showing
+                held={showing()}
+                onPick={(value) => {
+                  u.prefs.setShowing(value);
+                  if (props.resultsBefore !== undefined && value === "whole")
+                    u.go({ kind: "city" });
+                }}
+              />
             </div>
           </div>
           <Switch fallback={<EmptyState missing="city_no_buildings" action={<AskMayor />} />}>
-            <Match when={prefs().showing === "results"}>
+            <Match when={showing() === "results"}>
               <Results />
+              <PastStart city={city()} />
+              <Show when={unavailable()}>
+                {(lost) => (
+                  <Unanswered query={lost().query} reason={lost().reason} asked={QUERIES.city} />
+                )}
+              </Show>
             </Match>
             <Match when={unavailable()}>
               {(lost) => <Unanswered query={lost().query} asked={QUERIES.city} />}
@@ -155,12 +186,17 @@ export default function CityPage(props: CityPageProps) {
             </aside>
           )}
         </Show>
-        <Show when={prefs().showing !== "results" && board().runs.length > 0}>
+        <Show when={showing() !== "results" && board().runs.length > 0}>
           <div class="col-[1/12] min-w-0 narrow:col-span-full">
             <Board runs={board().runs} now={board().now} level={2} />
           </div>
         </Show>
       </div>
     </Page>
+  );
+  return (
+    <Show when={past()} fallback={latest()}>
+      {(at) => <PastResults before={at().before} recent={city()?.runs ?? []} />}
+    </Show>
   );
 }

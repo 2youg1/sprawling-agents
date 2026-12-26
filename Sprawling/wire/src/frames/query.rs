@@ -26,6 +26,11 @@ pub enum Query {
         limit: u32,
     },
 
+    PastRuns {
+        before: Seq,
+        limit: u32,
+    },
+
     HistoryRange {
         from: Seq,
         to: Seq,

@@ -210,6 +210,12 @@ pub enum Prepared {
         before: Option<kernel::Seq>,
     },
 
+    PastRuns {
+        ledger: LedgerAsk,
+        before: Seq,
+        limit: u32,
+    },
+
     Recalled {
         ledger: LedgerAsk,
         run: RunId,
@@ -316,6 +322,16 @@ impl Prepared {
                 Err(_) => unavailable(format!("Evidence({run})")),
             },
 
+            Self::PastRuns {
+                ledger,
+                before,
+                limit,
+            } => match ledger.past_runs(before, limit) {
+                Ok(page) => wire::Answer::PastRuns(Box::new(page)),
+                Err(stopped) => {
+                    unavailable_because(format!("PastRuns({})", before.value()), &stopped)
+                }
+            },
             Self::Recalled { ledger, run } => match ledger.recalled(run) {
                 Ok(summary) => wire::Answer::Run(Some(Box::new(summary))),
                 Err(stopped) => unavailable_because(format!("RunView({run})"), &stopped),
