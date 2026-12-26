@@ -6,9 +6,9 @@
 use kernel::{Address, AxCode, AxError, Locator, Payload, TimeMs, Version};
 use serde::{Deserialize, Serialize};
 
-use crate::fanin::{Artifact, Claim};
+use crate::fanin::{Artifact, Claim, FanIn};
 use crate::inbox::Signal;
-use crate::workshop::NodeId;
+use crate::workshop::{NodeId, Underway};
 use kernel::event::record::{SignalId, SignalKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +54,26 @@ impl Handback {
         }
     }
 
+    #[must_use]
+    pub fn in_workshop(mut self, workshop: Option<&Underway>, joined: Option<&FanIn>) -> Self {
+        if let (Self::Stopped { claim, because }, Some(graph)) = (&mut self, workshop) {
+            let done = joined
+                .into_iter()
+                .flat_map(FanIn::artifacts)
+                .map(Artifact::node)
+                .collect();
+            for node in graph.waiting_for(claim.node(), &done) {
+                because.push_str(&format!(
+                    "\n{} waits for {} (owner: {}).",
+                    node.id().as_str(),
+                    claim.node().as_str(),
+                    node.owner()
+                ));
+            }
+        }
+        self
+    }
+
     pub fn signal(&self, id: SignalId, to: Address, at: TimeMs) -> Result<Signal, AxError> {
         let body = match self {
             Handback::Finished(artifact) => HandbackBody::Finished {
@@ -71,8 +91,9 @@ impl Handback {
                 at: claim.at().clone(),
                 because: because.clone(),
                 text: format!(
-                    "{} did not finish the work you handed down: {because}",
-                    self.by()
+                    "{} did not finish the work you handed down: {because}\nAccount: {}",
+                    self.by(),
+                    claim.at()
                 ),
             },
         };

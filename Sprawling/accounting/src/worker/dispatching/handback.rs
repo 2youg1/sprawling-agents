@@ -64,11 +64,16 @@ recovery: {}
             digest,
             by.to_owned(),
         );
-        let signal = collab::Handback::unstarted(claim, refusal).signal(
-            SignalId::parse(&format!("handback-{asker}-{place}"))?,
-            parent.clone(),
-            self.clock.now()?,
-        )?;
+        let signal = collab::Handback::unstarted(claim, refusal)
+            .in_workshop(
+                self.collaborating.workshops.get(parent),
+                self.collaborating.joins.get(parent),
+            )
+            .signal(
+                SignalId::parse(&format!("handback-{asker}-{place}"))?,
+                parent.clone(),
+                self.clock.now()?,
+            )?;
         self.record_for(
             asker,
             effect::Line {
@@ -115,11 +120,16 @@ recovery: {}
             matches!(child.completion, kernel::Completion::Done(_)),
             CITY_VERIFIER,
         );
-        let signal = back.signal(
-            kernel::event::record::SignalId::parse(&format!("handback-{}", child.run))?,
-            parent.clone(),
-            self.clock.now()?,
-        )?;
+        let signal = back
+            .in_workshop(
+                self.collaborating.workshops.get(parent),
+                self.collaborating.joins.get(parent),
+            )
+            .signal(
+                kernel::event::record::SignalId::parse(&format!("handback-{}", child.run))?,
+                parent.clone(),
+                self.clock.now()?,
+            )?;
 
         self.record_for(
             child.run,

@@ -54,3 +54,40 @@ fn a_refused_ask_in_the_middle_of_hand_next_counts_nothing_as_handed() {
     assert_eq!(err.code(), &AxCode::CrossBuildingDenied);
     assert_eq!(underway.handed(), &BTreeSet::new());
 }
+
+#[test]
+fn waiting_names_only_direct_unfinished_dependents_that_have_not_been_handed_down() {
+    let id = |raw: &str| NodeId::parse(raw).unwrap();
+    let graph = Underway::new(
+        Workshop::new(vec![
+            node("source", &[]),
+            node("other", &[]),
+            node("first", &["source"]),
+            node("second", &["source", "other"]),
+            node("downstream", &["first"]),
+            node("started", &["source"]),
+            node("done", &["source"]),
+        ])
+        .unwrap(),
+        [id("source"), id("started")].into(),
+        crate::DelegateDesk::new(
+            kernel::Depth::Root,
+            Address::parse("lab").unwrap(),
+            crate::StartCheck::new(|_room: &Address| Ok(())),
+        ),
+    );
+    let source = id("source");
+    let done = id("done");
+    let held = graph.handed().clone();
+    let waiting = graph.waiting_for(&source, &[&done].into());
+    assert_eq!(
+        waiting
+            .iter()
+            .map(|node| node.id().as_str())
+            .collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+    assert!(graph.waiting_for(&id("other"), &BTreeSet::new()).is_empty());
+    assert!(graph.waiting_for(&source, &[&source].into()).is_empty());
+    assert_eq!(graph.handed(), &held);
+}

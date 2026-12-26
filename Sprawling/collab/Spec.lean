@@ -138,6 +138,7 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 - 父拿得到子的结果，经房间的 Inbox：回程走一件 `thread` 类的 `Signal`，父房间有 run 在读，信在它下一个安全点进它借来的队列，由 `pull` 读到；没有，信留在房间队列里，装配层在这个房间的图删去之后才为它敲门（`Sprawling/accounting/src/worker/settling/landing/discharging.rs` 的 `discharge`）：还有节点在外时每个节点各自回程，图汇合时叫醒一次，父 run 读到的是全部结果，而不是每回一个节点就开一跑。父房间没有图（单个 `delegate`）时，每次回程都敲门。`status.signals_pending` 自动报数。
 - 城市做验证者，不是子自己：`Claim::verified` 拒生产者自验，而 `Completion::Done(Evidence)` 是城市观察到的事实。
 - 一个拒不是一个错误：`of` 把 `verified` 的 `Err` 收成 `Stopped`，`because` 携拒词原文，因为在这条路上它是一个结果。不新增 EventKind：回程落在 `signal_enqueued` 里。
+- `Handback::in_workshop` 交回停下的节点时保留拒词，在后面逐行列出直接等它的未派节点和合同上的负责人。只看当前父房间的图和汇合集。图须已派出该节点，汇合尚未收下它。已派、已汇合的下游以及间接依赖都不列。拒词同时到达父房间的信和人的回合读面，两边不各猜一份。信的正文另给出可按楼规读取的内容块位置。开不起来的子房间也循此路。图的状态、敲门和派活时机沿用 `spec/Workshop.lean` 的 `vectorStopped`。
 - `from_signal`：不是 handback 的信号答 `None`，是 handback 而读不出的答 `E_WIRE_MISMATCH`，因为两者若都答 `None`，「子停了」与「这一行本 build 读不懂」在父那里就是同一种沉默；记下的验证者是生产者本人的那一行答 `Claim::verified` 自己的拒绝（`E_EVIDENCE_MISSING`），读回与写出过同一扇门。载荷的键住内部标签枚举 `HandbackBody`，写读两端同经它。
 - 它不叫 `Verified`：本 crate 已有 `pr::Verified`，一个概念一个名字；两个同名项一出现，rustc 的诊断就不再剪短路径，读者从报错里也分不清是哪一个。
 

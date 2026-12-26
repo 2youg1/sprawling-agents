@@ -196,3 +196,48 @@ fn vector_failed_hands_nothing_after_the_parent_fails() {
             .contains_key(&Address::parse(PARENT).unwrap())
     );
 }
+
+#[test]
+fn a_stopped_branch_names_what_waits_for_it_and_who_can_intervene() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut worker, ledger, _provider) = laid_out(dir.path(), &["n2"], Arc::new(|_| {}));
+    worker.land_the_rest().unwrap();
+    assert_eq!(joined(&worker), 2);
+    let order = handed(&ledger);
+    assert_eq!(order.len(), 3, "{order:?}");
+    assert!(!order.iter().any(|node| node == "lab/n4"));
+
+    let verified = runtime::replay::verify_ledger_dir(&ledger).unwrap();
+    let back = verified
+        .lines()
+        .iter()
+        .filter_map(|line| match line {
+            runtime::replay::VerifiedLine::Known { record, .. }
+                if record.kind() == kernel::EventKind::SignalEnqueued =>
+            {
+                Some(collab::Signal::from_payload(record.data()).unwrap())
+            }
+            runtime::replay::VerifiedLine::Known { .. }
+            | runtime::replay::VerifiedLine::IgnoredUnknown { .. } => None,
+        })
+        .find(|signal| signal.from() == "lab/n2")
+        .unwrap();
+    let Some(collab::Handback::Stopped { claim, because }) =
+        collab::Handback::from_signal(&back).unwrap()
+    else {
+        panic!("a stopped node cannot become a result")
+    };
+    let text = back.payload().as_map()["text"].as_str().unwrap();
+    assert!(because.contains("lab/n4 waits for lab/n2"), "{because}");
+    assert!(because.contains("owner: lab/room1"), "{because}");
+    assert!(text.contains(&because), "{text}");
+    assert!(text.contains("owner: lab/room1"), "{text}");
+    assert!(text.contains(&claim.at().to_string()), "{text}");
+    assert!(!text.contains("lab/n3"), "{text}");
+    assert!(
+        worker
+            .collaborating
+            .workshops
+            .contains_key(&Address::parse(PARENT).unwrap())
+    );
+}

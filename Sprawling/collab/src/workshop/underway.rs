@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use kernel::{AxCode, AxError, DelegateKind};
 
-use super::{NodeId, Workshop};
+use super::{NodeContract, NodeId, Workshop};
 use crate::delegate_tool::{DelegateDesk, Delegated};
 
 #[derive(Debug)]
@@ -70,6 +70,25 @@ impl Underway {
             })?;
         }
         Ok(())
+    }
+
+    pub(crate) fn waiting_for(
+        &self,
+        stopped: &NodeId,
+        done: &BTreeSet<&NodeId>,
+    ) -> Vec<&NodeContract> {
+        if !self.handed.contains(stopped) || done.contains(stopped) {
+            return Vec::new();
+        }
+        self.workshop
+            .nodes
+            .values()
+            .filter(|node| {
+                !self.handed.contains(node.id())
+                    && !done.contains(node.id())
+                    && node.depends_on().any(|need| need == stopped)
+            })
+            .collect()
     }
 
     #[must_use]

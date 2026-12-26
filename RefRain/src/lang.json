@@ -12136,8 +12136,8 @@
     "zh": "交回："
   },
   "talk_handback_finished": {
-    "en": "finished (verified by {by})",
-    "zh": "完成（由 {by} 验证）"
+    "en": "run finished (confirmed by {by})",
+    "zh": "运行结束（由 {by} 确认）"
   },
   "talk_handback_stopped": {
     "en": "stopped, because {because}",
