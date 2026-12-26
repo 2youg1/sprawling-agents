@@ -9,6 +9,20 @@ use crate::worker::*;
 
 #[test]
 fn a_merge_the_history_refused_leaves_the_building_where_it_was() {
+    review_interrupted_at("pr_merged", true);
+}
+
+#[test]
+fn a_failed_review_receipt_cannot_authorize_a_merge() {
+    review_interrupted_at("pending_admission", true);
+}
+
+#[test]
+fn a_failed_rejection_receipt_keeps_the_request_open() {
+    review_interrupted_at("reviewed_commit", false);
+}
+
+fn review_interrupted_at(marker: &'static str, passed: bool) {
     let dir = tempfile::tempdir().unwrap();
     let report = crate::worker::fixture::init_city(dir.path()).unwrap();
     let building = dir.path().join("lab");
@@ -86,14 +100,14 @@ fn a_merge_the_history_refused_leaves_the_building_where_it_was() {
                 "checking",
                 "tu_3",
                 "pr",
-                serde_json::json!({ "action": "check", "branch": branch, "passed": true }),
+                serde_json::json!({ "action": "check", "branch": branch, "passed": passed }),
             ),
             completion("checked", None),
         ],
     );
     let fs = storage::FaultFs::new(storage::FaultPlan {
         cut_at_op: None,
-        cut_on_write: Some("pr_merged"),
+        cut_on_write: Some(marker),
         torn_tail: storage::TornTail::None,
     });
     let opened = storage::JsonlLedger::open_faulty(
@@ -153,7 +167,14 @@ fn a_merge_the_history_refused_leaves_the_building_where_it_was() {
          on what it had"
     );
     assert!(
+        checker
+            .collaborating
+            .requests
+            .iter()
+            .any(|request| request.branch == branch)
+    );
+    assert!(
         outcome.is_err(),
-        "a merge whose line the history refused must not report success"
+        "a review whose line the history refused must not report success"
     );
 }

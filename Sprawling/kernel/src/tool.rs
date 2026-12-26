@@ -228,7 +228,46 @@ pub struct ToolCall {
     pub args: Payload,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckTarget {
+    Work,
+    Candidate(crate::GitOid),
+}
+
+impl CheckTarget {
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        if text == "work" {
+            Some(Self::Work)
+        } else {
+            crate::GitOid::parse(text).map(Self::Candidate)
+        }
+    }
+}
+
+impl std::fmt::Display for CheckTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Work => f.write_str("work"),
+            Self::Candidate(oid) => oid.fmt(f),
+        }
+    }
+}
+
 impl ToolCall {
+    pub fn check_target(&self) -> Result<Option<CheckTarget>, AxError> {
+        if self.name.as_str() != ToolName::EXEC {
+            return Ok(None);
+        }
+        let Some(target) = self.args.as_map().get("check") else {
+            return Ok(None);
+        };
+        target.as_str().and_then(CheckTarget::parse).map(Some).ok_or_else(|| {
+            AxError::failure(AxCode::InvalidArgs, "read the target of a check", "exec.check")
+                .with_recovery("omit check for ordinary commands, use work for your own tests, or the full commit from pr list for a review")
+        })
+    }
+
     pub fn action(&self) -> Result<Vec<u8>, AxError> {
         let mut action = self.name.as_str().as_bytes().to_vec();
         let args = serde_json::to_string(&self.args).map_err(|err| {

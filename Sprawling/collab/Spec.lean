@@ -166,9 +166,13 @@ Signal、Inbox、Steer、Workshop、NodeContract、fan-in、Artifact、arbitrati
 
 **`collab::pr_tool`**（形状 4 适配器）。`OpenRequest { node, project, implementer, branch, commit }` 与它的 `payload`、`from_payload`、`merged_payload`、`rejected_payload`；`MergedRequest` 是 `pr_merged` 的键（`project` 定位实现方的私有仓库，`reviewed_commit` 被审的、`commit` 落地的、`verified_by`、flatten 的 `CommitAttribution`）；`RejectedRequest` 是 `pr_rejected` 的键（flatten 的 `request`、`by`、`why`）；`PrEffect::{Opened, Merged, Rejected}`；`PrDesk::new(who, room, branch, node, open)`；三个 action：`open`、`list`、`check`。
 
-- 验证与 merge 是一次调用的两个结果：一个 `Verified` 而无人 merge 的请求是第三种要人去追的状态，而 merge 就是「验证通过」的含义；拒绝是同一次调用的另一个结果（`passed: false` 携 `why`）。
+- 同一次运行只能通过 `pr open` 提交一次本项目的工作。其他项目的同名分支不阻止本项目提交。
+- `pr list` 的每条请求返回 `project` 与 `commit`。记账线程用 `PrDesk::bind_reader` 按楼的读取边界限定列表与评审。运行开始时的可读请求里有重名分支的，`pr check` 必须带上列表中的 `project`，且只能由目标项目内的另一居民评审，即使其中一条已经提交评审。无重名时可只用 `branch`，仍可跨项目评审。指定了项目就只核对该项目。评审回执也写明项目。分支更新后，同名分支上的检查须指向新提交。选择 `tested` 的检查者把该值作为 `exec.check` 声明所测的对象。
+
+- `pr check` 一次调用提交评审，检查者不用再发合并命令。通过验证后排入合并处理，答复写 `status = pending_admission`、`verified_by` 与 `reviewed_commit`。拒绝时写 `status = rejected`、`why` 与 `reviewed_commit`。两种答复都保留布尔字段 `merged = false`，因为调用当时尚未合并。同一请求交过评审就从本次 run 的待审列表移走，不能再投第二次。
+- 收到 `pr open` 的等待答复后，后续驱动错误或取消仍会尝试保存这份提议。评审另行结算。模型驱动以 `Done` 或 `Limit` 冻结后才按已经提交的表决判准入和落地。空答和截断不产生评审。驱动出错或以 `Cancelled` 冻结时舍弃本次暂存的评审，已有候选仍待审。只有 `pr_merged` 确认合并，`pr_rejected` 给出拒因，分支更新时新的 `pr_opened` 指向下一次要看的提交。
 - typestate 是走过的：`check` 内部真的造 `Claim`、`verified(true, self.who)`、`Pr::open(..).verified(&artifact)`，实现者不自测被检查两次：工具先拒（`E_GATE_DENIED`），类型再拒。
-- 同一项目与分支的新 `pr_opened` 替换待审提交；并发评审只对仍在等待的那个提交生效。被判的是一个 commit 而不是一条分支：`OpenRequest.commit` 记下开请求那一刻分支站在哪里，Artifact 的 digest 由它派生，看过一个 commit 的人没有为后一个背书。`pr_merged` 同时携被审的与落地的两个 commit，一个键装两个事实，Ledger 的链就断在 merge 这一步；`merged_payload` 是这一行唯一的成形处。
+- `MergedRequest::closes` 在 Standing 与 Playback 两处按项目、分支和被审提交匹配合并。旧记录缺少 `reviewed_commit` 时按项目和分支匹配。同一项目与分支的新 `pr_opened` 替换待审提交。并发评审只对仍在等待的那个提交生效。被判的是一个 commit 而不是一条分支：`OpenRequest.commit` 记下开请求那一刻分支站在哪里，Artifact 的 digest 由它派生，看过一个 commit 的人没有为后一个背书。`pr_merged` 同时携被审的与落地的两个 commit，一个键装两个事实，Ledger 的链就断在 merge 这一步；`merged_payload` 是这一行唯一的成形处。
 - 三条记录的形状留在 collab，因为它们的键里有 `NodeId`。没有树的 run 说得出自己没有：`open` 报 `E_TOOL_UNAVAILABLE` 并指向要审查的楼。谁得到树由楼说了算（`RULES.toml` 的 `review = true`，见 `Sprawling/city/Spec.lean` §8-2；D4）。
 
 **`collab::triage`**（形状 1 判定；性质见 `spec/Triage.lean`）。`Reflex::{Discard, Notify, Light, Full}`、`Arrival`、`Rule`、`Landing { addr, reflex, because }`。`Triage::new(rules, fallback)` 在构造点拒空匹配串。`decide_with_rule` 的 `Routed<'_>` 携带这次命中的规则，`decide` 只取落点（D22）。

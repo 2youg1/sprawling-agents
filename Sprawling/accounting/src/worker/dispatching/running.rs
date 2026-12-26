@@ -6,6 +6,7 @@
 use kernel::AxError;
 use kernel::Locator;
 
+use super::super::reviewing::ReviewAdmission;
 use super::super::{
     Desks, Driven, Ending, Landed, Owing, QueueTenure, RunWorker, Settling, Site, Sweep, held,
 };
@@ -103,6 +104,11 @@ impl RunWorker {
 
         site.name_tree()?;
         let desks = self.open_desks(&site, &at.addr, at.depth())?;
+        if !self.collaborating.requests.is_empty() {
+            held(&desks.pr, "scope the pull request desk")?.bind_reader(
+                crate::prompt_chain::read_bound(&self.city_root, site.building.addr().clone()),
+            );
+        }
 
         let inherited = self.inherited(&at, site.run_id)?;
         let carried_from = if at.resume.is_none() {
@@ -201,7 +207,7 @@ impl RunWorker {
             outcome: driven,
             adapter: home,
             checkpointed: _,
-            ran,
+            checks,
             mut raised,
             workbench,
         } = driven;
@@ -221,29 +227,17 @@ impl RunWorker {
             },
         )?;
 
-        let produced = {
-            let (ok, failed) = ran;
-            runtime::Produced {
-                tests_passed: if ok == 0 && failed == 0 {
-                    None
-                } else {
-                    Some(failed == 0)
-                },
-
-                contract_moved: false,
-                held_in: None,
-                held_out: None,
-            }
-        };
+        let frozen = driven.as_ref().ok();
+        let authority = frozen.and_then(|frozen| match frozen.completion() {
+            kernel::Completion::Done(_) | kernel::Completion::Limit => Some(ReviewAdmission {
+                policy: frozen.plan().run_policy.reader().now(),
+                checks: &checks,
+            }),
+            kernel::Completion::Cancelled => None,
+        });
         let settled = self
-            .settle_requests(&site, &at, &desks.pr, &produced)
-            .and_then(|()| {
-                if driven.is_ok() {
-                    self.finish_work(&site, &at)
-                } else {
-                    Ok(())
-                }
-            });
+            .settle_requests(&site, &at.addr, authority, &desks.pr)
+            .and_then(|()| self.finish_work(&site, &at, frozen.map(runtime::Run::completion)));
         let released = if settled.is_ok() && driven.is_ok() {
             self.retire_checkout(site.lease.take())
         } else {

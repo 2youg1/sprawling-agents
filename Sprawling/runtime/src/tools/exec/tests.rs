@@ -223,3 +223,36 @@ fn a_sandboxed_command_writes_in_a_copy_and_leaves_the_source_tree_alone() {
         "the host placement is the one a person decides on, and it is the one that writes"
     );
 }
+
+#[test]
+fn a_declared_check_keeps_its_scope_and_invalid_checks_never_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let tool = a_tool(dir.path(), None, None);
+    let (path, args) = if cfg!(windows) {
+        ("cmd", vec!["/C".to_owned(), "exit 3".to_owned()])
+    } else {
+        ("sh", vec!["-c".to_owned(), "exit 3".to_owned()])
+    };
+    let mut args = line_of(path, args);
+    assert!(
+        tool.invoke(&call(args.clone()))
+            .unwrap()
+            .result
+            .as_map()
+            .get("check")
+            .is_none()
+    );
+    for scope in ["work", "0123456789abcdef0123456789abcdef01234567"] {
+        args["check"] = scope.into();
+        let result = tool.invoke(&call(args.clone())).unwrap().result;
+        assert_eq!(result.as_map()["exit_code"], 3);
+        assert_eq!(result.as_map()["check"], scope);
+    }
+    for bad in [Value::Null, Value::Bool(true), "main".into(), "".into()] {
+        args["check"] = bad;
+        assert_eq!(
+            tool.invoke(&call(args.clone())).unwrap_err().code(),
+            &AxCode::InvalidArgs
+        );
+    }
+}

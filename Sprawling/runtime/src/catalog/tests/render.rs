@@ -32,6 +32,10 @@ fn render_is_deterministic_and_sorted() {
     let Some(Expansion::Said { text: detail }) = catalog.expand("dev") else {
         panic!("the developer entry expands");
     };
-    assert!(detail.contains("-SPEC.md"));
+    assert!(detail.contains("`Spec.lean`"));
+    assert!(detail.contains("`spec/`"));
+    assert!(!detail.contains("-SPEC.md"));
+    assert!(!text.contains("exec.check"));
+    assert!(detail.contains("exec.check"));
     assert!(detail.contains("held-out evidence"));
 }

@@ -23,6 +23,7 @@ pub(crate) struct CommitFacts { /* …既有字段… */ b3: Option<B3Hash> }   
 // accounting::views::rounds::opening：Opening.effort 照录 run_started；Opening.names 按 run_started 的 naming 版本从内容库读回
 ```
 
+- **提交归属与评审身份分开。** `checkpoint_committed` 按记录地址归属，`pr_merged` 按载荷的 `project` 归属，缺少项目的旧记录沿用地址。项目提交页、Git 状态比较基准、Git 父提交与消息查询都用同一归属。评审人的地址、会话、运行和花费仍来自原记录。
 - **提交的 B3 在折叠那一行时算。** `fold_commit` 手里有这一行，`canonical_line` 的 BLAKE3 就是它的身份；答问时只拷出。快照编码随之变，`VIEWS_FOLD_RULES` 由夹具摘要进位（§8-24）。
 - **退出码经 `runtime::pipeline::exit_code_in` 读**，与配对的 `tool_result` 同一刻：答复写下 `outcome` 与 `output` 的那一处。
 - **运行策略照录 `run_started` 的 `policy`**，与 `task`、`goal`、`dispatched_by` 同一次读；**工作树名照录这次 run 自己的 `worktree_opened`**，窗口里第一条为准。

@@ -91,7 +91,7 @@ pub(crate) fn drive_run<L: Ledger>(
         policy,
         held: None,
     });
-    let (driven, ran) = {
+    let (driven, checks) = {
         let mut interrupt = |point: SafePoint| {
             let mut asking = asking.borrow_mut();
             match point {
@@ -162,7 +162,7 @@ pub(crate) fn drive_run<L: Ledger>(
             deltas: watching.is_some().then_some(&mut watched),
         };
         let driven = drive(plan, ledger, &mut adapter, &mut hooks, &handoff);
-        (driven, placing.ran())
+        (driven, placing.into_checks())
     };
 
     checkpoint_handle
@@ -172,7 +172,7 @@ pub(crate) fn drive_run<L: Ledger>(
         outcome: driven,
         adapter,
         checkpointed: checkpointing.checkpointed.into_inner(),
-        ran,
+        checks,
 
         raised: Vec::new(),
         workbench,

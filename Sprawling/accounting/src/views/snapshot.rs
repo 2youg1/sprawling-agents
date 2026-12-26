@@ -17,7 +17,7 @@ pub mod start;
 
 use start::SnapshotFold;
 
-const VIEWS_FOLD_RULES: &str = "views-fold-6357ac8c073b9ca0";
+const VIEWS_FOLD_RULES: &str = "views-fold-3ffb2dc13529ee66";
 
 pub(crate) fn views_fold_version() -> u32 {
     let rules = [env!("CARGO_PKG_VERSION"), VIEWS_FOLD_RULES].join("\n");

@@ -78,6 +78,14 @@ pub struct MergedRequest {
     pub by: CommitAttribution,
 }
 
+impl MergedRequest {
+    pub fn closes(&self, offer: &OpenRequest) -> bool {
+        self.project == offer.project
+            && self.branch == offer.branch
+            && (self.reviewed_commit.is_empty() || self.reviewed_commit == offer.commit)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RejectedRequest {
     #[serde(flatten)]

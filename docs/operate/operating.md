@@ -47,6 +47,10 @@ sprawling project publish ./cities/first <building> <reviewed-merge-id> <destina
 
 Use `sprawling whose ./cities/first <city-commit> --trace` to walk from a recorded city commit back to the run's calls. [Diffs, review and attribution](../start/getting-started.md#7-read-the-diff-and-the-merge-that-landed)
 
+If a review stops after a vote, check the ledger for `pr_merged` or `pr_rejected`. A cancelled vote leaves the request open. After a cancelled edit, check the run’s private checkpoints for recoverable work. An explicit offer can still appear in `pr list` if its `pr_opened` record was saved.
+
+**After a downgrade**, builds that match reviews by branch alone can hide a pending request when another project settles a branch with the same name. Restarting the older build repeats that result. The ledger retains the original offers. Reopen the city with a build that matches reviews by project and compare the project, branch and commit in `pr list` before voting or submitting again.
+
 ## What the User does to running work
 
 Every one of these is recorded as an event like anything else. Each is a command you can type into any message box, and the pages offer the same commands as controls.

@@ -37,7 +37,7 @@ pub use select::{Selection, Window};
 
 pub const SCHEMA: &str = "sprawling.playback/3";
 
-pub const PROJECTION_RULES: u32 = 4;
+pub const PROJECTION_RULES: u32 = 5;
 
 pub const BUNDLE_MAX_BYTES: usize = 32 * 1024 * 1024;
 
