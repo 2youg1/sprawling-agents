@@ -114,6 +114,102 @@ fn stop_group(child: &Child) -> std::io::Result<bool> {
     match kill_process_group(group, Signal::KILL) {
         Ok(()) => Ok(true),
         Err(rustix::io::Errno::SRCH) => Ok(false),
+        #[cfg(target_os = "macos")]
+        Err(rustix::io::Errno::PERM) if finished_macos_group(child.id()) => Ok(true),
         Err(err) => Err(err.into()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn finished_macos_group(group: u32) -> bool {
+    let snapshot = child::command("/bin/ps")
+        .env_clear()
+        .env("COMMAND_MODE", "unix2003")
+        .env("LC_ALL", "C")
+        .args([
+            "-x",
+            "-g",
+            &group.to_string(),
+            "-o",
+            "pid=",
+            "-o",
+            "pgid=",
+            "-o",
+            "state=",
+        ])
+        .output();
+    snapshot.is_ok_and(|output| {
+        output.status.success()
+            && output.stderr.is_empty()
+            && std::str::from_utf8(&output.stdout).is_ok_and(|rows| only_zombies(group, rows))
+    })
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn only_zombies(group: u32, rows: &str) -> bool {
+    let mut saw_leader = false;
+    for row in rows.lines() {
+        let mut fields = row.split_ascii_whitespace();
+        let (Some(pid), Some(pgid), Some(state), None) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            return false;
+        };
+        let (Ok(pid), Ok(pgid)) = (pid.parse::<u32>(), pgid.parse::<u32>()) else {
+            return false;
+        };
+        if pid == 0
+            || pgid != group
+            || state
+                .strip_prefix('Z')
+                .is_none_or(|flags| !flags.bytes().all(|flag| b"<NXVLs+".contains(&flag)))
+        {
+            return false;
+        }
+        saw_leader |= pid == group;
+    }
+    saw_leader
+}
+
+#[cfg(test)]
+mod tests {
+    use super::only_zombies;
+
+    #[test]
+    fn a_group_refusal_needs_positive_evidence_of_an_exited_group() {
+        assert!(only_zombies(42, " 42 42 Z \n 43 42 Z+\n"));
+        assert!(!only_zombies(42, "42 42 Z\n43 42 S\n"));
+        assert!(!only_zombies(42, "42 42 R\n"));
+        assert!(!only_zombies(42, "43 42 Z\n"));
+        assert!(!only_zombies(42, "42 42 Z\n43 8 Z\n"));
+        assert!(!only_zombies(42, "42 42 Z\n43 42\n"));
+        assert!(!only_zombies(42, "42 42 Zombie\n"));
+        assert!(!only_zombies(42, ""));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used, reason = "test code")]
+    fn an_exited_group_can_be_stopped_and_reaped_without_losing_its_status() {
+        use super::{Exit, Process, finished_macos_group};
+        use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+
+        let child = child::command("/bin/sh")
+            .args(["-c", "exit 23"])
+            .spawn()
+            .unwrap();
+        let status = waitid(
+            WaitId::Pid(Pid::from_child(&child)),
+            WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+        )
+        .unwrap();
+        assert!(status.is_some());
+        let witnessed = finished_macos_group(child.id());
+        let mut process = Process::Host { child, exit: None };
+        process.stop().unwrap();
+        assert!(witnessed);
+        assert_eq!(process.poll().unwrap(), Some(Exit::Ended { code: 23 }));
+        assert_eq!(process.poll().unwrap(), Some(Exit::Ended { code: 23 }));
+        process.stop().unwrap();
     }
 }
