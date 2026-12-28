@@ -35,7 +35,7 @@
     "docx-preview": "^0.4.1",
     "effect": "^4.2.1",
     "katex": "^0.19.1",
-    "mermaid": "~12.4.1",
+    "mermaid": "~13.0.0",
     "pdfjs-dist": "^6.5.438",
     "solid-js": "^2.0.6"
   },
